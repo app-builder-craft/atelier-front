@@ -12,7 +12,7 @@
 //   arbre de travail sans journal) : refus nommé, rien n'est déplacé.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -22,6 +22,7 @@ import {
     publishApplicationUpdate,
     recoverApplicationUpdate,
     witnessControls,
+    witnessTrees,
 } from './core/application-update-transaction.mjs';
 import { appManifestPath } from './renderers/external-product-layout.mjs';
 import { snapshotTree } from './test-support/external-application-fixture.mjs';
@@ -204,5 +205,40 @@ test('N10 : état ambigu (arbre échangé ou fichier basculé retouché, arbre s
             ownedSnapshot(await snapshotTree(fixture.parent)),
             seen
         );
+        // Validation de l'étape B, R2 : chaque arbre TÉMOIN sans journal
+        // (coque, interface) est refusé de même, nommé, rien n'est déplacé.
+        await rm(
+            join(
+                fixture.root,
+                'apps',
+                `.${APP}.update-candidate-${'e'.repeat(64)}`
+            ),
+            { recursive: true }
+        );
+        for (const witness of witnessTrees(APP, 'e'.repeat(64))) {
+            await mkdir(join(fixture.root, witness));
+            const orphan = ownedSnapshot(await snapshotTree(fixture.parent));
+            await assert.rejects(
+                recoverApplicationUpdate(updateOptions(fixture)),
+                (error) => {
+                    assert.equal(
+                        error.message,
+                        'external application: ambiguous interrupted application update: working tree without a journal',
+                        `témoin sans journal refusé : ${witness}`
+                    );
+                    assert.deepEqual(error.drift, {
+                        tree: witness,
+                        path: null,
+                        kind: 'orphan',
+                    });
+                    return true;
+                }
+            );
+            assert.deepEqual(
+                ownedSnapshot(await snapshotTree(fixture.parent)),
+                orphan
+            );
+            await rm(join(fixture.root, witness), { recursive: true });
+        }
     }
 });
