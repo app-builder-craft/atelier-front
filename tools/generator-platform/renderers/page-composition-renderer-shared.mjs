@@ -24,6 +24,11 @@ export const ANGULAR_SESSION_PAGE_CAPABILITIES = Object.freeze([
     'action.typed-result@1',
     'action.declared-errors@1',
     'action.body.none@1',
+    // Lot 2, commit 7 : commandes sur une entité existante (paramètres de
+    // chemin et de requête, entrée typée, succès sans corps).
+    'action.parameters@1',
+    'action.result.none@1',
+    'action.typed-input@1',
     'session.tab@1',
     'session.decoded-producer@1',
     'session.epoch@1',

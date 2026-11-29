@@ -1,0 +1,358 @@
+// Lot 2, commit 7 (conception v1 § 4.4 point 2 ; remise de l'étape C, L-7-2
+// à L-7-4) : les fonctions PURES rendues pour une commande étendue (adresse,
+// paramètres de requête, corps, validation de l'entrée, décodage du succès)
+// sont éprouvées par leur COMPORTEMENT : le TypeScript rendu est transpilé
+// puis exécuté sous Node, sans Angular. Le typage et le lint natifs sont
+// prouvés par `action-request-command-native.test.mjs`, la source Angular par
+// la spec de pile `action-request-command.spec.ts`.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+
+import ts from 'typescript';
+
+import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
+import { renderAngularActionRequestV2 } from './renderers/angular-action-request-v2-renderer.mjs';
+import { sampleCommandInput } from './renderers/angular-page-composition-api.mjs';
+import { pascalCase } from './renderers/shared.mjs';
+import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
+import {
+    COMMAND_ROLES,
+    entityCommandContract,
+    entityCommandDefinitions,
+} from './test-support/session-command-fixture.mjs';
+
+const ANGULAR_FILES = /\.(source|facade)\.ts$|^src\/index\.ts$/;
+
+function compiled(domain) {
+    const backend = entityCommandContract(domain);
+    const definitions = entityCommandDefinitions(backend, domain);
+    return Object.fromEntries(
+        COMMAND_ROLES.map((role) => [
+            role,
+            compileActionRequestV2ExecutionModel({
+                definition: definitions[role],
+                backendContractDocument: backend.document,
+                backendContractUri: backend.uri,
+            }),
+        ])
+    );
+}
+
+// Rendu d'une commande, transpilé en modules ES dans un dossier temporaire ;
+// rend ses modules sans Angular (requête, validation, décodeur).
+async function loadRendered(t, model) {
+    const [action] = model.actions;
+    const rendered = renderAngularActionRequestV2(
+        model,
+        {
+            services: {
+                [action.transport.service_id]: {
+                    module: '@fixture/session',
+                    token: 'FIXTURE_SERVICE',
+                },
+            },
+        },
+        { deferServiceAddress: true }
+    );
+    const root = await mkdtemp(join(tmpdir(), 'command-render-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    for (const [path, content] of Object.entries(rendered.files)) {
+        if (!path.endsWith('.ts') || ANGULAR_FILES.test(path)) continue;
+        const { outputText } = ts.transpileModule(content, {
+            compilerOptions: {
+                module: ts.ModuleKind.ESNext,
+                target: ts.ScriptTarget.ES2022,
+            },
+            reportDiagnostics: false,
+        });
+        const target = join(root, path.replace(/\.ts$/, '.mjs'));
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(
+            target,
+            outputText.replace(/from '(\.\/[^']+)'/g, "from '$1.mjs'")
+        );
+    }
+    const load = (path) =>
+        import(pathToFileURL(join(root, `${path}.mjs`)).href);
+    return {
+        base: pascalCase(action.id),
+        action,
+        request: await load(`src/${action.id}.request`),
+        validation: await load('src/validation'),
+        decoder: await load(`src/${action.id}.decoder`),
+    };
+}
+
+function rejectsInput(validate, input, label) {
+    assert.throws(
+        () => validate(input),
+        (error) =>
+            error?.name === 'ActionRequestFailure' &&
+            error.diagnostic.kind === 'invalid-response',
+        label
+    );
+}
+
+test('L-7-2 : adresse encodée segment par segment, requête sans facultatif absent', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const models = compiled(domain);
+        const modify = await loadRendered(t, models.modify);
+        const { base, action, request } = modify;
+        const [path, query] = action.transport.parameters;
+        const input = {
+            [path.source_field]: path.type.name === 'uuid' ? 'a/b c?#' : 7,
+        };
+        const expected = action.transport.path.replace(
+            `{${path.name}}`,
+            encodeURIComponent(String(input[path.source_field]))
+        );
+        assert.equal(request[`build${base}Path`](input), expected);
+        if (path.type.name === 'uuid')
+            assert.ok(expected.includes('a%2Fb%20c%3F%23'), expected);
+        const built = request[`build${base}Query`]({
+            ...input,
+            [query.source_field]: query.type.name === 'boolean' ? false : 3,
+        });
+        assert.ok(Object.isFrozen(built));
+        assert.equal(Object.getPrototypeOf(built), null);
+        assert.deepEqual(
+            { ...built },
+            { [query.name]: query.type.name === 'boolean' ? 'false' : '3' }
+        );
+        if (!query.required)
+            assert.deepEqual({ ...request[`build${base}Query`](input) }, {});
+        // Sans paramètre de requête : objet vide, figé.
+        const remove = await loadRendered(t, models.remove);
+        assert.deepEqual(
+            { ...remove.request[`build${remove.base}Query`](input) },
+            {}
+        );
+    }
+});
+
+test('L-7-3 : corps typé aux noms du fil, facultatif absent omis', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const model = compiled(domain).modify;
+        const { base, action, request } = await loadRendered(t, model);
+        const sample = sampleCommandInput(model);
+        const body = request[`build${base}Body`](sample);
+        assert.deepEqual(
+            body,
+            Object.fromEntries(
+                action.request_model.fields.map((field) => [
+                    field.name,
+                    sample[field.source_field],
+                ])
+            )
+        );
+        const optional = action.request_model.fields.find(
+            (field) => !field.required
+        );
+        const { [optional.source_field]: _absent, ...partial } = sample;
+        void _absent;
+        assert.equal(
+            Object.hasOwn(request[`build${base}Body`](partial), optional.name),
+            false
+        );
+    }
+});
+
+test('L-7-3 : l’entrée est validée par les décodeurs bornés du contrat', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const model = compiled(domain).modify;
+        const { base, action, validation } = await loadRendered(t, model);
+        const validate = validation[`validate${base}Input`];
+        // L'entrée d'exemple de la composition (donnée réelle du rendu) passe.
+        const sample = sampleCommandInput(model);
+        const validated = validate(sample);
+        assert.ok(Object.isFrozen(validated));
+        assert.equal(Object.getPrototypeOf(validated), null);
+        assert.deepEqual(JSON.parse(JSON.stringify(validated)), sample);
+        const field = (predicate) =>
+            action.port.input.fields.find(predicate).name;
+        const integer = field(
+            (entry) => entry.type.name === 'integer' && entry.constraints
+        );
+        const bounded = action.port.input.fields.find(
+            (entry) => entry.name === integer
+        ).constraints;
+        const nested = field((entry) =>
+            ['model', 'array'].includes(entry.type.kind)
+        );
+        const required = field(
+            (entry) => entry.required && entry.type.kind === 'primitive'
+        );
+        const cases = [
+            ['clé inconnue', { ...sample, unknownKey: 'x' }],
+            ['champ requis absent', { ...sample, [required]: undefined }],
+            ['nul refusé', { ...sample, [required]: null }],
+            ['texte pour un entier', { ...sample, [integer]: '3' }],
+            ['entier non entier', { ...sample, [integer]: 1.5 }],
+            [
+                'borne du contrat',
+                {
+                    ...sample,
+                    [integer]:
+                        bounded.maximum === undefined
+                            ? bounded.minimum - 1
+                            : bounded.maximum + 1,
+                },
+            ],
+            ['objet imbriqué ou tableau faux', { ...sample, [nested]: 'x' }],
+            ['pas un objet', 'x'],
+        ];
+        if (domain === 'observatory')
+            cases.push(
+                ['valeur hors énumération', { ...sample, modeValue: 'other' }],
+                ['texte trop court', { ...sample, labelValue: '' }],
+                [
+                    'mois invalide',
+                    { ...sample, calibratedOnValue: '2000-13-01' },
+                ],
+                [
+                    'jour invalide',
+                    { ...sample, calibratedOnValue: '2000-02-30' },
+                ],
+                [
+                    '29 février hors bissextile',
+                    { ...sample, calibratedOnValue: '1999-02-29' },
+                ],
+                [
+                    'date au format libre',
+                    { ...sample, calibratedOnValue: '01/02/2000' },
+                ],
+                ['courriel invalide', { ...sample, contactValue: 'x' }],
+                [
+                    'trop d’éléments',
+                    { ...sample, tagsValue: ['a', 'b', 'c', 'd', 'e'] },
+                ],
+                [
+                    'uuid invalide',
+                    { ...sample, instrumentId: 'not-an-identifier' },
+                ],
+                [
+                    'champ imbriqué faux',
+                    { ...sample, mountValue: { site: 'a', slot: 'x' } },
+                ]
+            );
+        else
+            cases.push(
+                ...[
+                    '2000-01-01',
+                    '2000-02-30T10:00:00Z',
+                    '2000-01-01T24:00:00Z',
+                    '2000-01-01T10:60:00Z',
+                    '2000-01-01T10:00:60Z',
+                    '2000-01-01T10:00:00+24:00',
+                    '2000-01-01T10:00:00',
+                ].map((from) => [
+                    `date et heure invalides ${from}`,
+                    { ...sample, windowValue: { from, to: null } },
+                ]),
+                [
+                    'élément de tableau faux',
+                    { ...sample, accessoriesValue: [{ code: 'a', count: 1 }] },
+                ],
+                ['booléen attendu', { ...sample, notify: 'true' }]
+            );
+        for (const [label, input] of cases)
+            rejectsInput(validate, input, `${domain} : ${label}`);
+        // Formes valides du calendrier admises (bissextile, fraction, décalage).
+        if (domain === 'observatory')
+            validate({ ...sample, calibratedOnValue: '2000-02-29' });
+        else
+            validate({
+                ...sample,
+                windowValue: {
+                    from: '2000-02-29T23:59:59.123456789+14:00',
+                    to: '2000-12-31T00:00:00Z',
+                },
+            });
+        // Nul admis là où le contrat l'admet ; facultatif omis admis.
+        const nullable = action.port.input.fields.find(
+            (entry) => entry.nullable
+        );
+        validate({ ...sample, [nullable.name]: null });
+        const optional = action.port.input.fields.find(
+            (entry) => !entry.required
+        );
+        const { [optional.name]: _omitted, ...withoutOptional } = sample;
+        void _omitted;
+        validate(withoutOptional);
+    }
+});
+
+test('L-7-4 : succès sans corps, `null` ; un corps rendu est une réponse invalide', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const models = compiled(domain);
+        for (const role of ['remove', 'archive', 'refresh']) {
+            const { base, decoder, validation } = await loadRendered(
+                t,
+                models[role]
+            );
+            // L'entrée d'exemple de la composition est valide ici aussi.
+            const sample = sampleCommandInput(models[role]);
+            assert.deepEqual(
+                JSON.parse(
+                    JSON.stringify(validation[`validate${base}Input`](sample))
+                ),
+                sample
+            );
+            rejectsInput(
+                validation[`validate${base}Input`],
+                { ...sample, unexpected: true },
+                `${domain} ${role} : clé inconnue`
+            );
+            const decode = decoder[`decode${base}Response`];
+            assert.equal(decode(null), null);
+            assert.equal(decode(undefined), null);
+            for (const body of [{}, '', 0, [], { ok: true }])
+                assert.throws(
+                    () => decode(body),
+                    (error) =>
+                        error?.name === 'ActionRequestFailure' &&
+                        error.diagnostic.kind === 'invalid-response',
+                    `${domain} ${role} : ${JSON.stringify(body)}`
+                );
+        }
+        // Le succès à corps décode le résultat projeté, figé.
+        const modify = await loadRendered(t, models.modify);
+        const wire = modify.action.response_wire_model.fields;
+        const value = Object.fromEntries(
+            wire.map((field) => [
+                field.name,
+                field.type.name === 'uuid'
+                    ? '00000000-0000-4000-8000-000000000000'
+                    : field.type.name === 'integer'
+                      ? 4
+                      : field.type.name === 'boolean'
+                        ? true
+                        : 'abc',
+            ])
+        );
+        const envelope = modify.action.transport.envelope;
+        const payload =
+            envelope.kind === 'object'
+                ? {
+                      [envelope.error_field]: false,
+                      [envelope.message_field]: 'OK',
+                      [envelope.data_field]: value,
+                  }
+                : value;
+        const result = modify.decoder[`decode${modify.base}Response`](payload);
+        assert.ok(Object.isFrozen(result));
+        assert.deepEqual(
+            { ...result },
+            Object.fromEntries(
+                modify.action.result_model.fields.map((field) => [
+                    field.name,
+                    value[field.source_field],
+                ])
+            )
+        );
+    }
+});

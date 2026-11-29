@@ -300,7 +300,14 @@
           "$ref": "#/$defs/sourceBinding"
         },
         "target": {
-          "$ref": "#/$defs/bodyTarget"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/bodyTarget"
+            },
+            {
+              "$ref": "#/$defs/parameterTarget"
+            }
+          ]
         },
         "type": {
           "$ref": "#/$defs/primitiveType"

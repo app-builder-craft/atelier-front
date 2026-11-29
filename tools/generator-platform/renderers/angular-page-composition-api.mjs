@@ -225,31 +225,118 @@ ${assertions.map((assertion) => `    PageCompositionAssert<${assertion}>,`).join
 // et bornes de longueur déclarées (seules contraintes du validateur rendu).
 // Lot 2 (V5.3) : valeurs FIXES et neutres (`socle-names.mjs`), sans aucune
 // forme du préfixe du produit ; la règle de longueur est inchangée.
+// Lot 2, commit 7 : une entrée TYPÉE (paramètres, corps typé) reçoit, champ
+// par champ, une valeur que son validateur rendu admet ; un texte garde la
+// règle ci-dessus, donc une commande de forme ancienne garde son exemple.
 export function sampleCommandInput(model) {
     const [action] = model.actions;
     if (action.port.input.kind === 'none') return {};
-    return Object.fromEntries(
-        action.port.input.fields.map((field) => {
-            const email = field.validations.some(
-                (validation) =>
-                    validation.kind === 'format' &&
-                    validation.format === 'email'
-            );
-            const domain = SAMPLE_EMAIL.slice(SAMPLE_EMAIL.indexOf('@'));
-            let value = email ? SAMPLE_EMAIL : SAMPLE_TEXT;
-            const min = field.constraints?.min_length ?? 0;
-            const max = field.constraints?.max_length;
-            while (value.length < min) value += 'x';
-            // Un courriel trop long est tronqué sur sa PARTIE LOCALE (au moins
-            // un caractère), jamais sur son domaine : sous une borne courte,
-            // l'exemple reste un courriel valide sous `max_length`.
-            if (max !== undefined && value.length > max)
-                value = email
-                    ? `${value.slice(0, Math.max(1, max - domain.length))}${domain}`
-                    : value.slice(0, Math.max(1, max));
-            return [field.name, value];
-        })
+    const graph = new Map(
+        (action.request_graph ?? []).map((entry) => [entry.id, entry])
     );
+    return Object.fromEntries(
+        action.port.input.fields.map((field) => [
+            field.name,
+            sampleValue(
+                field,
+                field.type,
+                (field.validations ?? []).some(
+                    (validation) =>
+                        validation.kind === 'format' &&
+                        validation.format === 'email'
+                ),
+                graph,
+                field.name
+            ),
+        ])
+    );
+}
+
+function textSample(field, email) {
+    const domain = SAMPLE_EMAIL.slice(SAMPLE_EMAIL.indexOf('@'));
+    let value = email ? SAMPLE_EMAIL : SAMPLE_TEXT;
+    const min = field.constraints?.min_length ?? 0;
+    const max = field.constraints?.max_length;
+    while (value.length < min) value += 'x';
+    // Un courriel trop long est tronqué sur sa PARTIE LOCALE (au moins
+    // un caractère), jamais sur son domaine : sous une borne courte,
+    // l'exemple reste un courriel valide sous `max_length`.
+    if (max !== undefined && value.length > max)
+        value = email
+            ? `${value.slice(0, Math.max(1, max - domain.length))}${domain}`
+            : value.slice(0, Math.max(1, max));
+    return value;
+}
+
+// Formes canoniques de syntaxe, sans contenu métier (celles de la conformité
+// des lectures, `core/list-query-conformance.mjs`).
+const CANONICAL = Object.freeze({
+    uuid: '00000000-0000-4000-8000-000000000000',
+    date: '2000-01-01',
+    datetime: '2000-01-01T00:00:00Z',
+});
+
+function unsynthesizable(path, reason) {
+    fail(`PAGE_COMMAND_SAMPLE_UNSYNTHESIZABLE: field ${path} ${reason}`);
+}
+
+function sampleValue(field, type, email, graph, path) {
+    if (field?.allowed_values?.length) return field.allowed_values[0];
+    if (!type || (type.kind === 'primitive' && type.name === 'string'))
+        return textSample(field ?? {}, email || field?.format === 'email');
+    const constraints = field?.constraints ?? {};
+    if (type.kind === 'array') {
+        const count = constraints.min_items ?? 0;
+        if (
+            constraints.max_items !== undefined &&
+            count > constraints.max_items
+        )
+            unsynthesizable(path, 'has an empty item-count range');
+        return Array.from({ length: count }, () =>
+            sampleValue(undefined, type.items, false, graph, `${path}[]`)
+        );
+    }
+    if (type.kind === 'model') {
+        const target = graph.get(type.model_id);
+        if (target?.kind !== 'object')
+            unsynthesizable(path, `references ${type.model_id}`);
+        return Object.fromEntries(
+            target.fields.map((entry) => [
+                entry.name,
+                sampleValue(
+                    entry,
+                    entry.type,
+                    false,
+                    graph,
+                    `${path}.${entry.name}`
+                ),
+            ])
+        );
+    }
+    if (type.kind !== 'primitive')
+        unsynthesizable(path, `has kind ${type.kind}`);
+    if (type.name === 'integer' || type.name === 'number') {
+        const { minimum, maximum } = constraints;
+        let value =
+            minimum ?? (maximum === undefined ? 0 : Math.min(0, maximum));
+        if (type.name === 'integer') value = Math.ceil(value);
+        if (maximum !== undefined && value > maximum)
+            unsynthesizable(path, 'has an empty numeric range');
+        return value;
+    }
+    if (Object.hasOwn(CANONICAL, type.name)) {
+        const value = CANONICAL[type.name];
+        const { min_length: min = 0, max_length: max } = constraints;
+        if (value.length < min || (max !== undefined && value.length > max))
+            unsynthesizable(
+                path,
+                `has length bounds a ${type.name} cannot meet`
+            );
+        return value;
+    }
+    if (type.name === 'boolean') return false;
+    if (type.name === 'null' || type.name === 'json') return null;
+    return unsynthesizable(path, `has type ${type.name}`);
 }
 
 // P-A3 : spec de contrat générée et scellée, exécutée par `<app>:test`. Le

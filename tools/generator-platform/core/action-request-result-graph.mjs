@@ -222,7 +222,13 @@ export function projectActionGraphField(field) {
 
 // Extend the existing action compiler's response model, not its transport or
 // schema validator. Only the reachable finite graph is copied into execution.
-export function projectActionResultGraph(models, rootIds) {
+// `primitives` : ceux du résultat par défaut ; ceux d'une entrée pour le
+// graphe du corps d'une commande (lot 2, commit 7).
+export function projectActionResultGraph(
+    models,
+    rootIds,
+    primitives = PRIMITIVES
+) {
     if (
         !Array.isArray(models) ||
         models.length > 32 ||
@@ -242,7 +248,7 @@ export function projectActionResultGraph(models, rootIds) {
         if (depth > 32) fail('AR_GRAPH_LIMIT');
         if (!plain(type)) fail('AR_GRAPH_SCHEMA');
         if (type.kind === 'primitive') {
-            if (!exact(type, ['kind', 'name']) || !PRIMITIVES.has(type.name))
+            if (!exact(type, ['kind', 'name']) || !primitives.has(type.name))
                 fail('AR_GRAPH_UNSUPPORTED');
         } else if (type.kind === 'array') {
             if (!exact(type, ['kind', 'items'])) fail('AR_GRAPH_SCHEMA');
@@ -396,112 +402,6 @@ export function validateProjectedActionGraph(graph) {
     }
 }
 
-export function resolveActionRequestGraphMutation(contract, operation, action) {
-    const body = operation.request.body;
-    if (
-        !['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.method) ||
-        operation.request.parameters.length ||
-        !['planned', 'implemented', 'verified-live'].includes(operation.status)
-    )
-        fail('AR_GRAPH_UNSUPPORTED');
-    if (Boolean(body) !== (action.request_body === 'json'))
-        fail('AR_GRAPH_BINDING');
-    if (
-        body &&
-        (body.required !== true ||
-            !isDeepStrictEqual(body.media_types, ['application/json']))
-    )
-        fail('AR_GRAPH_UNSUPPORTED');
-    const inputModel = body
-        ? contract.models.find((model) => model.id === body.model_id)
-        : { id: null, kind: 'object', fields: [] };
-    if (
-        inputModel?.kind !== 'object' ||
-        inputModel.fields.length > 32 ||
-        inputModel.fields.some(
-            (field) =>
-                field.type.kind !== 'primitive' ||
-                field.type.name !== 'string' ||
-                !field.required ||
-                field.nullable ||
-                field.allowed_values ||
-                field.constraints?.pattern
-        )
-    )
-        fail('AR_GRAPH_UNSUPPORTED');
-    if (
-        action.input.fields.some((field) =>
-            field.validations.some(
-                (rule) =>
-                    rule.kind !== 'required' &&
-                    !(rule.kind === 'format' && rule.format === 'email')
-            )
-        )
-    )
-        fail('AR_GRAPH_UNSUPPORTED');
-    for (const field of action.input.fields) {
-        const wire = inputModel.fields.find(
-            (entry) => entry.name === field.body_field
-        );
-        if (
-            wire?.format === 'email' &&
-            !field.validations.some(
-                (rule) => rule.kind === 'format' && rule.format === 'email'
-            )
-        )
-            fail('AR_GRAPH_BINDING');
-    }
-    const execution = action.execution;
-    if (
-        execution.concurrency !== 'reject-while-pending' ||
-        execution.retry.mode !== 'none' ||
-        execution.idempotency.mode !== 'none' ||
-        execution.post_success.mode !== 'none' ||
-        !['none', 'caller-declared'].includes(execution.invalidation.mode)
-    )
-        fail('AR_GRAPH_UNSUPPORTED');
-    const access = operation.access;
-    if (
-        !['public', 'authenticated'].includes(access.mode) ||
-        access.permissions.length ||
-        (access.mode === 'authenticated' &&
-            (access.security_scheme_ids.length !== 1 ||
-                contract.security_schemes.find(
-                    (scheme) => scheme.id === access.security_scheme_ids[0]
-                )?.kind !== 'bearer'))
-    )
-        fail('AR_GRAPH_ACCESS');
-    const response = operation.responses.find(
-        (candidate) =>
-            candidate.status === action.success_response_status &&
-            candidate.outcome === 'success'
-    );
-    if (!response?.body || response.body.media_type !== 'application/json')
-        fail('AR_GRAPH_BINDING');
-    const resultModel = contract.models.find(
-        (model) => model.id === response.body.model_id
-    );
-    if (resultModel?.kind !== 'object' || resultModel.additional_properties)
-        fail('AR_GRAPH_UNSUPPORTED');
-    const roots = [resultModel.id];
-    for (const error of operation.responses.filter(
-        (candidate) => candidate.outcome === 'error'
-    )) {
-        if (error.body) {
-            if (error.body.media_type !== 'application/json')
-                fail('AR_GRAPH_UNSUPPORTED');
-            roots.push(error.body.model_id);
-        }
-    }
-    const graph = projectActionResultGraph(contract.models, roots);
-    validateActionErrorPresentations(
-        operation.responses,
-        graph,
-        action.error_presentations
-    );
-    return { body, inputModel, response, resultModel, graph };
-}
-
 export function validateActionErrorPresentations(
     responses,
     graph,
@@ -604,6 +504,139 @@ function graphEnvelope(envelope, model) {
     }
 }
 
+// Primitifs d'une ENTRÉE de commande (lot 2, commit 7) ; le résultat garde
+// les siens. Un paramètre de chemin ou de requête porte une valeur simple.
+export const REQUEST_PRIMITIVES = Object.freeze(
+    new Set([...PRIMITIVES, 'date', 'datetime', 'json'])
+);
+export const PARAMETER_PRIMITIVES = Object.freeze(
+    new Set(['string', 'uuid', 'integer', 'number', 'boolean'])
+);
+const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+const typeModelIds = (type, ids = []) => {
+    if (type?.kind === 'model') ids.push(type.model_id);
+    if (type?.kind === 'array') typeModelIds(type.items, ids);
+    return ids;
+};
+
+// Entrées d'une commande au modèle d'exécution (lot 2, commit 7, L-7-2 et
+// L-7-3) : champs typés (la forme ancienne, texte requis non nul, en est un
+// cas), règle `required` présente exactement quand le champ est requis,
+// `format: email` sur un texte seul ; paramètres de chemin et de requête,
+// chacun lié à un champ d'entrée, les segments du gabarit exactement
+// couverts ; graphe du corps, projeté à l'identique.
+function validateCommandInputs(action) {
+    const fields = action.port.input.fields;
+    const byName = new Map(fields.map((field) => [field.name, field]));
+    if (byName.size !== fields.length) fail('AR_GRAPH_SCHEMA');
+    if (Object.hasOwn(action, 'request_graph') && !action.request_graph?.length)
+        fail('AR_GRAPH_SCHEMA');
+    const requestGraph = action.request_graph ?? [];
+    const roots = [
+        ...new Set(
+            action.request_model.fields.flatMap((field) =>
+                typeModelIds(field.type)
+            )
+        ),
+    ];
+    const projected = roots.length
+        ? projectActionResultGraph(requestGraph, roots, REQUEST_PRIMITIVES)
+        : [];
+    if (!isDeepStrictEqual(projected, requestGraph)) fail('AR_GRAPH_SCHEMA');
+    const requestModels = new Set(requestGraph.map((model) => model.id));
+    const visit = (type, parameter) => {
+        if (type?.kind === 'primitive') {
+            if (
+                !(parameter ? PARAMETER_PRIMITIVES : REQUEST_PRIMITIVES).has(
+                    type.name
+                )
+            )
+                fail('AR_GRAPH_UNSUPPORTED');
+        } else if (!parameter && type?.kind === 'array')
+            visit(type.items, false);
+        else if (!parameter && type?.kind === 'model') {
+            if (!requestModels.has(type.model_id)) fail('AR_GRAPH_REFERENCE');
+        } else fail('AR_GRAPH_UNSUPPORTED');
+    };
+    if (
+        Object.hasOwn(action.transport, 'parameters') &&
+        !action.transport.parameters?.length
+    )
+        fail('AR_GRAPH_SCHEMA');
+    const parameters = action.transport.parameters ?? [];
+    const sources = new Set();
+    const pathNames = [];
+    for (const parameter of parameters) {
+        const input = byName.get(parameter.source_field);
+        if (
+            !exact(
+                parameter,
+                ['name', 'in', 'source_field', 'required', 'type'],
+                ['constraints']
+            ) ||
+            !['path', 'query'].includes(parameter.in) ||
+            sources.has(parameter.source_field) ||
+            (parameter.in === 'path' && parameter.required !== true) ||
+            !input ||
+            input.required !== parameter.required ||
+            input.nullable !== false ||
+            !isDeepStrictEqual(input.type, parameter.type) ||
+            !isDeepStrictEqual(input.constraints, parameter.constraints)
+        )
+            fail('AR_GRAPH_PARAMETER');
+        visit(parameter.type, true);
+        sources.add(parameter.source_field);
+        if (parameter.in === 'path') pathNames.push(parameter.name);
+    }
+    const placeholders = [
+        ...new Set(
+            [...action.transport.path.matchAll(PLACEHOLDER)].map(
+                (match) => match[1]
+            )
+        ),
+    ];
+    if (
+        new Set(pathNames).size !== pathNames.length ||
+        !isDeepStrictEqual([...pathNames].sort(), placeholders.sort())
+    )
+        fail('AR_GRAPH_PARAMETER');
+    // Un champ d'entrée va au corps OU à un paramètre, jamais aux deux.
+    for (const field of action.request_model.fields) {
+        if (sources.has(field.source_field)) fail('AR_GRAPH_PARAMETER');
+        sources.add(field.source_field);
+    }
+    if (sources.size !== fields.length) fail('AR_GRAPH_SCHEMA');
+    for (const field of fields) {
+        visit(
+            field.type,
+            parameters.some(
+                (parameter) => parameter.source_field === field.name
+            )
+        );
+        projectActionGraphField(field);
+        const rules = field.validations;
+        if (
+            !Array.isArray(rules) ||
+            new Set(rules.map((rule) => rule.kind)).size !== rules.length ||
+            rules.some(
+                (rule) => exact(rule, ['kind']) && rule.kind === 'required'
+            ) !== field.required ||
+            rules.some(
+                (rule) =>
+                    !(exact(rule, ['kind']) && rule.kind === 'required') &&
+                    !(
+                        exact(rule, ['kind', 'format']) &&
+                        rule.kind === 'format' &&
+                        rule.format === 'email' &&
+                        field.type.kind === 'primitive' &&
+                        field.type.name === 'string'
+                    )
+            )
+        )
+            fail('AR_GRAPH_UNSUPPORTED');
+    }
+}
+
 export function validateActionGraphBindings(action) {
     try {
         if (
@@ -636,8 +669,11 @@ export function validateActionGraphBindings(action) {
             action.failures.transport !== 'typed-bounded'
         )
             fail('AR_GRAPH_SCHEMA');
+        // Lot 2, commit 7 (L-7-4) : un succès sans corps n'a ni modèle de
+        // réponse ni résultat ; la sortie vaut `none`.
+        const noResult = action.port.output.kind === 'none';
         const graph = projectActionResultGraph(action.model_graph, [
-            action.transport.response_model_id,
+            ...(noResult ? [] : [action.transport.response_model_id]),
             ...failures
                 .map((entry) => entry.body_model_id)
                 .filter((value) => value !== null),
@@ -645,14 +681,29 @@ export function validateActionGraphBindings(action) {
         if (!isDeepStrictEqual(graph, action.model_graph))
             fail('AR_GRAPH_SCHEMA');
         const models = new Map(graph.map((model) => [model.id, model]));
-        const wire = models.get(action.transport.response_model_id);
-        if (
-            wire?.kind !== 'object' ||
-            wire.additional_properties ||
-            !isDeepStrictEqual(wire.fields, action.response_wire_model.fields)
-        )
-            fail('AR_GRAPH_BINDING');
-        graphEnvelope(action.transport.envelope, wire);
+        if (noResult) {
+            if (
+                action.port.output.model_id !== null ||
+                action.transport.response_media_type !== null ||
+                action.transport.response_model_id !== null ||
+                action.transport.envelope !== null ||
+                action.response_wire_model !== null ||
+                action.result_model !== null
+            )
+                fail('AR_GRAPH_RESULT');
+        } else {
+            const wire = models.get(action.transport.response_model_id);
+            if (
+                wire?.kind !== 'object' ||
+                wire.additional_properties ||
+                !isDeepStrictEqual(
+                    wire.fields,
+                    action.response_wire_model.fields
+                )
+            )
+                fail('AR_GRAPH_BINDING');
+            graphEnvelope(action.transport.envelope, wire);
+        }
         const statuses = new Set();
         for (const response of failures) {
             if (
@@ -687,45 +738,21 @@ export function validateActionGraphBindings(action) {
             graph,
             action.error_presentations
         );
-        const fields = action.result_model.fields;
-        if (
-            !id(action.result_model.id) ||
-            models.has(action.result_model.id) ||
-            fields.length < 1 ||
-            fields.length > 32 ||
-            new Set(fields.map((field) => field.name)).size !== fields.length ||
-            new Set(fields.map((field) => field.source_field)).size !==
-                fields.length
-        )
-            fail('AR_GRAPH_SCHEMA');
-        for (const field of action.port.input.fields) {
+        if (!noResult) {
+            const fields = action.result_model.fields;
             if (
-                field.type?.kind !== 'primitive' ||
-                field.type.name !== 'string' ||
-                field.required !== true ||
-                field.nullable !== false
+                !id(action.result_model.id) ||
+                models.has(action.result_model.id) ||
+                fields.length < 1 ||
+                fields.length > 32 ||
+                new Set(fields.map((field) => field.name)).size !==
+                    fields.length ||
+                new Set(fields.map((field) => field.source_field)).size !==
+                    fields.length
             )
-                fail('AR_GRAPH_UNSUPPORTED');
-            projectActionGraphField(field);
-            if (
-                !Array.isArray(field.validations) ||
-                new Set(field.validations.map((rule) => rule.kind)).size !==
-                    field.validations.length ||
-                !field.validations.some(
-                    (rule) => exact(rule, ['kind']) && rule.kind === 'required'
-                ) ||
-                field.validations.some(
-                    (rule) =>
-                        !(exact(rule, ['kind']) && rule.kind === 'required') &&
-                        !(
-                            exact(rule, ['kind', 'format']) &&
-                            rule.kind === 'format' &&
-                            rule.format === 'email'
-                        )
-                )
-            )
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_SCHEMA');
         }
+        validateCommandInputs(action);
         return [];
     } catch (error) {
         return [

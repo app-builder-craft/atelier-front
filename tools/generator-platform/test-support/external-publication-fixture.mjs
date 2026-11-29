@@ -149,8 +149,11 @@ export function assertProductOnlyImports(files, owned) {
         assert.equal(content.includes(TOOLS_ROOT), false, path);
         assert.doesNotMatch(content, /\/Users\/|\/private\/|https?:\/\//, path);
         if (!path.endsWith('.ts')) continue;
+        // Un mot-clé d'import ne suit jamais un identifiant, un point ni un
+        // guillemet : un champ du contrat nommé `from` (`['from', 'to']`)
+        // n'est pas un spécificateur (lot 2, commit 7).
         for (const [, specifier] of content.matchAll(
-            /(?:from|import)\s*\(?\s*'([^']+)'/g
+            /(?<![\w$.'"])(?:from|import)\s*\(?\s*'([^']+)'/g
         )) {
             if (!specifier.startsWith('.')) {
                 // Une spec publiée est lancée par le vitest installé du

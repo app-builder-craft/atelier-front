@@ -429,6 +429,57 @@
         }
       }
     },
+    "parameterName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+    },
+    "inputField21": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/inputField"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "path_parameter", "validations"],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/fieldName"
+            },
+            "path_parameter": {
+              "$ref": "#/$defs/parameterName"
+            },
+            "validations": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/validation"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "query_parameter", "validations"],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/fieldName"
+            },
+            "query_parameter": {
+              "$ref": "#/$defs/parameterName"
+            },
+            "validations": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/validation"
+              }
+            }
+          }
+        }
+      ]
+    },
     "input21": {
       "type": "object",
       "additionalProperties": false,
@@ -438,7 +489,7 @@
           "type": "array",
           "minItems": 0,
           "items": {
-            "$ref": "#/$defs/inputField"
+            "$ref": "#/$defs/inputField21"
           },
           "maxItems": 32
         }
@@ -484,7 +535,6 @@
         "operation_ref",
         "success_response_status",
         "input",
-        "result_model",
         "execution",
         "request_body",
         "error_presentations"

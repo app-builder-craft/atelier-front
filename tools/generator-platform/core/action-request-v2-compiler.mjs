@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
 
+import {
+    commandParameters,
+    commandRequestGraph,
+    inputTarget,
+    parameterField,
+    typedWireField,
+} from './action-request-command.mjs';
 import { validateActionRequestV2Definition } from './action-request-v2.mjs';
 import {
     parseContractGraph,
@@ -99,7 +106,8 @@ function failureContract(
     execution,
     graphMode = false
 ) {
-    const envelope = successResponse.body.envelope;
+    // Un succès sans corps (lot 2, commit 7) ne déclare aucune enveloppe.
+    const envelope = successResponse.body?.envelope ?? { kind: 'none' };
     const backendDeclared =
         envelope.kind === 'object' || envelope.kind === 'status-object'
             ? {
@@ -182,25 +190,43 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
             candidate.status === definitionAction.success_response_status &&
             candidate.outcome === 'success'
     );
-    if (!response?.body) {
+    // Lot 2, commit 7 (L-7-4) : un succès sans corps n'est admis qu'en mode
+    // graphe, et sans modèle de résultat.
+    const noResult = graphMode && response && !response.body;
+    if (!response?.body && !noResult) {
         fail(`${definitionAction.id} has no selected response body`);
     }
-    const responseWireModel = byId(
-        backendContract.models,
-        response.body.model_id,
-        'response model'
-    );
+    const responseWireModel = noResult
+        ? null
+        : byId(
+              backendContract.models,
+              response.body.model_id,
+              'response model'
+          );
+    // En mode graphe, un champ du corps peut être typé (objet, tableau) ; la
+    // résolution de la commande l'a déjà contrôlé.
     const requestWireFields = requestWireModel.fields.map((field) =>
-        primitiveField(field, 'request wire field')
+        graphMode
+            ? typedWireField(field)
+            : primitiveField(field, 'request wire field')
     );
     const requestWireByName = new Map(
         requestWireFields.map((field) => [field.name, field])
     );
+    const parameters = graphMode
+        ? commandParameters(operation, definitionAction)
+        : [];
     const inputFields = definitionAction.input.fields.map((field) => {
-        const wireField = requestWireByName.get(field.body_field);
+        const target = graphMode
+            ? inputTarget(field)
+            : { kind: 'body_field', name: field.body_field };
+        const wireField =
+            target.kind === 'body_field'
+                ? requestWireByName.get(target.name)
+                : parameterField(parameters, field.name);
         if (!wireField) {
             fail(
-                `${definitionAction.id}.${field.name} has unresolved request field ${field.body_field}`
+                `${definitionAction.id}.${field.name} has unresolved request field ${target.name}`
             );
         }
         return {
@@ -220,7 +246,10 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
     const inputByName = new Map(
         inputFields.map((field) => [field.name, field])
     );
-    const requestFields = definitionAction.input.fields.map((field) => {
+    const bodyFields = definitionAction.input.fields.filter(
+        (field) => field.body_field !== undefined
+    );
+    const requestFields = bodyFields.map((field) => {
         const input = inputByName.get(field.name);
         return {
             name: field.body_field,
@@ -236,7 +265,7 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
                 : {}),
         };
     });
-    const responseWireFields = responseWireModel.fields.map((field) =>
+    const responseWireFields = (responseWireModel?.fields ?? []).map((field) =>
         graphMode
             ? projectActionGraphField(field)
             : primitiveField(field, 'response wire field')
@@ -244,33 +273,40 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
     const responseWireByName = new Map(
         responseWireFields.map((field) => [field.name, field])
     );
-    const resultFields = definitionAction.result_model.fields.map((field) => {
-        const wireField = responseWireByName.get(field.source_field);
-        if (!wireField) {
-            fail(
-                `${definitionAction.id}.${field.name} has unresolved response field ${field.source_field}`
-            );
+    const resultFields = (definitionAction.result_model?.fields ?? []).map(
+        (field) => {
+            const wireField = responseWireByName.get(field.source_field);
+            if (!wireField) {
+                fail(
+                    `${definitionAction.id}.${field.name} has unresolved response field ${field.source_field}`
+                );
+            }
+            return {
+                name: field.name,
+                source_field: field.source_field,
+                type: structuredClone(wireField.type),
+                required: wireField.required,
+                nullable: wireField.nullable,
+            };
         }
-        return {
-            name: field.name,
-            source_field: field.source_field,
-            type: structuredClone(wireField.type),
-            required: wireField.required,
-            nullable: wireField.nullable,
-        };
-    });
+    );
     return {
         id: definitionAction.id,
         description: operation.description,
         port: {
             input: {
-                kind: graphMode && !requestBody ? 'none' : 'object',
+                kind:
+                    graphMode && !requestBody && parameters.length === 0
+                        ? 'none'
+                        : 'object',
                 fields: inputFields,
             },
-            output: {
-                kind: 'result',
-                model_id: definitionAction.result_model.id,
-            },
+            output: noResult
+                ? { kind: 'none', model_id: null }
+                : {
+                      kind: 'result',
+                      model_id: definitionAction.result_model.id,
+                  },
         },
         access: structuredClone(operation.access),
         request_policy: requestPolicy(
@@ -286,25 +322,30 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
             request_media_type: requestBody?.media_types[0] ?? null,
             request_model_id: requestWireModel.id,
             success_response_status: response.status,
-            response_media_type: response.body.media_type,
-            response_model_id: responseWireModel.id,
-            envelope: structuredClone(response.body.envelope),
+            response_media_type: response.body?.media_type ?? null,
+            response_model_id: responseWireModel?.id ?? null,
+            envelope: structuredClone(response.body?.envelope ?? null),
+            ...(parameters.length ? { parameters } : {}),
         },
         request_model: {
             id: requestWireModel.id,
             unknown_fields: 'reject',
             fields: requestFields,
         },
-        response_wire_model: {
-            id: responseWireModel.id,
-            unknown_fields: 'reject',
-            fields: responseWireFields,
-        },
-        result_model: {
-            id: definitionAction.result_model.id,
-            description: definitionAction.result_model.description,
-            fields: resultFields,
-        },
+        response_wire_model: noResult
+            ? null
+            : {
+                  id: responseWireModel.id,
+                  unknown_fields: 'reject',
+                  fields: responseWireFields,
+              },
+        result_model: noResult
+            ? null
+            : {
+                  id: definitionAction.result_model.id,
+                  description: definitionAction.result_model.description,
+                  fields: resultFields,
+              },
         controller: controller(definitionAction.execution),
         failures: failureContract(
             operation,
@@ -318,7 +359,7 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
                   model_graph: projectActionResultGraph(
                       backendContract.models,
                       [
-                          responseWireModel.id,
+                          ...(noResult ? [] : [responseWireModel.id]),
                           ...backendContract.operations
                               .find(
                                   (candidate) => candidate.id === operation.id
@@ -334,6 +375,7 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
                   error_presentations: structuredClone(
                       definitionAction.error_presentations
                   ),
+                  ...commandRequestGraph(backendContract, requestWireModel),
               }
             : {}),
     };
@@ -367,6 +409,12 @@ export function validateActionRequestV2ExecutionModel(model) {
     const seen = new Set();
     for (const [index, action] of (model?.actions ?? []).entries()) {
         const path = `$.actions[${index}]`;
+        // Lot 2, commit 7 : une commande étendue porte des clés qui n'existent
+        // que si elles servent (graphe du corps, paramètres, succès sans corps).
+        const noResult = graphMode && action?.port?.output?.kind === 'none';
+        const noBody = graphMode && action?.request_model?.id === null;
+        const optional = (value, key) =>
+            graphMode && Object.hasOwn(value ?? {}, key) ? [key] : [];
         if (
             !exactKeys(action, [
                 'id',
@@ -381,6 +429,7 @@ export function validateActionRequestV2ExecutionModel(model) {
                 'controller',
                 'failures',
                 ...(graphMode ? ['model_graph', 'error_presentations'] : []),
+                ...optional(action, 'request_graph'),
             ])
         ) {
             errors.push(`${path}: action must use the closed shape`);
@@ -404,18 +453,26 @@ export function validateActionRequestV2ExecutionModel(model) {
                 'response_media_type',
                 'response_model_id',
                 'envelope',
+                ...optional(action.transport, 'parameters'),
             ]) ||
             !exactKeys(action.request_model, [
                 'id',
                 'unknown_fields',
                 'fields',
             ]) ||
-            !exactKeys(action.response_wire_model, [
-                'id',
-                'unknown_fields',
-                'fields',
-            ]) ||
-            !exactKeys(action.result_model, ['id', 'description', 'fields']) ||
+            (noResult
+                ? action.response_wire_model !== null ||
+                  action.result_model !== null
+                : !exactKeys(action.response_wire_model, [
+                      'id',
+                      'unknown_fields',
+                      'fields',
+                  ]) ||
+                  !exactKeys(action.result_model, [
+                      'id',
+                      'description',
+                      'fields',
+                  ])) ||
             !exactKeys(action.failures, [
                 'invalid_input',
                 'invalid_response',
@@ -434,26 +491,25 @@ export function validateActionRequestV2ExecutionModel(model) {
             errors.push(`${path}.transport.method: action requires a mutation`);
         }
         if (
-            (!(
-                graphMode &&
-                action.port?.input?.kind === 'none' &&
-                action.transport?.request_media_type === null
-            ) &&
+            (!(noBody && action.transport?.request_media_type === null) &&
                 action.transport?.request_media_type !== 'application/json') ||
-            action.transport?.response_media_type !== 'application/json'
+            (!(noResult && action.transport?.response_media_type === null) &&
+                action.transport?.response_media_type !== 'application/json')
         ) {
             errors.push(`${path}.transport: only application/json is proven`);
         }
         if (
             action.transport?.request_model_id !== action.request_model?.id ||
             action.transport?.response_model_id !==
-                action.response_wire_model?.id
+                (noResult ? null : action.response_wire_model?.id)
         ) {
             errors.push(`${path}.transport: wire model reference drift`);
         }
         if (
-            action.port?.output?.kind !== 'result' ||
-            action.port?.output?.model_id !== action.result_model?.id
+            noResult
+                ? action.port.output.model_id !== null
+                : action.port?.output?.kind !== 'result' ||
+                  action.port?.output?.model_id !== action.result_model?.id
         ) {
             errors.push(`${path}.port.output: does not match result model`);
         }
@@ -520,8 +576,14 @@ export function validateActionRequestV2ExecutionModel(model) {
             requestNames.add(field.name);
             requestSources.add(field.source_field);
         }
+        // Chaque champ d'entrée va au corps OU à un paramètre (un recouvrement
+        // est refusé, nommé, par `validateActionGraphBindings`).
         if (
-            requestSources.size !== inputFields.size ||
+            requestSources.size +
+                (graphMode
+                    ? (action.transport?.parameters?.length ?? 0)
+                    : 0) !==
+                inputFields.size ||
             action.request_model?.unknown_fields !== 'reject'
         ) {
             errors.push(`${path}.request_model: incomplete strict encoder`);
@@ -573,7 +635,10 @@ export function validateActionRequestV2ExecutionModel(model) {
                 );
             }
         }
-        if (action.response_wire_model?.unknown_fields !== 'reject') {
+        if (
+            !noResult &&
+            action.response_wire_model?.unknown_fields !== 'reject'
+        ) {
             errors.push(
                 `${path}.response_wire_model: decoder must reject unknown fields`
             );

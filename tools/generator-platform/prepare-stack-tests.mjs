@@ -43,6 +43,14 @@ import {
     sessionConsumers,
 } from './test-support/session-consumers.mjs';
 import { renderApplicationWorkspace } from './renderers/application-workspace-renderer.mjs';
+import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
+import { EXTERNAL_COMPOSITION_COMMAND_OPTIONS } from './page-composition-targets.mjs';
+import { sampleCommandInput } from './renderers/angular-page-composition-api.mjs';
+import {
+    COMMAND_ROLES,
+    entityCommandContract,
+    entityCommandDefinitions,
+} from './test-support/session-command-fixture.mjs';
 
 const generatorRoot = dirname(fileURLToPath(import.meta.url));
 const outputRoot = resolve(generatorRoot, '.stack-test-runtime');
@@ -90,6 +98,7 @@ async function runtimeFileHashes(root) {
 // Angular's native test target, separately from the raw-TS Vitest runner used
 // by the other stack fixtures. X5 C2 adds the external-profile read.
 const sessionSpecs = [
+    'action-request-command.spec.ts',
     'action-request-session.spec.ts',
     'application-session-tab.spec.ts',
     'application-session.spec.ts',
@@ -394,6 +403,56 @@ if (target === 'angular') {
                     `export { ${name}Source as ${pascalCase(role)}Source } from '${fromFixture(`${base}/src/${id}.source`)}';`
                 );
             }
+            // Lot 2, commit 7 : commandes sur une entité existante, rendues
+            // comme la publication extérieure les publie (adresse résolue à
+            // l'exécution), au chemin de leur publication.
+            const entityBackend = entityCommandContract(domain);
+            const entityDefinitions = entityCommandDefinitions(
+                entityBackend,
+                domain
+            );
+            const entityCommands = {};
+            for (const role of COMMAND_ROLES) {
+                const model = compileActionRequestV2ExecutionModel({
+                    definition: entityDefinitions[role],
+                    backendContractDocument: entityBackend.document,
+                    backendContractUri: entityBackend.uri,
+                });
+                const [entity] = model.actions;
+                const action = renderAngularActionRequestV2(
+                    model,
+                    {
+                        services: {
+                            [domain + '-service']: {
+                                module: SESSION_MODULE,
+                                token: sessionEndpointToken(
+                                    domain + '-service'
+                                ),
+                            },
+                        },
+                    },
+                    EXTERNAL_COMPOSITION_COMMAND_OPTIONS
+                );
+                const base = actionOutputRoot(domain, entity.id);
+                await writePublished(base, action.files);
+                exported.push(
+                    `export { ${pascalCase(entity.id)}Source as ${pascalCase(role)}EntitySource } from '${fromFixture(`${base}/src/${entity.id}.source`)}';`
+                );
+                entityCommands[role] = {
+                    method: entity.transport.method,
+                    path: entity.transport.path,
+                    status: entity.transport.success_response_status,
+                    parameters: entity.transport.parameters ?? [],
+                    body: entity.request_model.fields.map((field) => ({
+                        wire: field.name,
+                        input: field.source_field,
+                    })),
+                    sample: sampleCommandInput(model),
+                    envelope: entity.transport.envelope,
+                    result: entity.result_model?.fields ?? null,
+                    wire: entity.response_wire_model?.fields ?? null,
+                };
+            }
             // Composition de la pile, sous le dossier de la page du socle
             // (`execution`, propre au banc) : même profondeur vers la session
             // qu'avant le lot 2, donc mêmes spécifieurs.
@@ -441,6 +500,8 @@ if (target === 'angular') {
                     wireResponse: data.wireResponse,
                     commandResult: data.commandResult,
                     enterInput: data.enterInput,
+                    // Lot 2, commit 7 : commandes sur une entité existante.
+                    entityCommands,
                     // Forme de la lecture catalogue (liste ou page, entrée).
                     catalogueRead: catalogueRead(data),
                     // Chemins déclarés par le contrat du fixture (source unique).

@@ -177,8 +177,16 @@ async function materializeAngularTarget(
         'src/validation.ts': 'input-validator',
     };
     for (const path of Object.keys(files)) {
-        if (path.startsWith('src/response.') && path.endsWith('.types.ts'))
+        // Lot 2, commit 7 : types des modèles du corps et fonctions pures de
+        // la requête d'une commande étendue.
+        if (
+            (path.startsWith('src/response.') ||
+                path.startsWith('src/request.')) &&
+            path.endsWith('.types.ts')
+        )
             bindings[path] = 'domain-model';
+        else if (path === `src/${rendered.actionId}.request.ts`)
+            bindings[path] = 'integration-client';
         else if (
             path === 'src/response-runtime.ts' ||
             path.startsWith('src/response.')

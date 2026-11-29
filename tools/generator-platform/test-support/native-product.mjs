@@ -4,7 +4,14 @@
 // dépendances LIÉES depuis l'atelier (comme T13, aucune installation). Nx
 // tourne sans démon, ses données sous le produit.
 import { execFile } from 'node:child_process';
-import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import {
+    mkdir,
+    readdir,
+    readFile,
+    rm,
+    symlink,
+    writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -22,7 +29,13 @@ export const run = promisify(execFile);
 
 // Produit fictif d'un profil : l'espace, l'appli `app` (à session en
 // Angular) et une seconde appli `other` du même profil, sans session.
-export async function nativeProduct(t, profile) {
+// `domain` : le domaine de la fixture de session de `app` (lot 2, commit 7 :
+// les commandes rendues de chaque domaine visent sa session).
+export async function nativeProduct(
+    t,
+    profile,
+    { domain = 'observatory' } = {}
+) {
     const root = join(await fixtureParent(t), profile);
     await mkdir(root);
     const source = JSON.parse(await readFile(join(TOOLS_ROOT, 'package.json')));
@@ -58,8 +71,11 @@ export async function nativeProduct(t, profile) {
               })),
           };
     const session = angular
-        ? await createApplicationSessionFixture({ domain: 'observatory' })
+        ? await createApplicationSessionFixture({ domain })
         : undefined;
+    // Le dossier temporaire de la fixture n'est plus lu après le rendu.
+    if (session)
+        t.after(() => rm(session.root, { recursive: true, force: true }));
     const render = angular ? renderAngularPwaShell : renderReactSpaShell;
     for (const [appName, design] of [
         ['app', session?.design ?? plain],

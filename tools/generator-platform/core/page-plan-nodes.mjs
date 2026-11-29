@@ -74,7 +74,28 @@ function actionCapabilities(action) {
                   ...(action.port.input.kind === 'none'
                       ? ['action.body.none@1']
                       : []),
+                  ...commandCapabilities(action),
               ]
+            : []),
+    ];
+}
+
+// Lot 2, commit 7 : ce qu'une commande sur une entité existante exige de sa
+// composition, chaque capacité seulement si elle sert (paramètres de chemin
+// ou de requête, succès sans corps, entrée typée au-delà du texte requis).
+function commandCapabilities(action) {
+    return [
+        ...(action.transport.parameters ? ['action.parameters@1'] : []),
+        ...(action.port.output.kind === 'none' ? ['action.result.none@1'] : []),
+        ...(action.port.input.fields.some(
+            (field) =>
+                field.type.kind !== 'primitive' ||
+                field.type.name !== 'string' ||
+                !field.required ||
+                field.nullable ||
+                field.allowed_values !== undefined
+        )
+            ? ['action.typed-input@1']
             : []),
     ];
 }
@@ -151,11 +172,13 @@ export function compileQueryNode(load, resolved, page, pageContract) {
     };
 }
 
+// Lot 2, commit 7 : `number` est le primitif du contrat (`typeRef`) ;
+// `decimal` n'en est pas un.
 const CONTROL_TYPES = {
     text: new Set(['string', 'uuid']),
     'multiline-text': new Set(['string']),
     password: new Set(['string']),
-    number: new Set(['decimal', 'integer']),
+    number: new Set(['decimal', 'integer', 'number']),
     date: new Set(['date', 'datetime']),
     select: new Set(['string', 'uuid']),
     toggle: new Set(['boolean']),
@@ -169,6 +192,64 @@ function assertControlType(control, field, nodeId) {
         );
     if (field.required && !control.required)
         fail(`${nodeId} required input ${field.name} needs a required control`);
+}
+
+// Liaisons des paramètres d'une commande (lot 2, commit 7) : chaque paramètre
+// lié par le modèle (`transport.parameters`) et requis l'est par exactement
+// un contrôle, de type compatible ; un paramètre inconnu ou lié deux fois :
+// refus nommé.
+function commandParameterBindings(action, operation, bindings, controls) {
+    const parameters = operation.transport.parameters ?? [];
+    const seen = new Set();
+    for (const binding of bindings) {
+        const place = binding.target_kind.replace('-parameter', '');
+        const key = `${place}:${binding.target_name}`;
+        if (seen.has(key)) fail(`${action.id} duplicates parameter ${key}`);
+        seen.add(key);
+        if (
+            !parameters.some(
+                (parameter) =>
+                    parameter.in === place &&
+                    parameter.name === binding.target_name
+            )
+        )
+            fail(`${action.id} binds unknown parameter ${key}`);
+    }
+    return parameters.flatMap((parameter) => {
+        const binding = bindings.find(
+            (candidate) =>
+                candidate.target_kind === `${parameter.in}-parameter` &&
+                candidate.target_name === parameter.name
+        );
+        if (!binding) {
+            if (parameter.required)
+                fail(
+                    `${action.id} is missing required parameter ${parameter.in}:${parameter.name}`
+                );
+            return [];
+        }
+        const control = controls.get(binding.control_id);
+        if (!control)
+            fail(
+                `${action.id} references unknown control ${binding.control_id}`
+            );
+        const inputField = operation.port.input.fields.find(
+            (field) => field.name === parameter.source_field
+        );
+        assertControlType(control, inputField, action.id);
+        return [
+            {
+                input_field: inputField.name,
+                source: { kind: 'control', ref: control.id },
+                target: {
+                    kind: 'backend-parameter',
+                    in: parameter.in,
+                    name: parameter.name,
+                },
+                type: structuredClone(inputField.type),
+            },
+        ];
+    });
 }
 
 export function compileCommandNode(
@@ -185,7 +266,21 @@ export function compileCommandNode(
         page.controls.map((control) => [control.id, control])
     );
     const declared = new Map();
+    const parameterBindings = [];
     for (const binding of action.input_bindings) {
+        // Lot 2, commit 7 (L-7-6) : un paramètre de chemin ou de requête se
+        // lie depuis un contrôle ; un en-tête reste refusé, nommé.
+        if (
+            binding.target_kind === 'path-parameter' ||
+            binding.target_kind === 'query-parameter'
+        ) {
+            parameterBindings.push(binding);
+            continue;
+        }
+        if (binding.target_kind === 'header-parameter')
+            fail(
+                `${action.id} cannot bind header parameter ${binding.target_name}: header parameters are not supported`
+            );
         if (binding.target_kind !== 'body-field')
             fail(
                 `${action.id} only supports body-field bindings in action-request v2`
@@ -194,6 +289,12 @@ export function compileCommandNode(
             fail(`${action.id} duplicates body field ${binding.target_name}`);
         declared.set(binding.target_name, binding);
     }
+    const parameterInputs = commandParameterBindings(
+        action,
+        operation,
+        parameterBindings,
+        controls
+    );
     const inputBindings = operation.request_model.fields.map((requestField) => {
         const binding = declared.get(requestField.name);
         if (requestField.required && !binding)
@@ -247,7 +348,7 @@ export function compileCommandNode(
         operation_ref: structuredClone(action.operation_ref),
         scope: 'page',
         trigger: 'user',
-        input_bindings: inputBindings.filter(Boolean),
+        input_bindings: [...inputBindings.filter(Boolean), ...parameterInputs],
         state: {
             initial: operation.controller.initial_state,
             values: [...operation.controller.states],
