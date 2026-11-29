@@ -232,7 +232,9 @@ test('N10 : état ambigu (arbre échangé ou fichier basculé retouché, arbre s
                         kind: 'orphan',
                     });
                     return true;
-                }
+                },
+                // Aucun rejet : l'échec nomme aussi sa cause.
+                `témoin sans journal refusé : ${witness}`
             );
             assert.deepEqual(
                 ownedSnapshot(await snapshotTree(fixture.parent)),
