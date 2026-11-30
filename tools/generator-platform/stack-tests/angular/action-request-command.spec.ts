@@ -21,7 +21,18 @@ interface Failure {
     readonly diagnostic: { readonly kind: string; readonly status: number };
 }
 type Runtime = typeof observatory | typeof equipment;
-type Command = Runtime['fixture']['entityCommands']['modify'];
+// Ce que lit `expectedUrl`, commun aux quatre commandes : leurs types
+// littéraux (`as const`) diffèrent par la méthode, le statut et le n-uplet
+// des paramètres, donc aucun n'est assignable au type d'un autre (TS2345 en
+// CI, run 46324775506, quand le paramètre était typé sur « modifier »).
+interface CommandAddress {
+    readonly path: string;
+    readonly parameters: readonly {
+        readonly name: string;
+        readonly in: string;
+        readonly source_field: string;
+    }[];
+}
 
 const runtimes: readonly Runtime[] = [observatory, equipment];
 
@@ -41,7 +52,7 @@ function sourceToken(
 // Adresse attendue : le gabarit du contrat, chaque segment lié encodé.
 function expectedUrl(
     runtime: Runtime,
-    command: Command,
+    command: CommandAddress,
     input: Readonly<Record<string, unknown>>
 ): string {
     let path: string = command.path;
