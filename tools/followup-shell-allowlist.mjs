@@ -14,12 +14,24 @@
 // `function`, affectation d'une variable en majuscules (`BASH_ENV=…`),
 // commande dont le nom n'est pas littéral (`$x`, `"gh"`, `g\h`).
 //
+// Définitions de variables, liste FERMÉE : `nom=…` et la variable d'un `for`
+// sont les seules façons de définir une variable, avec les mêmes règles (une
+// cible de redirection ne vient que de la forme admise de `body=`). `printf`
+// n'admet aucune option (`-v` définit une variable) et son format est
+// littéral. `${…}` n'admet que `${nom}` et `${nom:-texte littéral}` : `@P`
+// (expansion d'invite, qui exécute une substitution de commande), `!`
+// (indirection), `/`, `#`, `%`, `:=`, `[…]`… sont refusés.
+//
 // Retourne `{ errors, commands }`. Une commande est son premier mot ; pour
 // `gh`, ses trois premiers mots (`gh issue create`).
 
 const CONTINUE = new Set(['if', 'then', 'elif', 'else', 'do', '!']);
 const ENDERS = new Set(['fi', 'done']);
 const SEPARATOR_END = /[ \t\n;&|()<>]/;
+// Seules formes de `${…}` admises : `${nom}` et `${nom:-texte}`, le texte
+// n'ayant ni `$`, ni accent grave, ni `\`, ni guillemet, ni parenthèse, ni
+// accolade (utilisé : `${SINCE:-plus de 36}`).
+const BRACED = /^\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^$`\\{}()'"\n]*)?\}/;
 
 class Scanner {
     constructor(source) {
@@ -32,6 +44,28 @@ class Scanner {
 
     fail(message) {
         if (!this.errors.includes(message)) this.errors.push(message);
+    }
+
+    // Définition de variable (`nom=…` ou variable d'un `for`).
+    defined(assignment) {
+        if (!/^[a-z_][a-z0-9_]*=/.test(assignment))
+            this.fail(
+                `affectation d'une variable en majuscules (${assignment.split('=')[0]})`
+            );
+        this.assignments.push(assignment);
+    }
+
+    // `${…}` en `start` : accepté seulement s'il a une forme de BRACED.
+    // Retourne l'index de l'accolade fermante (ou de la fin du texte).
+    braced(source, start) {
+        const match = BRACED.exec(source.slice(start));
+        if (match) return start + match[0].length - 1;
+        const close = source.indexOf('}', start + 2);
+        const end = close === -1 ? source.length - 1 : close;
+        this.fail(
+            `expansion \${…} hors forme (${source.slice(start, Math.min(end + 1, start + 40))})`
+        );
+        return end;
     }
 
     // Contenu d'une chaîne entre guillemets, d'un `${…}` ou d'un document ici
@@ -54,7 +88,7 @@ class Scanner {
                 }
                 i = this.list(source, i + 2, true);
             } else if (char === '$' && source[i + 1] === '{') {
-                i = this.text(source, i + 2, '}') + 1;
+                i = this.braced(source, i) + 1;
             } else {
                 i++;
             }
@@ -68,7 +102,7 @@ class Scanner {
     list(source, start, inSub) {
         let i = start;
         let expect = true;
-        let header = false;
+        let header = 0; // 1 : variable du `for` attendue, 2 : liste du `for`
         let redirect = false; // sinon l'opérateur de redirection en attente
         let word = null;
         let current = null;
@@ -92,14 +126,17 @@ class Scanner {
                 redirect = false;
                 return;
             }
+            if (header === 1) {
+                header = 2;
+                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(done.raw) || !done.plain)
+                    this.fail(`variable de boucle for invalide (${done.raw})`);
+                else this.defined(`${done.raw}=(variable de boucle for)`);
+                return;
+            }
             if (header) return;
             if (expect) {
                 if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(done.raw)) {
-                    if (!/^[a-z_][a-z0-9_]*=/.test(done.raw))
-                        this.fail(
-                            `affectation d'une variable en majuscules (${done.raw.split('=')[0]})`
-                        );
-                    this.assignments.push(done.raw);
+                    this.defined(done.raw);
                     return;
                 }
                 if (done.plain && CONTINUE.has(done.raw)) return;
@@ -108,7 +145,7 @@ class Scanner {
                     return;
                 }
                 if (done.plain && done.raw === 'for') {
-                    header = true;
+                    header = 1;
                     expect = false;
                     return;
                 }
@@ -122,12 +159,23 @@ class Scanner {
             }
             if (current?.[0] === 'gh' && current.length < 3)
                 current.push(done.raw);
+            else if (current?.[0] === 'printf' && current.length === 1) {
+                // Le premier argument de `printf` est son format : un `-…`
+                // (`-v nom` définit une variable) ou un `$…` (qui peut valoir
+                // `-v`) y est refusé, après retrait des guillemets.
+                const value = done.raw.replace(/['"\\]/g, '');
+                if (value.startsWith('-'))
+                    this.fail(`printf : aucune option admise (${done.raw})`);
+                else if (value.startsWith('$') || value === '')
+                    this.fail(`printf : format non littéral (${done.raw})`);
+                current.push(done.raw);
+            }
         };
         const separator = () => {
             endWord();
             flush();
             redirect = false;
-            header = false;
+            header = 0;
             expect = true;
         };
         const append = (text, plain) => {
@@ -259,7 +307,7 @@ class Scanner {
                     append(source.slice(i, end), false);
                     i = end;
                 } else if (next === '{') {
-                    const end = this.text(source, i + 2, '}');
+                    const end = this.braced(source, i);
                     append(source.slice(i, end + 1), false);
                     i = end + 1;
                 } else {
@@ -343,6 +391,10 @@ const ISSUE_FOLLOWUP_COMMANDS = new Set([
     'cat',
     '[[',
 ]);
+export const issueFollowupShellErrors = (run) =>
+    shellAllowlistErrors(run, ISSUE_FOLLOWUP_COMMANDS, {
+        redirects: new Set(['> "$body"']),
+    });
 export function issueFollowupAllowed(followup) {
     const step = followup?.steps?.[0];
     if (
@@ -365,9 +417,7 @@ export function issueFollowupAllowed(followup) {
         return false;
     const found = shellCommandSet(step.run);
     return (
-        shellAllowlistErrors(step.run, ISSUE_FOLLOWUP_COMMANDS, {
-            redirects: new Set(['> "$body"']),
-        }).length === 0 &&
+        issueFollowupShellErrors(step.run).length === 0 &&
         ['list', 'create', 'edit'].every((verb) =>
             found.has(`gh issue ${verb}`)
         )

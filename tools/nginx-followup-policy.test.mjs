@@ -75,6 +75,11 @@ test('nginx : le suivi écrit seul, seulement issues, depuis main, deux étapes 
         (w) => (w.jobs.followup.permissions.contents = 'write'),
         (w) => (w.jobs.followup.permissions['pull-requests'] = 'write'),
         (w) => (w.jobs.followup.permissions.actions = 'write'),
+        // Le job qui écrit tourne sur le runner hébergé épinglé, jamais ailleurs.
+        (w) => (w.jobs.followup['runs-on'] = 'self-hosted'),
+        (w) => (w.jobs.followup['runs-on'] = 'ubuntu-latest'),
+        (w) => (w.jobs.followup['runs-on'] = ['ubuntu-24.04', 'self-hosted']),
+        (w) => delete w.jobs.followup['runs-on'],
         (w) => (w.jobs.followup.if = 'always()'),
         (w) => (w.jobs.followup.if = 'failure()'),
         // `always()` ouvre une issue sur une annulation manuelle : `!cancelled()`.
@@ -161,6 +166,7 @@ test('nginx : le suivi écrit seul, seulement issues, depuis main, deux étapes 
         (w) => (w.jobs.followup.permissions.actions = 'write'),
         (w) => delete w.jobs.followup.permissions,
         (w) => (w.jobs.followup.permissions = { issues: 'read' }),
+        (w) => (w.jobs.followup['runs-on'] = 'self-hosted'),
     ]) {
         const bad = structuredClone(real);
         mutate(bad);
@@ -329,6 +335,58 @@ test('nginx : liste blanche du job qui écrit, tous les mutants de A et de B son
         (w) => delete w.jobs.freshness.outputs.since,
         'sortie since retirée'
     );
+});
+
+// Définitions de variables : liste FERMÉE (`for`, `printf -v`, `${…}`). Chaque
+// forme fautive est refusée avec son message exact, dans les deux étapes, par
+// la garde du suivi ET par la CLI (checkWorkflows) ; les témoins restent admis.
+const VARIABLE_FORMS = [
+    [
+        'for body in "$GITHUB_ENV"; do\n  printf \'BASH_ENV=/x\\n\' > "$body"\ndone',
+        'affectation de body hors forme (body=(variable de boucle for))',
+    ],
+    [
+        'for BASH_ENV in a; do\n  test -n x\ndone',
+        "affectation d'une variable en majuscules (BASH_ENV)",
+    ],
+    [
+        'printf -v body \'%s\' "$GITHUB_ENV"\nprintf x > "$body"',
+        'printf : aucune option admise (-v)',
+    ],
+    ['printf $f body x', 'printf : format non littéral ($f)'],
+    ['test -n "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
+    ['test -n ${!x}', 'expansion ${…} hors forme (${!x})'],
+    ['test -n ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
+];
+const VARIABLE_WITNESSES = [
+    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
+    'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
+];
+
+test('nginx : définitions de variables fermées (for, printf -v, ${…}), message exact dans les deux consommateurs', () => {
+    const real = workflow();
+    const roles = ['suivi (ouvrir)', 'suivi (fermer)'];
+    for (const step of [0, 1]) {
+        for (const [script, message] of VARIABLE_FORMS) {
+            const bad = structuredClone(real);
+            bad.jobs.followup.steps[step].run += `\n${script}`;
+            assert.deepEqual(
+                nginxFollowupErrors(bad),
+                [`${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : ${message}`],
+                `garde, étape ${step} : ${script}`
+            );
+            assert.ok(
+                check(bad).some((error) => error.includes(message)),
+                `checkWorkflows, étape ${step} : ${script}`
+            );
+        }
+        for (const script of VARIABLE_WITNESSES) {
+            const fine = structuredClone(real);
+            fine.jobs.followup.steps[step].run += `\n${script}`;
+            assert.deepEqual(nginxFollowupErrors(fine), [], script);
+            assert.deepEqual(check(fine), [], script);
+        }
+    }
 });
 
 // --- Évaluateur témoin des conditions `if` (grammaire restreinte de ce

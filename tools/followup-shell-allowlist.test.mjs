@@ -11,6 +11,7 @@ import { parse as parseYaml } from 'yaml';
 import { nxFollowupErrors } from './check-workflow-privileges.mjs';
 import {
     hasExactKeys,
+    issueFollowupShellErrors,
     shellAllowlistErrors,
     shellCommands,
 } from './followup-shell-allowlist.mjs';
@@ -159,6 +160,96 @@ test('nx-migrations : la garde du suivi est une liste blanche (X1 à X5, mutants
                 .join('\n')),
         'les chaînes `gh issue …` en commentaire ne valent pas des commandes'
     );
+});
+
+// Définitions de variables : liste FERMÉE. Chaque forme fautive est refusée
+// avec son message exact, par la liste blanche seule ET par le consommateur
+// nx-migrations (`issueFollowupErrors`, via la même garde de shell).
+const VARIABLE_FORMS = [
+    [
+        'for body in "$GITHUB_ENV"; do\n  printf \'BASH_ENV=/x\\n\' > "$body"\ndone',
+        'affectation de body hors forme (body=(variable de boucle for))',
+    ],
+    [
+        'for BASH_ENV in a; do\n  test -n x\ndone',
+        "affectation d'une variable en majuscules (BASH_ENV)",
+    ],
+    [
+        'for "n" in a; do\n  test -n x\ndone',
+        'variable de boucle for invalide ("n")',
+    ],
+    [
+        'printf -v body \'%s\' "$GITHUB_ENV"\nprintf x > "$body"',
+        'printf : aucune option admise (-v)',
+    ],
+    ['printf "-v" body x', 'printf : aucune option admise ("-v")'],
+    ['printf $f body x', 'printf : format non littéral ($f)'],
+    ['test -n "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
+    ['test -n ${!x}', 'expansion ${…} hors forme (${!x})'],
+    ['test -n ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
+    ['test -n ${x:=y}', 'expansion ${…} hors forme (${x:=y})'],
+    ['test -n ${x#a}', 'expansion ${…} hors forme (${x#a})'],
+    ['test -n ${x:-$(id)}', 'expansion ${…} hors forme (${x:-$(id)})'],
+    ['test -n <<EOF\n${x@P}\nEOF', 'expansion ${…} hors forme (${x@P})'],
+];
+const VARIABLE_WITNESSES = [
+    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
+    'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
+    'printf \'%s\\n\' "$x" > "$body"',
+    'printf "%s" "$x"',
+];
+
+test('liste blanche : définitions de variables fermées (for, printf -v, ${…}), refus au message exact', () => {
+    for (const [script, message] of VARIABLE_FORMS) {
+        assert.deepEqual(
+            shellAllowlistErrors(script, ALLOWED, {
+                redirects: new Set(['> "$body"']),
+            }),
+            [message],
+            script
+        );
+        assert.deepEqual(issueFollowupShellErrors(script), [message], script);
+    }
+    for (const script of VARIABLE_WITNESSES)
+        assert.deepEqual(
+            shellAllowlistErrors(script, ALLOWED, {
+                redirects: new Set(['> "$body"']),
+            }),
+            [],
+            script
+        );
+});
+
+test('nx-migrations : définitions de variables fermées dans issueFollowupErrors (nxFollowupErrors)', () => {
+    const followup = parseYaml(
+        readFileSync(
+            new URL('../.github/workflows/nx-migrations.yml', import.meta.url),
+            'utf8'
+        )
+    ).jobs.followup;
+    const errors = (script) => {
+        const copy = structuredClone(followup);
+        copy.steps[0].run += `\n${script}`;
+        return nxFollowupErrors(copy, followup.if);
+    };
+    assert.deepEqual(errors('test -n "$TARGET"'), []);
+    for (const [script, message] of VARIABLE_FORMS) {
+        assert.ok(
+            errors(script).includes(
+                'suivi : code candidat ou absence de déduplication'
+            ),
+            script
+        );
+        const copy = structuredClone(followup);
+        copy.steps[0].run += `\n${script}`;
+        assert.deepEqual(
+            issueFollowupShellErrors(copy.steps[0].run),
+            [message],
+            script
+        );
+    }
+    for (const script of VARIABLE_WITNESSES)
+        assert.deepEqual(errors(script), [], script);
 });
 
 test('hasExactKeys : ensemble exact des clés, sans ordre', () => {
