@@ -298,10 +298,7 @@ export function shellCommands(script) {
 export function shellAllowlistErrors(
     script,
     allowed,
-    {
-        redirects = new Set(),
-        body = /^body=\"\$RUNNER_TEMP\/[a-z-]+\.md\"$/,
-    } = {}
+    { redirects = new Set(), body = /^body="\$RUNNER_TEMP\/[a-z-]+\.md"$/ } = {}
 ) {
     const found = shellCommands(script);
     const errors = [...found.errors];
