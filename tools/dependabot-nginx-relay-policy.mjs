@@ -7,23 +7,41 @@
 // couvre que du lundi au vendredi, doc « Dependabot options reference »).
 //
 // Délai de réserve : sans clé `cooldown`, Dependabot applique 3 jours par
-// défaut, et chaque republication du tag les remet à zéro (journaux d'af du 21
-// au 28/11/2026 : « Skipping tag 1.31-alpine due to cooldown period »). La
+// défaut, et chaque republication du tag les remet à zéro (journaux d'af des 21,
+// 22, 24, 25, 26, 27 et 28/11/2026 : « Skipping tag 1.31-alpine due to
+// cooldown period » ; Dependabot n'a ouvert que la PR #41, le 23/11). La
 // décision du propriétaire (2026-11-30) est 0 jour pour nginx : l'entrée DOIT
 // porter exactement `cooldown: { default-days: 0 }`, et rien d'autre (une clé
 // `include`, `exclude` ou `semver-*` changerait l'ensemble concerné).
-// Source unique : le contrôle de fraîcheur (check-nginx-digest.mjs) lit sa
-// tolérance dans cette même clé, par `nginxCooldownDays`.
+// Forme : la garde lit aussi le TEXTE du scalaire (nginxCooldownSourceErrors) et
+// exige `0` brut ; `0.0`, `0e0`, `0o0`... sont refusés.
+// Tolérance du contrôle de fraîcheur : constante unique de
+// nginx-relay-constants.mjs (cadence quotidienne de Dependabot + retard des
+// runs planifiés), valable parce que la garde impose ici un cron quotidien et
+// un délai de 0 jour. Le contrôle ne lit plus ce fichier à l'exécution.
 //
 // Le workflow de fraîcheur (le chien de garde quotidien) passe au moins
-// NGINX_FRESHNESS_DELAY_MINUTES après Dependabot, pour que la PR précède
-// l'issue. Avec un délai de 0 jour, la PR existe dès le passage de Dependabot ;
-// cette marge n'est donc plus un délai de réserve, seulement l'ordre PR puis
-// alerte.
+// NGINX_FRESHNESS_DELAY_MINUTES après Dependabot. Cette marge n'évite PAS une
+// alerte avant la PR : une republication entre le passage de Dependabot et le
+// run est « en attente » (code 3, ni issue ni fermeture) pendant
+// NGINX_PENDING_HOURS, ou tant qu'une PR ouverte touche le dossier du harnais.
 //
 // Module séparé de check-dependabot-policy.mjs, qui le réexporte, pour garder
 // celui-ci sous le plafond de lignes de check-file-weight.mjs.
-export const NGINX_RELAY_DIRECTORY = '/tools/generator-platform/nginx-harness';
+import {
+    NGINX_DEPENDABOT_CADENCE_HOURS,
+    NGINX_PENDING_HOURS,
+    NGINX_RELAY_DIRECTORY,
+    NGINX_SCHEDULE_LAG_HOURS,
+} from './nginx-relay-constants.mjs';
+import { nginxCooldownSourceErrors } from './dependabot-nginx-cooldown-source.mjs';
+
+export {
+    NGINX_DEPENDABOT_CADENCE_HOURS,
+    NGINX_PENDING_HOURS,
+    NGINX_RELAY_DIRECTORY,
+    NGINX_SCHEDULE_LAG_HOURS,
+};
 export const NGINX_RELAY_GROUP = 'nginx-relay';
 export const NGINX_FRESHNESS_DELAY_MINUTES = 120;
 export const NGINX_COOLDOWN_DAYS = 0;
@@ -61,7 +79,9 @@ export function nginxCooldownDays(config) {
     return Number.isInteger(days) && days >= 0 ? days : null;
 }
 
-export function nginxRelayPolicyErrors(config, freshnessWorkflow) {
+// `source` : texte brut de dependabot.yml (la CLI le fournit toujours) ; il sert
+// à exiger le scalaire brut `0`, que l'analyse en objet ne peut pas voir.
+export function nginxRelayPolicyErrors(config, freshnessWorkflow, source) {
     const entries = relayEntries(config);
     if (entries.length !== 1)
         return [
@@ -87,6 +107,8 @@ export function nginxRelayPolicyErrors(config, freshnessWorkflow) {
         errors.push(
             `'${NGINX_RELAY_DIRECTORY}' : cooldown attendu { default-days: ${NGINX_COOLDOWN_DAYS} } dans cette entrée, sans autre clé ; trouvé ${JSON.stringify(entries[0].cooldown ?? null)} (sans cette clé, Dependabot applique 3 jours par défaut et ne propose jamais la mise à jour tant que le tag est republié plus vite)`
         );
+    if (typeof source === 'string')
+        errors.push(...nginxCooldownSourceErrors(source));
     const crons =
         freshnessWorkflow?.on?.schedule ?? freshnessWorkflow?.true?.schedule;
     const freshnessAt =

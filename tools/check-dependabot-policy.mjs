@@ -626,10 +626,13 @@ function ignoredDependencyPolicyErrors(config, pkg, lock, workflow) {
 
 function main() {
     let config;
+    let configSource;
     try {
-        config = parseYaml(
-            readFileSync(join(ROOT, '.github/dependabot.yml'), 'utf8')
+        configSource = readFileSync(
+            join(ROOT, '.github/dependabot.yml'),
+            'utf8'
         );
+        config = parseYaml(configSource);
     } catch (error) {
         console.error(`✖ .github/dependabot.yml invalide : ${error.message}`);
         process.exit(2);
@@ -675,7 +678,7 @@ function main() {
         ...dependabotPolicyErrors(config, pkg, lock),
         ...ignoredDependencyPolicyErrors(config, pkg, lock, migrationWorkflow),
         ...securityResolutionPolicyErrors(pkg, lock),
-        ...nginxRelayPolicyErrors(config, freshnessWorkflow),
+        ...nginxRelayPolicyErrors(config, freshnessWorkflow, configSource),
         ...assigneePolicyErrors(config),
     ];
 

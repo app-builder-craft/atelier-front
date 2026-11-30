@@ -5,13 +5,21 @@ name: Fraîcheur de l'image nginx du relais
 # à celle que le registre publie pour son tag. Il ne tourne jamais dans la CI
 # des PR : une republication par Docker Hub ne rougit plus main ni les PR.
 # Dependabot (écosystème docker, `.github/dependabot.yml`) ouvre lui-même la
-# PR de mise à jour chaque jour à heure fixe, avec un délai de réserve de
+# PR de mise à jour chaque jour à 05:00 UTC, avec un délai de réserve de
 # 0 jour pour nginx (`cooldown`, décision du propriétaire du 2026-11-30 ; sans
 # cette clé, Dependabot attend 3 jours depuis la dernière republication, donc
-# ne propose rien tant que le tag est republié plus vite). Ce workflow passe au
-# moins deux heures après lui (garde : check-dependabot-policy.mjs,
-# nginxRelayPolicyErrors), pour qu'un même jour donne d'abord la PR, puis
-# seulement l'issue. Sa tolérance dérive de la même clé `cooldown`.
+# ne propose rien tant que le tag est republié plus vite).
+#
+# Trois états, pas deux. Ce workflow passe après Dependabot (garde :
+# check-dependabot-policy.mjs, nginxRelayPolicyErrors) mais avec 8 à 12 h de
+# retard réel : une republication entre le passage de Dependabot et ce run n'a
+# PAS encore sa PR. Le contrôle distingue donc 0 (à jour), 3 (EN ATTENTE :
+# republication de moins de 24 h + 12 h, `tag_last_pushed`, ou une PR ouverte
+# touche déjà le dossier du harnais ; job vert, ni issue ni fermeture) et 1
+# (périmé au-delà, sans PR). Les 36 h sont une constante, cohérente avec le
+# cron quotidien et le délai de 0 jour que la garde exige
+# (tools/nginx-relay-constants.mjs). Le contrôle ne lit plus `dependabot.yml`
+# et n'installe aucune dépendance.
 #
 # Limite assumée : il compare l'empreinte à celle du TAG. Un tag qui n'est plus
 # republié (branche nginx arrivée en fin de vie, par exemple `1.29-alpine`,
@@ -21,7 +29,9 @@ name: Fraîcheur de l'image nginx du relais
 #
 # Suivi : une issue unique, ouverte ou actualisée quand le contrôle est rouge
 # (code 1 : périmé, code 2 : vérification impossible), FERMÉE quand un run
-# PLANIFIÉ sur main est vert. Un code 2 n'est jamais fermé comme « à jour ».
+# PLANIFIÉ sur main est vert à code 0. Un code 2 n'est jamais fermé comme « à
+# jour », un code 3 ne touche à rien. Le job qui écrit est sous liste blanche
+# (tools/nginx-followup-policy.mjs).
 on:
   schedule:
     - cron: '17 8 * * *'
@@ -41,11 +51,15 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     # `code` : issue du contrôle (0 à jour, 1 périmé, 2 vérification
-    # impossible), écrite par le script AVANT la fin de l'étape. Absente si le
-    # script n'a pas pu s'exécuter : le suivi la lit comme un échec.
+    # impossible, 3 en attente), écrite par le script AVANT la fin de l'étape.
+    # `since` : heures écoulées depuis la republication, quand elle est lue.
+    # Absentes si le script n'a pas pu s'exécuter : le suivi lit l'absence de
+    # `code` comme un échec.
     outputs:
       code: ${{ steps.check.outputs.code }}
+      since: ${{ steps.check.outputs.since }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,62 +72,53 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - name: Verify bun runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
-          test "$(bun --version)" = "$expected"
-      # Le contrôle lit `cooldown.default-days` dans .github/dependabot.yml
-      # (paquet `yaml`) : sa tolérance n'est écrite nulle part ailleurs.
-      - name: Installer depuis le verrou
-        run: bun install --frozen-lockfile
-      # Appel de sa définition package.json (`check:nginx-digest`).
+      # Appel de sa définition package.json (`check:nginx-digest`), sans
+      # installation : le contrôle n'importe que des modules Node natifs. Le
+      # jeton (lecture des PR ouvertes) n'est lu que pour ce contrôle.
       - name: Empreinte épinglée contre son tag au registre
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node tools/generator-platform/check-nginx-digest.mjs
 
   followup:
     name: Issue unique de suivi (main seulement)
     needs: [freshness]
-    if: github.ref == 'refs/heads/main' && always()
+    if: github.ref == 'refs/heads/main' && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       issues: write
     steps:
       - name: Ouvrir ou actualiser une seule issue
-        if: needs.freshness.result != 'success' || needs.freshness.outputs.code != '0'
+        if: needs.freshness.result != 'success' || (needs.freshness.outputs.code != '0' && needs.freshness.outputs.code != '3')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           CODE: ${{ needs.freshness.outputs.code }}
+          SINCE: ${{ needs.freshness.outputs.since }}
         run: |
           title="nginx du relais : empreinte épinglée à rafraîchir"
           issues="$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title nginx empreinte" --limit 100 --json number,title,state)"
           matches="$(printf '%s' "$issues" | jq --arg title "$title" '[.[] | select(.title == $title)] | sort_by(.number)')"
           count="$(printf '%s' "$matches" | jq length)"
           if test "$CODE" = 1; then
-            cause="ATELIER_NGINX_DIGEST_STALE : l'empreinte épinglée n'est plus celle du tag au registre."
+            cause="ATELIER_NGINX_DIGEST_STALE : l'empreinte épinglée n'est plus celle du tag au registre, republié il y a ${SINCE:-plus de 36} h. Dependabot n'a proposé aucune PR depuis ${SINCE:-plus de 36} h : vérifier son journal (Insights, Dependency graph, Dependabot)."
           else
             cause="ATELIER_NGINX_DIGEST_UNVERIFIABLE : le contrôle n'a pas pu conclure (code '$CODE'). Une vérification impossible n'est jamais lue comme « à jour »."
           fi
           body="$RUNNER_TEMP/nginx-digest-followup.md"
-          cat > "$body" <<EOF
-          La vérification quotidienne de fraîcheur de l'image nginx du relais est rouge.
-
-          Run : https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          Tentative : $GITHUB_RUN_ATTEMPT. Cause : $cause
-
-          Conduite (docs/proprietaire/atelier.md, section 8.2) :
-          1. Une PR Dependabot « build(docker): bump nginx » est ouverte : la relire et la faire fusionner.
-          2. Aucune PR Dependabot : mettre l'empreinte à jour à la main (section 8.2).
-          Cette issue se ferme seule au prochain run planifié vert sur main ; elle est rouverte au prochain écart.
-          EOF
+          printf '%s\n' \
+            "La vérification quotidienne de fraîcheur de l'image nginx du relais est rouge." \
+            "" \
+            "Run : https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "Tentative : $GITHUB_RUN_ATTEMPT. Cause : $cause" \
+            "" \
+            "Conduite (docs/proprietaire/atelier.md, section 8.2) :" \
+            "1. Une PR Dependabot « build(docker): bump nginx » est ouverte : la relire et la faire fusionner." \
+            "2. Aucune PR : lire le journal de Dependabot pour ce dossier avant toute action ; la mise à jour à la main (section 8.2) est le dernier recours." \
+            "Cette issue se ferme seule au prochain run planifié vert sur main, à code 0 ; elle est rouverte au prochain écart. Une republication récente, ou une PR ouverte, donne l'état « en attente » : ni issue ni fermeture." \
+            > "$body"
           if test "$count" -eq 0; then
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body" --assignee ismaelkouda
           else
@@ -122,6 +127,9 @@ jobs:
             if test "$(printf '%s' "$matches" | jq -r '.[0].state')" = CLOSED; then
               gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
             fi
+            for duplicate in $(printf '%s' "$matches" | jq -r '.[1:] | .[] | select(.state == "OPEN") | .number'); do
+              gh issue close "$duplicate" --repo "$GITHUB_REPOSITORY" --comment "Doublon de l'issue $number : une seule issue de suivi nginx."
+            done
           fi
       - name: Fermer l'issue quand un run planifié est vert
         if: github.event_name == 'schedule' && needs.freshness.result == 'success' && needs.freshness.outputs.code == '0'
