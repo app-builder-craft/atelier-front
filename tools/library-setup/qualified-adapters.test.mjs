@@ -390,3 +390,70 @@ test('les conflits et la dérive d’une entrée qualifiée échouent fermés', 
     const after = qualifiedAdapterDescriptor(root, 'angular', 'tailwind');
     assert.notEqual(after.digest_sha256, before.digest_sha256);
 });
+
+// Appli de qualification Angular Tailwind : son tailwind.css est la sortie du
+// générateur pour la piste `verified`. Sans cette comparaison, le marquage
+// `tailwindcss@<version>` restait périmé après une montée de Tailwind sans
+// qu'aucun contrôle ne rougisse (entretien AF-1).
+function generatedAngularTailwindCss(t, track) {
+    const root = fixture(t);
+    applyQualifiedAdapter({
+        workspace: root,
+        app: 'demo',
+        platform: 'angular',
+        library: 'tailwind',
+        track,
+    });
+    return readFileSync(join(root, 'apps/demo/src/tailwind.css'), 'utf8');
+}
+
+function angularTailwindTracks() {
+    return JSON.parse(
+        readFileSync(
+            join(ROOT, 'conventions/libraries/angular/tailwind.compat.json'),
+            'utf8'
+        )
+    ).tracks;
+}
+
+// Piste `verified` unique, ou null pendant une requalification (pistes
+// `candidate` sans attestation, entre la préparation et les promotions).
+function verifiedAngularTailwindTrack() {
+    const verified = angularTailwindTracks().filter(
+        (track) => track.status === 'verified'
+    );
+    assert.ok(verified.length <= 1, 'au plus une piste verified attendue');
+    return verified[0] ?? null;
+}
+
+const QUALIFICATION_TAILWIND_CSS =
+    'apps/library-qualification-angular-tailwind/src/tailwind.css';
+
+test('l’appli de qualification Angular Tailwind porte la sortie du générateur (piste verified)', (t) => {
+    const track = verifiedAngularTailwindTrack();
+    if (track === null) {
+        t.skip('aucune piste verified : requalification en cours');
+        return;
+    }
+    const expected = generatedAngularTailwindCss(t, track);
+    assert.ok(
+        expected.startsWith(signedComment(track.packages.tailwindcss)),
+        expected.split('\n')[0]
+    );
+    const actual = readFileSync(join(ROOT, QUALIFICATION_TAILWIND_CSS), 'utf8');
+    assert.equal(actual, expected);
+});
+
+test('le marquage généré suit la version de la piste (sinon la comparaison ne détecterait rien)', (t) => {
+    const track = angularTailwindTracks()[0];
+    const version = track.packages.tailwindcss;
+    const older = version.replace(/\d+$/, (n) => String(Number(n) - 1));
+    assert.notEqual(older, version);
+    const current = generatedAngularTailwindCss(t, track);
+    const previous = generatedAngularTailwindCss(t, {
+        packages: { ...track.packages, tailwindcss: older },
+    });
+    assert.ok(current.startsWith(signedComment(version)));
+    assert.ok(previous.startsWith(signedComment(older)));
+    assert.notEqual(current, previous);
+});
