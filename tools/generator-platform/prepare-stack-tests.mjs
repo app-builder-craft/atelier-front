@@ -18,8 +18,15 @@ import {
 } from './core/application-native-controls.mjs';
 import {
     actionOutputRoot,
+    queryOutputRoot,
     SESSION_MODULE,
 } from './core/external-publication-paths.mjs';
+import { compileListQueryV2ExecutionModel } from './core/list-query-v2-compiler.mjs';
+import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
+import {
+    entityReadDefinitions,
+    READ_ROLES,
+} from './test-support/session-entity-read-fixture.mjs';
 import {
     coqueRoot,
     interfaceRoot,
@@ -104,6 +111,7 @@ const sessionSpecs = [
     'action-request-session.spec.ts',
     'application-session-tab.spec.ts',
     'application-session.spec.ts',
+    'list-query-entity.spec.ts',
     'list-query-external-session.spec.ts',
     'page-composition-session.spec.ts',
 ];
@@ -476,6 +484,44 @@ if (target === 'angular') {
                     wire: entity.response_wire_model?.fields ?? null,
                 };
             }
+            // Lot 2, commit 8 : lectures de l'entité (fiche, liste par chemin
+            // et requête, page désignée), rendues comme la publication
+            // extérieure les publie, au chemin de leur publication.
+            const entityReadModels = entityReadDefinitions(
+                entityBackend,
+                domain
+            );
+            const entityReads = {};
+            for (const role of READ_ROLES) {
+                const model = compileListQueryV2ExecutionModel({
+                    definition: entityReadModels[role],
+                    backendContractDocument: entityBackend.document,
+                    backendContractUri: entityBackend.uri,
+                    profile: 'external',
+                });
+                const [query] = model.queries;
+                const rendered = renderAngularExternalListQuery(model, {
+                    module: SESSION_MODULE,
+                    token: sessionEndpointToken(domain + '-service'),
+                });
+                const base = queryOutputRoot(domain, query.id);
+                await writePublished(base, rendered.files);
+                const name = pascalCase(query.id);
+                exported.push(
+                    `export { ${name}Facade as ${pascalCase(role)}ReadFacade } from '${fromFixture(`${base}/src/${query.id}.facade`)}';`
+                );
+                exported.push(
+                    `export { ${name}Source as ${pascalCase(role)}ReadSource } from '${fromFixture(`${base}/src/${query.id}.source`)}';`
+                );
+                entityReads[role] = {
+                    path: query.transport.path,
+                    parameters: query.transport.parameters,
+                    envelope: query.transport.envelope,
+                    result: query.transport.result,
+                    read: query.read_model.fields,
+                    wire: query.wire_model.fields,
+                };
+            }
             // Composition de la pile, sous le dossier de la page du socle
             // (`execution`, propre au banc) : même profondeur vers la session
             // qu'avant le lot 2, donc mêmes spécifieurs.
@@ -525,6 +571,8 @@ if (target === 'angular') {
                     enterInput: data.enterInput,
                     // Lot 2, commit 7 : commandes sur une entité existante.
                     entityCommands,
+                    // Lot 2, commit 8 : lectures de l'entité.
+                    entityReads,
                     // Forme de la lecture catalogue (liste ou page, entrée).
                     catalogueRead: catalogueRead(data),
                     // Chemins déclarés par le contrat du fixture (source unique).

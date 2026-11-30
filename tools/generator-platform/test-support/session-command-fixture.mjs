@@ -15,6 +15,7 @@ import {
     canonicalFixture,
     declaration,
 } from './session-fixture-contract.mjs';
+import { addEntityReads, READ_ROLES } from './session-entity-read-fixture.mjs';
 
 const primitive = (name) => ({ kind: 'primitive', name });
 const array = (items) => ({ kind: 'array', items });
@@ -377,7 +378,8 @@ export function addEntityCommands(contract, domain) {
     return contract;
 }
 
-// Contrat canonique de la fixture d'un domaine, ÉTENDU, et ses octets.
+// Contrat canonique de la fixture d'un domaine, ÉTENDU (commandes, et
+// lectures de l'entité au commit 8), et ses octets.
 export function entityCommandContract(
     domain,
     uri = `contracts/${domain}.backend.json`
@@ -386,8 +388,11 @@ export function entityCommandContract(
     const { names: _names, ...source } = declared;
     void _names;
     const sourceUri = `fixtures/${domain}.declared.json`;
-    const contract = addEntityCommands(
-        canonicalFixture(declared, sourceUri, bytesOf(source), domain),
+    const contract = addEntityReads(
+        addEntityCommands(
+            canonicalFixture(declared, sourceUri, bytesOf(source), domain),
+            domain
+        ),
         domain
     );
     const document = bytesOf(contract);
@@ -498,9 +503,10 @@ export function entityCommandDefinitions(backend, domain) {
 }
 
 // Commit 7c (décision T-C2) : les opérations de l'entité, toutes protégées,
-// sous la forme d'une couverture `session.protected_operations`.
+// sous la forme d'une couverture `session.protected_operations` ; commit 8 :
+// lectures comprises.
 export function entityProtectedOperations(contract, domain) {
-    return COMMAND_ROLES.map((role) => {
+    return [...COMMAND_ROLES, ...READ_ROLES].map((role) => {
         const operation = contract.operations.find(
             (entry) => entry.id === `${domain}-${role}`
         );

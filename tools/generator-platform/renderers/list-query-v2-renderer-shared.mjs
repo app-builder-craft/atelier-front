@@ -1,5 +1,26 @@
 import { INTERNAL } from '../core/atelier-signature.mjs';
+import {
+    EXTERNAL_READ_PRIMITIVES,
+    externalObjectOutputValid,
+    externalPathParameterError,
+    externalPointerPageValid,
+    isObjectResult,
+} from '../core/list-query-entity.mjs';
 import { externalQueryErrors } from '../core/list-query-external-profile.mjs';
+import {
+    JSON_VALUE_TYPE,
+    isExtendedResult,
+    readAllowedValueValid,
+    readConstraintKeys,
+    readDecoderHelpers,
+    readPrimitiveCheck,
+    readPrimitiveTypeScript,
+    renderEntityDecoderBody,
+    renderSpecialFieldDecoder,
+    renderTypedRequestPath,
+    usesJson,
+    validQueryParameter,
+} from './list-query-entity-renderer.mjs';
 import { pascalCase } from './shared.mjs';
 
 // A backend primitive becomes renderable only after its runtime decoder has an
@@ -58,14 +79,20 @@ export function listQueryV2TypeScriptPrimitive(
         );
     }
     if (type.name === 'integer') return 'number';
-    return type.name;
+    return readPrimitiveTypeScript(type.name) ?? type.name;
 }
 
+// Types des champs, après `validateField` (qui borne les primitifs par
+// profil ; lot 2, commit 8 : tous les primitifs lus au profil extérieur).
 function fieldType(field, renderer) {
     const base =
         field.type.kind === 'array'
-            ? `readonly ${listQueryV2TypeScriptPrimitive(field.type.items, renderer)}[]`
-            : listQueryV2TypeScriptPrimitive(field.type, renderer);
+            ? `readonly ${listQueryV2TypeScriptPrimitive(field.type.items, renderer, EXTERNAL_READ_PRIMITIVES)}[]`
+            : listQueryV2TypeScriptPrimitive(
+                  field.type,
+                  renderer,
+                  EXTERNAL_READ_PRIMITIVES
+              );
     const nullable = field.nullable ? `${base} | null` : base;
     return field.required ? nullable : `${nullable} | undefined`;
 }
@@ -84,7 +111,7 @@ function renderInputInterface(query, renderer) {
     const fields = query.port.input.fields
         .map(
             (field) =>
-                `    readonly ${property(field.name)}${field.required ? '' : '?'}: ${listQueryV2TypeScriptPrimitive(field.type, renderer, LIST_QUERY_V2_SUPPORTED_INPUT_PRIMITIVES)};`
+                `    readonly ${property(field.name)}${field.required ? '' : '?'}: ${listQueryV2TypeScriptPrimitive(field.type, renderer, EXTERNAL_READ_PRIMITIVES)};`
         )
         .join('\n');
     return `export interface ${pascalCase(query.id)}Input {\n${fields}\n}`;
@@ -107,13 +134,16 @@ export function renderListQueryV2Models(query, renderer) {
         query.transport.result.kind === 'page'
             ? `\n\n${renderPageInterface(query)}`
             : '';
-    return `${renderInterface(query.wire_model, renderer)}\n\n${renderInterface(query.read_model, renderer)}${input}${page}\n`;
+    const json = usesJson(query) ? `${JSON_VALUE_TYPE}\n\n` : '';
+    return `${json}${renderInterface(query.wire_model, renderer)}\n\n${renderInterface(query.read_model, renderer)}${input}${page}\n`;
 }
 
 function primitiveCheck(field, variable) {
     if (field.type.name === 'integer') {
         return `typeof ${variable} === 'number' && Number.isInteger(${variable})`;
     }
+    if (field.type.name !== 'string')
+        return readPrimitiveCheck(field.type.name, variable);
     return `typeof ${variable} === 'string'`;
 }
 
@@ -166,6 +196,8 @@ function renderConstraintChecks(field) {
 function renderFieldDecoder(field, index, renderer, frozen = false) {
     const name = `decodeField${index}`;
     const returnType = fieldType(field, renderer);
+    const special = renderSpecialFieldDecoder(field, name, returnType);
+    if (special) return special;
     const expectedType =
         field.type.kind === 'array' ? 'array' : field.type.name;
     const absent = field.required
@@ -216,8 +248,20 @@ export function renderListQueryV2Decoder(
     const readName = pascalCase(query.read_model.id);
     const isPage = query.transport.result.kind === 'page';
     const pageName = `${pascalCase(query.id)}Page`;
-    const outputName = isPage ? pageName : `readonly ${readName}[]`;
-    const importedModels = [readName, wireName, ...(isPage ? [pageName] : [])]
+    const outputName = isObjectResult(query.transport.result)
+        ? readName
+        : isPage
+          ? pageName
+          : `readonly ${readName}[]`;
+    // Lot 2, commit 8 : fiche, page désignée, primitifs nouveaux.
+    const extended = isExtendedResult(query);
+    const helpers = readDecoderHelpers(query);
+    const importedModels = [
+        readName,
+        wireName,
+        ...(isPage ? [pageName] : []),
+        ...(usesJson(query) ? ['JsonValue'] : []),
+    ]
         .sort()
         .join(', ');
     // X5 C4 (D-X5-3, F-d) : la sortie EXTÉRIEURE naît gelée, en profondeur
@@ -262,19 +306,20 @@ export function renderListQueryV2Decoder(
         ? `    const page = asRecord(result, ${JSON.stringify(resultPath)});
     const collection = page[${property(query.transport.result.items_field)}];`
         : '    const collection = result;';
-    const pageChecks = isPage
-        ? LIST_QUERY_V2_PAGE_FIELDS.map(
-              (name) => query.transport.result.page_fields[name]
-          )
-              .map(
-                  (
-                      field,
-                      index
-                  ) => `    const pageField${index} = page[${property(field.source_field)}];
-    if (typeof pageField${index} !== 'number' || !Number.isInteger(pageField${index})) invalid(${JSON.stringify(`${resultPath}.${field.source_field}`)}, 'integer');`
+    const pageChecks =
+        isPage && !extended
+            ? LIST_QUERY_V2_PAGE_FIELDS.map(
+                  (name) => query.transport.result.page_fields[name]
               )
-              .join('\n')
-        : '';
+                  .map(
+                      (
+                          field,
+                          index
+                      ) => `    const pageField${index} = page[${property(field.source_field)}];
+    if (typeof pageField${index} !== 'number' || !Number.isInteger(pageField${index})) invalid(${JSON.stringify(`${resultPath}.${field.source_field}`)}, 'integer');`
+                  )
+                  .join('\n')
+            : '';
     const decodedItems = freeze(
         'collection.map((item, index) => mapReadModel(decodeWireItem(item, index)))'
     );
@@ -286,7 +331,12 @@ ${LIST_QUERY_V2_PAGE_FIELDS.map(
 ).join('\n')}
     }${ignoring ? ')' : ''};`
         : `    return ${decodedItems};`;
-    return `import { InvalidPayloadError, ServerResponseError } from '${errorsModule}';
+    // Lot 2, commit 8 : l'enveloppe `none` ne lève jamais d'erreur serveur.
+    const errorImports =
+        envelope.kind === 'object'
+            ? 'InvalidPayloadError, ServerResponseError'
+            : 'InvalidPayloadError';
+    return `import { ${errorImports} } from '${errorsModule}';
 
 import type { ${importedModels} } from './models';
 
@@ -301,10 +351,14 @@ function asRecord(value: unknown, path: string): Readonly<Record<string, unknown
     return value as Readonly<Record<string, unknown>>;
 }
 
-${fieldDecoders}
+${helpers ? `${helpers}\n\n` : ''}${fieldDecoders}
 
-${ignoring ? '' : `const WIRE_FIELDS = new Set(${JSON.stringify(query.wire_model.fields.map((field) => field.name))});\n\n`}function decodeWireItem(value: unknown, index: number): ${wireName} {
-    const path = ${JSON.stringify(collectionPath)} + \`[\${index}]\`;
+${ignoring ? '' : `const WIRE_FIELDS = new Set(${JSON.stringify(query.wire_model.fields.map((field) => field.name))});\n\n`}${
+        extended
+            ? `function decodeWireRecord(value: unknown, path: string): ${wireName} {`
+            : `function decodeWireItem(value: unknown, index: number): ${wireName} {
+    const path = ${JSON.stringify(collectionPath)} + \`[\${index}]\`;`
+    }
     const record = asRecord(value, path);
 ${ignoring ? '' : `    for (const key of Object.keys(record)) {\n        if (!WIRE_FIELDS.has(key)) invalid(\`\${path}.\${key}\`, 'declared field');\n    }\n`}    return {
 ${wireFields}
@@ -317,45 +371,28 @@ ${readFields}
     }${ignoring ? ')' : ''};
 }
 
-export function ${decoderName}(payload: unknown): ${outputName} {
+${
+    extended
+        ? renderEntityDecoderBody(query, {
+              decoderName,
+              outputName,
+              collectionExpression,
+              resultPath,
+          })
+        : `export function ${decoderName}(payload: unknown): ${outputName} {
 ${collectionExpression}
 ${pageExpression}
     if (!Array.isArray(collection)) invalid(${JSON.stringify(collectionPath)}, 'array');
 ${pageChecks}
 ${resultExpression}
 }
-`;
-}
-
-export function renderListQueryV2RequestPath(query, inputName) {
-    const checks = query.transport.parameters
-        .map((binding, index) => {
-            const constraints = binding.constraints ?? {};
-            const lines = [
-                `    const parameter${index} = input[${property(binding.source_field)}];`,
-                `    if (typeof parameter${index} !== 'string') invalidInput('$.${binding.source_field}', 'string');`,
-            ];
-            if (constraints.min_length !== undefined) {
-                lines.push(
-                    `    if (parameter${index}.length < ${constraints.min_length}) invalidInput('$.${binding.source_field}', 'min length ${constraints.min_length}');`
-                );
-            }
-            lines.push(
-                `    path = path.replace(${JSON.stringify(`{${binding.name}}`)}, encodeURIComponent(parameter${index}));`
-            );
-            return lines.join('\n');
-        })
-        .join('\n');
-    return `function invalidInput(path: string, expected: string): never {
-    throw new InvalidPayloadError(path, expected);
-}
-
-function requestPath(input: ${inputName}): string {
-    let path = ${JSON.stringify(query.transport.path)};
-${checks}
-    return path;
+`
 }`;
 }
+
+// Lot 2, commit 8 (décision 3 du pilote sur la remise du 7c) : le chemin
+// d'une lecture, les DEUX profils, passe par la règle R0.
+export const renderListQueryV2RequestPath = renderTypedRequestPath;
 
 export function listQueryV2QueryParameterValidationLines(binding, index) {
     const variable = `parameter${index}`;
@@ -397,7 +434,7 @@ export function listQueryV2QueryParameterValidationLines(binding, index) {
     return lines;
 }
 
-function validateField(field, queryId, renderer) {
+function validateField(field, queryId, renderer, external) {
     if (field.type?.kind === 'array') {
         if (
             field.type.items?.kind !== 'primitive' ||
@@ -424,13 +461,18 @@ function validateField(field, queryId, renderer) {
         }
         return;
     }
-    listQueryV2TypeScriptPrimitive(field.type, renderer);
+    listQueryV2TypeScriptPrimitive(
+        field.type,
+        renderer,
+        external ? EXTERNAL_READ_PRIMITIVES : undefined
+    );
     const primitive = field.type.name;
     const constraints = field.constraints ?? {};
-    const supportedConstraints =
-        primitive === 'string'
-            ? ['max_length', 'min_length', 'pattern']
-            : ['maximum', 'minimum'];
+    const supportedConstraints = external
+        ? readConstraintKeys(primitive)
+        : primitive === 'string'
+          ? ['max_length', 'min_length', 'pattern']
+          : ['maximum', 'minimum'];
     if (
         !constraints ||
         typeof constraints !== 'object' ||
@@ -450,10 +492,11 @@ function validateField(field, queryId, renderer) {
         }
     }
     for (const allowed of field.allowed_values ?? []) {
-        const valid =
-            primitive === 'string'
-                ? typeof allowed === 'string'
-                : typeof allowed === 'number' && Number.isInteger(allowed);
+        const valid = external
+            ? readAllowedValueValid(primitive, allowed)
+            : primitive === 'string'
+              ? typeof allowed === 'string'
+              : typeof allowed === 'number' && Number.isInteger(allowed);
         if (!valid) {
             fail(
                 renderer,
@@ -506,81 +549,16 @@ function validateExecution(query, renderer, capabilities) {
     }
 }
 
-function validQueryParameter(field, binding) {
-    if (
-        !field ||
-        !binding ||
-        field.name !== binding.source_field ||
-        binding.in !== 'query' ||
-        typeof binding.required !== 'boolean' ||
-        field.required !== binding.required ||
-        JSON.stringify(field.type) !== JSON.stringify(binding.type) ||
-        JSON.stringify(field.constraints ?? {}) !==
-            JSON.stringify(binding.constraints ?? {}) ||
-        field.type?.kind !== 'primitive' ||
-        !LIST_QUERY_V2_SUPPORTED_INPUT_PRIMITIVES.has(field.type.name)
-    ) {
-        return false;
-    }
-    const constraints = field.constraints ?? {};
-    const supportedConstraints =
-        field.type.name === 'string'
-            ? ['max_length', 'min_length', 'pattern']
-            : field.type.name === 'integer'
-              ? ['maximum', 'minimum']
-              : [];
-    if (
-        !Object.keys(constraints).every((key) =>
-            supportedConstraints.includes(key)
-        )
-    ) {
-        return false;
-    }
-    for (const key of ['max_length', 'min_length']) {
-        if (
-            constraints[key] !== undefined &&
-            (!Number.isInteger(constraints[key]) || constraints[key] < 0)
-        ) {
-            return false;
-        }
-    }
-    for (const key of ['maximum', 'minimum']) {
-        if (
-            constraints[key] !== undefined &&
-            !Number.isInteger(constraints[key])
-        ) {
-            return false;
-        }
-    }
-    if (
-        constraints.min_length !== undefined &&
-        constraints.max_length !== undefined &&
-        constraints.min_length > constraints.max_length
-    ) {
-        return false;
-    }
-    if (
-        constraints.minimum !== undefined &&
-        constraints.maximum !== undefined &&
-        constraints.minimum > constraints.maximum
-    ) {
-        return false;
-    }
-    if (constraints.pattern !== undefined) {
-        if (typeof constraints.pattern !== 'string') return false;
-        try {
-            new RegExp(constraints.pattern);
-        } catch {
-            return false;
-        }
-    }
-    return true;
-}
-
 function validateResult(query, renderer, capabilities) {
     const result = query.transport?.result;
     const output = query.port?.output;
     if (result?.kind === 'list' && output?.kind === 'list') return;
+    // Lot 2, commit 8 : fiche et page désignée, au profil extérieur.
+    if (
+        capabilities.external === true &&
+        (externalObjectOutputValid(query) || externalPointerPageValid(query))
+    )
+        return;
     if (result?.kind !== 'page' || output?.kind !== 'page') {
         fail(renderer, `${query.id} uses an unsupported result shape`);
     }
@@ -653,7 +631,28 @@ export function assertListQueryV2RendererModel(
             ) === 1 &&
             JSON.stringify(parameterBindings[0].constraints ?? {}) ===
                 JSON.stringify({ min_length: 1 });
-        if (!isProvenPath) {
+        // Lot 2, commit 8 : au profil extérieur, paramètres de chemin typés et
+        // de requête, combinables.
+        const externalInput =
+            capabilities.external === true &&
+            fields.length > 0 &&
+            fields.length === parameterBindings?.length &&
+            new Set(bindingSources).size === bindingSources.length &&
+            fields.every((field, index) => {
+                const binding = parameterBindings[index];
+                return binding.in === 'path'
+                    ? field.name === binding.source_field &&
+                          field.required === true &&
+                          JSON.stringify(field.type) ===
+                              JSON.stringify(binding.type) &&
+                          !externalPathParameterError(binding)
+                    : validQueryParameter(field, binding) &&
+                          occurrenceCount(
+                              query.transport.path,
+                              `{${binding.name}}`
+                          ) === 0;
+            });
+        if (!isProvenPath && !externalInput) {
             if (
                 capabilities.queryParameters !== true ||
                 fields.length === 0 ||
@@ -687,9 +686,11 @@ export function assertListQueryV2RendererModel(
             `${query.id} requires unsupported method ${query.transport?.method}`
         );
     }
+    const envelopeKind = query.transport?.envelope?.kind;
     if (
         query.transport?.media_type !== 'application/json' ||
-        query.transport?.envelope?.kind !== 'object'
+        (envelopeKind !== 'object' &&
+            !(capabilities.external === true && envelopeKind === 'none'))
     ) {
         fail(renderer, `${query.id} requires the proven JSON object envelope`);
     }
@@ -729,7 +730,12 @@ export function assertListQueryV2RendererModel(
         fail(renderer, `${query.id} uses unsupported authentication`);
     }
     for (const field of query.wire_model.fields) {
-        validateField(field, query.id, renderer);
+        validateField(
+            field,
+            query.id,
+            renderer,
+            capabilities.external === true
+        );
     }
     return query;
 }

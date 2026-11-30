@@ -3,6 +3,12 @@ import {
     resolveListCollection,
     resolvePageCollection,
 } from './list-query-collection.mjs';
+import {
+    isObjectResult,
+    isPointerPage,
+    resolveObjectResult,
+    resolvePointerPage,
+} from './list-query-entity.mjs';
 
 const V2_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
@@ -108,6 +114,25 @@ function resolveListResponse(
         return undefined;
     }
     const responseModel = modelById(contract, response.body.model_id);
+    // Lot 2, commit 8 : fiche (résultat objet) et page désignée par pointeurs.
+    if (isObjectResult(result) || isPointerPage(result)) {
+        const resolved = isObjectResult(result)
+            ? resolveObjectResult(responseModel)
+            : resolvePointerPage(
+                  contractModels(contract),
+                  responseModel,
+                  result
+              );
+        if (resolved.error) {
+            errors.push(`${path}.result: ${resolved.error}`);
+            return undefined;
+        }
+        return {
+            response,
+            item: resolved.item,
+            pageModel: isPointerPage(result) ? responseModel : undefined,
+        };
+    }
     if (result?.kind === 'page') {
         const resolvedPage = resolvePageResponse(
             contract,

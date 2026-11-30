@@ -64,15 +64,24 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 }),
             /uses the external profile without its renderer/
         );
+        // Lot 2, commit 8 (L-8-5) : l'enveloppe \`none\` est admise au profil
+        // extérieur ; une enveloppe à statut reste refusée.
         const withoutEnvelope = structuredClone(fixture.queryModel);
         withoutEnvelope.queries[0].transport.envelope = { kind: 'none' };
+        assert.doesNotThrow(() =>
+            assertListQueryV2RendererModel(withoutEnvelope, 'angular', external)
+        );
+        const statusEnvelope = structuredClone(fixture.queryModel);
+        statusEnvelope.queries[0].transport.envelope = {
+            kind: 'status-object',
+        };
         assert.throws(
             // X5 C6 (B) : la lecture d'observatory est paginée ; les capacités
             // déclarées (\`external\`) laissent la validation atteindre
             // l'enveloppe, qui est ce que ce cas refuse.
             () =>
                 assertListQueryV2RendererModel(
-                    withoutEnvelope,
+                    statusEnvelope,
                     'angular',
                     external
                 ),
@@ -98,10 +107,19 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 }),
                 query
             );
+        // Lot 2, commit 8 (L-8-6) : tous les primitifs sont lus au profil
+        // extérieur, sauf \`binary\` (commit 9), refusé et nommé.
+        const uuidWire = structuredClone(fixture.queryModel);
+        uuidWire.queries[0].wire_model.fields.find(
+            (field) => field.name === 'id'
+        ).type.name = 'uuid';
+        assert.doesNotThrow(() =>
+            assertListQueryV2RendererModel(uuidWire, 'angular', external)
+        );
         const unsupportedWire = structuredClone(fixture.queryModel);
         unsupportedWire.queries[0].wire_model.fields.find(
             (field) => field.name === 'id'
-        ).type.name = 'uuid';
+        ).type.name = 'binary';
         assert.throws(
             () =>
                 assertListQueryV2RendererModel(
@@ -109,7 +127,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                     'angular',
                     external
                 ),
-            /unsupported wire primitive primitive:uuid/
+            /LIST_QUERY_EXTERNAL_READ_TYPE: read field id has type primitive:binary without a socle decoder/
         );
         assert.deepEqual(
             validateApplicationDesign(

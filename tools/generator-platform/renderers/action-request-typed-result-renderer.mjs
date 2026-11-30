@@ -543,6 +543,8 @@ function primitiveDecoders(action) {
         used.add('string');
         used.add('calendar');
     }
+    if (used.has('date')) used.add('calendar-date');
+    if (used.has('datetime')) used.add('calendar-datetime');
     return [...used]
         .map((name) =>
             Object.hasOwn(PRIMITIVE_DECODER_SOURCES, name)

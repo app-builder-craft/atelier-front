@@ -149,6 +149,37 @@
         }
       }
     },
+    "jsonPointer": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(?:/(?:[^~/]|~[01])*)+$"
+    },
+    "pointerPageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "items_pointer", "page_pointers"],
+      "properties": {
+        "kind": { "const": "page" },
+        "items_pointer": { "$ref": "#/$defs/jsonPointer" },
+        "page_pointers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["currentPage", "lastPage", "pageSize", "totalItems"],
+          "properties": {
+            "currentPage": { "$ref": "#/$defs/jsonPointer" },
+            "lastPage": { "$ref": "#/$defs/jsonPointer" },
+            "pageSize": { "$ref": "#/$defs/jsonPointer" },
+            "totalItems": { "$ref": "#/$defs/jsonPointer" }
+          }
+        }
+      }
+    },
+    "objectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": { "kind": { "const": "object" } }
+    },
     "cacheBypass": {
       "type": "object",
       "additionalProperties": false,
@@ -257,7 +288,13 @@
           "maximum": 299
         },
         "input": { "$ref": "#/$defs/input" },
-        "result": { "$ref": "#/$defs/pageResult" },
+        "result": {
+          "oneOf": [
+            { "$ref": "#/$defs/pageResult" },
+            { "$ref": "#/$defs/pointerPageResult" },
+            { "$ref": "#/$defs/objectResult" }
+          ]
+        },
         "read_model": { "$ref": "#/$defs/readModel" },
         "execution": { "$ref": "#/$defs/execution" }
       }
