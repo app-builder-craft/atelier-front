@@ -1,23 +1,42 @@
+import { routeBound } from './angular-page-composition-route.mjs';
+
 // X5 C4 (D-X5-3, P-A3) : spec de contrat des nœuds de LECTURE de la
 // composition extérieure, générée et lancée par `<app>:test`. Le serveur est
 // simulé ; chaque requête reste en attente et son annulation est observée.
 // Elle prouve le sens de « commande » (intention acceptée) et la Donnée gelée.
+// Lot 2, commit 10 : une FICHE (\`record\`) et une lecture liée aux paramètres
+// de ROUTE (valeurs d'exemple admises ; valeurs refusées : \`not-found\`, sans
+// requête) suivent le même contrat.
 export function renderCompositionQuerySpec(descriptors, hostBindings) {
     const queries = descriptors.filter(({ kind }) => kind === 'query');
     const tokens = [
         ...new Set(descriptors.map((descriptor) => descriptor.serviceToken)),
     ].sort();
+    const params = {};
     const entries = queries
         .map(
-            ({ propertyName, responseSample, node, protectedRead }) =>
-                `    { name: ${JSON.stringify(propertyName)}, initial: ${node.trigger === 'page-enter'}, protected: ${protectedRead === true}, input: {}, response: ${JSON.stringify(responseSample)} },`
+            ({
+                propertyName,
+                responseSample,
+                node,
+                protectedRead,
+                sampleInput,
+            }) => {
+                const route = routeBound(node);
+                const input = route ? (sampleInput ?? {}) : {};
+                for (const binding of route ? node.input_bindings : [])
+                    params[binding.source.ref] = String(
+                        input[binding.input_field]
+                    );
+                return `    { name: ${JSON.stringify(propertyName)}, initial: ${node.trigger === 'page-enter'}, protected: ${protectedRead === true}, record: ${node.read === 'record'}, route: ${route}, input: ${JSON.stringify(input)}, response: ${JSON.stringify(responseSample)} },`;
+            }
         )
         .join('\n');
     return `import { HttpBackend, HttpErrorResponse, HttpResponse, provideHttpClient, type HttpEvent, type HttpRequest } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { Observable, config, type Subscriber } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { Observable, config, of, type Subscriber } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ${['APPLICATION_SESSION', ...tokens].join(', ')} } from '${hostBindings.session.module}';
@@ -26,6 +45,7 @@ import { PAGE_COMPOSITION_API } from './page-composition.api';
 import { PAGE_COMPOSITION_PROVIDERS } from './page-composition.providers';
 
 const TOKENS = [${tokens.join(', ')}];
+const PARAMS: Readonly<Record<string, string>> = ${JSON.stringify(params)};
 const QUERIES = [
 ${entries}
 ] as const;
@@ -74,7 +94,7 @@ class QueryBackend implements HttpBackend {
 
 // \`connected\` pilotable (X5 C6, F-C6-idle-2) : session de l'hôte connectée
 // par défaut.
-function setup(options: { readonly address?: boolean; readonly connected?: boolean } = {}) {
+function setup(options: { readonly address?: boolean; readonly connected?: boolean; readonly params?: Readonly<Record<string, string>> } = {}) {
     const epoch = signal(0);
     const backend = new QueryBackend();
     TestBed.configureTestingModule({
@@ -83,6 +103,7 @@ function setup(options: { readonly address?: boolean; readonly connected?: boole
             { provide: HttpBackend, useValue: backend },
             { provide: APPLICATION_SESSION, useValue: { epoch: () => epoch(), connected: () => options.connected ?? true } },
             { provide: Router, useValue: { navigateByUrl: () => Promise.resolve(true) } },
+            { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap(options.params ?? PARAMS)) } },
             ...TOKENS.map((token) => ({
                 provide: token,
                 useFactory: (): string => {
@@ -115,6 +136,13 @@ function accept(context: Context, path: string, input: unknown): void {
     expect(values).toEqual([undefined]);
     expect(context.backend.pending.length).toBe(before);
 }
+
+// Données affichées : les lignes d'une liste, l'enregistrement d'une fiche
+// (\`undefined\` sans enregistrement).
+function shown(context: Context, query: (typeof QUERIES)[number]): unknown {
+    return context.read(query.name + (query.record ? '.record' : '.items'));
+}
+const none = (query: (typeof QUERIES)[number]): unknown => (query.record ? undefined : []);
 
 // Requête la plus récente : celle que la façade garde (latest-wins).
 function latest(context: Context): Pending {
@@ -187,8 +215,8 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
                 await settle();
                 expect(context.backend.pending.length).toBe(0);
                 expect(context.read(query.name + '.state')).toBe('idle');
-                const items = context.read(query.name + '.items');
-                expect(items).toEqual([]);
+                const items = shown(context, query);
+                expect(items).toEqual(none(query));
                 expectReadOnly(items);
             });
 
@@ -239,7 +267,7 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
             expect(context.backend.pending).toEqual([]);
             expect(context.read(query.name + '.state')).toBe('error');
             expect(context.read(query.name + '.error')).toBe(0);
-            expect(context.read(query.name + '.items')).toEqual([]);
+            expect(shown(context, query)).toEqual(none(query));
         });
 
         it(query.name + ' : succès, lignes et pagination en Données gelées', async () => {
@@ -249,13 +277,13 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
             context.backend.respond(latest(context), 200, query.response);
             await settle();
             expect(context.read(query.name + '.state')).toBe('success');
-            const items = context.read(query.name + '.items');
-            const pagination = context.read(query.name + '.pagination');
-            expect((items as readonly unknown[]).length).toBe(1);
-            for (const path of ['items', 'state', 'error', 'pagination'])
+            const items = shown(context, query);
+            if (query.record) expect(items).toBeDefined();
+            else expect((items as readonly unknown[]).length).toBe(1);
+            for (const path of query.record ? ['record', 'state', 'error'] : ['items', 'state', 'error', 'pagination'])
                 expect(isData(context.read(query.name + '.' + path)), path).toBe(true);
             expectReadOnly(items);
-            expectReadOnly(pagination);
+            if (!query.record) expectReadOnly(context.read(query.name + '.pagination'));
         });
 
         it(query.name + ' : échec après succès, aucune ligne et statut seul', async () => {
@@ -270,9 +298,19 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
             await settle();
             expect(context.read(query.name + '.state')).toBe('error');
             expect(context.read(query.name + '.error')).toBe(500);
-            expect(context.read(query.name + '.items')).toEqual([]);
-            expect(isData(context.read(query.name + '.items'))).toBe(true);
+            expect(shown(context, query)).toEqual(none(query));
+            expect(isData(shown(context, query))).toBe(true);
         });
+
+        // Lot 2, commit 10 (L-10-4) : une valeur de route refusée (règle R0,
+        // type) rend le nœud \`not-found\`, sans requête.
+        if (query.route)
+            it(query.name + ' : valeur de route refusée, not-found et aucune requête', () => {
+                const context = setup({ params: Object.fromEntries(Object.keys(PARAMS).map((name) => [name, '..'])) });
+                TestBed.tick();
+                expect(context.backend.pending.length).toBe(0);
+                expect(context.read(query.name + '.state')).toBe('not-found');
+            });
     }
 });
 `;

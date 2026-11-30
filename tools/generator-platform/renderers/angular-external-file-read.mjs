@@ -83,8 +83,8 @@ function renderSource(query, binding) {
     );
     const requestHelpers = hasPath
         ? hasQuery
-            ? `${renderListQueryV2RequestPath(query, inputName)}\n\n${renderRequestParams(query, inputName, false)}`
-            : renderListQueryV2RequestPath(query, inputName)
+            ? `${renderListQueryV2RequestPath(query, inputName, true)}\n\n${renderRequestParams(query, inputName, false)}`
+            : renderListQueryV2RequestPath(query, inputName, true)
         : hasQuery
           ? renderRequestParams(query, inputName)
           : '';

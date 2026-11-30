@@ -1,3 +1,7 @@
+import {
+    canonicalPagePath,
+    rankedPages,
+} from '../core/application-page-routes.mjs';
 import { createHash } from 'node:crypto';
 
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
@@ -54,7 +58,8 @@ function renderRoutes(pages, entryPage, layout) {
                       `import { ${componentName(page)} } from './pages/${page.id}/page';`
               )
               .join('\n');
-    const routes = pages
+    // Lot 2, commit 10 (P-1, V2-P3) : chemin canonique, rang unique.
+    const routes = rankedPages(pages)
         .map((page) => {
             const element = layout
                 ? `<Suspense fallback={null}><${componentName(page)} /></Suspense>`
@@ -63,7 +68,7 @@ function renderRoutes(pages, entryPage, layout) {
                 page.access.mode === 'public'
                     ? element
                     : `<AppAccessGate policy={${JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
-            return `            <Route path=${quoted(page.path)} element={${guarded}} />`;
+            return `            <Route path=${quoted(canonicalPagePath(page.path))} element={${guarded}} />`;
         })
         .join('\n');
 

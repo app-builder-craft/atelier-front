@@ -66,6 +66,21 @@ export const declaredPathParameters = (operation) =>
         .filter((parameter) => parameter.in === 'path')
         .map((parameter) => parameter.name);
 
+// Lot 2, commit 10 (L-10-3) : route d'une page de session, segments
+// littéraux canoniques ou paramètres `:<nom>` déclarés par la page (jugés
+// par la conception) ; la navigation de la session, elle, ne vise que des
+// chemins canoniques (`canonicalSessionPath`).
+export function sessionRoutePath(value) {
+    return typeof value === 'string' &&
+        (value === '/' ||
+            /^\/(?:(?:[A-Za-z0-9_-]+|:[a-z][A-Za-z0-9]*)\/)*(?:[A-Za-z0-9_-]+|:[a-z][A-Za-z0-9]*)$/.test(
+                value
+            )) &&
+        canonicalSessionPath(value.replace(/:/g, '')) !== null
+        ? value
+        : null;
+}
+
 export function canonicalSessionPath(value) {
     return typeof value === 'string' &&
         value.length <= 512 &&
@@ -219,7 +234,7 @@ export function resolveApplicationSession(design, experience, contracts) {
     if (allowed.size !== experience.page_ids.length || allowed.size > 64)
         fail();
     for (const id of allowed)
-        if (!canonicalSessionPath(pages.get(id)?.path)) fail();
+        if (!sessionRoutePath(pages.get(id)?.path)) fail();
     const connection = producerBinding(
         session.producer,
         pages,
@@ -377,7 +392,7 @@ export function sessionRenderConfiguration(design, experience) {
         ...structuredClone(experience.session),
         routes: experience.page_ids.map((id) => {
             const page = pages.get(id);
-            if (!page || !canonicalSessionPath(page.path)) fail();
+            if (!page || !sessionRoutePath(page.path)) fail();
             return {
                 page_id: id,
                 path: page.path,

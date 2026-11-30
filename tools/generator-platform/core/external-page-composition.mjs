@@ -12,7 +12,7 @@ import {
 } from '../page-composition-targets.mjs';
 import { renderAngularActionRequestV2 } from '../renderers/angular-action-request-v2-renderer.mjs';
 import { renderAngularExternalListQuery } from '../renderers/angular-external-list-query.mjs';
-import { sampleResponse } from './list-query-conformance.mjs';
+import { sampleQueryInput, sampleResponse } from './list-query-conformance.mjs';
 import { sampleCommandInput } from '../renderers/angular-page-composition-api.mjs';
 import {
     ANGULAR_PAGE_COMPOSITION_CAPABILITIES,
@@ -124,6 +124,8 @@ async function consumedQuery(app, node, modelPath) {
         // X5 C6 (F-C6-idle) : lecture protégée par la session de l'hôte.
         protectedRead: query.request_policy.authentication.mode === 'host',
         responseSample: sampleResponse(query),
+        // Lot 2, commit 10 : valeurs d'exemple des paramètres de chemin.
+        sampleInput: sampleQueryInput(query),
         rendered: {
             kind: 'query',
             nodeId: node.id,
@@ -297,6 +299,7 @@ async function renderExternalPageComposition(options, internal = {}) {
             queryInput: read.hasInput,
             protectedRead: read.protectedRead,
             responseSample: read.responseSample,
+            sampleInput: read.sampleInput,
         };
     }
     for (const [index, node] of plan.command_nodes.entries()) {

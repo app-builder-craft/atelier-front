@@ -35,6 +35,19 @@ export const QUERY_MEMBER_KINDS = Object.freeze({
     state: 'signal',
 });
 
+// Lot 2, commit 10 (L-10-5) : patron fermé d'un nœud de FICHE (lecture
+// `object`) : un enregistrement, ni lignes ni pagination.
+export const RECORD_MEMBER_KINDS = Object.freeze({
+    error: 'signal',
+    load: 'command',
+    record: 'signal',
+    reload: 'command',
+    state: 'signal',
+});
+
+export const queryMemberKinds = (node) =>
+    node.read === 'record' ? RECORD_MEMBER_KINDS : QUERY_MEMBER_KINDS;
+
 function fail(message) {
     throw new Error(`angular page composition api: ${message}`);
 }
@@ -76,15 +89,15 @@ export function externalCompositionApi(plan) {
     // le nom vaudrait `absentText` entrerait en collision avec elle.
     const names = new Set(['online', ABSENT_TEXT_ROOT]);
     for (const [nodes, kinds] of [
-        [plan.query_nodes ?? [], QUERY_MEMBER_KINDS],
-        [plan.command_nodes, COMMAND_MEMBER_KINDS],
+        [plan.query_nodes ?? [], queryMemberKinds],
+        [plan.command_nodes, () => COMMAND_MEMBER_KINDS],
     ])
         for (const node of nodes) {
             const name = camelCase(node.id);
             if (!MEMBER.test(name) || names.has(name))
                 fail(`unsafe or duplicate member ${node.id}`);
             names.add(name);
-            for (const [member, kind] of Object.entries(kinds))
+            for (const [member, kind] of Object.entries(kinds(node)))
                 entries.push({ path: `${name}.${member}`, kind });
         }
     // X5 C5 (B+) : un texte d'absence par liaison qui en déclare un, publié en
@@ -141,7 +154,10 @@ export function nodeMembers(api, name) {
 // G-A5 : la composition satisfait exactement la table, genre par genre. Le
 // typage vérifie ici un générateur, pas un adversaire : il est compilé en mode
 // strict par l'oracle du produit.
-export function renderCompositionApiAssertion(api) {
+// Lot 2, commit 10 : une lecture à champ \`json\` (une fiche, surtout) : une
+// valeur JSON est une Donnée, jugée d'un bloc (le type récursif dépasserait
+// la profondeur d'instanciation de TypeScript, TS2589).
+export function renderCompositionApiAssertion(api, json = false) {
     const roots = [...new Set(api.map((entry) => entry.path.split('.')[0]))];
     const union = (values) =>
         values.length === 0
@@ -178,10 +194,15 @@ import type { PageComposition } from './page-composition';
 
 export const PAGE_COMPOSITION_API = ${JSON.stringify(api)} as const;
 
-type PageDataPrimitive = null | undefined | void | boolean | number | string;
+type PageDataPrimitive = null | undefined | void | boolean | number | string;${
+        json
+            ? `
+type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
+            : ''
+    }
 type IsData<T, Seen = never> = [T] extends [PageDataPrimitive]
     ? true
-    : [T] extends [Seen]
+    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[T] extends [Seen]
       ? true
       : T extends PageDataPrimitive
         ? true

@@ -95,8 +95,8 @@ export function renderAngularListQuerySource(query, binding, external = false) {
     // seule fonction `invalidInput`.
     const requestPath = hasPathInput
         ? hasQueryInput
-            ? `${renderListQueryV2RequestPath(query, inputName)}\n\n${renderRequestParams(query, inputName, false)}`
-            : renderListQueryV2RequestPath(query, inputName)
+            ? `${renderListQueryV2RequestPath(query, inputName, external)}\n\n${renderRequestParams(query, inputName, false)}`
+            : renderListQueryV2RequestPath(query, inputName, external)
         : hasQueryInput
           ? renderRequestParams(query, inputName)
           : '';

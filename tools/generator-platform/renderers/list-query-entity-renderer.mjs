@@ -161,7 +161,9 @@ function pathValueCheck(binding, variable, at) {
     return lines;
 }
 
-export function renderTypedRequestPath(query, inputName) {
+// Lot 2, commit 10 (L-10-4) : au profil extérieur, `requestPath` est
+// exportée ; la composition d'une page en juge une valeur de route.
+export function renderTypedRequestPath(query, inputName, exported = false) {
     const checks = query.transport.parameters
         .filter((binding) => binding.in === 'path')
         .map((binding, index) => {
@@ -182,7 +184,7 @@ export function renderTypedRequestPath(query, inputName) {
 // Règle R0 d'une valeur de paramètre de chemin (décision T-C2, ADR 0108).
 ${PATH_PARAMETER_VALUE_SOURCE}
 
-function requestPath(input: ${inputName}): string {
+${exported ? 'export ' : ''}function requestPath(input: ${inputName}): string {
     let path = ${JSON.stringify(query.transport.path)};
 ${checks}
     return path;

@@ -152,6 +152,10 @@ export function compileQueryNode(load, resolved, page, pageContract) {
         id: load.id,
         primitive_ref: primitiveReference(artifact, model, operation.id),
         operation_ref: structuredClone(load.operation_ref),
+        // Lot 2, commit 10 (L-10-5) : une fiche (lecture `object`).
+        ...(operation.transport.result.kind === 'object'
+            ? { read: 'record' }
+            : {}),
         scope: 'page',
         trigger: 'page-enter',
         input_bindings: inputBindings.filter(Boolean),

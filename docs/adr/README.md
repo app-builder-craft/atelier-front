@@ -13,3 +13,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0107 | [Évolution d'une appli sous plan](./0107-evolution-d-une-appli-sous-plan.md)               | acceptée |
 | 0108 | [Jeton Bearer et chemins à paramètres](./0108-jeton-bearer-et-chemins-a-parametres.md)     | acceptée |
 | 0109 | [Fichiers en envoi et en téléchargement](./0109-fichiers-en-envoi-et-en-telechargement.md) | acceptée |
+| 0110 | [Pages paramétrées](./0110-pages-parametrees.md)                                           | acceptée |

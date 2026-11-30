@@ -15,6 +15,10 @@ import {
     renderExternalSessionNavigationSpec,
 } from './angular-external-shell-renderer.mjs';
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
+import {
+    angularRouterProvider,
+    rankedPages,
+} from '../core/application-page-routes.mjs';
 import { applicationRoutePattern } from '../core/application-route-pattern.mjs';
 import { renderExternalRelayFiles } from './external-relay-renderer.mjs';
 import {
@@ -51,7 +55,8 @@ function renderRoutes(pages, layout) {
     const guardImport = pages.some((page) => page.access.mode !== 'public')
         ? "\nimport { appAccessGuard } from './access.guard';\n"
         : '';
-    const routes = pages
+    // Lot 2, commit 10 (V2-P3) : routes ordonnées par leur rang.
+    const routes = rankedPages(pages)
         .map(
             (page) => `    {
         path: ${quoted(routePath(page))},
@@ -334,6 +339,9 @@ export async function renderAngularPwaShell({
         );
     const pageById = new Map(design.pages.map((page) => [page.id, page]));
     const pages = experience.page_ids.map((id) => pageById.get(id));
+    const router = angularRouterProvider(
+        pages.filter(Boolean).map((page) => page.path)
+    );
     if (pages.some((page) => !page))
         throw new Error(
             'application shell: experience contains an unresolved page'
@@ -542,7 +550,7 @@ import {
     ApplicationConfig,
     provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ${router.names} } from '@angular/router';
 
 import { appRoutes } from './app.routes';
 
@@ -550,7 +558,7 @@ export const appConfig: ApplicationConfig = {
     providers: [
         provideBrowserGlobalErrorListeners(),
         provideHttpClient(),
-        provideRouter(appRoutes),
+        ${router.call},
     ],
 };
 `,
@@ -680,10 +688,13 @@ self.addEventListener('fetch', (event) => {
                 renderExternalConnectivity();
             files['src/app/session/connectivity.spec.ts'] =
                 renderExternalConnectivitySpec();
-            // P-A4 : navigation de session bornée aux routes déclarées.
+            // P-A4 : navigation de session bornée aux routes déclarées ;
+            // lot 2, commit 10 : routes à paramètres selon le motif 1.3.0.
             files['src/app/session/session.navigation.spec.ts'] =
                 renderExternalSessionNavigationSpec(
-                    applicationRoutePattern().source
+                    applicationRoutePattern(
+                        router.parameters ? 'page13' : 'page'
+                    ).source
                 );
         }
     }

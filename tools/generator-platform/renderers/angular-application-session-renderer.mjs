@@ -1,3 +1,7 @@
+import {
+    angularRouterProvider,
+    compareRoutes,
+} from '../core/application-page-routes.mjs';
 import { readFile } from 'node:fs/promises';
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { PATH_TEMPLATE_MATCH_SOURCE } from '../core/path-parameter-value.mjs';
@@ -601,12 +605,17 @@ export class App {
 `;
 }
 
+// Lot 2, commit 10 (V2-P3) : routes ordonnées par leur rang (littéral avant
+// paramètre, ordre stable).
 function sessionRoutes(config, layout) {
+    const routes = [...config.routes].sort((left, right) =>
+        compareRoutes(left.path, right.path)
+    );
     return `import type { Routes } from '@angular/router';
 ${sessionImports(layout).guard}
 
 export const appRoutes: Routes = [
-${config.routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${angularPageLoader(route.page_id, layout)} },`).join('\n')}
+${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${angularPageLoader(route.page_id, layout)} },`).join('\n')}
     { path: '**', redirectTo: ${JSON.stringify(config.routes.find((route) => route.page_id === config.reconnect_page_id).path)} },
 ];
 `;
@@ -688,6 +697,7 @@ export async function renderAngularApplicationSession({
     if (typeof appName !== 'string' || !appName)
         throw new Error('APP_SESSION_APP_NAME');
     const config = sessionRenderConfiguration(design, experience);
+    const router = angularRouterProvider(config.routes.map(({ path }) => path));
     const key = JSON.stringify(tabSessionKey(prefix, appName));
     const support = await renderSessionHostSupport();
     return {
@@ -709,21 +719,21 @@ export async function renderAngularApplicationSession({
         'src/app/app.routes.ts': sessionRoutes(config, layout),
         'src/app/app.config.ts': layout
             ? `import { provideBrowserGlobalErrorListeners, type ApplicationConfig } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ${router.names} } from '@angular/router';
 import { SESSION_STORAGE_KEY, provideSocle } from '${layout.coque}';
 import { appRoutes } from './app.routes';
 
-export const appConfig: ApplicationConfig = { providers: [provideBrowserGlobalErrorListeners(), provideSocle(), { provide: SESSION_STORAGE_KEY, useValue: ${key} }, provideRouter(appRoutes)] };
+export const appConfig: ApplicationConfig = { providers: [provideBrowserGlobalErrorListeners(), provideSocle(), { provide: SESSION_STORAGE_KEY, useValue: ${key} }, ${router.call}] };
 `
             : `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideBrowserGlobalErrorListeners, type ApplicationConfig } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ${router.names} } from '@angular/router';
 import { appRoutes } from './app.routes';
 import { ApplicationSession } from './session/session.store';
 import { APPLICATION_SESSION, SESSION_STORAGE_KEY } from './session/session.types';
 import { applicationSessionInterceptor } from './session/session.interceptor';
 
-export const appConfig: ApplicationConfig = { providers: [provideBrowserGlobalErrorListeners(), provideHttpClient(withInterceptors([applicationSessionInterceptor])), provideRouter(appRoutes), { provide: APPLICATION_SESSION, useExisting: ApplicationSession }, { provide: SESSION_STORAGE_KEY, useValue: ${key} }] };
+export const appConfig: ApplicationConfig = { providers: [provideBrowserGlobalErrorListeners(), provideHttpClient(withInterceptors([applicationSessionInterceptor])), ${router.call}, { provide: APPLICATION_SESSION, useExisting: ApplicationSession }, { provide: SESSION_STORAGE_KEY, useValue: ${key} }] };
 `,
         'public/sw.js': sessionWorker(prefix),
         'src/app/session/index.ts':

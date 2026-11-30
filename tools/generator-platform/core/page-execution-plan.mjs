@@ -86,7 +86,11 @@ function compileOutputBinding(binding, producers) {
                 `${binding.id} cannot select fields directly from a list response`
             );
         output = {
-            kind: 'list',
+            // Lot 2, commit 10 (L-10-5) : une fiche lie UN enregistrement.
+            kind:
+                operation.transport.result.kind === 'object'
+                    ? 'record'
+                    : 'list',
             model_id: operation.read_model.id,
             fields: operation.read_model.fields
                 .map((field) => field.name)
@@ -148,9 +152,11 @@ function validatePageContract(value, applicationDesignSchema) {
     if (value?.kind !== 'page-realization-contract')
         errors.push('$.kind: expected page-realization-contract');
     errors.push(
+        // Lot 2, commit 10 : la page de la conception 1.3.0 (paramètres de
+        // chemin) ; son schéma contient celui des versions antérieures.
         ...validateJsonSchema(
             value?.page,
-            applicationDesignSchema.$defs.page,
+            applicationDesignSchema.$defs.page13,
             applicationDesignSchema,
             '$.page'
         )
@@ -371,11 +377,15 @@ export function validatePageExecutionPlan(plan, schema) {
             errors.push(`${path}.producer_node_id: unresolved node`);
             continue;
         }
-        const expectedKind = queryIds.has(producer.id) ? 'list' : 'result';
+        const expectedKind = !queryIds.has(producer.id)
+            ? 'result'
+            : producer.read === 'record'
+              ? 'record'
+              : 'list';
         if (binding?.output?.kind !== expectedKind)
             errors.push(`${path}.output.kind: expected ${expectedKind}`);
         if (Object.hasOwn(binding, 'absent_text')) {
-            if (expectedKind !== 'list')
+            if (expectedKind === 'result')
                 errors.push(
                     `${path}.absent_text: PAGE_ABSENT_TEXT_INVALID: read bindings only`
                 );

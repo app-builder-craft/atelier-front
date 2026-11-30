@@ -249,3 +249,21 @@ function designatedPage(result, item) {
         place(field.pointer, 1);
     return page;
 }
+
+// Lot 2, commit 10 (L-10-4) : entrée d'exemple d'une lecture, ses
+// paramètres de CHEMIN synthétisés depuis leurs types et contraintes ; une
+// page liée à sa route en tire ses valeurs de route d'exemple.
+export function sampleQueryInput(query) {
+    return Object.fromEntries(
+        query.transport.parameters
+            .filter((binding) => binding.in === 'path')
+            .map((binding) => [
+                binding.source_field,
+                primitive(
+                    `$.${binding.source_field}`,
+                    binding.type.name,
+                    binding.constraints ?? {}
+                ),
+            ])
+    );
+}
