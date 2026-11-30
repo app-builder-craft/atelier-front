@@ -61,6 +61,10 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
 import { AUDIT_ENTRY, workflowAuditViolations } from './audit-exceptions.mjs';
+import {
+    NGINX_FRESHNESS_WORKFLOW,
+    nginxFollowupErrors,
+} from './nginx-followup-policy.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,9 +80,14 @@ export const REVIEWED_EVENTS = [
     'workflow_dispatch',
 ];
 
-export const NGINX_FRESHNESS_WORKFLOW = 'nginx-digest-freshness.yml';
-export const NGINX_FOLLOWUP_CONDITION =
-    "github.ref == 'refs/heads/main' && failure()";
+// Le suivi de la fraîcheur nginx (ouvre, actualise, ferme) a sa garde propre.
+export {
+    NGINX_CLOSE_CONDITION,
+    NGINX_FOLLOWUP_CONDITION,
+    NGINX_FRESHNESS_WORKFLOW,
+    NGINX_OPEN_CONDITION,
+    nginxFollowupErrors,
+} from './nginx-followup-policy.mjs';
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
@@ -532,15 +541,6 @@ export function issueFollowupErrors(followup, condition, needs) {
 
 export function nxFollowupErrors(followup, condition) {
     return issueFollowupErrors(followup, condition, 'plan,assess');
-}
-
-// Le run de fraîcheur reste rouge ; seul ce job écrit, et seulement l'issue.
-export function nginxFollowupErrors(workflow) {
-    return issueFollowupErrors(
-        workflow?.jobs?.followup,
-        NGINX_FOLLOWUP_CONDITION,
-        'freshness'
-    ).map((error) => `${NGINX_FRESHNESS_WORKFLOW} : ${error}`);
 }
 
 export const QUALIFICATION_CONDITION =

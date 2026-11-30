@@ -860,17 +860,28 @@ Le relais tire l'image nginx par son empreinte, écrite à un seul endroit :
 le même tag sous une nouvelle empreinte. Trois mécanismes se partagent le
 travail :
 
-| Mécanisme                                                        | Quand                                                                                                                                 | Rôle                                                                                                                                                                                                                                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check:nginx-image` (a)                                          | Chaque PR et chaque push sur `main`, job « External application shells »                                                              | Forme seulement, sans réseau : une seule ligne `FROM nginx:<tag>@sha256:<64 caractères>`, aucun autre épinglage de nginx dans le dépôt. Bloquant                                                                                             |
-| Dependabot, PR `build(docker): bump nginx …`                     | Chaque jour, à l'heure fixe écrite dans `.github/dependabot.yml`                                                                      | Ouvre la PR qui met à jour l'empreinte, même quand le tag ne change pas. C'est la source normale des mises à jour                                                                                                                            |
-| `nginx-digest-freshness.yml`, qui lance `check:nginx-digest` (b) | Chaque jour, au moins deux heures après Dependabot ; ou à la main (Actions → « Fraîcheur de l'image nginx du relais » → Run workflow) | Compare l'empreinte épinglée à celle du registre. Ne bloque aucune PR. En échec, le run reste rouge, et une seule issue « nginx du relais : empreinte épinglée à rafraîchir », assignée au propriétaire, est ouverte, actualisée ou rouverte |
+| Mécanisme                                                        | Quand                                                                                                                                 | Rôle                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check:nginx-image` (a)                                          | Chaque PR et chaque push sur `main`, job « External application shells »                                                              | Forme seulement, sans réseau : une seule ligne `FROM nginx:<tag>@sha256:<64 caractères>`, aucun autre épinglage de nginx dans le dépôt. Bloquant                                                                                                                                                                                                                                      |
+| Dependabot, PR `build(docker): bump nginx …`                     | Chaque jour, à l'heure fixe écrite dans `.github/dependabot.yml`                                                                      | Ouvre la PR qui met à jour l'empreinte, même quand le tag ne change pas, sans délai de réserve (`cooldown: default-days: 0`, décision du 2026-11-30). C'est la source normale des mises à jour                                                                                                                                                                                        |
+| `nginx-digest-freshness.yml`, qui lance `check:nginx-digest` (b) | Chaque jour, au moins deux heures après Dependabot ; ou à la main (Actions → « Fraîcheur de l'image nginx du relais » → Run workflow) | Compare l'empreinte épinglée à celle du registre. Ne bloque aucune PR. En échec, le run reste rouge, et une seule issue « nginx du relais : empreinte épinglée à rafraîchir », assignée au propriétaire, est ouverte, actualisée ou rouverte, puis fermée seule au premier run planifié vert sur `main` (jamais sur un code `UNVERIFIABLE`, un lancement manuel ou une autre branche) |
 
 Le cas normal : la PR Dependabot arrive dans la journée ; la relire et la faire
 fusionner (§ 7). L'issue ne s'ouvre que si l'empreinte est encore périmée au
 passage de (b). Une PR Dependabot d'empreinte n'est pas remplacée tant qu'elle
 reste ouverte : si le tag a encore été republié entre-temps, commenter
 `@dependabot recreate` sur la PR.
+
+**Délai de réserve.** Sans clé `cooldown`, Dependabot applique 3 jours par
+défaut à partir de la dernière publication du tag, et chaque republication les
+remet à zéro : du 21 au 28 novembre 2026, ses journaux disent « Skipping tag
+1.31-alpine due to cooldown period » et aucune PR n'a été ouverte. L'entrée
+docker du relais porte donc `cooldown: { default-days: 0 }` (forme lue dans
+dependabot-core : `CooldownDefinition.from_hash`, `within_cooldown_window?` faux
+pour 0 jour). `check:dependabot-policy` l'exige et refuse toute autre valeur ou
+toute autre clé ; le contrôle (b) lit sa tolérance dans cette même clé. Après la
+fusion qui l'introduit, le journal du passage suivant de Dependabot doit cesser
+de montrer ce message de délai.
 
 **(b) rouge sans PR Dependabot.** Dans trois cas connus, Dependabot n'ouvre rien
 alors que (b) est rouge :
@@ -889,6 +900,13 @@ graph → Dependabot ». Dans ces cas, mettre l'empreinte à jour à la main
 c'est le registre ou Docker : relancer le workflow avant toute autre action.
 GitHub suspend aussi les workflows planifiés d'un dépôt public après 60 jours
 sans activité : s'il est suspendu, le réactiver dans Actions.
+
+**Limite : un tag mort reste « frais ».** (b) compare l'empreinte à celle du
+TAG. Un tag qui n'est plus republié (une branche nginx en fin de vie : le tag
+`1.29-alpine` date du 2026-04-17) reste égal à son empreinte pour toujours,
+alors que l'image ne reçoit plus de correctifs. Ni (a) ni (b) ne le voient : le
+passage à un tag plus récent est une montée de version ordinaire de Dependabot,
+à relire comme telle.
 
 **Risque accepté.** (a) ne vérifie que la forme. Une empreinte bien formée mais
 publiée pour un autre tag nginx, plus ancien par exemple, passe (a) et le

@@ -22,7 +22,20 @@ import { parse as parseYaml } from 'yaml';
 import { assigneePolicyErrors } from './check-dependabot-assignees.mjs';
 import { parseJsonc } from './check-library-setup-deps.mjs';
 import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
+import { nginxRelayPolicyErrors } from './dependabot-nginx-relay-policy.mjs';
+
 import { delegatedIgnorePolicy } from './nx-migration-plan.mjs';
+
+// La garde de l'image nginx du relais vit dans son module (plafond de lignes) ;
+// ses constantes et sa fonction restent importables d'ici.
+export {
+    NGINX_COOLDOWN_DAYS,
+    NGINX_FRESHNESS_DELAY_MINUTES,
+    NGINX_RELAY_DIRECTORY,
+    NGINX_RELAY_GROUP,
+    nginxCooldownDays,
+    nginxRelayPolicyErrors,
+} from './dependabot-nginx-relay-policy.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const REACT_GROUP = 'react';
@@ -358,72 +371,6 @@ export function dependabotPolicyErrors(config, pkg, lock) {
         );
     }
 
-    return errors;
-}
-
-// X4-config, NGINX-FRAICHEUR : l'image nginx du relais extérieur a une seule
-// source, le Dockerfile du harnais réduit à `FROM`, suivi par l'écosystème
-// `docker` dans un groupe dédié. Dependabot met à jour son empreinte même à
-// tag inchangé (PR #13 du 2026-11-16 ; dependabot-core,
-// docker/lib/dependabot/docker/update_checker.rb:244-285 @5838e62c) : il est
-// la source primaire. Il passe tous les jours à heure fixe UTC (`daily` ne
-// couvre que du lundi au vendredi, doc « Dependabot options reference ») ;
-// check-nginx-digest.mjs, son chien de garde quotidien, passe au moins
-// NGINX_FRESHNESS_DELAY_MINUTES après lui, pour que la PR précède l'issue.
-export const NGINX_RELAY_DIRECTORY = '/tools/generator-platform/nginx-harness';
-export const NGINX_RELAY_GROUP = 'nginx-relay';
-export const NGINX_FRESHNESS_DELAY_MINUTES = 120;
-const DAILY_CRON = /^([1-5]?[0-9]) (1?[0-9]|2[0-3]) \* \* \*$/;
-
-// Minute UTC du jour d'un cron quotidien `M H * * *`, sinon `null`.
-function dailyCronMinute(cron) {
-    const found = DAILY_CRON.exec(typeof cron === 'string' ? cron : '');
-    return found ? Number(found[2]) * 60 + Number(found[1]) : null;
-}
-
-export function nginxRelayPolicyErrors(config, freshnessWorkflow) {
-    const entries = (config?.updates ?? []).filter(
-        (update) =>
-            update?.['package-ecosystem'] === 'docker' &&
-            update?.directory === NGINX_RELAY_DIRECTORY
-    );
-    if (entries.length !== 1)
-        return [
-            `attendu exactement un update Dependabot docker pour '${NGINX_RELAY_DIRECTORY}', trouvé ${entries.length}`,
-        ];
-    const errors = [];
-    const patterns = entries[0].groups?.[NGINX_RELAY_GROUP]?.patterns;
-    if (!Array.isArray(patterns) || !patterns.includes('nginx'))
-        errors.push(
-            `le groupe '${NGINX_RELAY_GROUP}' doit couvrir l'image 'nginx' de '${NGINX_RELAY_DIRECTORY}'`
-        );
-    const schedule = entries[0].schedule ?? {};
-    const dependabotAt = dailyCronMinute(schedule.cronjob);
-    if (
-        schedule.interval !== 'cron' ||
-        dependabotAt === null ||
-        schedule.timezone !== 'UTC'
-    )
-        errors.push(
-            `'${NGINX_RELAY_DIRECTORY}' : schedule attendu { interval: 'cron', cronjob: 'M H * * *', timezone: 'UTC' }, tous les jours à heure fixe ; trouvé ${JSON.stringify(schedule)} ('weekly', 'monthly', et 'daily' qui saute le week-end, laissent des jours sans mise à jour)`
-        );
-    const crons =
-        freshnessWorkflow?.on?.schedule ?? freshnessWorkflow?.true?.schedule;
-    const freshnessAt =
-        Array.isArray(crons) && crons.length === 1
-            ? dailyCronMinute(crons[0]?.cron)
-            : null;
-    if (freshnessAt === null)
-        errors.push(
-            'workflow de fraîcheur nginx : un seul cron quotidien `M H * * *` attendu'
-        );
-    else if (
-        dependabotAt !== null &&
-        freshnessAt - dependabotAt < NGINX_FRESHNESS_DELAY_MINUTES
-    )
-        errors.push(
-            `workflow de fraîcheur nginx : il doit passer au moins ${NGINX_FRESHNESS_DELAY_MINUTES} min après Dependabot, le même jour UTC (Dependabot ${schedule.cronjob}, fraîcheur ${crons[0].cron})`
-        );
     return errors;
 }
 

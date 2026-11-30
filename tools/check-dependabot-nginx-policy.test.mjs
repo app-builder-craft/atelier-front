@@ -7,8 +7,10 @@ import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 
 import {
+    NGINX_COOLDOWN_DAYS,
     NGINX_FRESHNESS_DELAY_MINUTES,
     NGINX_RELAY_DIRECTORY,
+    nginxCooldownDays,
     nginxRelayPolicyErrors,
 } from './check-dependabot-policy.mjs';
 import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
@@ -119,4 +121,81 @@ test('C2 : la fraîcheur (b) passe après Dependabot, avec la marge, un seul cro
             nginxRelayPolicyErrors(real, workflow).join('\n'),
             /un seul cron quotidien/
         );
+});
+
+// Décision du propriétaire (2026-11-30) : 0 jour de délai de réserve pour
+// nginx. Forme prouvée : dependabot-core @198c21e0, CooldownDefinition.from_hash
+// (`default-days` entier) et within_cooldown_window? (faux pour 0 jour).
+test('cooldown : exactement { default-days: 0 } dans l’entrée du relais, et rien d’autre', () => {
+    assert.equal(NGINX_COOLDOWN_DAYS, 0);
+    assert.deepEqual(relay(real).cooldown, { 'default-days': 0 });
+    assert.equal(nginxCooldownDays(real), 0);
+    const refused = /cooldown attendu \{ default-days: 0 \} dans cette entrée/;
+    const other = (config) =>
+        config.updates.find(
+            (u) =>
+                u['package-ecosystem'] === 'docker' &&
+                u.directory !== NGINX_RELAY_DIRECTORY
+        ) ?? config.updates.find((u) => u !== relay(config));
+    for (const [label, change] of [
+        ['absent (défaut de 3 jours de Dependabot)', (u) => delete u.cooldown],
+        ['30 jours', (u) => (u.cooldown = { 'default-days': 30 })],
+        ['3 jours', (u) => (u.cooldown = { 'default-days': 3 })],
+        ['1 jour', (u) => (u.cooldown = { 'default-days': 1 })],
+        ['jours en chaîne', (u) => (u.cooldown = { 'default-days': '0' })],
+        ['jours négatifs', (u) => (u.cooldown = { 'default-days': -1 })],
+        ['jours décimaux', (u) => (u.cooldown = { 'default-days': 0.5 })],
+        ['clé mal nommée', (u) => (u.cooldown = { default_days: 0 })],
+        ['cooldown vide', (u) => (u.cooldown = {})],
+        ['cooldown nul', (u) => (u.cooldown = null)],
+        ['cooldown en liste', (u) => (u.cooldown = [{ 'default-days': 0 }])],
+        [
+            'avec include qui vise un autre paquet',
+            (u) => (u.cooldown = { 'default-days': 0, include: ['bun'] }),
+        ],
+        [
+            'avec exclude',
+            (u) => (u.cooldown = { 'default-days': 30, exclude: ['nginx'] }),
+        ],
+        [
+            'avec semver-patch-days',
+            (u) => (u.cooldown = { 'default-days': 0, 'semver-patch-days': 5 }),
+        ],
+    ])
+        assert.match(
+            nginxRelayPolicyErrors(withRelay(change), daily).join('\n'),
+            refused,
+            label
+        );
+    // Mal placé : au niveau racine, dans `groups`, ou dans une autre entrée,
+    // l'entrée du relais n'a toujours pas la clé.
+    for (const place of [
+        (config) => {
+            delete relay(config).cooldown;
+            config.cooldown = { 'default-days': 0 };
+        },
+        (config) => {
+            delete relay(config).cooldown;
+            relay(config).groups['nginx-relay'].cooldown = {
+                'default-days': 0,
+            };
+        },
+        (config) => {
+            delete relay(config).cooldown;
+            other(config).cooldown = { 'default-days': 0 };
+        },
+        (config) => {
+            delete relay(config).cooldown;
+            relay(config).schedule.cooldown = { 'default-days': 0 };
+        },
+    ]) {
+        const config = structuredClone(real);
+        place(config);
+        assert.match(
+            nginxRelayPolicyErrors(config, daily).join('\n'),
+            refused,
+            place.toString()
+        );
+        assert.equal(nginxCooldownDays(config), null);
+    }
 });

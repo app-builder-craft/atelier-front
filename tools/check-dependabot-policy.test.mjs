@@ -631,6 +631,8 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
         'tools/check-dependabot-assignees.mjs',
+        'tools/dependabot-nginx-relay-policy.mjs',
+        'tools/nginx-followup-policy.mjs',
         'tools/check-library-setup-deps.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/check-workflow-privileges.mjs',
