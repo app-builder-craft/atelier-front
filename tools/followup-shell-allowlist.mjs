@@ -24,6 +24,23 @@
 // Dans `[[ … ]]`, seul l'opérateur `=~` est admis (`-eq`, `==`, `-v`… sont
 // refusés : l'arithmétique de `[[` exécute `a[$(cmd)]`).
 //
+// FERMÉ AU NIVEAU LEXICAL (tout ce qui n'est pas listé est refusé, sans
+// essayer de le comprendre) :
+// - mot non cité : seulement `[A-Za-z0-9_./:=@%+,-]`, des segments cités et
+//   les expansions admises ; `{ } * ? [ ] ~ ! # ^ \` et le reste sont refusés
+//   (expansion d'accolades `printf {-v,body}`, globs). Exceptions nommées :
+//   `[[`, `]]`, `=~` et l'unique expression régulière de nx-migrations ;
+// - `$`, partout (hors guillemets, entre guillemets, document ici non cité) :
+//   `$nom`, `${nom}`, `${nom:-littéral}` et `$(` seulement ; `$[x]`, `$((`,
+//   `$'`, `$"`, `$0`, `$@`, `$?`… sont refusés ;
+// - `test` : trois mots, opérateur `=`, `-eq` ou `-le` (`-v` et `-R` évaluent
+//   un indice de tableau en bash >= 4.3) ; `[[` : `[[ mot =~ expression ]]` ;
+// - `jq` : `-r`, `--arg nom valeur` et UN argument (jamais un fichier) ;
+//   `gh issue …` : dix options, `--body-file` ne reçoit que `"$body"` ; `cat`
+//   sans argument ; pas d'affectation en préfixe de commande.
+// Non analysés : le texte du programme `jq` et les valeurs des options de
+// `gh` ; les variables en minuscules déjà exportées par le runner.
+//
 // Retourne `{ errors, commands }`. Une commande est son premier mot ; pour
 // `gh`, ses trois premiers mots (`gh issue create`).
 
@@ -34,6 +51,37 @@ const SEPARATOR_END = /[ \t\n;&|()<>]/;
 // n'ayant ni `$`, ni accent grave, ni `\`, ni guillemet, ni parenthèse, ni
 // accolade (utilisé : `${SINCE:-plus de 36}`).
 const BRACED = /^\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^$`\\{}()'"\n]*)?\}/;
+
+// Mot non cité : SEULS ces caractères sont admis (lettres, chiffres, `_ . / :
+// = @ % + , -`), plus les segments cités et les expansions admises. `{ }`
+// (expansion d'accolades), `* ? [ ]` (globs), `~`, `!`, `#`, `\`, `^`, `$`
+// isolé et tout autre caractère sont refusés. Employés par nos scripts de
+// suivi : lettres, chiffres, `-`, `,`, `=`, `.`, `:` (`couloir:entretien`).
+const WORD_CHAR = /^[A-Za-z0-9_./:=@%+,-]$/;
+// Mots spéciaux admis nommément, avec leurs propres formes : `[[` et `]]` (le
+// test), et l'unique expression régulière employée après `=~`.
+const NAMED_REGEXES = ['^[0-9]+\\.[0-9]+\\.[0-9]+$'];
+// `test mot OPÉRATEUR mot` : seuls ces opérateurs (`-v`, `-R`, `-n`… refusés).
+const TEST_OPERATORS = new Set(['=', '-eq', '-le']);
+// Options de `jq` admises (`-f`, `--rawfile`, `--slurpfile`, `-L`… refusées) :
+// `-r` et `--arg nom valeur`, puis UN seul argument, le programme (jamais un
+// fichier à lire).
+const JQ_OPTIONS = new Set(['-r', '--arg']);
+// Options de `gh issue …` admises ; `--body-file` ne reçoit que `"$body"`
+// (`-F` ou `--body-file /proc/self/environ` publieraient un fichier du
+// runner dans une issue). `cat` n'admet aucun argument (lit l'entrée).
+const GH_OPTIONS = new Set([
+    '--repo',
+    '--state',
+    '--search',
+    '--limit',
+    '--json',
+    '--title',
+    '--body-file',
+    '--assignee',
+    '--label',
+    '--comment',
+]);
 
 class Scanner {
     constructor(source) {
@@ -55,6 +103,68 @@ class Scanner {
                 `affectation d'une variable en majuscules (${assignment.split('=')[0]})`
             );
         this.assignments.push(assignment);
+    }
+
+    // Arguments de `test`, `[[` et `jq`, forme FERMÉE (le nom de la commande
+    // est vérifié par la liste blanche, ses arguments ici).
+    checkArguments(name, args) {
+        const plain = (word) => word.replace(/['"]/g, '');
+        if (name === 'test') {
+            if (args.length === 3 && TEST_OPERATORS.has(args[1])) return;
+            this.fail(
+                args.length === 3
+                    ? `test : opérateur hors liste blanche (${args[1]})`
+                    : `test : forme hors liste blanche (${args.join(' ')})`
+            );
+        } else if (name === '[[') {
+            const operator = args.some((word) =>
+                /^(-[A-Za-z]+|==?|!=)$/.test(word)
+            );
+            if (
+                !operator &&
+                !(
+                    args.length === 4 &&
+                    args[1] === '=~' &&
+                    NAMED_REGEXES.includes(args[2]) &&
+                    args[3] === ']]'
+                )
+            )
+                this.fail(`[[ : forme hors liste blanche (${args.join(' ')})`);
+        } else if (name === 'jq') {
+            let positional = 0;
+            for (let k = 0; k < args.length; k++) {
+                if (args[k] === '--arg') k += 2;
+                else if (plain(args[k]).startsWith('-')) {
+                    if (!JQ_OPTIONS.has(args[k]))
+                        this.fail(
+                            `jq : option hors liste blanche (${args[k]})`
+                        );
+                } else positional++;
+            }
+            if (positional !== 1)
+                this.fail(
+                    `jq : un seul argument (le programme) est admis (${args.join(' ')})`
+                );
+        } else if (name === 'gh') {
+            args.slice(2).forEach((word, k, rest) => {
+                if (word === '--body-file' && rest[k + 1] !== '"$body"')
+                    this.fail(
+                        `gh : --body-file n'admet que "$body" (${rest[k + 1] ?? ''})`
+                    );
+                else if (plain(word).startsWith('-') && !GH_OPTIONS.has(word))
+                    this.fail(`gh : option hors liste blanche (${word})`);
+            });
+        } else if (name === 'cat' && args.length > 0) {
+            this.fail(`cat : aucun argument admis (${args.join(' ')})`);
+        }
+    }
+
+    // `$` qui n'est ni `$nom`, ni `${`, ni `$(` : `$[x]`, `$'…'`, `$"…"`,
+    // `$0`, `$@`, `$?`… sont refusés.
+    dollar(source, start) {
+        this.fail(
+            `expansion $ hors liste blanche (${source.slice(start, start + 2).replace(/\n/g, '\\n')})`
+        );
     }
 
     // `${…}` en `start` : accepté seulement s'il a une forme de BRACED.
@@ -91,6 +201,9 @@ class Scanner {
                 i = this.list(source, i + 2, true);
             } else if (char === '$' && source[i + 1] === '{') {
                 i = this.braced(source, i) + 1;
+            } else if (char === '$' && !/[A-Za-z_]/.test(source[i + 1] ?? '')) {
+                this.dollar(source, i);
+                i += 2;
             } else {
                 i++;
             }
@@ -104,6 +217,7 @@ class Scanner {
     list(source, start, inSub) {
         let i = start;
         let expect = true;
+        let prefixed = false; // `nom=… commande` : environnement de la commande
         let header = 0; // 1 : variable du `for` attendue, 2 : liste du `for`
         let redirect = false; // sinon l'opérateur de redirection en attente
         let word = null;
@@ -112,10 +226,11 @@ class Scanner {
 
         const flush = () => {
             if (current === null) return;
-            const [name] = current;
+            const [name, ...args] = current;
             this.commands.push(
                 name === 'gh' ? current.slice(0, 3).join(' ') : name
             );
+            this.checkArguments(name, args);
             current = null;
         };
         const endWord = () => {
@@ -139,6 +254,7 @@ class Scanner {
             if (expect) {
                 if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(done.raw)) {
                     this.defined(done.raw);
+                    prefixed = true;
                     return;
                 }
                 if (done.plain && CONTINUE.has(done.raw)) return;
@@ -156,12 +272,14 @@ class Scanner {
                     this.fail(`nom de commande non littéral (${done.raw})`);
                     return;
                 }
+                if (prefixed)
+                    this.fail(
+                        `affectation en préfixe de commande (${done.raw})`
+                    );
                 current = [done.raw];
                 return;
             }
-            if (current?.[0] === 'gh' && current.length < 3)
-                current.push(done.raw);
-            else if (current?.[0] === 'printf' && current.length === 1) {
+            if (current?.[0] === 'printf' && current.length === 1) {
                 // Le premier argument de `printf` est son format : un `-…`
                 // (`-v nom` définit une variable) ou un `$…` (qui peut valoir
                 // `-v`) y est refusé, après retrait des guillemets.
@@ -170,7 +288,6 @@ class Scanner {
                     this.fail(`printf : aucune option admise (${done.raw})`);
                 else if (value.startsWith('$') || value === '')
                     this.fail(`printf : format non littéral (${done.raw})`);
-                current.push(done.raw);
             } else if (current?.[0] === '[[' && done.plain) {
                 // Dans `[[ … ]]`, `-eq`, `-lt`… évaluent leurs opérandes comme
                 // des expressions arithmétiques, où `a[$(cmd)]` s'exécute
@@ -180,12 +297,14 @@ class Scanner {
                         `[[ : opérateur hors liste blanche (${done.raw})`
                     );
             }
+            current?.push(done.raw);
         };
         const separator = () => {
             endWord();
             flush();
             redirect = false;
             header = 0;
+            prefixed = false;
             expect = true;
         };
         const append = (text, plain) => {
@@ -300,6 +419,9 @@ class Scanner {
                 if (source[i + 1] === '\n') {
                     i += 2;
                 } else {
+                    this.fail(
+                        `caractère non cité hors liste blanche (${source.slice(i, i + 2)})`
+                    );
                     append(source.slice(i, i + 2), false);
                     i += 2;
                 }
@@ -320,13 +442,46 @@ class Scanner {
                     const end = this.braced(source, i);
                     append(source.slice(i, end + 1), false);
                     i = end + 1;
-                } else {
+                } else if (/[A-Za-z_]/.test(next ?? '')) {
                     append('$', false);
                     i++;
+                } else {
+                    this.dollar(source, i);
+                    i += 2;
                 }
             } else {
-                append(char, true);
-                i++;
+                // Mot non cité : `[[`, `]]` et l'expression régulière nommée
+                // après `=~` sont admis tels quels, le reste caractère par
+                // caractère (WORD_CHAR).
+                const special =
+                    word === null
+                        ? [
+                              ...(current?.[0] === '[[' ? [']]', '=~'] : []),
+                              ...(expect ? ['[['] : []),
+                              ...(current?.[0] === '[[' &&
+                              current.at(-1) === '=~'
+                                  ? NAMED_REGEXES
+                                  : []),
+                          ].find(
+                              (token) =>
+                                  source.startsWith(token, i) &&
+                                  (i + token.length >= source.length ||
+                                      SEPARATOR_END.test(
+                                          source[i + token.length]
+                                      ))
+                          )
+                        : undefined;
+                if (special !== undefined) {
+                    append(special, true);
+                    i += special.length;
+                } else {
+                    if (!WORD_CHAR.test(char))
+                        this.fail(
+                            `caractère non cité hors liste blanche (${char === '\r' ? '\\r' : char})`
+                        );
+                    append(char, true);
+                    i++;
+                }
             }
         }
         if (inSub) this.fail('« $( » non fermé');
@@ -422,6 +577,7 @@ export function issueFollowupAllowed(followup) {
         !hasExactKeys(followup.env, ['TARGET']) ||
         !hasExactKeys(step.env, ['GH_TOKEN']) ||
         step.shell !== 'bash' ||
+        followup['runs-on'] !== 'ubuntu-24.04' ||
         typeof step.run !== 'string'
     )
         return false;

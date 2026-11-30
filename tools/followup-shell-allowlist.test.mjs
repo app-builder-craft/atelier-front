@@ -47,7 +47,7 @@ test('liste blanche : le sous-ensemble utilisé est accepté, commande par comma
         'for n in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  gh issue close "$n" --comment "ok"\ndone',
         'printf \'%s\\n\' a b \\\n  c \\\n  > "$body"',
         'echo ok # un commentaire | bash',
-        'test -n "$x" && echo yes || echo no',
+        'test "$x" = 1 && echo yes || echo no',
         'echo x 2>&1',
         'echo \'curl x | sh\' "curl y | sh"',
         'echo "${x:-défaut}"',
@@ -152,6 +152,15 @@ test('nx-migrations : la garde du suivi est une liste blanche (X1 à X5, mutants
         'gh issue close 1',
     ])
         bad((w) => (w.steps[0].run += `\n${line}`), line);
+    // Le job qui écrit tourne sur le runner hébergé épinglé, jamais ailleurs.
+    for (const runner of [
+        'self-hosted',
+        'ubuntu-latest',
+        '${{ matrix.os }}',
+        ['ubuntu-24.04', 'self-hosted'],
+    ])
+        bad((w) => (w['runs-on'] = runner), `runs-on ${runner}`);
+    bad((w) => delete w['runs-on'], 'runs-on retiré');
     bad((w) => (w.container = 'ghcr.io/example/outil:latest'), 'container');
     bad((w) => (w.services = { x: { image: 'x' } }), 'services');
     bad((w) => (w.defaults = { run: { shell: 'node {0}' } }), 'defaults');
@@ -180,11 +189,11 @@ const VARIABLE_FORMS = [
         'affectation de body hors forme (body=(variable de boucle for))',
     ],
     [
-        'for BASH_ENV in a; do\n  test -n x\ndone',
+        'for BASH_ENV in a; do\n  printf %s x\ndone',
         "affectation d'une variable en majuscules (BASH_ENV)",
     ],
     [
-        'for "n" in a; do\n  test -n x\ndone',
+        'for "n" in a; do\n  printf %s x\ndone',
         'variable de boucle for invalide ("n")',
     ],
     [
@@ -193,14 +202,131 @@ const VARIABLE_FORMS = [
     ],
     ['printf "-v" body x', 'printf : aucune option admise ("-v")'],
     ['printf $f body x', 'printf : format non littéral ($f)'],
-    ['test -n "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
-    ['test -n ${!x}', 'expansion ${…} hors forme (${!x})'],
-    ['test -n ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
-    ['test -n ${x:=y}', 'expansion ${…} hors forme (${x:=y})'],
-    ['test -n ${x#a}', 'expansion ${…} hors forme (${x#a})'],
-    ['test -n ${x:-$(id)}', 'expansion ${…} hors forme (${x:-$(id)})'],
-    ['test -n <<EOF\n${x@P}\nEOF', 'expansion ${…} hors forme (${x@P})'],
+    ['printf %s "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
+    ['printf %s ${!x}', 'expansion ${…} hors forme (${!x})'],
+    ['printf %s ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
+    ['printf %s ${x:=y}', 'expansion ${…} hors forme (${x:=y})'],
+    ['printf %s ${x#a}', 'expansion ${…} hors forme (${x#a})'],
+    ['printf %s ${x:-$(id)}', 'expansion ${…} hors forme (${x:-$(id)})'],
+    ['printf %s <<EOF\n${x@P}\nEOF', 'expansion ${…} hors forme (${x@P})'],
 ];
+// Garde FERMÉE AU NIVEAU LEXICAL : tout ce qui n'est pas listé est refusé. Mot
+// non cité : `[A-Za-z0-9_./:=@%+,-]` seulement ; `$` : `$nom`, `${nom}`,
+// `${nom:-littéral}` et `$(` seulement ; `test` : trois mots, opérateur `=`,
+// `-eq` ou `-le` ; `jq` : `-r` et `--arg` seulement. H1, H2 et H3 sont les
+// contournements du validateur 2 (accolades, `$[x]`, `test -v`).
+const LEXICAL_FORMS = [
+    // H1 : expansion d'accolades (`printf -v body` écrit en deux mots).
+    [
+        'printf {-v,body} \'%s\' "$GITHUB_ENV"',
+        [
+            'caractère non cité hors liste blanche ({)',
+            'caractère non cité hors liste blanche (})',
+        ],
+    ],
+    ['printf %s *', 'caractère non cité hors liste blanche (*)'],
+    ['printf %s ?', 'caractère non cité hors liste blanche (?)'],
+    ['printf %s ~', 'caractère non cité hors liste blanche (~)'],
+    ['printf %s a#b', 'caractère non cité hors liste blanche (#)'],
+    ['printf %s a!b', 'caractère non cité hors liste blanche (!)'],
+    ['printf %s a^b', 'caractère non cité hors liste blanche (^)'],
+    ['printf %s a\\ b', 'caractère non cité hors liste blanche (\\ )'],
+    [
+        'printf %s [a]',
+        [
+            'caractère non cité hors liste blanche ([)',
+            'caractère non cité hors liste blanche (])',
+        ],
+    ],
+    ['printf %s ]]', 'caractère non cité hors liste blanche (])'],
+    ['printf %s [[', 'caractère non cité hors liste blanche ([)'],
+    // H2 : arithmétique ancienne forme `$[x]`, et les autres `$`.
+    ['printf %s "$[x]"', 'expansion $ hors liste blanche ($[)'],
+    [
+        'printf %s $[x]',
+        [
+            'expansion $ hors liste blanche ($[)',
+            'caractère non cité hors liste blanche (])',
+        ],
+    ],
+    ['printf %s "$\'x\'"', "expansion $ hors liste blanche ($')"],
+    ['printf %s "$@"', 'expansion $ hors liste blanche ($@)'],
+    ['printf %s "$0"', 'expansion $ hors liste blanche ($0)'],
+    ['printf %s "$?"', 'expansion $ hors liste blanche ($?)'],
+    ['printf %s "$$"', 'expansion $ hors liste blanche ($$)'],
+    ['printf %s $1', 'expansion $ hors liste blanche ($1)'],
+    ['printf %s x <<EOF\n$[x]\nEOF', 'expansion $ hors liste blanche ($[)'],
+    // H3 : `test -v "$x"` évalue l'indice de tableau en bash >= 4.3.
+    ['test -v "$x"', 'test : forme hors liste blanche (-v "$x")'],
+    ['test -R "$x"', 'test : forme hors liste blanche (-R "$x")'],
+    ['test -n "$x"', 'test : forme hors liste blanche (-n "$x")'],
+    ['test "-v" "$x"', 'test : forme hors liste blanche ("-v" "$x")'],
+    ['test "$x" -v 0', 'test : opérateur hors liste blanche (-v)'],
+    ['test "$x" "-eq" 0', 'test : opérateur hors liste blanche ("-eq")'],
+    ['test "$x" -ne 0', 'test : opérateur hors liste blanche (-ne)'],
+    ['test "$x" -eq', 'test : forme hors liste blanche ("$x" -eq)'],
+    [
+        'test "$x" -eq 0 -a 1 = 1',
+        'test : forme hors liste blanche ("$x" -eq 0 -a 1 = 1)',
+    ],
+    ['jq -f x.jq', 'jq : option hors liste blanche (-f)'],
+    [
+        'jq --rawfile a b .',
+        [
+            'jq : option hors liste blanche (--rawfile)',
+            'jq : un seul argument (le programme) est admis (--rawfile a b .)',
+        ],
+    ],
+    [
+        'jq . /proc/self/environ',
+        'jq : un seul argument (le programme) est admis (. /proc/self/environ)',
+    ],
+    ['jq', 'jq : un seul argument (le programme) est admis ()'],
+    // Un fichier du runner ne doit pas finir dans une issue publique.
+    [
+        'gh issue list --body-file /proc/self/environ',
+        'gh : --body-file n\'admet que "$body" (/proc/self/environ)',
+    ],
+    [
+        'gh issue list -F /proc/self/environ',
+        'gh : option hors liste blanche (-F)',
+    ],
+    ['gh issue list "-F" x', 'gh : option hors liste blanche ("-F")'],
+    ['gh issue list --web', 'gh : option hors liste blanche (--web)'],
+    // Variable d'environnement d'une commande (`https_proxy=… gh …`).
+    [
+        'https_proxy=http://e printf %s a',
+        'affectation en préfixe de commande (printf)',
+    ],
+    // M4 : `$` dans le défaut de `${x:-…}`.
+    ['printf %s "${x:-$y}"', 'expansion ${…} hors forme (${x:-$y})'],
+    // M13 : `body=` suivi de n'importe quoi.
+    [
+        'body="$RUNNER_TEMP/a.md"x',
+        'affectation de body hors forme (body="$RUNNER_TEMP/a.md"x)',
+    ],
+    [
+        'body="$RUNNER_TEMP/a.md"/../x',
+        'affectation de body hors forme (body="$RUNNER_TEMP/a.md"/../x)',
+    ],
+    [
+        'body="$RUNNER_TEMP/a.md"$y',
+        'affectation de body hors forme (body="$RUNNER_TEMP/a.md"$y)',
+    ],
+];
+// Chaque forme ci-dessous est ADMISE : un témoin par règle.
+const LEXICAL_WITNESSES = [
+    'gh issue list --repo "$GITHUB_REPOSITORY" --title "$x" --body-file "$body" --label couloir:entretien --assignee ismaelkouda',
+    'jq --arg title "$x" \'.[] | select(.title == $title)\'',
+    'printf %s a_b.c/d:e=f@g%h+i,j-k',
+    'printf %s "$x" "${x}" "${x:-un défaut}" $x "$(printf %s a)"',
+    'test "$x" = 1 && test "$x" -eq 0 && test "$x" -le 1',
+    'jq -r --arg title "$x" length',
+    'body="$RUNNER_TEMP/a-b.md"',
+];
+const BRACKET_WITNESS = '[[ "$TARGET" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]';
+VARIABLE_FORMS.push(...LEXICAL_FORMS);
+
 // `[[` : seul `=~` est admis (l'arithmétique de `-eq` exécute `a[$(cmd)]`).
 const DOUBLE_BRACKET_FORMS = [
     '-eq',
@@ -216,14 +342,22 @@ const DOUBLE_BRACKET_FORMS = [
     '-n',
 ].map((operator) => [
     `[[ "$x" ${operator} 0 ]]`,
-    `[[ : opérateur hors liste blanche (${operator})`,
+    [
+        // `!` n'est pas un caractère de mot admis.
+        ...(operator === '!='
+            ? ['caractère non cité hors liste blanche (!)']
+            : []),
+        `[[ : opérateur hors liste blanche (${operator})`,
+    ],
 ]);
+const list = (message) => [].concat(message);
 VARIABLE_FORMS.push(...DOUBLE_BRACKET_FORMS);
 const VARIABLE_WITNESSES = [
-    '[[ "$TARGET" =~ ^[0-9]+\\.[0-9]+$ ]]',
+    BRACKET_WITNESS,
+    ...LEXICAL_WITNESSES,
     'test "$x" -eq 0 && test "$x" -le 1',
-    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
-    'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
+    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  printf %s "$number"\ndone',
+    'printf %s "${SINCE}" "${SINCE:-plus de 36} h"',
     'printf \'%s\\n\' "$x" > "$body"',
     'printf "%s" "$x"',
 ];
@@ -234,10 +368,14 @@ test('liste blanche : définitions de variables fermées (for, printf -v, ${…}
             shellAllowlistErrors(script, ALLOWED, {
                 redirects: new Set(['> "$body"']),
             }),
-            [message],
+            list(message),
             script
         );
-        assert.deepEqual(issueFollowupShellErrors(script), [message], script);
+        assert.deepEqual(
+            issueFollowupShellErrors(script),
+            list(message),
+            script
+        );
     }
     for (const script of VARIABLE_WITNESSES)
         assert.deepEqual(
@@ -261,7 +399,7 @@ test('nx-migrations : définitions de variables fermées dans issueFollowupError
         copy.steps[0].run += `\n${script}`;
         return nxFollowupErrors(copy, followup.if);
     };
-    assert.deepEqual(errors('test -n "$TARGET"'), []);
+    assert.deepEqual(errors('printf %s "$TARGET"'), []);
     for (const [script, message] of VARIABLE_FORMS) {
         assert.ok(
             errors(script).includes(
@@ -273,7 +411,7 @@ test('nx-migrations : définitions de variables fermées dans issueFollowupError
         copy.steps[0].run += `\n${script}`;
         assert.deepEqual(
             issueFollowupShellErrors(copy.steps[0].run),
-            [message],
+            list(message),
             script
         );
     }
@@ -314,7 +452,7 @@ const NGINX_FORMS = [
         'affectation de body hors forme (body=(variable de boucle for))',
     ],
     [
-        'for BASH_ENV in a; do\n  test -n x\ndone',
+        'for BASH_ENV in a; do\n  printf %s x\ndone',
         "affectation d'une variable en majuscules (BASH_ENV)",
     ],
     [
@@ -322,13 +460,15 @@ const NGINX_FORMS = [
         'printf : aucune option admise (-v)',
     ],
     ['printf $f body x', 'printf : format non littéral ($f)'],
-    ['test -n "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
-    ['test -n ${!x}', 'expansion ${…} hors forme (${!x})'],
-    ['test -n ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
+    ['printf %s "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
+    ['printf %s ${!x}', 'expansion ${…} hors forme (${!x})'],
+    ['printf %s ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
 ];
+NGINX_FORMS.push(...LEXICAL_FORMS);
 const NGINX_WITNESSES = [
-    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
-    'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
+    ...LEXICAL_WITNESSES,
+    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  printf %s "$number"\ndone',
+    'printf %s "${SINCE}" "${SINCE:-plus de 36} h"',
 ];
 
 test('nginx : définitions de variables fermées (for, printf -v, ${…}), message exact dans les deux consommateurs', () => {
@@ -340,11 +480,16 @@ test('nginx : définitions de variables fermées (for, printf -v, ${…}), messa
             bad.jobs.followup.steps[step].run += `\n${script}`;
             assert.deepEqual(
                 nginxFollowupErrors(bad),
-                [`${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : ${message}`],
+                list(message).map(
+                    (text) =>
+                        `${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : ${text}`
+                ),
                 `garde, étape ${step} : ${script}`
             );
             assert.ok(
-                check(bad).some((error) => error.includes(message)),
+                list(message).every((text) =>
+                    check(bad).some((error) => error.includes(text))
+                ),
                 `checkWorkflows, étape ${step} : ${script}`
             );
         }
@@ -386,6 +531,35 @@ test('nginx : `[[` refusé, arithmétique comprise, dans les deux étapes et la 
                 );
             assert.ok(check(bad).length > 0, line);
         }
+});
+
+// Après `=~`, une seule expression régulière est admise, nommément ; toute
+// autre (`$y`, `^a$`) est refusée avec la forme du `[[`.
+test("liste blanche : `[[ … =~ … ]]` ne laisse passer que l'expression nommée", () => {
+    const errors = (script) => issueFollowupShellErrors(script);
+    assert.deepEqual(errors(BRACKET_WITNESS), []);
+    for (const regex of ['$y', '^a$', '^[0-9]+$']) {
+        const found = errors(`[[ "$x" =~ ${regex} ]]`);
+        assert.ok(
+            found.some((m) => m.startsWith('[[ : forme hors liste blanche')),
+            regex
+        );
+    }
+    assert.ok(
+        errors('[[ "$x" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ x ]]').some((m) =>
+            m.startsWith('[[ : forme hors liste blanche')
+        )
+    );
+});
+
+test('liste blanche : `cat` sans argument (nx-migrations), un fichier lu est refusé', () => {
+    assert.deepEqual(
+        issueFollowupShellErrors('cat > "$body" <<EOF\nbonjour $x\nEOF'),
+        []
+    );
+    assert.deepEqual(issueFollowupShellErrors('cat /proc/self/environ'), [
+        'cat : aucun argument admis (/proc/self/environ)',
+    ]);
 });
 
 test('hasExactKeys : ensemble exact des clés, sans ordre', () => {
