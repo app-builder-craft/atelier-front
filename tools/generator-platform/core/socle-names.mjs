@@ -35,6 +35,9 @@ export const SOCLE_SESSION_DIR = 'src/session';
 export const SOCLE_ACTIONS_DIR = 'src/actions';
 export const SOCLE_QUERIES_DIR = 'src/queries';
 export const SOCLE_PAGES_DIR = 'src/pages';
+// Lot 2, commit 11 (ADR 0111) : le client sur tout le contrat, rendu avec la
+// coque ; un dossier par opération, plus son index et son rapport.
+export const SOCLE_CLIENT_DIR = 'src/client';
 // Module de page du socle (V5.4) : l'API publique de la composition de la
 // page, sous son dossier ; `create-app` le rend vide, la composition le
 // remplace.
@@ -138,6 +141,7 @@ export const FIXED_NAMES = Object.freeze([
     SOCLE_ACTIONS_DIR,
     SOCLE_QUERIES_DIR,
     SOCLE_PAGES_DIR,
+    SOCLE_CLIENT_DIR,
     PAGE_MODULE,
     INTERFACE_FREE_DIR,
     INTERFACE_PAGES_DIR,

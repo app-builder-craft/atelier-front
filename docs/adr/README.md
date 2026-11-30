@@ -14,3 +14,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0108 | [Jeton Bearer et chemins à paramètres](./0108-jeton-bearer-et-chemins-a-parametres.md)     | acceptée |
 | 0109 | [Fichiers en envoi et en téléchargement](./0109-fichiers-en-envoi-et-en-telechargement.md) | acceptée |
 | 0110 | [Pages paramétrées](./0110-pages-parametrees.md)                                           | acceptée |
+| 0111 | [Client sur tout le contrat, zone du socle](./0111-client-sur-tout-le-contrat.md)          | acceptée |

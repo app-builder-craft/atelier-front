@@ -149,3 +149,16 @@ export async function nxTarget(root, project, target, extra = []) {
         ),
     };
 }
+
+// Dépendances de l'atelier liées à la place des seules métadonnées, dans un
+// produit créé par `create-app` (lot 2, commits 10 et 11).
+export async function linkDependencies(root) {
+    await rm(join(root, 'node_modules'), { recursive: true, force: true });
+    await mkdir(join(root, 'node_modules'));
+    for (const entry of await readdir(join(TOOLS_ROOT, 'node_modules')))
+        if (!['.cache', '.vite', '.vite-temp', '.nx'].includes(entry))
+            await symlink(
+                join(TOOLS_ROOT, 'node_modules', entry),
+                join(root, 'node_modules', entry)
+            );
+}

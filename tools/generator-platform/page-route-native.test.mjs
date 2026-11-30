@@ -7,14 +7,7 @@
 // refusée → `not-found` sans requête), coque `lint` et `build` de production
 // (routes ordonnées, `withComponentInputBinding`).
 import assert from 'node:assert/strict';
-import {
-    mkdir,
-    readdir,
-    readFile,
-    rm,
-    symlink,
-    writeFile,
-} from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
@@ -30,13 +23,10 @@ import {
     planExternalPagePlan,
     publishExternalPagePlan,
 } from './core/external-page-plan.mjs';
-import {
-    hash,
-    TOOLS_ROOT,
-} from './test-support/external-application-fixture.mjs';
+import { hash } from './test-support/external-application-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
-import { nxTarget } from './test-support/native-product.mjs';
+import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
 import {
     addDetailPage,
     detailPageId,
@@ -80,18 +70,6 @@ async function publishDetailPage(product, domain) {
             native()
         );
     }
-}
-
-// Dépendances de l'atelier liées à la place des seules métadonnées.
-async function linkDependencies(root) {
-    await rm(join(root, 'node_modules'), { recursive: true, force: true });
-    await mkdir(join(root, 'node_modules'));
-    for (const entry of await readdir(join(TOOLS_ROOT, 'node_modules')))
-        if (!['.cache', '.vite', '.vite-temp', '.nx'].includes(entry))
-            await symlink(
-                join(TOOLS_ROOT, 'node_modules', entry),
-                join(root, 'node_modules', entry)
-            );
 }
 
 test(

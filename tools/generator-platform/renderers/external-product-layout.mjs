@@ -26,6 +26,7 @@ import {
     ROOT_PATH_ALIASES,
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
+    SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
     SOCLE_SESSION_DIR,
     SOCLE_TAG,
@@ -349,7 +350,7 @@ export default [
 // API publique du socle (V3.4 point 3, V5.4) : la session publique de l'appli
 // (état, déconnexion, menu) et, PAR PAGE de l'expérience, l'espace de noms de
 // son module de page.
-function socleIndex(pages, session) {
+function socleIndex(pages, session, client) {
     const lines = [];
     if (session)
         lines.push(
@@ -360,6 +361,11 @@ function socleIndex(pages, session) {
     for (const page of pages)
         lines.push(
             `export * as ${page.id} from './${posix.relative('src', `${SOCLE_PAGES_DIR}/${page.id}/${posix.dirname(PAGE_MODULE)}`)}';`
+        );
+    // Lot 2, commit 11 (ADR 0111) : le client sur tout le contrat.
+    if (client)
+        lines.push(
+            `export * as client from './${posix.relative('src', SOCLE_CLIENT_DIR)}';`
         );
     return `${lines.join('\n')}\n`;
 }
@@ -424,16 +430,19 @@ export function layoutExternalProduct({
     pages,
     coque,
     session,
+    client,
     seeds,
 }) {
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
-        [SOCLE_ENTRY]: socleIndex(pages, Boolean(session)),
+        [SOCLE_ENTRY]: socleIndex(pages, Boolean(session), Boolean(client)),
         [SOCLE_COQUE_ENTRY]: socleCoque(session),
     };
     for (const [path, content] of Object.entries(session ?? {}))
         socleSources[`${SOCLE_SESSION_DIR}/${path}`] = content;
+    for (const [path, content] of Object.entries(client ?? {}))
+        socleSources[`${SOCLE_CLIENT_DIR}/${path}`] = content;
     for (const page of pages)
         socleSources[`${SOCLE_PAGES_DIR}/${page.id}/${PAGE_MODULE}`] =
             EMPTY_PAGE_MODULE;
@@ -511,6 +520,7 @@ export async function externalShellProduct({
     designPath,
     designSha256,
     sources,
+    client,
 }) {
     const coque = {};
     const session = {};
@@ -562,12 +572,22 @@ export async function externalShellProduct({
         pages,
         coque,
         session: experience.session ? session : undefined,
+        client,
         seeds,
     });
-    const canonical = await canonicalizeGeneratedFiles({
+    // Lot 2, commit 11 : les fichiers du client arrivent canoniques, mis en
+    // forme une fois à leur chemin du produit (`core/application-client.mjs`).
+    const clientBase = `${socleRoot(appName)}/${SOCLE_CLIENT_DIR}/`;
+    const canonical = {
         ...owned,
-        ...interfaceSeeds,
-    });
+        ...(await canonicalizeGeneratedFiles(
+            Object.fromEntries(
+                Object.entries({ ...owned, ...interfaceSeeds }).filter(
+                    ([path]) => !path.startsWith(clientBase)
+                )
+            )
+        )),
+    };
     const product = Object.fromEntries(
         Object.keys(owned).map((path) => [path, canonical[path]])
     );

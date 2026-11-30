@@ -6,8 +6,9 @@
 // (`core/external-action-request.mjs`, appliquée au rendu, avant la garde de
 // fraîcheur des sources) : décision du pilote sur la remise du 7c (T-C1,
 // option c), il est NOMMÉ (`APP_PAGES_CONTRACT_STALE`) et donne le remède.
-// La preuve « `update-app` fait apparaître la commande » vient au commit 11
-// (client sur tout le contrat), avec son Bearer.
+// La preuve « `update-app` fait apparaître la commande », sous la couverture
+// de session qui décide de son Bearer, est au commit 11 (client sur tout le
+// contrat) : `application-client-update.test.mjs`.
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

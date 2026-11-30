@@ -9,6 +9,7 @@ import {
     renderApplicationWorkspace,
 } from '../renderers/application-workspace-renderer.mjs';
 import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
+import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import { runConfinedProductCommand } from './external-product-confinement.mjs';
@@ -464,6 +465,7 @@ export async function renderProductShell(options) {
         sources: inputs,
         externalWorkspace: true,
         prefix,
+        client: await renderApplicationClient({ ...options, design }),
     });
     return { ...rendered, inputs, designSha256: sha256(designBytes) };
 }

@@ -318,6 +318,8 @@ export async function renderAngularPwaShell({
     sources = [],
     externalWorkspace = false,
     prefix,
+    // Lot 2, commit 11 : client du socle (`core/application-client.mjs`).
+    client,
 }) {
     if (!/^[a-z][a-z0-9-]*$/.test(appName ?? ''))
         throw new Error('application shell: app name must be kebab-case');
@@ -708,6 +710,7 @@ self.addEventListener('fetch', (event) => {
             designPath,
             designSha256,
             sources,
+            client: client?.files,
         });
     const canonicalFiles = await canonicalizeGeneratedFiles(
         Object.fromEntries(

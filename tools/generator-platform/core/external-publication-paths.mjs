@@ -14,6 +14,7 @@ import {
     PAGE_COMPOSITION_DIR,
     PAGE_MODULE,
     SOCLE_ACTIONS_DIR,
+    SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
     SOCLE_QUERIES_DIR,
     SOCLE_SESSION_DIR,
@@ -67,6 +68,11 @@ const ACTION_SOURCES = `${SOCLE_ACTIONS_DIR}/${ID}/src`;
 const COMPOSITION_SOURCES = `${SOCLE_PAGES_DIR}/${ID}/${posix.dirname(PAGE_MODULE)}`;
 // Depuis les sources d'une commande ou d'une lecture vers la session.
 export const SESSION_MODULE = relativeModule(ACTION_SOURCES, SOCLE_SESSION_DIR);
+// Lot 2, commit 11 : depuis les sources d'une opération du client du socle.
+export const CLIENT_SESSION_MODULE = relativeModule(
+    `${SOCLE_CLIENT_DIR}/${ID}/src`,
+    SOCLE_SESSION_DIR
+);
 // Depuis les sources d'une composition vers la session, puis vers les
 // sources d'une commande ou d'une lecture publiée.
 export const COMPOSITION_SESSION_MODULE = relativeModule(
