@@ -13,8 +13,8 @@
         "framework": ">=22.0.0 <23"
       },
       "packages": {
-        "@tailwindcss/postcss": "4.3.3",
-        "tailwindcss": "4.3.3"
+        "@tailwindcss/postcss": "4.3.5",
+        "tailwindcss": "4.3.5"
       },
       "dependency_section": "devDependencies",
       "catalog": "default",

@@ -13,8 +13,8 @@
         "framework": ">=19.3.0 <20"
       },
       "packages": {
-        "@tailwindcss/vite": "4.3.3",
-        "tailwindcss": "4.3.3"
+        "@tailwindcss/vite": "4.3.5",
+        "tailwindcss": "4.3.5"
       },
       "dependency_section": "devDependencies",
       "catalog": "default",
