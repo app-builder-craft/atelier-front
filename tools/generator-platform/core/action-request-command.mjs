@@ -12,6 +12,8 @@
 // `AR_GRAPH_BODY`.
 import { isDeepStrictEqual } from 'node:util';
 
+import { MULTIPART, multipartBodyError } from './action-request-files.mjs';
+
 import {
     PARAMETER_PRIMITIVES,
     projectActionGraphField,
@@ -140,6 +142,19 @@ function requestBodyShape(contract, inputModel) {
     }
 }
 
+// Lot 2, commit 9 (L-9-2) : corps multipart, plat, sans graphe ; chaque
+// champ garde la forme d'un champ du graphe (contraintes, valeurs admises).
+function multipartBodyShape(inputModel) {
+    if (multipartBodyError(inputModel.fields)) fail('AR_GRAPH_BODY');
+    try {
+        for (const field of inputModel.fields) projectActionGraphField(field);
+    } catch (error) {
+        if (error.message === 'AR_GRAPH_UNSUPPORTED') fail('AR_GRAPH_BODY');
+        throw error;
+    }
+    return [];
+}
+
 const referencedModelIds = (type, ids = []) => {
     if (type?.kind === 'model') ids.push(type.model_id);
     if (type?.kind === 'array') referencedModelIds(type.items, ids);
@@ -209,10 +224,23 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
     )
         fail('AR_GRAPH_UNSUPPORTED');
     const parameters = resolveParameters(operation, action);
-    if (Boolean(body) !== (action.request_body === 'json'))
+    if (Boolean(body) !== (action.request_body !== 'none'))
         fail('AR_GRAPH_BINDING');
-    if (body && !isDeepStrictEqual(body.media_types, ['application/json']))
-        fail('AR_GRAPH_UNSUPPORTED');
+    // Lot 2, commit 9 (L-9-2) : `request_body: 'multipart'` lie un corps
+    // `multipart/form-data` déclaré seul ; un multipart lié en JSON, ou
+    // l'inverse, est le refus NOMMÉ du corps.
+    const multipart = action.request_body === 'multipart';
+    if (
+        body &&
+        !isDeepStrictEqual(body.media_types, [
+            multipart ? MULTIPART : 'application/json',
+        ])
+    )
+        fail(
+            multipart || body.media_types.includes(MULTIPART)
+                ? 'AR_GRAPH_BODY'
+                : 'AR_GRAPH_UNSUPPORTED'
+        );
     // L-7-5 : un corps déclaré facultatif par le contrat reste refusé.
     if (body && body.required !== true) fail('AR_GRAPH_BODY');
     const inputModel = body
@@ -223,7 +251,9 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
     if (inputModel?.kind !== 'object' || inputModel.additional_properties)
         fail('AR_GRAPH_BODY');
     if (inputModel.fields.length > 32) fail('AR_GRAPH_UNSUPPORTED');
-    const requestGraph = requestBodyShape(contract, inputModel);
+    const requestGraph = multipart
+        ? multipartBodyShape(inputModel)
+        : requestBodyShape(contract, inputModel);
     if (
         action.input.fields.some((field) =>
             field.validations.some(

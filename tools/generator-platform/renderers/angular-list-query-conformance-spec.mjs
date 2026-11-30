@@ -6,6 +6,8 @@
 // - un champ NON lu modifié, SUPPRIMÉ (O-C3b-1, Fable), ou un champ ajouté,
 //   est accepté et absent de la sortie ;
 // - un champ LU de mauvais type est refusé.
+import { isFileResult } from '../core/list-query-file.mjs';
+import { renderFileConformanceSpec } from './angular-external-file-read.mjs';
 import { pascalCase } from './shared.mjs';
 
 // Valeur d'un autre type JSON que celui du champ lu ; un champ `json` admet
@@ -19,6 +21,9 @@ function wrongValue(field) {
 }
 
 export function renderListQueryConformanceSpec(query, fixture) {
+    // Lot 2, commit 9 : lecture de fichier (statut, type de média, nom).
+    if (isFileResult(query.transport.result))
+        return renderFileConformanceSpec(query);
     const decoder = `decode${pascalCase(query.id)}Response`;
     const envelope = query.transport.envelope;
     const isPage = query.transport.result.kind === 'page';

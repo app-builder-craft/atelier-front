@@ -322,9 +322,11 @@ const REFUSALS = [
             delete definition.operations[0].result_model;
         },
     },
+    // Commit 9 : un binaire attendu en JSON est refusé par le CONTRAT
+    // (`CONTRACT_BINARY_IN_JSON`), avant la commande.
     {
-        code: 'AR_GRAPH_BODY',
-        label: 'champ binaire au corps',
+        code: 'AR_GRAPH_BACKEND',
+        label: 'champ binaire au corps JSON',
         role: 'modify',
         contract: (contract, domain) => {
             const body = modelOf(contract, `${domain}-entity-update`);
@@ -349,8 +351,8 @@ const REFUSALS = [
         },
     },
     {
-        code: 'AR_GRAPH_BODY',
-        label: 'champ binaire dans un modèle imbriqué du corps',
+        code: 'AR_GRAPH_BACKEND',
+        label: 'champ binaire dans un modèle imbriqué du corps JSON',
         role: 'modify',
         contract: (contract, domain) => {
             const nested = modelOf(

@@ -16,6 +16,8 @@ const PRIMITIVE_DECODERS = new Map(
         date: 'Date',
         datetime: 'Datetime',
         json: 'Json',
+        // Lot 2, commit 9 : un fichier envoyé (multipart).
+        binary: 'Binary',
     })
 );
 
@@ -32,12 +34,14 @@ function typeOf(type) {
         return 'string';
     if (['boolean', 'null'].includes(type.name)) return type.name;
     if (type.name === 'json') return 'JsonValue';
+    if (type.name === 'binary') return 'Blob';
     fail();
 }
 
 // Lot 2, commit 7 : une commande ÉTENDUE (paramètres, corps typé, graphe du
 // corps, succès sans corps). Une commande de forme ancienne (textes requis
-// non nuls) garde son rendu, à l'octet.
+// non nuls) garde son rendu, à l'octet. Commit 9 : un envoi multipart l'est
+// toujours, son champ fichier n'étant pas un texte.
 export function isExtendedCommand(action) {
     return (
         Object.hasOwn(action.transport, 'parameters') ||
@@ -157,7 +161,12 @@ function typeImports(names) {
 }
 
 export function actionGraphRequestTypeName(action) {
-    if (!action.request_model.id) return null;
+    // Lot 2, commit 9 : un corps multipart est un `FormData`, sans type JSON.
+    if (
+        !action.request_model.id ||
+        action.transport.request_media_type === 'multipart/form-data'
+    )
+        return null;
     const name = nameOf(action.request_model);
     return action.model_graph.some(
         (model) => model.id === action.request_model.id
@@ -361,13 +370,16 @@ function decodeType(type, value = 'value', budget = 'budget') {
 function constraints(field) {
     const checks = [];
     for (const [key, bound] of Object.entries(field.constraints ?? {})) {
+        // Lot 2, commit 9 : la longueur d'un fichier est sa taille.
         const operand = [
             'min_length',
             'max_length',
             'min_items',
             'max_items',
         ].includes(key)
-            ? 'decoded.length'
+            ? field.type.name === 'binary'
+                ? 'decoded.size'
+                : 'decoded.length'
             : 'decoded';
         const operator = ['min_length', 'min_items', 'minimum'].includes(key)
             ? '<'
@@ -390,7 +402,7 @@ function constraints(field) {
 function runtimeCalls(source) {
     return source
         .replace(
-            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|decodeDate|decodeDatetime|decodeJson|diagnostic|at|text)\(/g,
+            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|decodeDate|decodeDatetime|decodeJson|decodeBinary|diagnostic|at|text)\(/g,
             'response.$1('
         )
         .replace(/\bBudget\b/g, 'response.Budget')

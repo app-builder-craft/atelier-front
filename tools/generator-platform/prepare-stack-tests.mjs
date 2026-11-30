@@ -60,6 +60,7 @@ import {
     entityProtectedOperations,
 } from './test-support/session-command-fixture.mjs';
 import { resolveApplicationSession } from './core/application-design-session.mjs';
+import { publishEntityFiles } from './test-support/stack-entity-files.mjs';
 
 const generatorRoot = dirname(fileURLToPath(import.meta.url));
 const outputRoot = resolve(generatorRoot, '.stack-test-runtime');
@@ -111,6 +112,7 @@ const sessionSpecs = [
     'action-request-session.spec.ts',
     'application-session-tab.spec.ts',
     'application-session.spec.ts',
+    'entity-files.spec.ts',
     'list-query-entity.spec.ts',
     'list-query-external-session.spec.ts',
     'page-composition-session.spec.ts',
@@ -522,6 +524,14 @@ if (target === 'angular') {
                     wire: query.wire_model.fields,
                 };
             }
+            // Lot 2, commit 9 : fichiers de l'entité (envoi et téléchargement).
+            const files = await publishEntityFiles({
+                domain,
+                backend: entityBackend,
+                writePublished,
+                fromFixture,
+            });
+            exported.push(...files.exported);
             // Composition de la pile, sous le dossier de la page du socle
             // (`execution`, propre au banc) : même profondeur vers la session
             // qu'avant le lot 2, donc mêmes spécifieurs.
@@ -573,6 +583,8 @@ if (target === 'angular') {
                     entityCommands,
                     // Lot 2, commit 8 : lectures de l'entité.
                     entityReads,
+                    // Lot 2, commit 9 : fichiers de l'entité.
+                    entityFiles: files.entityFiles,
                     // Forme de la lecture catalogue (liste ou page, entrée).
                     catalogueRead: catalogueRead(data),
                     // Chemins déclarés par le contrat du fixture (source unique).

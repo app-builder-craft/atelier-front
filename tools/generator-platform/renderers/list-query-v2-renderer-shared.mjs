@@ -7,6 +7,7 @@ import {
     isObjectResult,
 } from '../core/list-query-entity.mjs';
 import { externalQueryErrors } from '../core/list-query-external-profile.mjs';
+import { externalFileOutputValid } from '../core/list-query-file.mjs';
 import {
     JSON_VALUE_TYPE,
     isExtendedResult,
@@ -107,7 +108,7 @@ function renderInterface(model, renderer) {
     return `export interface ${pascalCase(model.id)} {\n${fields}\n}`;
 }
 
-function renderInputInterface(query, renderer) {
+export function renderInputInterface(query, renderer) {
     const fields = query.port.input.fields
         .map(
             (field) =>
@@ -553,10 +554,13 @@ function validateResult(query, renderer, capabilities) {
     const result = query.transport?.result;
     const output = query.port?.output;
     if (result?.kind === 'list' && output?.kind === 'list') return;
-    // Lot 2, commit 8 : fiche et page désignée, au profil extérieur.
+    // Lot 2, commit 8 : fiche et page désignée, au profil extérieur ;
+    // commit 9 : fichier téléchargé.
     if (
         capabilities.external === true &&
-        (externalObjectOutputValid(query) || externalPointerPageValid(query))
+        (externalObjectOutputValid(query) ||
+            externalPointerPageValid(query) ||
+            externalFileOutputValid(query))
     )
         return;
     if (result?.kind !== 'page' || output?.kind !== 'page') {
@@ -687,8 +691,12 @@ export function assertListQueryV2RendererModel(
         );
     }
     const envelopeKind = query.transport?.envelope?.kind;
+    // Lot 2, commit 9 : un fichier a son type de média binaire, sans
+    // enveloppe (`externalFileOutputValid`).
+    const file =
+        capabilities.external === true && externalFileOutputValid(query);
     if (
-        query.transport?.media_type !== 'application/json' ||
+        (!file && query.transport?.media_type !== 'application/json') ||
         (envelopeKind !== 'object' &&
             !(capabilities.external === true && envelopeKind === 'none'))
     ) {

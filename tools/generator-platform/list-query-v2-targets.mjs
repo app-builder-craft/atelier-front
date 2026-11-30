@@ -181,6 +181,8 @@ export async function computeExternalAngularListQueryTarget({
 export function externalConformanceFixture(query, backendContract) {
     const resolveModel = contractModels(backendContract);
     const { result } = query.transport;
+    // Lot 2, commit 9 : un fichier n'a pas d'élément à synthétiser.
+    if (result.kind === 'file') return null;
     if (result.kind === 'object')
         return conformanceFixture({
             item: resolveModel(queryBindingModelId(query)),

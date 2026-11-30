@@ -16,6 +16,7 @@ import {
     declaration,
 } from './session-fixture-contract.mjs';
 import { addEntityReads, READ_ROLES } from './session-entity-read-fixture.mjs';
+import { addEntityFiles, FILE_ROLES } from './session-file-fixture.mjs';
 
 const primitive = (name) => ({ kind: 'primitive', name });
 const array = (items) => ({ kind: 'array', items });
@@ -379,7 +380,7 @@ export function addEntityCommands(contract, domain) {
 }
 
 // Contrat canonique de la fixture d'un domaine, ÉTENDU (commandes, et
-// lectures de l'entité au commit 8), et ses octets.
+// lectures de l'entité au commit 8, fichiers au commit 9), et ses octets.
 export function entityCommandContract(
     domain,
     uri = `contracts/${domain}.backend.json`
@@ -388,9 +389,12 @@ export function entityCommandContract(
     const { names: _names, ...source } = declared;
     void _names;
     const sourceUri = `fixtures/${domain}.declared.json`;
-    const contract = addEntityReads(
-        addEntityCommands(
-            canonicalFixture(declared, sourceUri, bytesOf(source), domain),
+    const contract = addEntityFiles(
+        addEntityReads(
+            addEntityCommands(
+                canonicalFixture(declared, sourceUri, bytesOf(source), domain),
+                domain
+            ),
             domain
         ),
         domain
@@ -504,12 +508,14 @@ export function entityCommandDefinitions(backend, domain) {
 
 // Commit 7c (décision T-C2) : les opérations de l'entité, toutes protégées,
 // sous la forme d'une couverture `session.protected_operations` ; commit 8 :
-// lectures comprises.
+// lectures comprises ; commit 9 : fichiers compris, sauf un téléchargement
+// public.
 export function entityProtectedOperations(contract, domain) {
-    return [...COMMAND_ROLES, ...READ_ROLES].map((role) => {
+    return [...COMMAND_ROLES, ...READ_ROLES, ...FILE_ROLES].flatMap((role) => {
         const operation = contract.operations.find(
             (entry) => entry.id === `${domain}-${role}`
         );
+        if (operation.access.mode === 'public') return [];
         return {
             contract_id: contract.contract.id,
             service_id: operation.service_id,

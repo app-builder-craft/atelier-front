@@ -1,3 +1,4 @@
+import { isMultipart } from './action-request-files.mjs';
 import { createHash } from 'node:crypto';
 
 import {
@@ -492,7 +493,8 @@ export function validateActionRequestV2ExecutionModel(model) {
         }
         if (
             (!(noBody && action.transport?.request_media_type === null) &&
-                action.transport?.request_media_type !== 'application/json') ||
+                action.transport?.request_media_type !== 'application/json' &&
+                !(graphMode && isMultipart(action))) ||
             (!(noResult && action.transport?.response_media_type === null) &&
                 action.transport?.response_media_type !== 'application/json')
         ) {

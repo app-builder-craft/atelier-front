@@ -2,8 +2,9 @@
 // existante. Les trois commandes de chaque domaine, rendues comme le fait la
 // publication extérieure (adresse résolue à l'exécution, session du socle),
 // sont posées dans le socle d'un produit fictif Angular à session (outils
-// installés de l'atelier, dépendances liées) ; ses cibles natives scellées
-// `typecheck` (ngc, `strictTemplates`) et `lint` doivent passer.
+// installés de l'atelier, dépendances liées), avec l'envoi `multipart` de
+// chaque domaine (commit 9) ; ses cibles natives scellées `typecheck` (ngc,
+// `strictTemplates`) et `lint` doivent passer.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -25,6 +26,7 @@ import {
     entityCommandContract,
     entityCommandDefinitions,
 } from './test-support/session-command-fixture.mjs';
+import { entityFileDefinitions } from './test-support/session-file-fixture.mjs';
 
 test(
     'commandes étendues : typecheck et lint natifs du socle, deux domaines',
@@ -34,9 +36,12 @@ test(
             const { root } = await nativeProduct(t, 'angular-pwa', { domain });
             const backend = entityCommandContract(domain);
             const definitions = entityCommandDefinitions(backend, domain);
-            for (const role of COMMAND_ROLES) {
+            for (const definition of [
+                ...COMMAND_ROLES.map((role) => definitions[role]),
+                entityFileDefinitions(backend, domain).attach,
+            ]) {
                 const model = compileActionRequestV2ExecutionModel({
-                    definition: definitions[role],
+                    definition,
                     backendContractDocument: backend.document,
                     backendContractUri: backend.uri,
                 });

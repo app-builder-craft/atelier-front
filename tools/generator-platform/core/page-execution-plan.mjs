@@ -443,6 +443,15 @@ export function compilePageExecutionPlan({
             load.id
         ),
     }));
+    // Lot 2, commit 9 : un fichier s'enregistre par la façade de sa lecture ;
+    // une page ne le charge jamais.
+    const fileLoad = queryPairs.find(
+        ({ resolved }) => resolved.operation.transport.result.kind === 'file'
+    );
+    if (fileLoad)
+        fail(
+            `PAGE_FILE_LOAD: page load ${fileLoad.source.id} reads a file; a file is saved by its read facade, never loaded by a page`
+        );
     const commandPairs = backendActions.map((action) => ({
         source: action,
         resolved: resolveOperation(

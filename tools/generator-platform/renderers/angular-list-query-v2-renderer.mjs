@@ -26,7 +26,7 @@ function renderQueryParameterValidation(binding, index) {
     return lines.join('\n');
 }
 
-function renderRequestParams(query, inputName, withInvalidInput = true) {
+export function renderRequestParams(query, inputName, withInvalidInput = true) {
     const parameters = query.transport.parameters
         .filter((binding) => binding.in === 'query')
         .map((binding, index) => {

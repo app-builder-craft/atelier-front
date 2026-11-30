@@ -27,6 +27,7 @@ import {
     entityReadDefinitions,
     READ_ROLES,
 } from './test-support/session-entity-read-fixture.mjs';
+import { entityFileDefinitions } from './test-support/session-file-fixture.mjs';
 
 test(
     'lectures étendues : typecheck et lint natifs du socle, deux domaines',
@@ -36,9 +37,13 @@ test(
             const { root } = await nativeProduct(t, 'angular-pwa', { domain });
             const backend = entityCommandContract(domain);
             const definitions = entityReadDefinitions(backend, domain);
-            for (const role of READ_ROLES) {
+            // Commit 9 : la lecture de fichier de chaque domaine aussi.
+            for (const definition of [
+                ...READ_ROLES.map((role) => definitions[role]),
+                entityFileDefinitions(backend, domain).retrieve,
+            ]) {
                 const model = compileListQueryV2ExecutionModel({
-                    definition: definitions[role],
+                    definition,
                     backendContractDocument: backend.document,
                     backendContractUri: backend.uri,
                     profile: 'external',

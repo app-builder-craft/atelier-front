@@ -4,6 +4,7 @@
 // forment la requête sont PURES et rendues à part (`<id>.request.ts`) : elles
 // s'éprouvent par leur comportement, hors d'Angular. L'entrée est validée par
 // les décodeurs bornés du graphe (toute exception y vaut `invalid-input`).
+import { isMultipart } from '../core/action-request-files.mjs';
 import { PATH_PARAMETER_VALUE_SOURCE } from '../core/path-parameter-value.mjs';
 import { pascalCase } from './shared.mjs';
 import {
@@ -48,9 +49,36 @@ const pathUsesInput = (action) =>
         (parameter) => parameter.in === 'path'
     );
 
+// Lot 2, commit 9 (L-9-2) : corps multipart, un `FormData` natif. Un champ
+// absent n'est pas envoyé ; un tableau donne une entrée par élément ; un
+// fichier (`Blob`, `File`) garde son nom ; un primitif passe par `String`.
+// Aucun en-tête `Content-Type` : le navigateur pose la frontière.
+function multipartBody(action, base, inputName) {
+    const lines = action.request_model.fields.map(
+        (field) =>
+            `    appendPart(form, ${property(field.name)}, input[${property(field.source_field)}]);`
+    );
+    return `
+type Part = string | number | boolean | Blob;
+function appendPart(form: FormData, name: string, value: Part | readonly Part[] | undefined): void {
+    if (value === undefined) return;
+    const parts: readonly Part[] = typeof value === 'object' && !(value instanceof Blob) ? value : [value];
+    for (const part of parts) form.append(name, part instanceof Blob ? part : String(part));
+}
+
+// Corps multipart : un champ facultatif absent n'est pas envoyé.
+export function build${base}Body(input: ${inputName}): FormData {
+    const form = new FormData();
+${lines.join('\n')}
+    return form;
+}
+`;
+}
+
 export function renderCommandRequest(action) {
     const base = pascalCase(action.id);
     const inputName = `${base}Input`;
+    const multipart = isMultipart(action);
     const requestName = actionGraphRequestTypeName(action);
     const query = (action.transport.parameters ?? []).filter(
         (parameter) => parameter.in === 'query'
@@ -79,9 +107,9 @@ export function build${base}Query(input: ${inputName}): Readonly<Record<string, 
 ${queryLines.length ? queryLines.join('\n') : '    void input;'}
     return Object.freeze(entries);
 }
-${
-    requestName
-        ? `
+${multipart ? multipartBody(action, base, inputName) : ''}${
+        requestName
+            ? `
 // Corps JSON : un champ facultatif absent n'est pas envoyé.
 export function build${base}Body(input: ${inputName}): ${requestName} {
     return {
@@ -89,8 +117,8 @@ ${bodyLines.join('\n')}
     };
 }
 `
-        : ''
-}`;
+            : ''
+    }`;
 }
 
 function commandSource(action, binding, { deferServiceAddress = false } = {}) {
@@ -142,7 +170,7 @@ export class ${base}Source {
             const url = [${addressExpression}.replace(/\\/$/, ''), build${base}Path(validated).replace(/^\\//, '')].join('/');
             return this.http.request<unknown>(${JSON.stringify(action.transport.method)}, url, {
 ${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQuery ? `                params: new HttpParams({ fromObject: build${base}Query(validated) }),\n` : ''}                context: createActionRequestContext(REQUEST_POLICY),
-                headers: { Accept: 'application/json'${hasBody ? ", 'Content-Type': 'application/json'" : ''} },
+                headers: { Accept: 'application/json'${hasBody && !isMultipart(action) ? ", 'Content-Type': 'application/json'" : ''} },
                 observe: 'response',
             }).pipe(map((response) => {
                 if (response.status !== ${action.transport.success_response_status}) throw new ActionRequestFailure(diagnostic('invalid-response', response.status));

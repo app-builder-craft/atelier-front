@@ -561,7 +561,7 @@
           "$ref": "#/$defs/execution"
         },
         "request_body": {
-          "enum": ["none", "json"]
+          "enum": ["none", "json", "multipart"]
         },
         "error_presentations": {
           "type": "array",

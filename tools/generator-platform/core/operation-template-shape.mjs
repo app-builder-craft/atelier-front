@@ -1,3 +1,5 @@
+import { contractFileErrors } from './backend-contract-files.mjs';
+
 // Décision T-C2, c′ (ADR 0108) : deux opérations du même service et de la
 // même méthode dont les gabarits ont la même FORME (chaque `{nom}` lu `{}`)
 // désignent les mêmes chemins ; OpenAPI 3.1.0 (« Path Templating
@@ -23,3 +25,11 @@ export function sameShapeErrors(operations) {
     }
     return errors;
 }
+
+// Règles d'opérations au-delà du validateur principal (plafond de 800 lignes
+// de `backend-contract.mjs`) : forme des gabarits (T-C2, c′) et formes de
+// fichiers (lot 2, commit 9).
+export const contractOperationErrors = (contract) => [
+    ...sameShapeErrors(contract.operations),
+    ...contractFileErrors(contract),
+];

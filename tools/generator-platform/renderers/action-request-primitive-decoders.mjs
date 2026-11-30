@@ -36,6 +36,9 @@ export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
     boolean: `function decodeBoolean(value: unknown, budget: Budget): boolean { take(budget); if (typeof value !== 'boolean') invalid(); return value; }`,
     number: `function decodeNumber(value: unknown, budget: Budget): number { take(budget); if (typeof value !== 'number' || !Number.isFinite(value)) invalid(); return value; }`,
     integer: `function decodeInteger(value: unknown, budget: Budget): number { const number = decodeNumber(value, budget); if (!Number.isInteger(number)) invalid(); return number; }`,
+    // Lot 2, commit 9 : un fichier d'entrée est un `Blob` (un `File` en
+    // est un).
+    binary: `function decodeBinary(value: unknown, budget: Budget): Blob { take(budget); if (!(value instanceof Blob)) invalid(); return value; }`,
     null: `function decodeNull(value: unknown, budget: Budget): null { take(budget); if (value !== null) invalid(); return null; }`,
     array: `function decodeArray<T>(value: unknown, budget: Budget, decode: (value: unknown, budget: Budget) => T): readonly T[] {
     if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length > 2048 || Reflect.ownKeys(value).length !== value.length + 1) invalid();

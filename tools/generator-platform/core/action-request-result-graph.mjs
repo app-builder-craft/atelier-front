@@ -1,3 +1,4 @@
+import { isMultipart, multipartBodyError } from './action-request-files.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
@@ -140,9 +141,11 @@ function constraintsFor(field) {
                 (!Number.isInteger(value) || value < 0)
             )
                 fail('AR_GRAPH_SCHEMA');
+            // Lot 2, commit 9 : la longueur d'un `binary` (fichier envoyé)
+            // est sa taille en octets.
             if (
                 (key.includes('length') &&
-                    !['string', 'uuid'].includes(field.type?.name)) ||
+                    !['string', 'uuid', 'binary'].includes(field.type?.name)) ||
                 (['minimum', 'maximum'].includes(key) &&
                     !['integer', 'number'].includes(field.type?.name)) ||
                 (key.includes('items') && field.type?.kind !== 'array')
@@ -606,13 +609,16 @@ function validateCommandInputs(action) {
         sources.add(field.source_field);
     }
     if (sources.size !== fields.length) fail('AR_GRAPH_SCHEMA');
+    // Lot 2, commit 9 (L-9-2) : un corps multipart est plat, porte un
+    // fichier, et n'a ni graphe ni champ nullable.
+    const multipart = isMultipart(action);
+    if (multipart && multipartBodyError(action.request_model.fields))
+        fail('AR_GRAPH_BODY');
     for (const field of fields) {
-        visit(
-            field.type,
-            parameters.some(
-                (parameter) => parameter.source_field === field.name
-            )
+        const parameter = parameters.some(
+            (entry) => entry.source_field === field.name
         );
+        if (!(multipart && !parameter)) visit(field.type, parameter);
         projectActionGraphField(field);
         const rules = field.validations;
         if (

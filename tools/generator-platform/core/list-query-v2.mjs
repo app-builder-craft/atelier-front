@@ -9,6 +9,11 @@ import {
     resolveObjectResult,
     resolvePointerPage,
 } from './list-query-entity.mjs';
+import {
+    binaryResponseError,
+    fileResultError,
+    isFileResult,
+} from './list-query-file.mjs';
 
 const V2_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
@@ -114,6 +119,16 @@ function resolveListResponse(
         return undefined;
     }
     const responseModel = modelById(contract, response.body.model_id);
+    // Lot 2, commit 9 : fichier téléchargé ; toute autre lecture refuse une
+    // réponse binaire.
+    const fileError = isFileResult(result)
+        ? fileResultError(response.body, responseModel)
+        : binaryResponseError(response.body, responseModel);
+    if (fileError) {
+        errors.push(`${path}.result: ${fileError}`);
+        return undefined;
+    }
+    if (isFileResult(result)) return { response, file: true };
     // Lot 2, commit 8 : fiche (résultat objet) et page désignée par pointeurs.
     if (isObjectResult(result) || isPointerPage(result)) {
         const resolved = isObjectResult(result)
@@ -299,7 +314,13 @@ export function validateListQueryV2Definition(
         );
         validateInputBindings(query, operation, path, errors);
         validateExecution(query.execution, operation.access, path, errors);
-        if (!resolved) continue;
+        // Lot 2, commit 9 : une lecture de fichier n'a pas de modèle de
+        // lecture ; toute autre lecture en a un.
+        if (isFileResult(query.result) !== (query.read_model === undefined))
+            errors.push(
+                `${path}.read_model: LIST_QUERY_FILE_READ_MODEL: a file read declares no read model; any other read declares one`
+            );
+        if (!resolved || resolved.file) continue;
         errors.push(
             ...duplicateErrors(
                 query.read_model?.fields,

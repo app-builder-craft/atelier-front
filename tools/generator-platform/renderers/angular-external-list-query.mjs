@@ -9,6 +9,8 @@
 //   et une lecture en échec EFFACE ses lignes, y compris celles retenues pour
 //   un rechargement : aucune donnée périmée après un échec.
 import { EXTERNAL_QUERY_STATES } from '../core/list-query-external-profile.mjs';
+import { isFileResult } from '../core/list-query-file.mjs';
+import { renderAngularExternalFileRead } from './angular-external-file-read.mjs';
 import { renderAngularListQuerySource } from './angular-list-query-v2-renderer.mjs';
 import {
     assertListQueryV2RendererModel,
@@ -184,6 +186,12 @@ export function renderAngularExternalListQuery(model, binding) {
     ) {
         fail(`unsafe host binding for ${query.transport.service_id}`);
     }
+    // Lot 2, commit 9 : lecture de fichier, mêmes cinq fichiers.
+    if (isFileResult(query.transport.result))
+        return {
+            files: renderAngularExternalFileRead(query, binding),
+            queryId: query.id,
+        };
     const files = {
         'src/models.ts': renderListQueryV2Models(query, 'angular'),
         [`src/${query.id}.decoder.ts`]: renderListQueryV2Decoder(

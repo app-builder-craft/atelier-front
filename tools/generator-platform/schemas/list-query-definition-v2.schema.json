@@ -180,6 +180,12 @@
       "required": ["kind"],
       "properties": { "kind": { "const": "object" } }
     },
+    "fileResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": { "kind": { "const": "file" } }
+    },
     "cacheBypass": {
       "type": "object",
       "additionalProperties": false,
@@ -276,7 +282,6 @@
         "id",
         "operation_ref",
         "success_response_status",
-        "read_model",
         "execution"
       ],
       "properties": {
@@ -292,7 +297,8 @@
           "oneOf": [
             { "$ref": "#/$defs/pageResult" },
             { "$ref": "#/$defs/pointerPageResult" },
-            { "$ref": "#/$defs/objectResult" }
+            { "$ref": "#/$defs/objectResult" },
+            { "$ref": "#/$defs/fileResult" }
           ]
         },
         "read_model": { "$ref": "#/$defs/readModel" },
