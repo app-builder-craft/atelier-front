@@ -6,26 +6,17 @@
 // prouvés par `action-request-command-native.test.mjs`, la source Angular par
 // la spec de pile `action-request-command.spec.ts`.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
-
-import ts from 'typescript';
 
 import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
-import { renderAngularActionRequestV2 } from './renderers/angular-action-request-v2-renderer.mjs';
 import { sampleCommandInput } from './renderers/angular-page-composition-api.mjs';
-import { pascalCase } from './renderers/shared.mjs';
+import { loadRenderedCommand } from './test-support/rendered-command-modules.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
 import {
     COMMAND_ROLES,
     entityCommandContract,
     entityCommandDefinitions,
 } from './test-support/session-command-fixture.mjs';
-
-const ANGULAR_FILES = /\.(source|facade)\.ts$|^src\/index\.ts$/;
 
 function compiled(domain) {
     const backend = entityCommandContract(domain);
@@ -42,50 +33,7 @@ function compiled(domain) {
     );
 }
 
-// Rendu d'une commande, transpilé en modules ES dans un dossier temporaire ;
-// rend ses modules sans Angular (requête, validation, décodeur).
-async function loadRendered(t, model) {
-    const [action] = model.actions;
-    const rendered = renderAngularActionRequestV2(
-        model,
-        {
-            services: {
-                [action.transport.service_id]: {
-                    module: '@fixture/session',
-                    token: 'FIXTURE_SERVICE',
-                },
-            },
-        },
-        { deferServiceAddress: true }
-    );
-    const root = await mkdtemp(join(tmpdir(), 'command-render-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    for (const [path, content] of Object.entries(rendered.files)) {
-        if (!path.endsWith('.ts') || ANGULAR_FILES.test(path)) continue;
-        const { outputText } = ts.transpileModule(content, {
-            compilerOptions: {
-                module: ts.ModuleKind.ESNext,
-                target: ts.ScriptTarget.ES2022,
-            },
-            reportDiagnostics: false,
-        });
-        const target = join(root, path.replace(/\.ts$/, '.mjs'));
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(
-            target,
-            outputText.replace(/from '(\.\/[^']+)'/g, "from '$1.mjs'")
-        );
-    }
-    const load = (path) =>
-        import(pathToFileURL(join(root, `${path}.mjs`)).href);
-    return {
-        base: pascalCase(action.id),
-        action,
-        request: await load(`src/${action.id}.request`),
-        validation: await load('src/validation'),
-        decoder: await load(`src/${action.id}.decoder`),
-    };
-}
+const loadRendered = loadRenderedCommand;
 
 function rejectsInput(validate, input, label) {
     assert.throws(

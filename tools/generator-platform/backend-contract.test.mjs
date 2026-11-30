@@ -209,6 +209,60 @@ test('rejette deux identifiants qui décrivent le même endpoint HTTP', () => {
     );
 });
 
+// Décision T-C2, c′ (ADR 0108) : deux gabarits de même forme, même service et
+// même méthode, sont refusés ; une autre méthode, ou le doublon exact (son
+// propre refus), non.
+test('rejette deux gabarits de même forme pour le même service et la même méthode', () => {
+    const templated = (operation, id, name) => ({
+        ...structuredClone(operation),
+        id,
+        path: `/editorial/blocks/{${name}}`,
+        request: {
+            ...structuredClone(operation.request ?? {}),
+            parameters: [
+                {
+                    name,
+                    in: 'path',
+                    description: 'Declared path parameter.',
+                    required: true,
+                    type: { kind: 'primitive', name: 'string' },
+                    evidence: evidence(),
+                },
+            ],
+        },
+    });
+    const shapeErrors = (contract) =>
+        validateBackendContract(contract, schema).filter((error) =>
+            error.includes('template shape')
+        );
+    const contract = validContract();
+    const [first] = contract.operations;
+    contract.operations.push(
+        templated(first, 'editorial.read-block', 'block_id'),
+        templated(first, 'editorial.read-block-by-slug', 'slug')
+    );
+    const last = contract.operations.length - 1;
+    assert.deepEqual(shapeErrors(contract), [
+        `$.operations[${last}]: template shape ["catalogue","GET","/editorial/blocks/{}"] repeats $.operations[${last - 1}]`,
+    ]);
+    contract.operations[last].method = 'DELETE';
+    assert.deepEqual(shapeErrors(contract), []);
+    contract.operations[last].method = first.method;
+    contract.operations[last].service_id = 'another-service';
+    assert.deepEqual(shapeErrors(contract), []);
+    contract.operations[last] = templated(
+        first,
+        'editorial.read-block-again',
+        'block_id'
+    );
+    const errors = validateBackendContract(contract, schema);
+    assert.deepEqual(shapeErrors(contract), []);
+    assert.ok(
+        errors.some((error) => /duplicate .* endpoint$/.test(error)),
+        errors.join('\n')
+    );
+});
+
 test('rejette des valeurs autorisées incompatibles avec le type du champ', () => {
     const contract = validContract();
     contract.models[0].fields[0].allowed_values = [42];

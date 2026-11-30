@@ -2,13 +2,17 @@
 // rendues comme la publication extérieure les publie. Adresse instanciée du
 // gabarit, paramètres de requête, corps aux noms du fil, entrée invalide sans
 // requête, succès sans corps (204) décodé en `null`, réponse non conforme.
-import { provideHttpClient } from '@angular/common/http';
+// Commit 7c (décision T-C2, ADR 0108) : règle R0 de la valeur d'un paramètre
+// de chemin à l'entrée (refus sans requête) et Bearer de la session attaché
+// à l'adresse instanciée de chaque commande protégée.
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
     HttpTestingController,
     provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { type ProviderToken } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as observatory from '../../.stack-test-runtime/angular/application-session/observatory/fixture-runtime';
@@ -35,19 +39,68 @@ interface CommandAddress {
 }
 
 const runtimes: readonly Runtime[] = [observatory, equipment];
+// Ce que la spec emploie de la session : les deux classes rendues ont des
+// membres privés distincts, aucune n'est assignable à l'autre (même raison
+// que `CommandAddress`).
+interface SessionPort {
+    epoch(): number;
+    establish(producer: unknown, result: unknown, epoch: number): string;
+}
+function connect(runtime: Runtime): void {
+    const session = TestBed.inject(
+        runtime.ApplicationSession as unknown as ProviderToken<SessionPort>
+    );
+    session.establish(
+        runtime.SESSION_CONFIGURATION.producer,
+        runtime.fixture.sessionResult,
+        session.epoch()
+    );
+}
+type Role = 'modify' | 'remove' | 'archive' | 'refresh' | 'relocate';
+const ROLES: readonly Role[] = [
+    'modify',
+    'remove',
+    'archive',
+    'refresh',
+    'relocate',
+];
 
-function sourceToken(
-    runtime: Runtime,
-    role: 'modify' | 'remove' | 'archive' | 'refresh'
-) {
+function sourceToken(runtime: Runtime, role: Role) {
     const sources = {
         modify: runtime.ModifyEntitySource,
         remove: runtime.RemoveEntitySource,
         archive: runtime.ArchiveEntitySource,
         refresh: runtime.RefreshEntitySource,
+        relocate: runtime.RelocateEntitySource,
     };
     return sources[role] as unknown as ProviderToken<CommandPort>;
 }
+
+// Valeurs refusées par la règle R0 (ADR 0108) et valeurs admises, ENCODÉES.
+const REFUSED_PATH_VALUES = [
+    '',
+    '.',
+    '..',
+    'a/b',
+    'a\\b',
+    '50%',
+    'a;b',
+    'a\tb',
+    'a\nb',
+    '\u007f',
+    '\ud800',
+    '\uff0f',
+    '\u2025',
+];
+const ADMITTED_PATH_VALUES = [
+    '+15550100123',
+    'agent@example.test',
+    'ZZ:999',
+    "O'Brien",
+    'réseau',
+    'a b',
+    '(1)*!',
+];
 
 // Adresse attendue : le gabarit du contrat, chaque segment lié encodé.
 function expectedUrl(
@@ -68,14 +121,25 @@ function expectedUrl(
 for (const runtime of runtimes) {
     describe(`commandes sur une entité existante : ${runtime.fixture.domain}`, () => {
         const commands = runtime.fixture.entityCommands;
-        function configure(role: 'modify' | 'remove' | 'archive' | 'refresh') {
+        function configure(role: Role, withSession = false) {
             TestBed.configureTestingModule({
                 providers: [
-                    provideHttpClient(),
+                    withSession
+                        ? provideHttpClient(
+                              withInterceptors([
+                                  runtime.applicationSessionInterceptor,
+                              ])
+                          )
+                        : provideHttpClient(),
                     provideHttpClientTesting(),
+                    provideRouter(runtime.appRoutes),
                     {
                         provide: runtime.SESSION_ENDPOINTS,
                         useValue: [runtime.fixture.endpoint],
+                    },
+                    {
+                        provide: runtime.APPLICATION_SESSION,
+                        useExisting: runtime.ApplicationSession,
                     },
                     sourceToken(runtime, role),
                 ],
@@ -166,7 +230,12 @@ for (const runtime of runtimes) {
             http.expectNone(() => true);
         });
 
-        for (const role of ['remove', 'archive', 'refresh'] as const) {
+        for (const role of [
+            'remove',
+            'archive',
+            'refresh',
+            'relocate',
+        ] as const) {
             it(`${role} : succès sans corps (204) décodé en null`, async () => {
                 const command = commands[role];
                 const { source, http } = configure(role);
@@ -213,5 +282,87 @@ for (const runtime of runtimes) {
                 }
             });
         }
+
+        it('déplacer : une valeur refusée par R0 est invalid-input, sans requête', async () => {
+            const command = commands.relocate;
+            const { source, http } = configure('relocate');
+            for (const parameter of command.parameters)
+                for (const value of REFUSED_PATH_VALUES) {
+                    const input = {
+                        ...(command.sample as Readonly<
+                            Record<string, unknown>
+                        >),
+                        [parameter.source_field]: value,
+                    };
+                    const failure = (await firstValueFrom(
+                        source.execute(input)
+                    ).then(
+                        () => undefined,
+                        (error: unknown) => error
+                    )) as Failure | undefined;
+                    expect(
+                        failure?.diagnostic.kind,
+                        parameter.name + ' ' + JSON.stringify(value)
+                    ).toBe('invalid-input');
+                }
+            http.expectNone(() => true);
+        });
+
+        it('déplacer : une valeur admise par R0 part encodée, avec le Bearer de la session', async () => {
+            const command = commands.relocate;
+            const { source, http } = configure('relocate', true);
+            connect(runtime);
+            for (const value of ADMITTED_PATH_VALUES) {
+                const input = Object.fromEntries(
+                    command.parameters.map((parameter) => [
+                        parameter.source_field,
+                        value,
+                    ])
+                );
+                const pending = firstValueFrom(source.execute(input));
+                const request = http.expectOne(
+                    (candidate) =>
+                        candidate.method === command.method &&
+                        candidate.url === expectedUrl(runtime, command, input)
+                );
+                expect(request.request.url).toContain(
+                    encodeURIComponent(value)
+                );
+                expect(request.request.headers.get('Authorization')).toBe(
+                    'Bearer fixture-token-value'
+                );
+                request.flush(null, { status: 204, statusText: 'No Content' });
+                expect(await pending).toBeNull();
+            }
+        });
+
+        it('chaque commande de l’entité, protégée, reçoit le Bearer à son adresse instanciée', async () => {
+            for (const role of ROLES) {
+                if (role !== ROLES[0]) {
+                    TestBed.inject(HttpTestingController).verify();
+                    TestBed.resetTestingModule();
+                }
+                const command = commands[role];
+                const { source, http } = configure(role, true);
+                connect(runtime);
+                const input = command.sample as Readonly<
+                    Record<string, unknown>
+                >;
+                const pending = firstValueFrom(source.execute(input)).then(
+                    () => undefined,
+                    () => undefined
+                );
+                const request = http.expectOne(
+                    (candidate) =>
+                        candidate.method === command.method &&
+                        candidate.url === expectedUrl(runtime, command, input)
+                );
+                expect(request.request.headers.get('Authorization'), role).toBe(
+                    'Bearer fixture-token-value'
+                );
+                request.flush(null, { status: 204, statusText: 'No Content' });
+                await pending;
+            }
+        });
     });
 }

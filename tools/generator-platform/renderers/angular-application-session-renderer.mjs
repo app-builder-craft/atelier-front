@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
+import { PATH_TEMPLATE_MATCH_SOURCE } from '../core/path-parameter-value.mjs';
 import { sha256, stableStringify } from '../core/generation-manifest.mjs';
 import { productForms } from '../core/product-identity.mjs';
 import { renderTabSessionProjection } from './angular-session-tab-renderer.mjs';
@@ -91,7 +92,7 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 }
 
 export function renderSessionProjection() {
-    return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
+    return `import type { SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
 export class SessionFailure extends Error {
     constructor(readonly code: 'SESSION_REQUIRED' | 'SESSION_CHANGED' | 'SESSION_RESULT' | 'SESSION_ENDPOINT') {
@@ -189,6 +190,18 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
     }
     return visit(value, 0, 'item');
 }
+// Frontière du Bearer (décision T-C2, ADR 0108) : règle de valeur R0, segment
+// reconnu (C3) et correspondance d'une opération (b′), rendus depuis
+// core/path-parameter-value.mjs.
+${PATH_TEMPLATE_MATCH_SOURCE}
+// c′ : le Bearer part si AU MOINS UNE opération protégée correspond, sur le
+// point d'accès unique de son service.
+export function sessionRequestProtected(url: string, method: string, operations: SessionConfiguration['protected_operations'], endpoints: readonly SessionEndpoint[]): boolean {
+    return operations.some((operation) => {
+        const bound = endpoints.filter((endpoint) => endpoint.contract_id === operation.contract_id && endpoint.service_id === operation.service_id);
+        return bound.length === 1 && templateRequestMatches(url, method, operation.method, operation.path, bound[0].base_url);
+    });
+}
 ${renderTabSessionProjection()}`;
 }
 
@@ -198,7 +211,7 @@ import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
 import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
-    SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
+    sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(config)};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
@@ -333,26 +346,11 @@ export class ApplicationSession implements ApplicationSessionPort {
         return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
     }
     authorize<T>(request: HttpRequest<T>): HttpRequest<T> | null {
-        // Chemin BRUT anormal, avant toute normalisation (CI #389, frontière du
-        // Bearer) : %, \\ ou segment . ou .. ne reçoivent jamais le Bearer, même
-        // s'ils se normalisent vers un chemin déclaré. L'analyseur d'URL décode
-        // %2e%2e en .. et le retire : le contrôle doit précéder new URL.
-        const rawPath = request.url.split(/[?#]/)[0];
-        if (/[%\\\\]/.test(rawPath) || /(?:^|\\/)\\.\\.?(?:\\/|$)/.test(rawPath)) return null;
-        const matches = SESSION_CONFIGURATION.protected_operations.filter((operation) => {
-            if (operation.method !== request.method) return false;
-            const endpoints = this.endpoints.filter((endpoint) => endpoint.contract_id === operation.contract_id && endpoint.service_id === operation.service_id);
-            if (endpoints.length !== 1) return false;
-            try {
-                const base = new URL(endpoints[0].base_url);
-                const url = new URL(request.url, base.origin);
-                if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash ||
-                    /[%\\\\]/.test(base.pathname) || url.username || url.password || url.hash || /[%\\\\]/.test(url.pathname)) return false;
-                const path = base.pathname.replace(/\\/$/, '') + operation.path;
-                return url.origin === base.origin && url.pathname === path;
-            } catch { return false; }
-        });
-        if (matches.length !== 1) return null;
+        // Frontière du Bearer (décision T-C2, ADR 0108) : URL absolue dont le
+        // chemin brut est sa propre sérialisation, même origine que la base,
+        // segments du gabarit reconnus par la règle R0 ; jamais une URL
+        // relative ni un chemin que l'analyseur normalise.
+        if (!sessionRequestProtected(request.url, request.method, SESSION_CONFIGURATION.protected_operations, this.endpoints)) return null;
         const token = this.state()?.token;
         if (!token) throw new SessionFailure('SESSION_REQUIRED');
         return request.clone({ setHeaders: { Authorization: 'Bearer ' + token }, cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false });

@@ -4,6 +4,8 @@
 // modifier (corps typé, paramètre de chemin et de requête, résultat),
 // supprimer (succès sans corps), archiver (sans corps, succès sans corps) et
 // rafraîchir (ni paramètre ni corps : entrée vide, succès sans corps).
+// Commit 7c (décision T-C2) : déplacer, à DEUX paramètres de chemin `string`
+// (la règle R0 de valeur y est éprouvée), succès sans corps.
 // Le contrat par défaut de la fixture n'est pas touché : l'extension est
 // appliquée à une copie, ou par le crochet `edit` de `sessionApp`.
 import { createHash } from 'node:crypto';
@@ -23,6 +25,7 @@ export const COMMAND_ROLES = Object.freeze([
     'remove',
     'archive',
     'refresh',
+    'relocate',
 ]);
 
 // Forme de chaque domaine : noms, gabarits, types des paramètres et champs du
@@ -35,10 +38,26 @@ function shape(domain) {
             resource: '/instruments/{instrument_id}',
             archive: '/instruments/{instrument_id}/archive',
             refresh: '/instruments/refresh',
+            relocate: {
+                method: 'POST',
+                path: '/sites/{site_code}/instruments/{instrument_code}/relocate',
+            },
             pathParameter: {
                 name: 'instrument_id',
                 type: primitive('uuid'),
             },
+            textParameters: [
+                {
+                    name: 'site_code',
+                    type: primitive('string'),
+                    constraints: { min_length: 1, max_length: 32 },
+                },
+                {
+                    name: 'instrument_code',
+                    type: primitive('string'),
+                    constraints: { max_length: 64 },
+                },
+            ],
             modifyQuery: {
                 name: 'revision',
                 required: true,
@@ -101,11 +120,23 @@ function shape(domain) {
         resource: '/v1.0/rentals/{rental_ref}',
         archive: '/v1.0/rentals/{rental_ref}/close',
         refresh: '/v1.0/rentals/sync',
+        relocate: {
+            method: 'DELETE',
+            path: '/v1.0/depots/{depot_code}/holds/{hold_label}',
+        },
         pathParameter: {
             name: 'rental_ref',
             type: primitive('integer'),
             constraints: { minimum: 1 },
         },
+        textParameters: [
+            { name: 'depot_code', type: primitive('string') },
+            {
+                name: 'hold_label',
+                type: primitive('string'),
+                constraints: { min_length: 2, max_length: 128 },
+            },
+        ],
         modifyQuery: {
             name: 'notify',
             required: false,
@@ -172,8 +203,8 @@ function shape(domain) {
     };
 }
 
-// Ajoute les modèles et les trois opérations au contrat CANONIQUE (preuves
-// rattachées à sa première source). Modifie `contract` en place.
+// Ajoute les modèles et les opérations de l'entité au contrat CANONIQUE
+// (preuves rattachées à sa première source). Modifie `contract` en place.
 export function addEntityCommands(contract, domain) {
     const { names } = declaration(domain);
     const form = shape(domain);
@@ -237,22 +268,36 @@ export function addEntityCommands(contract, domain) {
             },
             evidence: evidence(`${locator}/${index + 1}`),
         }));
-    const operation = (role, method, path, query, body, success) => {
+    const operation = (
+        role,
+        method,
+        path,
+        query,
+        body,
+        success,
+        pathParameters = [form.pathParameter]
+    ) => {
         const index = contract.operations.length;
         const locator = `/operations/${index}`;
-        // Paramètre de chemin seulement si le gabarit a un segment.
+        // Paramètres de chemin seulement si le gabarit a des segments.
         const parameters = [
             ...(path.includes('{')
-                ? [
+                ? pathParameters.map((entry, position) =>
                       parameter(
                           'path',
-                          form.pathParameter,
-                          `${locator}/request/parameters/0`
-                      ),
-                  ]
+                          entry,
+                          `${locator}/request/parameters/${position}`
+                      )
+                  )
                 : []),
             ...(query
-                ? [parameter('query', query, `${locator}/request/parameters/1`)]
+                ? [
+                      parameter(
+                          'query',
+                          query,
+                          `${locator}/request/parameters/${pathParameters.length}`
+                      ),
+                  ]
                 : []),
         ];
         contract.operations.push({
@@ -320,6 +365,15 @@ export function addEntityCommands(contract, domain) {
         status: 204,
     });
     operation('refresh', 'POST', form.refresh, null, null, { status: 204 });
+    operation(
+        'relocate',
+        form.relocate.method,
+        form.relocate.path,
+        null,
+        null,
+        { status: 204 },
+        form.textParameters
+    );
     return contract;
 }
 
@@ -441,4 +495,22 @@ export function entityCommandDefinitions(backend, domain) {
     return Object.fromEntries(
         COMMAND_ROLES.map((role) => [role, definition(role)])
     );
+}
+
+// Commit 7c (décision T-C2) : les opérations de l'entité, toutes protégées,
+// sous la forme d'une couverture `session.protected_operations`.
+export function entityProtectedOperations(contract, domain) {
+    return COMMAND_ROLES.map((role) => {
+        const operation = contract.operations.find(
+            (entry) => entry.id === `${domain}-${role}`
+        );
+        return {
+            contract_id: contract.contract.id,
+            service_id: operation.service_id,
+            operation_id: operation.id,
+            method: operation.method,
+            path: operation.path,
+            security_scheme_id: operation.access.security_scheme_ids[0],
+        };
+    });
 }

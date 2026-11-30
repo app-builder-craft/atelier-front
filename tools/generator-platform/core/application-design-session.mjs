@@ -16,18 +16,55 @@ const fail = () => {
 // segments `.` et `..`, le segment vide, la barre finale, `%`, `?`, `#`, `\`,
 // le protocole et l'hôte restent refusés. Les chemins de page gardent
 // canonicalSessionPath, plus strict.
-export function canonicalOperationPath(value) {
-    return typeof value === 'string' &&
-        value.length <= 512 &&
-        (value === '/' ||
-            /^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(value)) &&
-        !value
-            .split('/')
-            .some((segment) => segment === '.' || segment === '..') &&
-        value.split('/').length <= 33
-        ? value
-        : null;
+//
+// Décision T-C2, a′ (ADR 0108) : un segment ENTIER `{nom}` n'est admis que si
+// `nom` est un paramètre de chemin DÉCLARÉ de l'opération (`declared`), une
+// seule fois, et chaque paramètre déclaré figure au gabarit. Sans noms
+// déclarés, la règle est celle d'avant (O-C5a-2 : un gabarit sans paramètre
+// déclaré est refusé). Un gabarit dont le PREMIER segment est un paramètre est
+// refusé (il attirerait le Bearer vers `/login`, `/health`…), y compris sous
+// une base déjà versionnée (`https://api/v1.0/` puis `/{id}`) : limite écrite.
+// Rend `null`, ou la raison du refus.
+const PLACEHOLDER_SEGMENT = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
+export function operationPathRefusal(value, declared = []) {
+    if (
+        typeof value !== 'string' ||
+        value.length > 512 ||
+        !value.startsWith('/') ||
+        value.split('/').length > 33
+    )
+        return 'not-canonical';
+    const names = new Set(declared);
+    if (value === '/') return names.size ? 'missing-parameter' : null;
+    const seen = new Set();
+    for (const [index, segment] of value.slice(1).split('/').entries()) {
+        const placeholder = PLACEHOLDER_SEGMENT.exec(segment);
+        if (!placeholder) {
+            if (
+                !/^[A-Za-z0-9_.-]+$/.test(segment) ||
+                segment === '.' ||
+                segment === '..'
+            )
+                return 'not-canonical';
+            continue;
+        }
+        if (!names.has(placeholder[1])) return 'undeclared-parameter';
+        if (seen.has(placeholder[1])) return 'repeated-parameter';
+        if (index === 0) return 'leading-parameter';
+        seen.add(placeholder[1]);
+    }
+    return seen.size === names.size ? null : 'missing-parameter';
 }
+
+export function canonicalOperationPath(value, declared = []) {
+    return operationPathRefusal(value, declared) === null ? value : null;
+}
+
+// Noms des paramètres de chemin déclarés d'une opération du contrat.
+export const declaredPathParameters = (operation) =>
+    (operation?.request?.parameters ?? [])
+        .filter((parameter) => parameter.in === 'path')
+        .map((parameter) => parameter.name);
 
 export function canonicalSessionPath(value) {
     return typeof value === 'string' &&
@@ -37,6 +74,20 @@ export function canonicalSessionPath(value) {
         value.split('/').length <= 33
         ? value
         : null;
+}
+
+// a′ : un gabarit refusé pour une raison propre aux paramètres est un refus
+// NOMMÉ ; un chemin hors grammaire garde le refus de la session.
+function operationPathRefused(binding, operation) {
+    const reason = operationPathRefusal(
+        binding.path,
+        declaredPathParameters(operation)
+    );
+    if (reason && reason !== 'not-canonical')
+        throw new Error(
+            `APP_SESSION_OPERATION_PATH: protected operation ${binding.contract_id}:${binding.operation_id} path ${binding.path} is refused (${reason})`
+        );
+    return reason !== null;
 }
 
 function typeAt(graph, modelId, pointer) {
@@ -276,7 +327,7 @@ export function resolveApplicationSession(design, experience, contracts) {
             binding.service_id !== operation.service_id ||
             binding.method !== operation.method ||
             binding.path !== operation.path ||
-            !canonicalOperationPath(binding.path) ||
+            operationPathRefused(binding, operation) ||
             operation.access.security_scheme_ids.length !== 1 ||
             binding.security_scheme_id !==
                 operation.access.security_scheme_ids[0] ||
@@ -355,8 +406,12 @@ export function validateApplicationSessions(design, schema, contracts) {
         for (const experience of sessions)
             resolveApplicationSession(design, experience, contracts);
         return [];
-    } catch {
-        return ['APP_SESSION_BINDING'];
+    } catch (error) {
+        return [
+            String(error?.message).startsWith('APP_SESSION_OPERATION_PATH:')
+                ? error.message
+                : 'APP_SESSION_BINDING',
+        ];
     }
 }
 

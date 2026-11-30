@@ -4,6 +4,7 @@
 // forment la requête sont PURES et rendues à part (`<id>.request.ts`) : elles
 // s'éprouvent par leur comportement, hors d'Angular. L'entrée est validée par
 // les décodeurs bornés du graphe (toute exception y vaut `invalid-input`).
+import { PATH_PARAMETER_VALUE_SOURCE } from '../core/path-parameter-value.mjs';
 import { pascalCase } from './shared.mjs';
 import {
     actionGraphRequestTypeName,
@@ -158,19 +159,18 @@ ${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQue
 `;
 }
 
-// `renderFacade` : la façade commune du rendu Angular (même contrat d'état).
-export function renderAngularCommandAction(
-    action,
-    binding,
-    options,
-    renderFacade
-) {
-    const base = pascalCase(action.id);
-    const inputName = `${base}Input`;
-    const files = {
-        ...renderActionGraphModels(action),
-        ...renderActionGraphDecoder(action),
-        'src/validation.ts': `import type { ${inputName} } from './models';
+// Validation de l'entrée : décodeurs bornés du graphe, puis (décision T-C2,
+// ADR 0108) la règle R0 sur `String(valeur)` de chaque paramètre de chemin,
+// rendue depuis core/path-parameter-value.mjs. Une valeur refusée est
+// `invalid-input`, sans requête : jamais `..` vers la base, ni une valeur vide
+// vers la collection. Sans paramètre de chemin, la forme du commit 7 reste.
+function renderCommandValidation(action) {
+    const inputName = `${pascalCase(action.id)}Input`;
+    const path = (action.transport.parameters ?? []).filter(
+        (parameter) => parameter.in === 'path'
+    );
+    if (!path.length)
+        return `import type { ${inputName} } from './models';
 import { newBudget } from './response-runtime';
 import { decodeModel${inputName} } from './response.${action.id}-input.decoder';
 
@@ -179,7 +179,37 @@ import { decodeModel${inputName} } from './response.${action.id}-input.decoder';
 export function validate${inputName}(input: unknown): ${inputName} {
     return decodeModel${inputName}(input, newBudget());
 }
-`,
+`;
+    return `import type { ${inputName} } from './models';
+import { ActionRequestFailure, diagnostic, newBudget } from './response-runtime';
+import { decodeModel${inputName} } from './response.${action.id}-input.decoder';
+
+// Règle R0 d'une valeur de paramètre de chemin (décision T-C2, ADR 0108).
+${PATH_PARAMETER_VALUE_SOURCE}
+
+// Entrée validée par les décodeurs bornés du graphe : types, nuls,
+// facultatifs, énumérations, contraintes du contrat ; clé inconnue refusée.
+// Chaque paramètre de chemin passe ensuite la règle R0.
+export function validate${inputName}(input: unknown): ${inputName} {
+    const validated = decodeModel${inputName}(input, newBudget());
+    for (const value of [${path.map((parameter) => `validated[${property(parameter.source_field)}]`).join(', ')}])
+        if (!pathParameterValueAdmitted(String(value))) throw new ActionRequestFailure(diagnostic('invalid-input', 0));
+    return validated;
+}
+`;
+}
+
+// `renderFacade` : la façade commune du rendu Angular (même contrat d'état).
+export function renderAngularCommandAction(
+    action,
+    binding,
+    options,
+    renderFacade
+) {
+    const files = {
+        ...renderActionGraphModels(action),
+        ...renderActionGraphDecoder(action),
+        'src/validation.ts': renderCommandValidation(action),
         [`src/${action.id}.request.ts`]: renderCommandRequest(action),
         [`src/${action.id}.source.ts`]: commandSource(action, binding, options),
         [`src/${action.id}.facade.ts`]: renderFacade(action),

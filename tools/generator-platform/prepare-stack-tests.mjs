@@ -50,7 +50,9 @@ import {
     COMMAND_ROLES,
     entityCommandContract,
     entityCommandDefinitions,
+    entityProtectedOperations,
 } from './test-support/session-command-fixture.mjs';
+import { resolveApplicationSession } from './core/application-design-session.mjs';
 
 const generatorRoot = dirname(fileURLToPath(import.meta.url));
 const outputRoot = resolve(generatorRoot, '.stack-test-runtime');
@@ -329,6 +331,28 @@ if (target === 'angular') {
         try {
             const fixtureDir = resolve(runtime, domain);
             const experience = data.design.experiences[0];
+            // Commit 7c (décision T-C2) : la session du banc COUVRE les
+            // commandes de l'entité (gabarits à paramètres) ; la conception
+            // ainsi complétée est résolue contre le contrat étendu, comme
+            // une conception de produit.
+            const entityBackend = entityCommandContract(domain);
+            experience.session.protected_operations.push(
+                ...entityProtectedOperations(entityBackend.contract, domain)
+            );
+            const contractId = data.contract.contract.id;
+            resolveApplicationSession(
+                data.design,
+                experience,
+                new Map([
+                    [
+                        contractId,
+                        {
+                            ...data.contracts.get(contractId),
+                            contract: entityBackend.contract,
+                        },
+                    ],
+                ])
+            );
             const shell = await renderAngularPwaShell({
                 design: data.design,
                 experienceId: experience.id,
@@ -406,7 +430,6 @@ if (target === 'angular') {
             // Lot 2, commit 7 : commandes sur une entité existante, rendues
             // comme la publication extérieure les publie (adresse résolue à
             // l'exécution), au chemin de leur publication.
-            const entityBackend = entityCommandContract(domain);
             const entityDefinitions = entityCommandDefinitions(
                 entityBackend,
                 domain
