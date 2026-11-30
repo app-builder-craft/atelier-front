@@ -41,7 +41,7 @@ import {
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-test('T-C1 : contrat retouché, publication refusée APP_SOURCES_STALE, update-app, publication acceptée', async (t) => {
+test('T-C1 : contrat retouché, publication refusée (garde M-2), update-app, publication acceptée', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const product = await sessionApp(t, domain);
         const app = product.shell.appName;
