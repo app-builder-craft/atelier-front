@@ -30,10 +30,12 @@ chaque client. Une valeur de paramètre de chemin est REFUSÉE (`invalid-input`,
 sans requête) si elle est vide, si elle vaut `.` ou `..`, si elle contient `/`,
 `\`, `%`, `;` ou un caractère de contrôle (U+0000 à U+001F, U+007F, dont la
 tabulation et le retour à la ligne), si elle n'est pas de l'UTF-16 bien formé
-(`encodeURIComponent` lève), ou si sa forme NFKC contient `/` ou `\`, ou vaut
-`.` ou `..` (`／`, `．．`, `‥`). Toute autre valeur est admise, puis encodée par
-`encodeURIComponent` : un numéro E.164 (`+`), un courriel (`@`), `:`, `,`, `'`,
-`(`, `)`, `*`, `!`, une lettre accentuée, une espace.
+(`encodeURIComponent` lève), ou si sa forme NFKC contient `/`, `\`, `%` ou `;`,
+ou vaut `.` ou `..` (`／`, `＼`, `％`, `；`, `．．`, `‥`). NFKC garde chaque
+`/`, `\`, `%`, `;` et `.` d'une valeur (mesuré sur tous les points de code) :
+juger la forme NFKC juge aussi la forme brute. Toute autre valeur est admise,
+puis encodée par `encodeURIComponent` : un numéro E.164 (`+`), un courriel
+(`@`), `:`, `,`, `'`, `(`, `)`, `*`, `!`, une lettre accentuée, une espace.
 
 ### 2. Gabarit déclaré (a′)
 
@@ -83,9 +85,8 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   identifiant de chemin porte l'un de ces caractères ne peut pas être consommée
   telle quelle ; le contrat de la première appli réelle sera vérifié avant sa
   création (lot 4).
-- Une pleine chasse de `%` ou de `;` (`％`, `；`, NFKC `%`, `;`) et une
-  ressemblance que NFKC ne replie pas (`∕`, U+2215) sont ADMISES et encodées :
-  la règle juge la forme NFKC sur `/`, `\`, `.` et `..` seulement.
+- Une ressemblance que NFKC ne replie pas (`∕`, U+2215) est ADMISE et encodée :
+  la règle juge la forme NFKC, pas l'apparence.
 - **A4** : une opération PUBLIQUE dont le chemin instancie un gabarit protégé
   (`GET /instruments/public` sous `GET /instruments/{instrument_id}`) reçoit le
   jeton si l'appel est écrit à la main. Un client généré est sûr : il porte
@@ -98,6 +99,11 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   un littéral avant son premier paramètre.
 - `42.json` et `...` sont des valeurs admises : un serveur qui route par suffixe
   reste dans la même origine.
+- Un contrat retouché après la création de l'appli : la publication d'une
+  commande ou d'une lecture est refusée par la garde des contrats déclarés par
+  les pages (`APP_PAGES_CONTRACT_STALE … ; lancer update-app …`), avant la garde
+  de fraîcheur des sources ; `update-app` recopie l'empreinte, puis la
+  publication est acceptée.
 - Trous conditionnels côté serveur, supposés et non exécutés : un serveur qui
   décode deux fois, ou qui applique NFKC ou un « best-fit » ; le relais transmet
   la forme décodée d'un `proxy_pass` avec URI. R0 refuse `%` et `;` pour les

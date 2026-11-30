@@ -21,6 +21,7 @@ import {
     readAppManifest,
 } from './application-workspace-root.mjs';
 import { pageContractPath } from './application-ownership.mjs';
+import { UPDATE_HINT } from './application-sources.mjs';
 import { escapeRegExp } from './atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import {
@@ -167,6 +168,8 @@ export function assertShellServiceBinding(endpoints, serviceId, contractId) {
 
 // M-2 : même identifiant de contrat, mêmes octets que ceux que les pages de
 // l'application déclarent ; sinon le plan de page le refuserait plus tard.
+// Décision du pilote (T-C1, option c) : refus NOMMÉ, qui donne le remède
+// d'un contrat retouché (`update-app` recopie l'empreinte dans les pages).
 export async function assertDeclaredContract(app, contract) {
     // Contrats de page de l'appli, sous le dossier de signature de sa coque.
     const contractPage = new RegExp(
@@ -181,7 +184,7 @@ export async function assertDeclaredContract(app, contract) {
                 reference.sha256 !== contract.sha256
             )
                 externalFailure(
-                    'backend contract differs from the contract declared by the application pages'
+                    `APP_PAGES_CONTRACT_STALE ${app.manifest.app_name} contract ${contract.id} : backend contract differs from the contract declared by the application pages${UPDATE_HINT}`
                 );
     }
 }

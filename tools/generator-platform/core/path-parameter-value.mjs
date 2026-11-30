@@ -15,16 +15,18 @@
 //   (`origin + pathname`), même origine que la base de l'API, puis
 //   correspondance segment par segment.
 
-// R0. Refusée : la valeur vide ; une valeur qui contient `%`, `;` ou un
-// caractère de contrôle (U+0000 à U+001F, U+007F, dont la tabulation et le
-// retour à la ligne) ; une valeur qui n'est pas de l'UTF-16 bien formé
-// (`encodeURIComponent` lève) ; une valeur dont la forme NFKC contient `/` ou
-// `\`, ou vaut `.` ou `..`. NFKC ne change ni `/`, ni `\`, ni `.` (aucune
-// composition ne les absorbe) : la même règle refuse donc `/`, `\`, `.` et
-// `..` eux-mêmes, et leurs ressemblances (`／`, `．．`, `‥`). Toute autre
-// valeur est admise, puis ENCODÉE par `encodeURIComponent`.
+// R0. Refusée : la valeur vide ; une valeur qui contient un caractère de
+// contrôle (U+0000 à U+001F, U+007F, dont la tabulation et le retour à la
+// ligne) ; une valeur qui n'est pas de l'UTF-16 bien formé
+// (`encodeURIComponent` lève) ; une valeur dont la forme brute OU la forme
+// NFKC contient `/`, `\`, `%` ou `;`, ou dont la forme NFKC vaut `.` ou `..`.
+// NFKC garde chaque `/`, `\`, `%`, `;` et `.` d'une valeur (aucune
+// composition ne les absorbe, mesuré sur tous les points de code) : juger la
+// forme NFKC juge donc aussi la forme brute, et refuse les ressemblances
+// (`／`, `＼`, `％`, `；`, `．．`, `‥`). Toute autre valeur est admise, puis
+// ENCODÉE par `encodeURIComponent`.
 export function pathParameterValueAdmitted(value = '') {
-    if (value === '' || /[%;]/.test(value)) return false;
+    if (value === '') return false;
     if ([...value].some((char) => char < ' ' || char === '\u007f'))
         return false;
     try {
@@ -33,7 +35,7 @@ export function pathParameterValueAdmitted(value = '') {
         return false;
     }
     const folded = value.normalize('NFKC');
-    return folded !== '.' && folded !== '..' && !/[/\\]/.test(folded);
+    return folded !== '.' && folded !== '..' && !/[/\\%;]/.test(folded);
 }
 
 function decodedPathSegment(segment = '') {

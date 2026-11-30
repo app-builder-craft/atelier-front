@@ -2,11 +2,10 @@
 // l'ÉVOLUTION d'un produit existant dont le contrat gagne des commandes sur
 // une entité. Contrat retouché → la publication de la commande est REFUSÉE
 // → `update-app`, plan relu puis appliqué → la même publication est
-// ACCEPTÉE. Deux produits fictifs. Le refus MESURÉ est celui de la garde M-2
-// (« le contrat diffère de celui que déclarent les pages de l'appli »,
-// `core/external-action-request.mjs`, appliquée au rendu, avant la garde de
-// fraîcheur des sources qui donnerait `APP_SOURCES_STALE`) : écart avec la
-// décision du pilote, écrit dans la remise de l'étape C.
+// ACCEPTÉE. Deux produits fictifs. Le refus est celui de la garde M-2
+// (`core/external-action-request.mjs`, appliquée au rendu, avant la garde de
+// fraîcheur des sources) : décision du pilote sur la remise du 7c (T-C1,
+// option c), il est NOMMÉ (`APP_PAGES_CONTRACT_STALE`) et donne le remède.
 // La preuve « `update-app` fait apparaître la commande » vient au commit 11
 // (client sur tout le contrat), avec son Bearer.
 import assert from 'node:assert/strict';
@@ -40,8 +39,9 @@ import {
 } from './test-support/session-command-fixture.mjs';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-test('T-C1 : contrat retouché, publication refusée (garde M-2), update-app, publication acceptée', async (t) => {
+test('T-C1 : contrat retouché, publication refusée APP_PAGES_CONTRACT_STALE (garde M-2), update-app, publication acceptée', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const product = await sessionApp(t, domain);
         const app = product.shell.appName;
@@ -70,7 +70,9 @@ test('T-C1 : contrat retouché, publication refusée (garde M-2), update-app, pu
         const before = await readManifest(product);
         await assert.rejects(
             planExternalActionRequest(options),
-            /^Error: external application: backend contract differs from the contract declared by the application pages$/
+            new RegExp(
+                `^Error: external application: APP_PAGES_CONTRACT_STALE ${app} contract ${escape(contract.contract.id)} : backend contract differs from the contract declared by the application pages ; lancer update-app --target-root <racine> --dry-run$`
+            )
         );
         assert.deepEqual(await readManifest(product), before);
         // `update-app` : plan relu, puis appliqué ; seul le contrat a changé.

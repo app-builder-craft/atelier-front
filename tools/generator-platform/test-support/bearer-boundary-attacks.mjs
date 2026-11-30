@@ -280,6 +280,12 @@ export const REFUSED_VALUES = Object.freeze([
     '﹒',
     '․',
     'a／..／admin',
+    // Décision du pilote sur la remise du 7c : forme NFKC jugée sur `%` et
+    // `;` aussi (pleine chasse, point-virgule grec, ℀).
+    '％',
+    '；',
+    '\u037e',
+    '\u2100',
 ]);
 
 // Valeurs nommées de la preuve croisée de B, puis tirage à graine fixe

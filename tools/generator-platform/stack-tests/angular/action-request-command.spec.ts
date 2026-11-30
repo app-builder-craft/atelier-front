@@ -91,6 +91,8 @@ const REFUSED_PATH_VALUES = [
     '\ud800',
     '\uff0f',
     '\u2025',
+    '\uff05',
+    '\uff1b',
 ];
 const ADMITTED_PATH_VALUES = [
     '+15550100123',
