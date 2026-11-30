@@ -6,9 +6,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
-import { nxFollowupErrors } from './check-workflow-privileges.mjs';
+import {
+    ALLOWED_JOB_WRITES,
+    checkWorkflows,
+    nxFollowupErrors,
+} from './check-workflow-privileges.mjs';
+import {
+    NGINX_FRESHNESS_WORKFLOW,
+    nginxFollowupErrors,
+} from './nginx-followup-policy.mjs';
 import {
     hasExactKeys,
     issueFollowupShellErrors,
@@ -17,6 +25,7 @@ import {
 } from './followup-shell-allowlist.mjs';
 
 const ALLOWED = new Set([
+    '[[',
     'gh issue list',
     'gh issue close',
     'jq',
@@ -192,7 +201,27 @@ const VARIABLE_FORMS = [
     ['test -n ${x:-$(id)}', 'expansion ${…} hors forme (${x:-$(id)})'],
     ['test -n <<EOF\n${x@P}\nEOF', 'expansion ${…} hors forme (${x@P})'],
 ];
+// `[[` : seul `=~` est admis (l'arithmétique de `-eq` exécute `a[$(cmd)]`).
+const DOUBLE_BRACKET_FORMS = [
+    '-eq',
+    '-ne',
+    '-lt',
+    '-le',
+    '-gt',
+    '-ge',
+    '==',
+    '=',
+    '!=',
+    '-v',
+    '-n',
+].map((operator) => [
+    `[[ "$x" ${operator} 0 ]]`,
+    `[[ : opérateur hors liste blanche (${operator})`,
+]);
+VARIABLE_FORMS.push(...DOUBLE_BRACKET_FORMS);
 const VARIABLE_WITNESSES = [
+    '[[ "$TARGET" =~ ^[0-9]+\\.[0-9]+$ ]]',
+    'test "$x" -eq 0 && test "$x" -le 1',
     'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
     'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
     'printf \'%s\\n\' "$x" > "$body"',
@@ -250,6 +279,113 @@ test('nx-migrations : définitions de variables fermées dans issueFollowupError
     }
     for (const script of VARIABLE_WITNESSES)
         assert.deepEqual(errors(script), [], script);
+});
+
+// Consommateur nginx : garde du suivi et CLI (checkWorkflows), comme dans
+// nginx-followup-policy.test.mjs.
+const workflow = () =>
+    parseYaml(
+        readFileSync(
+            new URL(
+                `../.github/workflows/${NGINX_FRESHNESS_WORKFLOW}`,
+                import.meta.url
+            ),
+            'utf8'
+        )
+    );
+const check = (w) =>
+    checkWorkflows(
+        [{ file: NGINX_FRESHNESS_WORKFLOW, content: stringifyYaml(w) }],
+        {
+            writes: {
+                [NGINX_FRESHNESS_WORKFLOW]:
+                    ALLOWED_JOB_WRITES[NGINX_FRESHNESS_WORKFLOW],
+            },
+            handovers: {},
+        }
+    );
+
+// Définitions de variables : liste FERMÉE (`for`, `printf -v`, `${…}`). Chaque
+// forme fautive est refusée avec son message exact, dans les deux étapes, par
+// la garde du suivi ET par la CLI (checkWorkflows) ; les témoins restent admis.
+const NGINX_FORMS = [
+    [
+        'for body in "$GITHUB_ENV"; do\n  printf \'BASH_ENV=/x\\n\' > "$body"\ndone',
+        'affectation de body hors forme (body=(variable de boucle for))',
+    ],
+    [
+        'for BASH_ENV in a; do\n  test -n x\ndone',
+        "affectation d'une variable en majuscules (BASH_ENV)",
+    ],
+    [
+        'printf -v body \'%s\' "$GITHUB_ENV"\nprintf x > "$body"',
+        'printf : aucune option admise (-v)',
+    ],
+    ['printf $f body x', 'printf : format non littéral ($f)'],
+    ['test -n "${x@P}"', 'expansion ${…} hors forme (${x@P})'],
+    ['test -n ${!x}', 'expansion ${…} hors forme (${!x})'],
+    ['test -n ${x/a/b}', 'expansion ${…} hors forme (${x/a/b})'],
+];
+const NGINX_WITNESSES = [
+    'for number in $(printf \'%s\' "$x" | jq -r \'.[]\'); do\n  test -n "$number"\ndone',
+    'test -n "${SINCE}" "${SINCE:-plus de 36} h"',
+];
+
+test('nginx : définitions de variables fermées (for, printf -v, ${…}), message exact dans les deux consommateurs', () => {
+    const real = workflow();
+    const roles = ['suivi (ouvrir)', 'suivi (fermer)'];
+    for (const step of [0, 1]) {
+        for (const [script, message] of NGINX_FORMS) {
+            const bad = structuredClone(real);
+            bad.jobs.followup.steps[step].run += `\n${script}`;
+            assert.deepEqual(
+                nginxFollowupErrors(bad),
+                [`${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : ${message}`],
+                `garde, étape ${step} : ${script}`
+            );
+            assert.ok(
+                check(bad).some((error) => error.includes(message)),
+                `checkWorkflows, étape ${step} : ${script}`
+            );
+        }
+        for (const script of NGINX_WITNESSES) {
+            const fine = structuredClone(real);
+            fine.jobs.followup.steps[step].run += `\n${script}`;
+            assert.deepEqual(nginxFollowupErrors(fine), [], script);
+            assert.deepEqual(check(fine), [], script);
+        }
+    }
+});
+
+// `[[` n'est pas dans la liste blanche du suivi nginx : `[[ $x -eq 0 ]]` (qui
+// exécute `a[$(cmd)]`) et `[[ $x =~ … ]]` sont refusés, avec le message exact.
+test('nginx : `[[` refusé, arithmétique comprise, dans les deux étapes et la CLI', () => {
+    const real = workflow();
+    const roles = ['suivi (ouvrir)', 'suivi (fermer)'];
+    for (const step of [0, 1])
+        for (const [line, operator] of [
+            ['[[ "$x" -eq 0 ]]', '-eq'],
+            ['[[ "$x" == 0 ]]', '=='],
+            ['[[ "$x" =~ ^a$ ]]', null],
+        ]) {
+            const bad = structuredClone(real);
+            bad.jobs.followup.steps[step].run += `\n${line}`;
+            const prefix = `${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : `;
+            assert.ok(
+                nginxFollowupErrors(bad).includes(
+                    `${prefix}commande hors liste blanche ([[)`
+                ),
+                line
+            );
+            if (operator)
+                assert.ok(
+                    nginxFollowupErrors(bad).includes(
+                        `${prefix}[[ : opérateur hors liste blanche (${operator})`
+                    ),
+                    line
+                );
+            assert.ok(check(bad).length > 0, line);
+        }
 });
 
 test('hasExactKeys : ensemble exact des clés, sans ordre', () => {

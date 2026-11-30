@@ -21,6 +21,8 @@
 // littéral. `${…}` n'admet que `${nom}` et `${nom:-texte littéral}` : `@P`
 // (expansion d'invite, qui exécute une substitution de commande), `!`
 // (indirection), `/`, `#`, `%`, `:=`, `[…]`… sont refusés.
+// Dans `[[ … ]]`, seul l'opérateur `=~` est admis (`-eq`, `==`, `-v`… sont
+// refusés : l'arithmétique de `[[` exécute `a[$(cmd)]`).
 //
 // Retourne `{ errors, commands }`. Une commande est son premier mot ; pour
 // `gh`, ses trois premiers mots (`gh issue create`).
@@ -169,6 +171,14 @@ class Scanner {
                 else if (value.startsWith('$') || value === '')
                     this.fail(`printf : format non littéral (${done.raw})`);
                 current.push(done.raw);
+            } else if (current?.[0] === '[[' && done.plain) {
+                // Dans `[[ … ]]`, `-eq`, `-lt`… évaluent leurs opérandes comme
+                // des expressions arithmétiques, où `a[$(cmd)]` s'exécute
+                // (`test` ne le fait pas) : seul `=~` est admis.
+                if (/^(-[A-Za-z]+|==?|!=)$/.test(done.raw))
+                    this.fail(
+                        `[[ : opérateur hors liste blanche (${done.raw})`
+                    );
             }
         };
         const separator = () => {
