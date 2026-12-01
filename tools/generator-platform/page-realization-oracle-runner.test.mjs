@@ -8,8 +8,22 @@ import { invocation, main } from './page-realization-oracle-runner.mjs';
 
 // Lot 2 (C-B2) : configurations des trois projets d'une appli `demo-app`.
 // `tests` : racines dont le `project.json` déclare la cible `test` ; `vite` :
-// racines qui portent une configuration Vite (cible inférée, C-A3).
-async function application(t, { tests = [], vite = [] } = {}) {
+// racines qui portent une configuration Vite AVEC une section `test` (cible
+// inférée par `@nx/vitest`, C-A3) ; `viteSansTest` : une configuration Vite
+// SANS section `test`, dont `@nx/vitest` n'infère aucune cible (étape D,
+// commit 12 : coque React d'une appli à session).
+const VITE_TEST = `export default defineConfig(() => ({
+    test: { watch: false },
+}));
+`;
+const VITE_SANS_TEST = `export default defineConfig(() => ({
+    resolve: { tsconfigPaths: true },
+}));
+`;
+async function application(
+    t,
+    { tests = [], vite = [], viteSansTest = [] } = {}
+) {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'oracle-')));
     t.after(() => rm(root, { recursive: true, force: true }));
     const projects = {
@@ -23,8 +37,10 @@ async function application(t, { tests = [], vite = [] } = {}) {
         const files = {
             'project.json': JSON.stringify({ name, targets }),
             ...(vite.includes(projectRoot)
-                ? { 'vite.config.mts': 'export default {};\n' }
-                : {}),
+                ? { 'vite.config.mts': VITE_TEST }
+                : viteSansTest.includes(projectRoot)
+                  ? { 'vite.config.mts': VITE_SANS_TEST }
+                  : {}),
         };
         for (const [path, content] of Object.entries(files)) {
             await mkdir(dirname(join(root, projectRoot, path)), {
@@ -42,6 +58,13 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             [{ tests: ['libs/demo-app-socle'] }, 'demo-app-socle:test'],
             [{ tests: ['apps/demo-app'] }, 'demo-app:test'],
             [{ vite: ['apps/demo-app'] }, 'demo-app:test'],
+            [
+                {
+                    vite: ['libs/demo-app-socle'],
+                    viteSansTest: ['apps/demo-app'],
+                },
+                'demo-app-socle:test',
+            ],
         ]) {
             const root = await application(t, layout);
             const command = invocation('test', 'demo-app', profile, root);
@@ -55,6 +78,12 @@ test('le test refuse, nommé, une appli sans projet de test, à deux projets de 
     const none = await application(t);
     assert.throws(
         () => invocation('test', 'demo-app', 'angular-pwa', none),
+        /un seul projet de test attendu : aucun/
+    );
+    // Une configuration Vite sans section `test` ne porte aucune cible.
+    const sansTest = await application(t, { viteSansTest: ['apps/demo-app'] });
+    assert.throws(
+        () => invocation('test', 'demo-app', 'react-spa', sansTest),
         /un seul projet de test attendu : aucun/
     );
     const two = await application(t, {
