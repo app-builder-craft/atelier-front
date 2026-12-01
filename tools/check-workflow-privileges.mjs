@@ -77,8 +77,6 @@ export const REVIEWED_EVENTS = [
 ];
 
 export const NGINX_FRESHNESS_WORKFLOW = 'nginx-digest-freshness.yml';
-export const NGINX_FOLLOWUP_CONDITION =
-    "github.ref == 'refs/heads/main' && failure()";
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
@@ -453,9 +451,6 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
-                ...(file === NGINX_FRESHNESS_WORKFLOW
-                    ? nginxFollowupErrors(workflow)
-                    : []),
             ];
         }),
         ...cited
@@ -479,10 +474,26 @@ function loadWorkflows() {
 async function main() {
     const { repositoryRuntimeErrors } =
         await import('./runtime-version-policy.mjs');
+    // NGINX-FRAICHEUR : forme exacte du workflow de fraîcheur
+    // (nginx-followup-policy.mjs), chargée par la CLI seulement, comme la
+    // politique des runtimes.
+    const { nginxFollowupContentErrors } =
+        await import('./nginx-followup-policy.mjs');
     const workflows = loadWorkflows();
+    // Un YAML illisible est déjà nommé par checkWorkflows : la politique des
+    // runtimes, qui relit les fichiers, ne doit pas le transformer en exception.
+    let runtime;
+    try {
+        runtime = repositoryRuntimeErrors(ROOT);
+    } catch (error) {
+        runtime = [
+            `runtime : workflows illisibles (${String(error?.message).split('\n')[0]})`,
+        ];
+    }
     const violations = [
         ...checkWorkflows(workflows),
-        ...repositoryRuntimeErrors(ROOT),
+        ...nginxFollowupContentErrors(workflows),
+        ...runtime,
     ];
     if (violations.length) {
         console.error('❌ check:workflow-privileges');
@@ -532,15 +543,6 @@ export function issueFollowupErrors(followup, condition, needs) {
 
 export function nxFollowupErrors(followup, condition) {
     return issueFollowupErrors(followup, condition, 'plan,assess');
-}
-
-// Le run de fraîcheur reste rouge ; seul ce job écrit, et seulement l'issue.
-export function nginxFollowupErrors(workflow) {
-    return issueFollowupErrors(
-        workflow?.jobs?.followup,
-        NGINX_FOLLOWUP_CONDITION,
-        'freshness'
-    ).map((error) => `${NGINX_FRESHNESS_WORKFLOW} : ${error}`);
 }
 
 export const QUALIFICATION_CONDITION =
