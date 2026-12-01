@@ -630,6 +630,62 @@ test('nx-migrations : le job de suivi R-B porté est admis tel quel, les formes 
     }
 });
 
+// Les mêmes formes voisines dangereuses, côté suivi nginx : `exit` n'y est pas
+// admis du tout (le suivi nginx n'en a pas besoin), `gh issue delete` non plus,
+// et `--argjson` n'y reçoit qu'une variable, jamais un fichier.
+const PORTED_NGINX_FORMS = [
+    [
+        'exit $x',
+        [
+            'exit : un seul code numérique littéral est admis ($x)',
+            'commande hors liste blanche (exit)',
+        ],
+    ],
+    ['exit 1', 'commande hors liste blanche (exit)'],
+    [
+        'gh issue delete 1 --repo "$GITHUB_REPOSITORY"',
+        'commande hors liste blanche (gh issue delete)',
+    ],
+    [
+        'jq -r --argjson keep /proc/self/environ length',
+        'jq : --argjson n\'admet que nom "$variable" (--argjson keep /proc/self/environ)',
+    ],
+    [
+        'jq -r --argjson "$k" "$v" length',
+        'jq : --argjson n\'admet que nom "$variable" (--argjson "$k" "$v")',
+    ],
+];
+
+test('nginx : formes voisines du suivi nx porté, refus au message exact dans les deux consommateurs', () => {
+    const real = workflow();
+    const roles = ['suivi (ouvrir)', 'suivi (fermer)'];
+    for (const step of [0, 1]) {
+        for (const [script, message] of PORTED_NGINX_FORMS) {
+            const bad = structuredClone(real);
+            bad.jobs.followup.steps[step].run += `\n${script}`;
+            assert.deepEqual(
+                nginxFollowupErrors(bad),
+                list(message).map(
+                    (text) =>
+                        `${NGINX_FRESHNESS_WORKFLOW} : ${roles[step]} : ${text}`
+                ),
+                `garde, étape ${step} : ${script}`
+            );
+            assert.ok(
+                list(message).every((text) =>
+                    check(bad).some((error) => error.includes(text))
+                ),
+                `checkWorkflows, étape ${step} : ${script}`
+            );
+        }
+        const fine = structuredClone(real);
+        fine.jobs.followup.steps[step].run +=
+            '\njq -r --argjson keep "$number" length';
+        assert.deepEqual(nginxFollowupErrors(fine), []);
+        assert.deepEqual(check(fine), []);
+    }
+});
+
 test('hasExactKeys : ensemble exact des clés, sans ordre', () => {
     assert.equal(hasExactKeys({ a: 1, b: 2 }, ['b', 'a']), true);
     for (const value of [
