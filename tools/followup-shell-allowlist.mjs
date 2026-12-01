@@ -68,10 +68,10 @@ const WORD_CHAR = /^[A-Za-z0-9_./:=@%+,-]$/;
 const NAMED_REGEXES = ['^[0-9]+\\.[0-9]+\\.[0-9]+$'];
 // `test mot OPÉRATEUR mot` : seuls ces opérateurs (`-v`, `-R`, `-n`… refusés).
 const TEST_OPERATORS = new Set(['=', '-eq', '-le']);
-// Options de `jq` admises (`-f`, `--rawfile`, `--slurpfile`, `-L`… refusées) :
+// Options de `jq` admises (`-f`, `--rawfile`, `--slurpfile`, `-L`… refusées ; `--argjson` a sa propre forme) :
 // `-r` et `--arg nom valeur`, puis UN seul argument, le programme (jamais un
 // fichier à lire).
-const JQ_OPTIONS = new Set(['-r', '--arg', '--argjson']);
+const JQ_OPTIONS = new Set(['-r', '--arg']);
 // Options de `gh issue …` admises ; `--body-file` ne reçoit que `"$body"`
 // (`-F` ou `--body-file /proc/self/environ` publieraient un fichier du
 // runner dans une issue). `cat` n'admet aucun argument (lit l'entrée).
