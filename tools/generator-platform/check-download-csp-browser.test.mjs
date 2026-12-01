@@ -27,6 +27,25 @@ const directive = (csp, name) =>
         .filter((part) => part.startsWith(`${name} `))
         .map((part) => part.slice(name.length + 1));
 
+// Aucun script en ligne (correction A-1 ; CodeQL `js/bad-tag-filter`) : la
+// page porte UNE seule balise `<script`, casse et attributs quelconques, et
+// c'est le module externe, vide ; ni attribut d'événement, ni URL
+// `javascript:`. Aucune expression régulière de balise : la casse est
+// neutralisée par `toLowerCase`, les attributs par le compte des ouvertures.
+const MODULE_TAG = '<script type="module" src="/app.js"></script>';
+function inlineScriptFindings(page) {
+    const lower = page.toLowerCase();
+    const findings = [];
+    const openings = lower.split('<script').length - 1;
+    const closings = lower.split('</script').length - 1;
+    if (openings !== 1 || closings !== 1)
+        findings.push(`balises script : ${openings} ouverture(s)`);
+    if (!page.includes(MODULE_TAG)) findings.push('module externe absent');
+    if (/\son[a-z]+\s*=/i.test(page)) findings.push('attribut d’événement');
+    if (lower.includes('javascript:')) findings.push('URL javascript:');
+    return findings;
+}
+
 test('fichiers servis : décodeur et aide RENDUS par domaine, nom attendu en filename*', () => {
     const { served, contents } = renderDownloadAssets();
     for (const domain of SESSION_FIXTURE_DOMAINS) {
@@ -49,9 +68,35 @@ test('fichiers servis : décodeur et aide RENDUS par domaine, nom attendu en fil
         assert.equal(served.get(`/api/${domain}/wrong`).type, 'text/html');
         assert.equal(contents[domain].bytes.length, 4096, domain);
     }
-    const page = served.get('/').body;
-    assert.match(page, /<script type="module" src="\/app\.js"><\/script>/);
-    assert.ok(!/<script>/.test(page), 'aucun script en ligne');
+    assert.deepEqual(
+        inlineScriptFindings(served.get('/').body),
+        [],
+        'aucun script en ligne'
+    );
+});
+
+test('aucun script en ligne : le contrôle voit casse, attributs et gestionnaires', () => {
+    const page = renderDownloadAssets().served.get('/').body;
+    assert.deepEqual(inlineScriptFindings(page), []);
+    // Formes que l'ancienne assertion `/<script>/` laissait passer (A-1,
+    // exécuté par le relecteur A), et voisines.
+    for (const inline of [
+        '<script>alert(1)</script>',
+        '<SCRIPT>alert(1)</SCRIPT>',
+        '<ScRiPt>alert(1)</sCrIpT>',
+        '<script type="module">alert(1)</script>',
+        '<script defer>alert(1)</script>',
+        '<script\nsrc="/app.js"></script>',
+        '<button onclick="alert(1)">x</button>',
+        '<a href="JavaScript:alert(1)">x</a>',
+    ])
+        assert.notDeepEqual(
+            inlineScriptFindings(page.replace('</body>', `${inline}</body>`)),
+            [],
+            inline
+        );
+    // Le module externe lui-même est exigé, à l'octet.
+    assert.notDeepEqual(inlineScriptFindings(page.replace(MODULE_TAG, '')), []);
 });
 
 test('noms attendus : un par domaine, non ASCII, différents du repli filename', () => {
