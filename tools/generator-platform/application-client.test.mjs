@@ -4,13 +4,14 @@
 // toutes les opérations de l'entité. NOMBRE rendu = opérations du contrat −
 // refus nommés ; chaque refus de la dérivation par son texte exact ; zone,
 // API publique et inventaire de l'appli.
-import assert from 'node:assert/strict';
+import assert, { AssertionError } from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import {
     CLIENT_REPORT,
+    pipelineRefusal,
     renderApplicationClient,
 } from './core/application-client.mjs';
 import { planExternalApplicationShell } from './core/application-workspace.mjs';
@@ -357,4 +358,55 @@ test('contrats de référence hors client : seules les opérations des contrats 
     const contract = await contractOf(root, 'observatory');
     assert.equal(report.contract_operations, contract.operations.length);
     assert.equal(report.refused, 1);
+});
+
+// Correction après les relecteurs A et B (A-4, B-2 ; ADR 0111 § 4) : la
+// frontière entre un refus du pipeline et une erreur qui arrête la commande.
+// Le comportement de bout en bout (panne injectée, rien de mémorisé) est
+// prouvé par `application-client-errors.test.mjs`.
+test('ADR 0111 § 4 : seule une Error simple sans code est un refus du pipeline ; toute autre erreur remonte', () => {
+    const operation = { id: 'observatory-browse' };
+    const root = '/produit/fictif';
+    const refusal = pipelineRefusal(
+        new Error(
+            `invalid active list-query definition:\n$.x: AR_GRAPH_BODY: corps refusé ${root}/descriptions/x.json`
+        ),
+        operation,
+        root
+    );
+    assert.equal(
+        refusal.message,
+        '$.x: AR_GRAPH_BODY: corps refusé ./descriptions/x.json (observatory-browse)'
+    );
+    assert.equal(
+        Object.getPrototypeOf(Object.getPrototypeOf(refusal)),
+        Error.prototype
+    );
+    class Subclass extends Error {}
+    for (const [label, error] of [
+        ['TypeError', new TypeError('x')],
+        ['ReferenceError', new ReferenceError('x')],
+        ['RangeError', new RangeError('x')],
+        ['SyntaxError', new SyntaxError('x')],
+        ['URIError', new URIError('x')],
+        ['AssertionError', new AssertionError({ message: 'x' })],
+        ['sous-classe', new Subclass('x')],
+        [
+            'erreur à code (EMFILE)',
+            Object.assign(new Error('EMFILE: too many open files'), {
+                code: 'EMFILE',
+            }),
+        ],
+        [
+            'erreur à code non défini',
+            Object.assign(new Error('x'), { code: undefined }),
+        ],
+        ['texte', 'x'],
+        ['null', null],
+    ])
+        assert.throws(
+            () => pipelineRefusal(error, operation, root),
+            (thrown) => thrown === error,
+            `${label} : remonte, n'est pas un refus`
+        );
 });

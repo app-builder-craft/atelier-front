@@ -69,9 +69,14 @@ au rapport. Codes de la dérivation : `CLIENT_METHOD` (`HEAD`, `OPTIONS`) ;
 `CLIENT_HEADER` (en-tête requis) ; `CLIENT_NAME` ; `CLIENT_ID_COLLISION` ;
 `CLIENT_READ_RESULT` ; `CLIENT_READ_FIELDS` ; `CLIENT_COMMAND_RESULT`. Sinon, la
 dernière ligne du refus du pipeline (par exemple
-`LIST_QUERY_EXTERNAL_READ_NAME: …`), suivie de l'opération. Une erreur de
-programmation (`TypeError`, `ReferenceError`, `RangeError`) n'est jamais un
-refus : elle arrête la commande. Le rapport compte `contract_operations`,
+`LIST_QUERY_EXTERNAL_READ_NAME: …`), suivie de l'opération, le chemin du produit
+remplacé par `.`. Seule une `Error` SIMPLE (prototype `Error.prototype`) sans
+`code` est un refus du pipeline : c'est la forme de ses refus. Toute autre
+erreur arrête la commande (`create-app`, `update-app`), sans rien écrire ni
+mémoriser : une erreur de programmation (`TypeError`, `SyntaxError`…), une
+erreur d'environnement (`EMFILE`, `ENOENT`, qui portent un `code`), une
+assertion. Une cause passagère ne retire donc jamais une opération du client, et
+la commande relancée la rend. Le rapport compte `contract_operations`,
 `rendered` et `refused`, avec une entrée par opération : rendues = opérations du
 contrat − refus nommés.
 
@@ -91,7 +96,13 @@ contrat − refus nommés.
 ## Preuves
 
 - NOMBRE, refus nommés, zone, API publique, inventaire, contrats de référence
-  hors client : `application-client.test.mjs`.
+  hors client, frontière entre un refus du pipeline et une erreur qui remonte :
+  `application-client.test.mjs`.
+- Panne injectée une fois dans la lecture du contrat par le pipeline (`EMFILE`,
+  `TypeError`) : le rendu du client échoue, rien n'est mémorisé, le rendu
+  suivant rend toutes les opérations : `application-client-errors.test.mjs` ;
+  `update-app` sous la même panne échoue sans rien retirer, puis ajoute les
+  commandes : `application-client-update.test.mjs`.
 - `update-app` (T-C1) : contrat retouché et couverture de session ajoutée, les
   commandes entrent au client, protégées ; opération retirée, son dossier est
   `removed` : `application-client-update.test.mjs`.

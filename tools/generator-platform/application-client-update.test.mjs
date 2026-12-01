@@ -24,6 +24,7 @@ import {
 import { TOOLS_ROOT } from './test-support/external-application-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
+import { emfile, injectPipelineFault } from './test-support/pipeline-fault.mjs';
 import {
     contractPath,
     sessionCoverage,
@@ -64,6 +65,57 @@ const changed = (visible, prefix) =>
     visible.files
         .filter(({ path }) => path.startsWith(prefix))
         .map(({ change }) => change);
+
+// Correction après les relecteurs A et B (A-4, B-2 ; ADR 0111 § 4) : une
+// erreur d'environnement passagère pendant le rendu du client par
+// `update-app` fait échouer le PLAN ; elle ne devient jamais un refus qui
+// omettrait ou retirerait (`removed`) une opération. Relancé, le plan ajoute
+// les commandes. Placé en premier : la mémoire du pipeline (celle du
+// processus) ne connaît pas encore le contrat retouché.
+test('ADR 0111 § 4 : update-app sous une panne passagère échoue sans rien retirer, puis ajoute les commandes', async (t) => {
+    const domain = 'observatory';
+    const fault = injectPipelineFault(t);
+    const product = await sessionApp(t, domain);
+    const dir = `${socleRoot(product.shell.appName)}/${SOCLE_CLIENT_DIR}`;
+    const reportPath = join(product.root, dir, CLIENT_REPORT);
+    const before = await readFile(reportPath, 'utf8');
+    const commands = COMMAND_ROLES.map((role) => `${domain}-${role}`);
+    await edit(product, domain, ({ contract, session }) => {
+        addEntityCommands(contract, domain);
+        session.protected_operations.push(
+            ...sessionCoverage(contract, commands)
+        );
+    });
+    fault.once(emfile);
+    await assert.rejects(
+        planApplicationUpdate({
+            workspaceRoot: TOOLS_ROOT,
+            targetRoot: product.root,
+        }),
+        (error) => error?.code === 'EMFILE',
+        'update-app : la panne fait échouer le plan, sans refus nommé'
+    );
+    assert.equal(fault.armed, false, 'panne consommée par le pipeline');
+    assert.equal(await readFile(reportPath, 'utf8'), before, 'socle inchangé');
+    const added = await update(product);
+    for (const id of commands) {
+        const changes = changed(added, `${dir}/${id}/`);
+        assert.ok(changes.length > 0, id);
+        assert.ok(
+            changes.every((change) => change === 'added'),
+            id
+        );
+    }
+    assert.deepEqual(
+        changed(added, `${dir}/`).filter((change) => change === 'removed'),
+        []
+    );
+    const after = JSON.parse(await readFile(reportPath, 'utf8'));
+    assert.equal(after.rendered, JSON.parse(before).rendered + 5);
+    assert.ok(
+        after.operations.every((entry) => !/EMFILE/.test(entry.reason ?? ''))
+    );
+});
 
 test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sous leur Bearer, puis retire une opération retirée', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {

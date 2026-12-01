@@ -263,12 +263,20 @@ function commandDefinition(operation, contract, reference, id) {
 }
 
 // Refus du pipeline : sa dernière ligne (le refus nommé), sans chemin du
-// produit. Une erreur de programmation n'est jamais un refus : elle remonte.
-function pipelineRefusal(error, operation, productRoot) {
+// produit. Correction après les relecteurs A et B (A-4, B-2 ; ADR 0111 § 4) :
+// seule une `Error` SIMPLE (prototype `Error.prototype`) sans `code` est un
+// refus, la forme des refus du pipeline (schéma, contrat, compilation,
+// rendu). Toute autre erreur remonte et fait échouer la commande : une
+// erreur de programmation (`TypeError`, `SyntaxError`…), d'environnement
+// (`EMFILE`, `ENOENT` : elles portent un `code`), une assertion. Rien n'est
+// alors mémorisé : une cause passagère ne retire jamais une opération du
+// client.
+export function pipelineRefusal(error, operation, productRoot) {
     if (
-        error instanceof TypeError ||
-        error instanceof ReferenceError ||
-        error instanceof RangeError
+        error === null ||
+        typeof error !== 'object' ||
+        Object.getPrototypeOf(error) !== Error.prototype ||
+        'code' in error
     )
         throw error;
     const line =
