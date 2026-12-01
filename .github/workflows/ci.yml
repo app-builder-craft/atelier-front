@@ -653,6 +653,13 @@ jobs:
       - name: Install Playwright Chromium
         run: bunx playwright install chromium --with-deps
 
+      # Lot 2 (ADR 0109) : un fichier téléchargé est enregistré par l'aide du
+      # socle sous la CSP réelle de la coque extérieure, avec ce Chromium ;
+      # contre-épreuves : une CSP qui bloque fait rougir la preuve. Serveur
+      # local, sans Docker, sans réseau ni secret ; joué à chaque exécution.
+      - name: Téléchargement sous la CSP réelle (lot 2)
+        run: bun run check:download-csp-browser
+
       - name: Set NX base branch
         env:
           NX_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}

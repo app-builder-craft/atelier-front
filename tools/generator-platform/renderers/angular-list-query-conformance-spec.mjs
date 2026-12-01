@@ -6,16 +6,24 @@
 // - un champ NON lu modifié, SUPPRIMÉ (O-C3b-1, Fable), ou un champ ajouté,
 //   est accepté et absent de la sortie ;
 // - un champ LU de mauvais type est refusé.
+import { isFileResult } from '../core/list-query-file.mjs';
+import { renderFileConformanceSpec } from './angular-external-file-read.mjs';
 import { pascalCase } from './shared.mjs';
 
-// Valeur d'un autre type JSON que celui du champ lu.
+// Valeur d'un autre type JSON que celui du champ lu ; un champ `json` admet
+// toute valeur JSON : aucune (lot 2, commit 8).
 function wrongValue(field) {
+    if (field.type.kind === 'primitive' && field.type.name === 'json')
+        return undefined;
     if (field.type.kind === 'primitive' && field.type.name === 'string')
         return 42;
     return 'x';
 }
 
 export function renderListQueryConformanceSpec(query, fixture) {
+    // Lot 2, commit 9 : lecture de fichier (statut, type de média, nom).
+    if (isFileResult(query.transport.result))
+        return renderFileConformanceSpec(query);
     const decoder = `decode${pascalCase(query.id)}Response`;
     const envelope = query.transport.envelope;
     const isPage = query.transport.result.kind === 'page';
@@ -32,10 +40,47 @@ export function renderListQueryConformanceSpec(query, fixture) {
     const wrong = Object.fromEntries(
         query.wire_model.fields.map((field) => [field.name, wrongValue(field)])
     );
-    const collection = isPage
-        ? `{ ...PAGE, ${JSON.stringify(query.transport.result.items_field)}: [item] }`
-        : '[item]';
-    const first = isPage ? '.items[0]' : '[0]';
+    // Lot 2, commit 8 : fiche (l'élément est le résultat), page désignée
+    // (lignes posées au pointeur), enveloppe `none`, champs `json` non
+    // éprouvés par un mauvais type.
+    const result = query.transport.result;
+    const designated = isPage && result.items_pointer !== undefined;
+    const collection =
+        result.kind === 'object'
+            ? 'item'
+            : designated
+              ? `atPointer(PAGE, ${JSON.stringify(result.items_pointer)}, [item])`
+              : isPage
+                ? `{ ...PAGE, ${JSON.stringify(result.items_field)}: [item] }`
+                : '[item]';
+    const first = result.kind === 'object' ? '' : isPage ? '.items[0]' : '[0]';
+    const checked = read.filter(([, source]) => {
+        const field = query.wire_model.fields.find(
+            (entry) => entry.name === source
+        );
+        return wrongValue(field) !== undefined;
+    });
+    const wrongList = checked.length === read.length ? 'READ' : 'CHECKED';
+    const payload =
+        envelope.kind === 'object'
+            ? `{
+        ${JSON.stringify(envelope.error_field)}: false,
+        ${JSON.stringify(envelope.message_field)}: 'OK',
+        ${JSON.stringify(envelope.data_field)}: ${collection},
+    }`
+            : collection;
+    const pointerHelper = designated
+        ? `
+function atPointer(page: unknown, pointer: string, items: unknown): unknown {
+    const copy = structuredClone(page) as Record<string, unknown>;
+    const tokens = pointer.slice(1).split('/').map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
+    let target = copy;
+    for (const token of tokens.slice(0, -1)) target = target[token] as Record<string, unknown>;
+    target[tokens[tokens.length - 1]] = items;
+    return copy;
+}
+`
+        : '';
     return `// Généré par l'atelier (X5, D-X5-2) : conformité de la lecture ${query.id}
 // au contrat backend complet. Ne pas modifier : régénérer.
 import { describe, expect, it } from 'vitest';
@@ -46,16 +91,12 @@ type CompleteItem = ${fixture.itemType};
 
 // Fixture complète et typée, synthétisée depuis les types du contrat.
 const COMPLETE_ITEM: CompleteItem = ${JSON.stringify(fixture.item)};
-${isPage ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;
+${isPage ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;${wrongList === 'CHECKED' ? `\nconst CHECKED = ${JSON.stringify(checked)} as const;` : ''}
 const UNREAD: readonly string[] = ${JSON.stringify(unread)};
 const WRONG: Readonly<Record<string, unknown>> = ${JSON.stringify(wrong)};
 
-function decodeItem(item: unknown): unknown {
-    return ${decoder}({
-        ${JSON.stringify(envelope.error_field)}: false,
-        ${JSON.stringify(envelope.message_field)}: 'OK',
-        ${JSON.stringify(envelope.data_field)}: ${collection},
-    })${first};
+${pointerHelper}function decodeItem(item: unknown): unknown {
+    return ${decoder}(${payload})${first};
 }
 
 const source = (name: string): unknown =>
@@ -76,7 +117,7 @@ describe('conformité du contrat : ${query.id}', () => {
     });
 
     it('un champ lu de mauvais type est refusé', () => {
-        for (const [, field] of READ)
+        for (const [, field] of ${wrongList})
             expect(() => decodeItem({ ...COMPLETE_ITEM, [field]: WRONG[field] })).toThrow();
     });
 });

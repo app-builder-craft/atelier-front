@@ -26,6 +26,8 @@ const TS_PRIMITIVE = Object.freeze({
     number: 'number',
     boolean: 'boolean',
     null: 'null',
+    // Lot 2, commit 8 : tous les primitifs lus (JSON borné du socle).
+    json: 'unknown',
 });
 
 function refuse(path, reason) {
@@ -56,6 +58,7 @@ function primitive(path, name, constraints, allowed) {
         return bounded(path, constraints, name === 'integer');
     if (name === 'boolean') return false;
     if (name === 'null') return null;
+    if (name === 'json') return 0;
     if (Object.hasOwn(CANONICAL, name)) return CANONICAL[name];
     return refuse(path, `has type ${name} without a canonical form`);
 }
@@ -158,11 +161,23 @@ export function synthesizeObject(path, model, resolveModel, stack = []) {
     };
 }
 
-// Fixture complète d'un élément de liste, et de la page qui le porte.
-export function conformanceFixture({ item, page, itemsField, resolveModel }) {
+// Fixture complète d'un élément de liste, et de la page qui le porte ;
+// lot 2, commit 8 : une page DÉSIGNÉE (`itemsPointer`) est synthétisée
+// entière, ses lignes posées au pointeur par la spec.
+export function conformanceFixture({
+    item,
+    page,
+    itemsField,
+    itemsPointer,
+    resolveModel,
+}) {
     const complete = synthesizeObject(item.id, item, resolveModel, [item.id]);
     let pageValue;
-    if (page) {
+    if (page && itemsPointer)
+        pageValue = synthesizeObject(page.id, page, resolveModel, [
+            page.id,
+        ]).value;
+    else if (page) {
         const others = {
             ...page,
             fields: page.fields.filter((field) => field.name !== itemsField),
@@ -183,6 +198,18 @@ export function sampleResponse(query) {
         () => undefined
     ).value;
     const { envelope, result } = query.transport;
+    // Lot 2, commit 8 : fiche, page désignée, enveloppe `none`.
+    if (result.kind === 'object' || result.items_pointer !== undefined) {
+        const data =
+            result.kind === 'object' ? item : designatedPage(result, item);
+        return envelope.kind === 'object'
+            ? {
+                  [envelope.error_field]: false,
+                  [envelope.message_field]: 'OK',
+                  [envelope.data_field]: data,
+              }
+            : data;
+    }
     const data =
         result.kind === 'page'
             ? {
@@ -195,9 +222,48 @@ export function sampleResponse(query) {
                   ),
               }
             : [item];
+    // Lot 2, commit 8 : une liste ou une page à enveloppe `none`.
+    if (envelope.kind !== 'object') return data;
     return {
         [envelope.error_field]: false,
         [envelope.message_field]: 'OK',
         [envelope.data_field]: data,
     };
+}
+
+// Page désignée minimale : la ligne au pointeur des lignes, 1 à chaque
+// pointeur de méta.
+function designatedPage(result, item) {
+    const page = {};
+    const place = (pointer, value) => {
+        const tokens = pointer
+            .slice(1)
+            .split('/')
+            .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
+        let target = page;
+        for (const token of tokens.slice(0, -1)) target = target[token] ??= {};
+        target[tokens.at(-1)] = value;
+    };
+    place(result.items_pointer, [item]);
+    for (const field of Object.values(result.page_pointers))
+        place(field.pointer, 1);
+    return page;
+}
+
+// Lot 2, commit 10 (L-10-4) : entrée d'exemple d'une lecture, ses
+// paramètres de CHEMIN synthétisés depuis leurs types et contraintes ; une
+// page liée à sa route en tire ses valeurs de route d'exemple.
+export function sampleQueryInput(query) {
+    return Object.fromEntries(
+        query.transport.parameters
+            .filter((binding) => binding.in === 'path')
+            .map((binding) => [
+                binding.source_field,
+                primitive(
+                    `$.${binding.source_field}`,
+                    binding.type.name,
+                    binding.constraints ?? {}
+                ),
+            ])
+    );
 }

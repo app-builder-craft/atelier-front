@@ -12,15 +12,18 @@ import {
     projectReadFields,
 } from './list-query-external-profile.mjs';
 import { validateListQueryV2Definition } from './list-query-v2.mjs';
-
-const CONTROLLER_STATES = [
-    'idle',
-    'loading',
-    'success',
-    'empty',
-    'error',
-    'reloading',
-];
+import {
+    externalObjectOutputValid,
+    externalPathParameterError,
+    externalPointerPageValid,
+    isObjectResult,
+    isPointerPage,
+    pointerPageTransport,
+    resolveObjectResult,
+    resolvePointerPage,
+} from './list-query-entity.mjs';
+import { externalFileOutputValid, isFileResult } from './list-query-file.mjs';
+import { controllerErrors, queryController } from './list-query-controller.mjs';
 const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const WIRE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
@@ -111,7 +114,10 @@ function supportedQueryParameter(parameter) {
     );
 }
 
-function compileInput(definitionOperation, operation) {
+// Lot 2, commit 8 : au profil extérieur, paramètres de chemin typés,
+// plusieurs, combinables avec la requête (refus nommés de
+// `list-query-entity.mjs`) ; le profil interne garde sa forme admise.
+function compileInput(definitionOperation, operation, external) {
     const parameters = operation.request?.parameters ?? [];
     if (parameters.length === 0) {
         return {
@@ -123,8 +129,9 @@ function compileInput(definitionOperation, operation) {
         (parameter) => parameter.in === 'path'
     );
     if (
-        pathParameters.length > 1 ||
-        (pathParameters.length === 1 && parameters.length !== 1)
+        !external &&
+        (pathParameters.length > 1 ||
+            (pathParameters.length === 1 && parameters.length !== 1))
     ) {
         fail(
             `${definitionOperation.id} requires unsupported parameters; only one required string path parameter or a query-only input is proven`
@@ -142,14 +149,21 @@ function compileInput(definitionOperation, operation) {
                 `${definitionOperation.id}.${field.name} references an unresolved backend parameter`
             );
         }
+        const pathError =
+            external && parameter.in === 'path'
+                ? externalPathParameterError(parameter)
+                : undefined;
+        if (pathError)
+            fail(`${definitionOperation.id}.${field.name} ${pathError}`);
         const supportedPath =
-            parameter.in === 'path' &&
-            parameter.required === true &&
-            parameter.type?.kind === 'primitive' &&
-            parameter.type.name === 'string' &&
-            JSON.stringify(parameter.constraints ?? {}) ===
-                JSON.stringify({ min_length: 1 }) &&
-            occurrenceCount(operation.path, `{${parameter.name}}`) === 1;
+            (external && parameter.in === 'path') ||
+            (parameter.in === 'path' &&
+                parameter.required === true &&
+                parameter.type?.kind === 'primitive' &&
+                parameter.type.name === 'string' &&
+                JSON.stringify(parameter.constraints ?? {}) ===
+                    JSON.stringify({ min_length: 1 }) &&
+                occurrenceCount(operation.path, `{${parameter.name}}`) === 1);
         const supportedQuery =
             parameter.in === 'query' &&
             occurrenceCount(operation.path, `{${parameter.name}}`) === 0 &&
@@ -243,9 +257,11 @@ function compileQuery(definitionOperation, backendContract, profile) {
         definitionOperation.operation_ref.operation_id,
         'backend operation'
     );
+    const external = profile === 'external';
     const { portInput, parameterBindings } = compileInput(
         definitionOperation,
-        operation
+        operation,
+        external
     );
     const response = operation.responses.find(
         (candidate) =>
@@ -261,20 +277,44 @@ function compileQuery(definitionOperation, backendContract, profile) {
         'response model'
     );
     let result = { kind: 'list' };
-    // D-X5-1 : forme nommée ou en ligne, par le résolveur unique.
-    const collection =
-        definitionOperation.result?.kind === 'page'
-            ? resolvePageCollection(
+    const designated = definitionOperation.result;
+    // Lot 2, commit 9 : fichier téléchargé (sans modèle de lecture).
+    const file = isFileResult(designated);
+    if (
+        (isObjectResult(designated) || isPointerPage(designated) || file) &&
+        !external
+    )
+        fail(
+            `${definitionOperation.id} requires the external profile for its result`
+        );
+    // D-X5-1 : forme nommée ou en ligne, par le résolveur unique ; lot 2,
+    // commit 8 : fiche et page désignée.
+    const collection = file
+        ? { bindingModelId: responseModel.id }
+        : isObjectResult(designated)
+          ? resolveObjectResult(responseModel)
+          : isPointerPage(designated)
+            ? resolvePointerPage(
                   contractModels(backendContract),
                   responseModel,
-                  definitionOperation.result.items_field
+                  designated
               )
-            : resolveListCollection(
-                  contractModels(backendContract),
-                  responseModel
-              );
+            : definitionOperation.result?.kind === 'page'
+              ? resolvePageCollection(
+                    contractModels(backendContract),
+                    responseModel,
+                    definitionOperation.result.items_field
+                )
+              : resolveListCollection(
+                    contractModels(backendContract),
+                    responseModel
+                );
     if (collection.error) fail(`${definitionOperation.id} ${collection.error}`);
-    if (definitionOperation.result?.kind === 'page') {
+    if (file) result = { kind: 'file' };
+    else if (isObjectResult(designated)) result = { kind: 'object' };
+    else if (isPointerPage(designated))
+        result = pointerPageTransport(responseModel, designated);
+    else if (definitionOperation.result?.kind === 'page') {
         result = {
             kind: 'page',
             page_model_id: responseModel.id,
@@ -291,40 +331,51 @@ function compileQuery(definitionOperation, backendContract, profile) {
     }
     const wireItem = collection.item;
     // X5 C2 : en extérieur, politique honnête et projection sur les champs lus.
-    const external = profile === 'external';
     // E5 (nom lu de prototype) : refusé par le validateur, seul mécanisme,
     // appelé à la fin de la compilation.
     const executionError =
         external && externalExecutionError(definitionOperation.execution);
     if (executionError) fail(`${definitionOperation.id} ${executionError}`);
-    const wireFields = (
-        external
-            ? projectReadFields(wireItem.fields, definitionOperation.read_model)
-            : wireItem.fields
-    ).map(decoderField);
+    const wireFields = file
+        ? []
+        : (external
+              ? projectReadFields(
+                    wireItem.fields,
+                    definitionOperation.read_model
+                )
+              : wireItem.fields
+          ).map(decoderField);
     const wireByName = new Map(wireFields.map((field) => [field.name, field]));
-    const readFields = definitionOperation.read_model.fields.map((field) => {
-        const source = wireByName.get(field.source_field);
-        if (!source) {
-            fail(
-                `${definitionOperation.id}.${field.name} has unresolved source ${field.source_field}`
-            );
+    const readFields = (definitionOperation.read_model?.fields ?? []).map(
+        (field) => {
+            const source = wireByName.get(field.source_field);
+            if (!source) {
+                fail(
+                    `${definitionOperation.id}.${field.name} has unresolved source ${field.source_field}`
+                );
+            }
+            return {
+                name: field.name,
+                source_field: field.source_field,
+                type: structuredClone(source.type),
+                required: source.required,
+                nullable: source.nullable,
+            };
         }
-        return {
-            name: field.name,
-            source_field: field.source_field,
-            type: structuredClone(source.type),
-            required: source.required,
-            nullable: source.nullable,
-        };
-    });
+    );
     return {
         id: definitionOperation.id,
         description: operation.description,
         port: {
             input: portInput,
-            output:
-                result.kind === 'page'
+            output: file
+                ? { kind: 'file' }
+                : result.kind === 'object'
+                  ? {
+                        kind: 'object',
+                        item_model_id: definitionOperation.read_model.id,
+                    }
+                  : result.kind === 'page'
                     ? {
                           kind: 'page',
                           item_model_id: definitionOperation.read_model.id,
@@ -354,28 +405,18 @@ function compileQuery(definitionOperation, backendContract, profile) {
             result,
         },
         wire_model: {
-            id: wireItem.id,
+            id: file ? responseModel.id : wireItem.id,
             unknown_fields: external ? 'ignore' : 'reject',
             fields: wireFields,
         },
-        read_model: {
-            id: definitionOperation.read_model.id,
-            description: definitionOperation.read_model.description,
-            fields: readFields,
-        },
-        controller: {
-            initial_state: 'idle',
-            states: [...CONTROLLER_STATES],
-            commands: ['load', 'reload'],
-            state_rules: {
-                load: 'loading',
-                reload: 'reloading',
-                non_empty_result: 'success',
-                empty_result: 'empty',
-                failure: 'error',
-            },
-            execution: structuredClone(definitionOperation.execution),
-        },
+        read_model: file
+            ? null
+            : {
+                  id: definitionOperation.read_model.id,
+                  description: definitionOperation.read_model.description,
+                  fields: readFields,
+              },
+        controller: queryController(result, definitionOperation.execution),
         failures: failureContract(operation, response, backendContract.models),
     };
 }
@@ -422,38 +463,10 @@ export function validateListQueryV2ExecutionModel(model) {
         if (seen.has(query.id))
             errors.push(`${path}.id: duplicate ${query.id}`);
         seen.add(query.id);
-        if (
-            JSON.stringify(query.controller?.states) !==
-            JSON.stringify(CONTROLLER_STATES)
-        ) {
-            errors.push(`${path}.controller.states: incomplete state contract`);
-        }
-        if (query.controller?.initial_state !== 'idle') {
-            errors.push(`${path}.controller.initial_state: expected idle`);
-        }
-        if (
-            !exactKeys(query.controller, [
-                'initial_state',
-                'states',
-                'commands',
-                'state_rules',
-                'execution',
-            ]) ||
-            JSON.stringify(query.controller?.commands) !==
-                JSON.stringify(['load', 'reload']) ||
-            JSON.stringify(query.controller?.state_rules) !==
-                JSON.stringify({
-                    load: 'loading',
-                    reload: 'reloading',
-                    non_empty_result: 'success',
-                    empty_result: 'empty',
-                    failure: 'error',
-                })
-        ) {
-            errors.push(`${path}.controller: incomplete transition contract`);
-        }
+        errors.push(...controllerErrors(query, path));
         const result = query.transport?.result;
         const output = query.port?.output;
+        const external = query.wire_model?.unknown_fields === 'ignore';
         const validListOutput =
             result?.kind === 'list' &&
             exactKeys(result, ['kind']) &&
@@ -492,9 +505,15 @@ export function validateListQueryV2ExecutionModel(model) {
             output?.kind === 'page' &&
             exactKeys(output, ['kind', 'item_model_id', 'page_model_id']) &&
             output.page_model_id === result.page_model_id;
+        // Lot 2, commit 8 : fiche et page désignée, au profil extérieur.
+        const validExternalOutput =
+            external &&
+            (externalObjectOutputValid(query) ||
+                externalPointerPageValid(query) ||
+                externalFileOutputValid(query));
         if (
             output?.item_model_id !== query.read_model?.id ||
-            (!validListOutput && !validPageOutput)
+            (!validListOutput && !validPageOutput && !validExternalOutput)
         ) {
             errors.push(`${path}.port.output: does not match read model`);
         }
@@ -536,8 +555,10 @@ export function validateListQueryV2ExecutionModel(model) {
                 (binding) => binding.in === 'path'
             );
             if (
-                pathBindings.length > 1 ||
-                (pathBindings.length === 1 && parameterBindings.length !== 1)
+                !external &&
+                (pathBindings.length > 1 ||
+                    (pathBindings.length === 1 &&
+                        parameterBindings.length !== 1))
             ) {
                 errors.push(
                     `${path}.transport.parameters: path and query parameters cannot be combined`
@@ -561,17 +582,19 @@ export function validateListQueryV2ExecutionModel(model) {
                     'required',
                     ...(inputField?.constraints ? ['constraints'] : []),
                 ];
-                const validPath =
-                    binding.in === 'path' &&
-                    binding.required === true &&
-                    binding.type?.kind === 'primitive' &&
-                    binding.type.name === 'string' &&
-                    occurrenceCount(
-                        query.transport.path,
-                        `{${binding.name}}`
-                    ) === 1 &&
-                    JSON.stringify(binding.constraints ?? {}) ===
-                        JSON.stringify({ min_length: 1 });
+                const validPath = external
+                    ? binding.in === 'path' &&
+                      !externalPathParameterError(binding)
+                    : binding.in === 'path' &&
+                      binding.required === true &&
+                      binding.type?.kind === 'primitive' &&
+                      binding.type.name === 'string' &&
+                      occurrenceCount(
+                          query.transport.path,
+                          `{${binding.name}}`
+                      ) === 1 &&
+                      JSON.stringify(binding.constraints ?? {}) ===
+                          JSON.stringify({ min_length: 1 });
                 const validQuery =
                     binding.in === 'query' &&
                     occurrenceCount(

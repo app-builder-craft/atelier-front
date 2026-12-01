@@ -180,8 +180,16 @@ export function angularPrimitiveBindings(nodeId, files) {
         Object.keys(files).map((path) => {
             if (path === 'src/index.ts') return [path, 'public-api'];
             if (path === 'src/models.ts') return [path, 'domain-model'];
-            if (path.startsWith('src/response.') && path.endsWith('.types.ts'))
+            // Lot 2, commit 7 : types du corps et requête d'une commande
+            // étendue.
+            if (
+                (path.startsWith('src/response.') ||
+                    path.startsWith('src/request.')) &&
+                path.endsWith('.types.ts')
+            )
                 return [path, 'domain-model'];
+            if (path.endsWith('.request.ts'))
+                return [path, 'integration-client'];
             if (
                 path === 'src/response-runtime.ts' ||
                 path.startsWith('src/response.')

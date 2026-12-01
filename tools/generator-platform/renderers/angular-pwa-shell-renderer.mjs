@@ -5,6 +5,7 @@ import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { productForms } from '../core/product-identity.mjs';
 import { adaptExternalShellFiles } from './application-workspace-renderer.mjs';
 import {
+    angularPageLoader,
     renderAngularApplicationSession,
     renderExternalSessionGuardSpec,
 } from './angular-application-session-renderer.mjs';
@@ -14,8 +15,16 @@ import {
     renderExternalSessionNavigationSpec,
 } from './angular-external-shell-renderer.mjs';
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
+import {
+    angularRouterProvider,
+    rankedPages,
+} from '../core/application-page-routes.mjs';
 import { applicationRoutePattern } from '../core/application-route-pattern.mjs';
 import { renderExternalRelayFiles } from './external-relay-renderer.mjs';
+import {
+    coqueSpecifiers,
+    externalShellProduct,
+} from './external-product-layout.mjs';
 
 function sha256(content) {
     return createHash('sha256').update(content).digest('hex');
@@ -42,19 +51,17 @@ function routePath(page) {
         : page.path.replace(/^\//, '').replace(/\/$/, '');
 }
 
-function renderRoutes(pages) {
+function renderRoutes(pages, layout) {
     const guardImport = pages.some((page) => page.access.mode !== 'public')
         ? "\nimport { appAccessGuard } from './access.guard';\n"
         : '';
-    const routes = pages
+    // Lot 2, commit 10 (V2-P3) : routes ordonnées par leur rang.
+    const routes = rankedPages(pages)
         .map(
             (page) => `    {
         path: ${quoted(routePath(page))},
         data: { access: ${JSON.stringify(page.access)} },
-${page.access.mode === 'public' ? '' : '        canActivate: [appAccessGuard],\n'}        loadComponent: () =>
-            import('./pages/${page.id}/page.component').then(
-                (module) => module.PageComponent
-            ),
+${page.access.mode === 'public' ? '' : '        canActivate: [appAccessGuard],\n'}        loadComponent: ${angularPageLoader(page.id, layout)},
     },`
         )
         .join('\n');
@@ -283,7 +290,9 @@ export class PageComponent {}
 }
 
 // Relais de même origine : fichiers possédés, liaisons de même origine
-// fournies à SESSION_ENDPOINTS, proxy du serveur de développement.
+// fournies à SESSION_ENDPOINTS, proxy du serveur de développement. Lot 2 :
+// les liaisons vont au socle avec la session, et `provideSocle` (entrée de la
+// coque) les fournit.
 function addExternalRelay(files, appName, design, experience, prefix) {
     const relay = renderExternalRelayFiles({
         appName,
@@ -291,27 +300,6 @@ function addExternalRelay(files, appName, design, experience, prefix) {
         prefix,
     });
     Object.assign(files, relay.files);
-    const config = files['src/app/app.config.ts'];
-    const imported =
-        "import { applicationSessionInterceptor } from './session/session.interceptor';";
-    const provided =
-        '{ provide: APPLICATION_SESSION, useExisting: ApplicationSession }]';
-    if (
-        config.split(imported).length !== 2 ||
-        config.split(provided).length !== 2
-    )
-        throw new Error(
-            'application shell: app config is not the session config'
-        );
-    files['src/app/app.config.ts'] = config
-        .replace(
-            imported,
-            `${imported}\nimport { RELAY_ENDPOINTS } from './session/relay-endpoints';`
-        )
-        .replace(
-            provided,
-            '{ provide: APPLICATION_SESSION, useExisting: ApplicationSession }, RELAY_ENDPOINTS]'
-        );
     const project = JSON.parse(files['project.json']);
     project.targets.serve.options = {
         ...project.targets.serve.options,
@@ -326,8 +314,12 @@ export async function renderAngularPwaShell({
     appName,
     designPath,
     designSha256,
+    // Lot 2, commit 3 : liaison des sources de l'appli, rendue au manifeste.
+    sources = [],
     externalWorkspace = false,
     prefix,
+    // Lot 2, commit 11 : client du socle (`core/application-client.mjs`).
+    client,
 }) {
     if (!/^[a-z][a-z0-9-]*$/.test(appName ?? ''))
         throw new Error('application shell: app name must be kebab-case');
@@ -349,12 +341,18 @@ export async function renderAngularPwaShell({
         );
     const pageById = new Map(design.pages.map((page) => [page.id, page]));
     const pages = experience.page_ids.map((id) => pageById.get(id));
+    const router = angularRouterProvider(
+        pages.filter(Boolean).map((page) => page.path)
+    );
     if (pages.some((page) => !page))
         throw new Error(
             'application shell: experience contains an unresolved page'
         );
 
     const root = `apps/${appName}`;
+    // Lot 2 : en mode extérieur, la coque importe le socle et l'interface par
+    // leurs alias ; le mode interne garde sa disposition à une racine.
+    const layout = externalWorkspace ? coqueSpecifiers(appName) : undefined;
     const escapedTitle = escapedMarkup(design.design.title);
     const files = {
         [SIGNATURE_FILES.libraries]: json({
@@ -554,7 +552,7 @@ import {
     ApplicationConfig,
     provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ${router.names} } from '@angular/router';
 
 import { appRoutes } from './app.routes';
 
@@ -562,13 +560,13 @@ export const appConfig: ApplicationConfig = {
     providers: [
         provideBrowserGlobalErrorListeners(),
         provideHttpClient(),
-        provideRouter(appRoutes),
+        ${router.call},
     ],
 };
 `,
         'src/app/access.guard.ts': accessGuard(forms),
         'src/app/access.guard.spec.ts': accessGuardSpec(),
-        'src/app/app.routes.ts': renderRoutes(pages),
+        'src/app/app.routes.ts': renderRoutes(pages, layout),
         'src/styles.scss': `:root {
     color-scheme: light;
     font-family: system-ui, sans-serif;
@@ -671,6 +669,8 @@ self.addEventListener('fetch', (event) => {
                 design,
                 experience,
                 prefix,
+                appName,
+                layout,
             })
         );
         delete files['src/app/access.guard.ts'];
@@ -690,13 +690,28 @@ self.addEventListener('fetch', (event) => {
                 renderExternalConnectivity();
             files['src/app/session/connectivity.spec.ts'] =
                 renderExternalConnectivitySpec();
-            // P-A4 : navigation de session bornée aux routes déclarées.
+            // P-A4 : navigation de session bornée aux routes déclarées ;
+            // lot 2, commit 10 : routes à paramètres selon le motif 1.3.0.
             files['src/app/session/session.navigation.spec.ts'] =
                 renderExternalSessionNavigationSpec(
-                    applicationRoutePattern().source
+                    applicationRoutePattern(
+                        router.parameters ? 'page13' : 'page'
+                    ).source
                 );
         }
     }
+    if (externalWorkspace)
+        return externalShellProduct({
+            profile: 'angular-pwa',
+            files,
+            appName,
+            pages,
+            experience,
+            designPath,
+            designSha256,
+            sources,
+            client: client?.files,
+        });
     const canonicalFiles = await canonicalizeGeneratedFiles(
         Object.fromEntries(
             Object.entries(files).map(([path, content]) => [
@@ -721,6 +736,7 @@ self.addEventListener('fetch', (event) => {
         app_name: appName,
         profile: 'angular-pwa',
         design_ref: { path: designPath, sha256: designSha256 },
+        sources,
         experience_id: experience.id,
         generated_files: artifacts,
         tree_sha256: sha256(

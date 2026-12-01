@@ -2,7 +2,8 @@
 // composition extérieure. Chaque membre ne fait que LIRE ou DÉLÉGUER à la
 // façade de lecture (G3) : aucune adresse résolue, aucun appel HTTP, aucun gel
 // (la donnée naît gelée dans le décodeur et la façade, F-d).
-import { QUERY_MEMBER_KINDS } from './angular-page-composition-api.mjs';
+import { queryMemberKinds } from './angular-page-composition-api.mjs';
+import { routeBound } from './angular-page-composition-route.mjs';
 
 function fail(message) {
     throw new Error(`angular page composition renderer: ${message}`);
@@ -20,7 +21,13 @@ export function externalQueryMember(descriptor, member, kind, hasInput) {
         `(${parameter}): Observable<undefined> => defer(() => { ${used ? '' : 'void input; '}${call}; return of(undefined); })`;
     const patterns = {
         items: `computed(() => ${facade}.items())`,
-        state: `computed(() => ${facade}.state())`,
+        // Lot 2, commit 10 (L-10-5) : une fiche publie son enregistrement.
+        record: `computed(() => ${facade}.record())`,
+        // Lot 2, commit 10 (L-10-4) : une valeur de route refusée rend le
+        // nœud `not-found`, sans requête.
+        state: routeBound(descriptor.node)
+            ? `computed(() => (this.${descriptor.propertyName}NotFound() ? 'not-found' : ${facade}.state()))`
+            : `computed(() => ${facade}.state())`,
         // Statut numérique seul : aucun message du serveur n'atteint la page.
         error: `computed(() => ${facade}.error()?.statusCode)`,
         pagination: `computed(() => ${facade}.pagination())`,
@@ -33,7 +40,10 @@ export function externalQueryMember(descriptor, member, kind, hasInput) {
             : command(`input: ${EMPTY_INPUT}`, `${facade}.load()`, false),
         reload: command(`input: ${EMPTY_INPUT}`, `${facade}.reload()`, false),
     };
-    if (!Object.hasOwn(patterns, member) || QUERY_MEMBER_KINDS[member] !== kind)
+    if (
+        !Object.hasOwn(patterns, member) ||
+        queryMemberKinds(descriptor.node)[member] !== kind
+    )
         fail(`${descriptor.node.id}.${member} is outside the closed pattern`);
     const expression = patterns[member];
     if (kind === 'signal' && !expression.startsWith('computed'))

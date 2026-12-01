@@ -9,6 +9,7 @@ import {
 import { compilePageExecutionPlan } from './core/page-execution-plan.mjs';
 import { computeAngularPageCompositionTarget } from './page-composition-targets.mjs';
 import { assertListQueryV2RendererModel } from './renderers/list-query-v2-renderer-shared.mjs';
+import { ANGULAR_SESSION_PAGE_CAPABILITIES } from './renderers/page-composition-renderer-shared.mjs';
 import {
     validateApplicationDesign,
     validateApplicationDesignWithDependencies,
@@ -20,6 +21,7 @@ import {
 import {
     canonicalSessionPath,
     resolveApplicationSession,
+    validateApplicationSessions,
 } from './core/application-design-session.mjs';
 import {
     createApplicationSessionFixture,
@@ -62,15 +64,24 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 }),
             /uses the external profile without its renderer/
         );
+        // Lot 2, commit 8 (L-8-5) : l'enveloppe \`none\` est admise au profil
+        // extérieur ; une enveloppe à statut reste refusée.
         const withoutEnvelope = structuredClone(fixture.queryModel);
         withoutEnvelope.queries[0].transport.envelope = { kind: 'none' };
+        assert.doesNotThrow(() =>
+            assertListQueryV2RendererModel(withoutEnvelope, 'angular', external)
+        );
+        const statusEnvelope = structuredClone(fixture.queryModel);
+        statusEnvelope.queries[0].transport.envelope = {
+            kind: 'status-object',
+        };
         assert.throws(
             // X5 C6 (B) : la lecture d'observatory est paginée ; les capacités
             // déclarées (\`external\`) laissent la validation atteindre
             // l'enveloppe, qui est ce que ce cas refuse.
             () =>
                 assertListQueryV2RendererModel(
-                    withoutEnvelope,
+                    statusEnvelope,
                     'angular',
                     external
                 ),
@@ -96,10 +107,19 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 }),
                 query
             );
+        // Lot 2, commit 8 (L-8-6) : tous les primitifs sont lus au profil
+        // extérieur, sauf \`binary\` (commit 9), refusé et nommé.
+        const uuidWire = structuredClone(fixture.queryModel);
+        uuidWire.queries[0].wire_model.fields.find(
+            (field) => field.name === 'id'
+        ).type.name = 'uuid';
+        assert.doesNotThrow(() =>
+            assertListQueryV2RendererModel(uuidWire, 'angular', external)
+        );
         const unsupportedWire = structuredClone(fixture.queryModel);
         unsupportedWire.queries[0].wire_model.fields.find(
             (field) => field.name === 'id'
-        ).type.name = 'uuid';
+        ).type.name = 'binary';
         assert.throws(
             () =>
                 assertListQueryV2RendererModel(
@@ -107,7 +127,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                     'angular',
                     external
                 ),
-            /unsupported wire primitive primitive:uuid/
+            /LIST_QUERY_EXTERNAL_READ_TYPE: read field id has type primitive:binary without a socle decoder/
         );
         assert.deepEqual(
             validateApplicationDesign(
@@ -137,10 +157,38 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             contracts
         );
         assert.ok(resolved);
+        // Lot 2, commit 4 : la résolution refuse aussi `memory`, schéma
+        // contourné (seule `tab` est admise).
+        const memory = structuredClone(design);
+        memory.experiences[0].session.storage = 'memory';
+        assert.throws(
+            () =>
+                resolveApplicationSession(
+                    memory,
+                    memory.experiences[0],
+                    contracts
+                ),
+            /APP_SESSION_BINDING/
+        );
+        // … et le SCHÉMA la refuse lui-même, avant la résolution (deux
+        // gardes : le code de refus nomme celle qui parle).
+        assert.deepEqual(
+            validateApplicationSessions(
+                memory,
+                schemas['application-design'],
+                contracts
+            ),
+            ['APP_SESSION_SCHEMA']
+        );
         const session = design.experiences[0].session;
         const mutations = [
             (value) => {
                 value.storage = 'local';
+            },
+            // Lot 2, commit 4 (§ 22) : `memory` est REMPLACÉE par `tab`, pas
+            // admise à côté.
+            (value) => {
+                value.storage = 'memory';
             },
             (value) => {
                 value.projection.token_pointer = '/unresolved';
@@ -237,6 +285,17 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             const command = path !== '/catalogue';
             assert.equal(plan.query_nodes.length, command ? 0 : 1);
             assert.equal(plan.command_nodes.length, command ? 1 : 0);
+            // Lot 2, commit 4 : la capacité de session de l'onglet, exigée
+            // par le plan et offerte par la composition (des DEUX côtés).
+            assert.ok(plan.required_capabilities.includes('session.tab@1'));
+            assert.ok(
+                ANGULAR_SESSION_PAGE_CAPABILITIES.includes('session.tab@1')
+            );
+            for (const capabilities of [
+                plan.required_capabilities,
+                ANGULAR_SESSION_PAGE_CAPABILITIES,
+            ])
+                assert.equal(capabilities.includes('session.memory@1'), false);
             const artifactPlan = buildArtifactPlan(plan, 'page-execution-plan');
             const expected = [
                 ...common,

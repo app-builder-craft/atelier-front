@@ -63,7 +63,7 @@ export function missingAbsentTextError(queryPairs, outputBindings) {
             .filter(
                 (binding) =>
                     binding.producer_node_id === source.id &&
-                    binding.output.kind === 'list'
+                    binding.output.kind !== 'result'
             )
             .sort((left, right) => (left.id < right.id ? -1 : 1));
         const [missing] = bindings.length
