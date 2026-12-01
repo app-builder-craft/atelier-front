@@ -149,7 +149,7 @@ test('nx-migrations : la garde du suivi est une liste blanche (X1 à X5, mutants
         'git push',
         'gh pr merge 1',
         'gh workflow run ci.yml',
-        'gh issue close 1',
+        'gh issue delete 1',
     ])
         bad((w) => (w.steps[0].run += `\n${line}`), line);
     // Le job qui écrit tourne sur le runner hébergé épinglé, jamais ailleurs.
@@ -560,6 +560,74 @@ test('liste blanche : `cat` sans argument (nx-migrations), un fichier lu est ref
     assert.deepEqual(issueFollowupShellErrors('cat /proc/self/environ'), [
         'cat : aucun argument admis (/proc/self/environ)',
     ]);
+});
+
+// Le job `followup` EXACT de cmz (R-B, #418), copié tel quel en fixture : il
+// arrive dans af par portage avant #52 et doit rester admis. Il emploie
+// `gh issue close`, `exit 1`, `if ! [[ … =~ … ]]`, `--author`, `--argjson`.
+const cmzFollowup = () =>
+    parseYaml(
+        readFileSync(
+            new URL('./fixtures/cmz-nx-followup-job.yml', import.meta.url),
+            'utf8'
+        )
+    ).jobs.followup;
+
+test('nx-migrations : le job de suivi de cmz (R-B) est admis tel quel, les formes voisines dangereuses sont refusées', () => {
+    const job = cmzFollowup();
+    const run = job.steps[0].run;
+    assert.deepEqual(nxFollowupErrors(job, job.if), []);
+    assert.deepEqual(issueFollowupShellErrors(run), []);
+    for (const line of [
+        'if ! test "$x" = 1; then exit 0; fi',
+        'jq -r --argjson keep "$number" length',
+        'gh issue list --author app/github-actions',
+        'gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "x"',
+    ])
+        assert.deepEqual(issueFollowupShellErrors(line), [], line);
+    for (const [line, message] of [
+        ['exit $x', 'exit : un seul code numérique littéral est admis ($x)'],
+        [
+            'exit "$x"',
+            'exit : un seul code numérique littéral est admis ("$x")',
+        ],
+        ['exit 1 2', 'exit : un seul code numérique littéral est admis (1 2)'],
+        ['exit', 'exit : un seul code numérique littéral est admis ()'],
+        [
+            'gh issue delete 1 --repo "$GITHUB_REPOSITORY"',
+            'commande hors liste blanche (gh issue delete)',
+        ],
+        ['gh issue close 1 --web', 'gh : option hors liste blanche (--web)'],
+        [
+            'jq -r --argjson keep /proc/self/environ length',
+            'jq : --argjson n\'admet que nom "$variable" (--argjson keep /proc/self/environ)',
+        ],
+        [
+            'jq -r --argjson "$k" "$v" length',
+            'jq : --argjson n\'admet que nom "$variable" (--argjson "$k" "$v")',
+        ],
+        [
+            'jq --argfile keep /proc/self/environ length',
+            [
+                'jq : option hors liste blanche (--argfile)',
+                'jq : un seul argument (le programme) est admis (--argfile keep /proc/self/environ length)',
+            ],
+        ],
+    ]) {
+        assert.deepEqual(
+            issueFollowupShellErrors(`${run}\n${line}`),
+            list(message),
+            line
+        );
+        const copy = structuredClone(job);
+        copy.steps[0].run += `\n${line}`;
+        assert.ok(
+            nxFollowupErrors(copy, job.if).includes(
+                'suivi : code candidat ou absence de déduplication'
+            ),
+            line
+        );
+    }
 });
 
 test('hasExactKeys : ensemble exact des clés, sans ordre', () => {

@@ -38,6 +38,11 @@
 // - `jq` : `-r`, `--arg nom valeur` et UN argument (jamais un fichier) ;
 //   `gh issue …` : dix options, `--body-file` ne reçoit que `"$body"` ; `cat`
 //   sans argument ; pas d'affectation en préfixe de commande.
+// Formes admises NOMMÉMENT parce que le suivi de cmz (R-B, #418), porté dans
+// af avant #52, les emploie : `gh issue close` (avec `--repo`, `--comment`),
+// `exit N` (un seul code numérique littéral), `if ! [[ … ]]` (le `!` seul en
+// position de commande), `--author` de `gh issue list`, et `jq --argjson nom
+// "$variable"` (un JSON passé en donnée, jamais un fichier).
 // Non analysés : le texte du programme `jq` et les valeurs des options de
 // `gh` ; les variables en minuscules déjà exportées par le runner.
 //
@@ -66,7 +71,7 @@ const TEST_OPERATORS = new Set(['=', '-eq', '-le']);
 // Options de `jq` admises (`-f`, `--rawfile`, `--slurpfile`, `-L`… refusées) :
 // `-r` et `--arg nom valeur`, puis UN seul argument, le programme (jamais un
 // fichier à lire).
-const JQ_OPTIONS = new Set(['-r', '--arg']);
+const JQ_OPTIONS = new Set(['-r', '--arg', '--argjson']);
 // Options de `gh issue …` admises ; `--body-file` ne reçoit que `"$body"`
 // (`-F` ou `--body-file /proc/self/environ` publieraient un fichier du
 // runner dans une issue). `cat` n'admet aucun argument (lit l'entrée).
@@ -78,6 +83,7 @@ const GH_OPTIONS = new Set([
     '--json',
     '--title',
     '--body-file',
+    '--author',
     '--assignee',
     '--label',
     '--comment',
@@ -134,7 +140,17 @@ class Scanner {
             let positional = 0;
             for (let k = 0; k < args.length; k++) {
                 if (args[k] === '--arg') k += 2;
-                else if (plain(args[k]).startsWith('-')) {
+                else if (args[k] === '--argjson') {
+                    // Le JSON vient d'une variable (`"$nom"`), jamais d'un fichier.
+                    if (
+                        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(args[k + 1] ?? '') ||
+                        !/^"\$[A-Za-z_][A-Za-z0-9_]*"$/.test(args[k + 2] ?? '')
+                    )
+                        this.fail(
+                            `jq : --argjson n'admet que nom "$variable" (${args.slice(k, k + 3).join(' ')})`
+                        );
+                    k += 2;
+                } else if (plain(args[k]).startsWith('-')) {
                     if (!JQ_OPTIONS.has(args[k]))
                         this.fail(
                             `jq : option hors liste blanche (${args[k]})`
@@ -154,6 +170,11 @@ class Scanner {
                 else if (plain(word).startsWith('-') && !GH_OPTIONS.has(word))
                     this.fail(`gh : option hors liste blanche (${word})`);
             });
+        } else if (name === 'exit') {
+            if (args.length !== 1 || !/^[0-9]+$/.test(args[0]))
+                this.fail(
+                    `exit : un seul code numérique littéral est admis (${args.join(' ')})`
+                );
         } else if (name === 'cat' && args.length > 0) {
             this.fail(`cat : aucun argument admis (${args.join(' ')})`);
         }
@@ -457,7 +478,7 @@ class Scanner {
                     word === null
                         ? [
                               ...(current?.[0] === '[[' ? [']]', '=~'] : []),
-                              ...(expect ? ['[['] : []),
+                              ...(expect ? ['[[', '!'] : []),
                               ...(current?.[0] === '[[' &&
                               current.at(-1) === '=~'
                                   ? NAMED_REGEXES
@@ -546,6 +567,8 @@ export const hasExactKeys = sameKeys;
 // formes d'issue (lister, créer, actualiser). Une liste noire de motifs
 // laissait passer `curl … | sh`, `BASH_ENV`, `container:`, `shell: node {0}`.
 const ISSUE_FOLLOWUP_COMMANDS = new Set([
+    'gh issue close',
+    'exit',
     'gh issue list',
     'gh issue create',
     'gh issue edit',
