@@ -96,6 +96,13 @@ test('R-LQ-2 : réponse décodée, états success et empty, données et instanta
             const kind = query.transport.result.kind;
             const { socle, calls } = fakeSocle();
             const facade = new Facade(socle);
+            // Avant toute lecture, les lignes sont le repli PARTAGÉ par tous
+            // les instantanés : gelé, aucune page ne peut l'altérer.
+            if (kind !== 'object')
+                assert.ok(
+                    Object.isFrozen(facade.getSnapshot().items),
+                    `${domain} ${role} : repli gelé avant toute lecture`
+                );
             const input = validInput(query);
             facade.load(input);
             assert.equal(
