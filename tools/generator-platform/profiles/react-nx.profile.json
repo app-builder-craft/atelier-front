@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0.0",
+  "id": "react-nx",
+  "version": "1.0.0",
+  "package_name": "generated-{domain}-react",
+  "output_root": "libs/generated/{domain}-react",
+  "external_dependencies": ["react", "react-router"],
+  "runtime_contract": "React hooks over framework-free stores read by useSyncExternalStore, packaged as an Nx library"
+}

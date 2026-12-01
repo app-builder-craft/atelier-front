@@ -28,13 +28,17 @@ import { fixtureParent, TOOLS_ROOT } from './external-application-fixture.mjs';
 export const run = promisify(execFile);
 
 // Produit fictif d'un profil : l'espace, l'appli `app` (à session en
-// Angular) et une seconde appli `other` du même profil, sans session.
+// Angular ; en React sur option, `session: true`, lot 2, étape D, commit 12)
+// et une seconde appli `other` du même profil, sans session.
 // `domain` : le domaine de la fixture de session de `app` (lot 2, commit 7 :
 // les commandes rendues de chaque domaine visent sa session).
 export async function nativeProduct(
     t,
     profile,
-    { domain = 'observatory' } = {}
+    {
+        domain = 'observatory',
+        session: withSession = profile === 'angular-pwa',
+    } = {}
 ) {
     const root = join(await fixtureParent(t), profile);
     await mkdir(root);
@@ -70,7 +74,7 @@ export async function nativeProduct(
                   offline_policy: 'none',
               })),
           };
-    const session = angular
+    const session = withSession
         ? await createApplicationSessionFixture({ domain })
         : undefined;
     // Le dossier temporaire de la fixture n'est plus lu après le rendu.

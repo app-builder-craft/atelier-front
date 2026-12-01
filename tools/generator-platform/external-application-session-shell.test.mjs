@@ -160,21 +160,25 @@ test('X0/T4 : le plan relu d’un produit ne se transfère pas à un produit aux
     assert.deepEqual(await snapshotTree(b.root, []), before);
 });
 
-test('X0 : React reste refusé pour une conception avec session, en API comme en CLI, sans écriture', async (t) => {
+// Lot 2, étape D, commit 12 : une conception avec session est admise en React
+// (socle React, session gardée dans l'onglet) ; même plan en API et en CLI,
+// sans écriture.
+test('X0 : React planifie une coque avec session, même plan en API et en CLI, sans écriture', async (t) => {
     const product = await sessionProduct(t, 'equipment-hire');
     const before = await snapshotTree(product.root, []);
     const react = sessionShellOptions(product.input, 'react-spa');
-    await assert.rejects(
-        planExternalApplicationShell(react),
-        /APP_SESSION_REACT_UNSUPPORTED/
+    const plan = await planExternalApplicationShell(react);
+    assert.equal(plan.profile, 'react-spa');
+    assert.equal(plan.compiler_validation, 'typescript-tsc');
+    assert.ok(
+        plan.files[`libs/${react.appName}-socle/src/session/session.store.ts`]
     );
     const cli = runDocumentCli('create-app', [
         ...createAppArguments(react),
         '--dry-run',
     ]);
-    assert.equal(cli.status, 1);
-    assert.equal(cli.stdout, '');
-    assert.match(cli.stderr, /Création extérieure refusée/);
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.equal(JSON.parse(cli.stdout).plan_id, plan.plan_id);
     assert.deepEqual(await snapshotTree(product.root, []), before);
 });
 

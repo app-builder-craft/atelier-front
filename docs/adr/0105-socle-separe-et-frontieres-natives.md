@@ -123,6 +123,11 @@ Ligne « lot 2 » du tableau des lots qui changent l'espace :
 - correction de tête de l'étape B (validation de l'étape A, réserve R3) : le
   sélecteur du worker de `INTERFACE_RESTRICTED_SYNTAX` est élargi (ESLint
   racine).
+- commit 12 de l'étape D (socle React, ADR 0112) : le paquet
+  `eslint-plugin-jsx-a11y` (`package.json`, `bun.lock` d'un produit React) et la
+  surcharge `overrides.eslint = "$eslint"` du `package.json` de tout produit
+  (projection des surcharges de l'atelier : `jsx-a11y` 6.10.2 déclare un pair
+  requis `eslint` au plus 9).
 
 Aucun produit extérieur n'existait avant ces changements ; il n'y a pas de
 migration.

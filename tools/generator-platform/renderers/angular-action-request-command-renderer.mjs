@@ -210,7 +210,9 @@ const integerParameters = (parameters, location) =>
             parameter.in === location && parameter.type?.name === 'integer'
     );
 
-function renderCommandValidation(action) {
+// Étape D, commit 12 : exportée, le rendu React de la commande étendue
+// l'emploie telle quelle (TypeScript sans framework).
+export function renderCommandValidation(action) {
     const inputName = `${pascalCase(action.id)}Input`;
     const parameters = action.transport.parameters ?? [];
     const path = parameters.filter((parameter) => parameter.in === 'path');

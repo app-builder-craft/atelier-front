@@ -309,7 +309,8 @@ test('X3 : commande absente, plan absent, page inconnue ou à lectures refusés 
         /page load [a-z0-9-]+ has no published read; publish it with generate:list-query/
     );
     assert.deepEqual(await snapshotTree(product.root, []), before);
-    // Coque sans session et coque React : refusées.
+    // Coque sans session, Angular ou React (lot 2, étape D, commit 12 : la
+    // barrière devient la table des profils) : refusée, faute de session.
     for (const profile of ['angular-pwa', 'react-spa']) {
         const plain = await shellFixture(t, profile);
         const shell = await planExternalApplicationShell(plain.shell);
@@ -323,10 +324,7 @@ test('X3 : commande absente, plan absent, page inconnue ou à lectures refusés 
             appName: plain.shell.appName,
             pageId: product.pageId,
         };
-        const pattern =
-            profile === 'angular-pwa'
-                ? /application has no session module/
-                : /requires an angular-pwa app/;
+        const pattern = /application has no session module/;
         await assert.rejects(planExternalPagePlan(options), pattern);
         await assert.rejects(planExternalPageComposition(options), pattern);
     }

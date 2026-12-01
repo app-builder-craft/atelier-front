@@ -32,11 +32,12 @@ import {
 export const noticePath = (appName) =>
     `libs/${appName}-socle/src/actions/x1-proof/notice.ts`;
 
-export async function sessionApp(t, domain, edit) {
+// Lot 2, étape D, commit 12 : `profile` choisit la pile de l'appli.
+export async function sessionApp(t, domain, edit, profile = 'angular-pwa') {
     const fixture = await prepareFixture(t);
     const input = await writeExternalSessionDesign(fixture.root, domain, edit);
     await installMetadataOnly(fixture.plan);
-    const shell = sessionShellOptions(input);
+    const shell = sessionShellOptions(input, profile);
     const plan = await planExternalApplicationShell(shell);
     await publishExternalApplicationShell(
         { ...shell, expectedPlanId: plan.plan_id },

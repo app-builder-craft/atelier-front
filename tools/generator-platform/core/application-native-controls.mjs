@@ -25,14 +25,22 @@ export const applicationProjectRoots = (appName) => [
 // Un projet porte une cible : déclarée dans son `project.json`, ou INFÉRÉE
 // par le greffon natif depuis son fichier de configuration (`lint` :
 // `eslint.config.mjs`, greffon `@nx/eslint` ; `test` en React :
-// `vite.config.mts`, greffon `@nx/vitest`, C-A3).
+// `vite.config.mts`, greffon `@nx/vitest`, C-A3). Lot 2, étape D, commit 12 :
+// `@nx/vitest` (24.0.3, `buildVitestTargets`) n'infère `test` d'un
+// `vite.config` que s'il DÉFINIT une section `test` ; le rendu la porte si et
+// seulement si le projet a une spec (L-5), et la coque React d'une appli à
+// session a une configuration Vite sans section `test`.
+const VITE_TEST_SECTION = /^\s*test:\s*\{/m;
 function carries(files, root, target) {
     const project = JSON.parse(files[`${root}/project.json`]);
     if (project.targets?.[target]) return true;
     if (target === 'lint')
         return Object.hasOwn(files, `${root}/eslint.config.mjs`);
     if (target === 'test')
-        return Object.hasOwn(files, `${root}/vite.config.mts`);
+        return (
+            Object.hasOwn(files, `${root}/vite.config.mts`) &&
+            VITE_TEST_SECTION.test(String(files[`${root}/vite.config.mts`]))
+        );
     return false;
 }
 

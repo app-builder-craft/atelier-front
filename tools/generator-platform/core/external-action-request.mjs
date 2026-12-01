@@ -7,7 +7,10 @@ import { resolve } from 'node:path';
 
 import ts from 'typescript';
 
-import { computeExternalAngularActionRequestTarget } from '../action-request-v2-targets.mjs';
+import {
+    computeExternalAngularActionRequestTarget,
+    computeExternalReactActionRequestTarget,
+} from '../action-request-v2-targets.mjs';
 import { sessionEndpointToken } from '../renderers/angular-application-session-renderer.mjs';
 import { repositoryRoot } from '../validate-ir.mjs';
 import {
@@ -66,11 +69,22 @@ export async function inputClosure(root, definitionPath, definition) {
     return Promise.all([...paths].sort().map((path) => digest(root, path)));
 }
 
-// Application Angular avec session du produit ; `label` nomme l'outil appelant.
+// Lot 2, étape D, commit 12 (v1 § 4.6) : la barrière `angular-pwa` devient
+// la TABLE des profils dont le socle porte une session et ses clients, deux
+// renderers frères par verbe ; tout autre profil reste refusé.
+const ACTION_TARGETS = Object.freeze({
+    'angular-pwa': computeExternalAngularActionRequestTarget,
+    'react-spa': computeExternalReactActionRequestTarget,
+});
+export const SESSION_PROFILES = Object.freeze(Object.keys(ACTION_TARGETS));
+
+// Application avec session du produit ; `label` nomme l'outil appelant,
+// `profiles` les profils qu'il sait servir.
 export async function sessionApplication(
     root,
     appName,
-    label = 'external action-request'
+    label = 'external action-request',
+    profiles = SESSION_PROFILES
 ) {
     if (!/^[a-z][a-z0-9-]*$/.test(appName ?? ''))
         externalFailure('invalid app name');
@@ -79,9 +93,8 @@ export async function sessionApplication(
     const manifest = JSON.parse(
         (await readAppManifest(appRoot)).toString('utf8')
     );
-    // Angular seulement : React reste explicitement refusé.
-    if (manifest.profile !== 'angular-pwa')
-        externalFailure(`${label} requires an angular-pwa app`);
+    if (!profiles.includes(manifest.profile))
+        externalFailure(`${label} requires an ${profiles.join(' or ')} app`);
     // Lot 2 : la session vit dans le socle de l'appli ; inventaire relatif au
     // produit.
     const owned = new Set(manifest.generated_files.map((entry) => entry.path));
@@ -209,7 +222,7 @@ async function renderExternalActionRequest(options) {
         externalFailure('external action-request requires definition 2.1.0');
     // Entrées confinées au produit, vérifiées avant toute compilation.
     const inputs = await inputClosure(root, definitionPath, definition);
-    const target = await computeExternalAngularActionRequestTarget({
+    const target = await ACTION_TARGETS[app.manifest.profile]({
         definitionPath: resolve(root, definitionPath),
         definitionDocument: document,
         artifactRoot: root,

@@ -470,7 +470,8 @@ test('X2 : entrées et applications hors périmètre refusées avant toute écri
     );
     await rm(legacy);
     assert.deepEqual(await snapshotTree(product.root, []), before);
-    // Coque sans session et coque React : refusées.
+    // Coque sans session, Angular ou React (lot 2, étape D, commit 12 : la
+    // barrière devient la table des profils) : refusée, faute de session.
     for (const profile of ['angular-pwa', 'react-spa']) {
         const plain = await shellFixture(t, profile);
         const shell = await planExternalApplicationShell(plain.shell);
@@ -485,9 +486,7 @@ test('X2 : entrées et applications hors périmètre refusées avant toute écri
                 appName: plain.shell.appName,
                 definitionPath: 'descriptions/action.json',
             }),
-            profile === 'angular-pwa'
-                ? /application has no session module/
-                : /requires an angular-pwa app/
+            /application has no session module/
         );
     }
 });

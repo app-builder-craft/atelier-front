@@ -88,6 +88,9 @@ langue ; et jamais ailleurs que le stockage de session de l'onglet
   l'ouvreur est dans le magasin.
 - Unitaires des fonctions PURES de la projection (ouverture, reprise, clés
   périmées), une règle de la reprise par cas ; banc Angular de la pile.
+- Pile React (commit 12, ADR 0112) : le même contrôle de texte sur la coque et
+  le socle React rendus ; le magasin React RENDU exécuté sous Node, cas de
+  reprise compris ; banc React de la pile sous jsdom.
 - Comportement dans le navigateur, trois moteurs, derrière le relais :
   commit 14.
 

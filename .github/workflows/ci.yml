@@ -168,7 +168,7 @@ jobs:
         run: bun run check:framework-purity
 
       # Moteur de l'étape B : tests node:test, puis type-check et test natif
-      # Angular des deux produits de session fictifs.
+      # des produits de session fictifs, banc Angular puis banc React.
       - name: check:generator-platform (moteur de l'étape B)
         run: bun run check:generator-platform
 

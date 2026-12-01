@@ -23,6 +23,7 @@ import { conformanceFixture } from './core/list-query-conformance.mjs';
 import { resolvePointerPage } from './core/list-query-entity.mjs';
 import { renderListQueryConformanceSpec } from './renderers/angular-list-query-conformance-spec.mjs';
 import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
+import { renderReactExternalListQuery } from './renderers/react-external-list-query.mjs';
 import {
     loadJson,
     repositoryRoot,
@@ -39,6 +40,12 @@ const DEFINITION_SCHEMA = new URL(
 );
 const ANGULAR_PROFILE = new URL(
     './profiles/angular-nx.profile.json',
+    import.meta.url
+);
+// Lot 2, étape D, commit 12 : profil de génération du socle React (manifeste
+// de génération : identifiant, version, empreinte du profil).
+const REACT_PROFILE = new URL(
+    './profiles/react-nx.profile.json',
     import.meta.url
 );
 
@@ -135,21 +142,22 @@ async function computeListQueryV2Model(
 // X5 C3a : lecture d'un produit EXTÉRIEUR. Définition et contrat lus dans le
 // produit ; profil extérieur ; rendu extérieur seul. L'atelier ne type-check
 // pas cette sortie : le compilateur installé dans le produit le fait, sur le
-// candidat de publication (comme l'action-request extérieure).
-export async function computeExternalAngularListQueryTarget({
-    definitionPath,
-    definitionDocument,
-    artifactRoot,
-    hostBindings,
-}) {
+// candidat de publication (comme l'action-request extérieure). Lot 2, étape
+// D, commit 12 : même chaîne pour les deux piles ; seuls le renderer et le
+// profil de génération changent.
+async function computeExternalListQueryTarget(
+    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    render,
+    profileUrl
+) {
     const { definition, model, backendContract } =
         await computeListQueryV2Model(definitionPath, definitionDocument, {
             root: artifactRoot,
             profile: 'external',
         });
     const artifactPlan = buildArtifactPlan(model, 'list-query-execution-model');
-    const profile = await loadJson(ANGULAR_PROFILE);
-    const rendered = renderAngularExternalListQuery(model, hostBindings(model));
+    const profile = await loadJson(profileUrl);
+    const rendered = render(model, hostBindings(model));
     const files = await canonicalizeGeneratedFiles(rendered.files);
     const bound = bindRenderedArtifacts(artifactPlan, files, {
         'src/index.ts': 'public-api',
@@ -174,6 +182,23 @@ export async function computeExternalAngularListQueryTarget({
             ),
         },
     };
+}
+
+export function computeExternalAngularListQueryTarget(options) {
+    return computeExternalListQueryTarget(
+        options,
+        renderAngularExternalListQuery,
+        ANGULAR_PROFILE
+    );
+}
+
+// Lot 2, étape D, commit 12 : la lecture React, mêmes fichiers et mêmes rôles.
+export function computeExternalReactListQueryTarget(options) {
+    return computeExternalListQueryTarget(
+        options,
+        renderReactExternalListQuery,
+        REACT_PROFILE
+    );
 }
 
 // Élément (et page) du contrat COMPLET, par le résolveur unique (C1) ; lot 2,

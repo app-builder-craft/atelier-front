@@ -50,15 +50,20 @@ export async function publishNativeSessionShell(session, root, domain) {
     );
     assert.equal(JSON.parse(preview.stdout).plan_id, plan.plan_id);
     const before = await snapshotTree(root);
-    record(
+    // Lot 2, étape D, commit 12 : la coque React à session (socle React,
+    // session gardée dans l'onglet) est planifiée, même plan en API et en
+    // CLI, sans écriture.
+    const react = sessionShellOptions(input, 'react-spa');
+    const reactPlan = await planExternalApplicationShell(react);
+    const reactPreview = record(
         session,
-        `X0/${domain}/react-spa-refused`,
+        `X0/${domain}/react-spa-dry-run`,
         runDocumentCli('create-app', [
-            ...createAppArguments(sessionShellOptions(input, 'react-spa')),
+            ...createAppArguments(react),
             '--dry-run',
-        ]),
-        { negative: true, diagnostic: /Création extérieure refusée/ }
+        ])
     );
+    assert.equal(JSON.parse(reactPreview.stdout).plan_id, reactPlan.plan_id);
     assert.deepEqual(await snapshotTree(root), before);
     const labels = [];
     const run = (command, args, cwd) => {

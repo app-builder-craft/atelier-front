@@ -11,8 +11,14 @@
 // rendues = opérations du contrat − refus nommés.
 import { resolve } from 'node:path';
 
-import { computeExternalAngularActionRequestTarget } from '../action-request-v2-targets.mjs';
-import { computeExternalAngularListQueryTarget } from '../list-query-v2-targets.mjs';
+import {
+    computeExternalAngularActionRequestTarget,
+    computeExternalReactActionRequestTarget,
+} from '../action-request-v2-targets.mjs';
+import {
+    computeExternalAngularListQueryTarget,
+    computeExternalReactListQueryTarget,
+} from '../list-query-v2-targets.mjs';
 import {
     sessionEndpointToken,
     sessionServices,
@@ -296,14 +302,29 @@ export function pipelineRefusal(error, operation, productRoot) {
 // puis transaction, création puis mise à jour) relit son résultat.
 const PIPELINE_MEMO = new Map();
 
-// Pipeline extérieur du verbe : celui des publications.
-async function pipeline(read, operation, token, options) {
+// Lot 2, étape D, commit 12 : pipelines des publications, par profil (deux
+// renderers frères, le même modèle) ; un profil absent n'a pas de client.
+const PIPELINES = Object.freeze({
+    'angular-pwa': Object.freeze({
+        read: computeExternalAngularListQueryTarget,
+        command: computeExternalAngularActionRequestTarget,
+    }),
+    'react-spa': Object.freeze({
+        read: computeExternalReactListQueryTarget,
+        command: computeExternalReactActionRequestTarget,
+    }),
+});
+
+// Pipeline extérieur du verbe, pour la pile de l'appli : celui des
+// publications.
+async function pipeline(read, operation, token, options, profile) {
+    const targets = PIPELINES[profile];
     const target = read
-        ? await computeExternalAngularListQueryTarget({
+        ? await targets.read({
               ...options,
               hostBindings: () => ({ module: CLIENT_SESSION_MODULE, token }),
           })
-        : await computeExternalAngularActionRequestTarget({
+        : await targets.command({
               ...options,
               hostBindings: () => ({
                   services: {
@@ -322,7 +343,14 @@ async function pipeline(read, operation, token, options) {
 
 // Une opération : définition, puis pipeline de son verbe. Rend ses fichiers,
 // relatifs à son dossier du client.
-async function renderOperation(operation, backend, session, productRoot, id) {
+async function renderOperation(
+    operation,
+    backend,
+    session,
+    productRoot,
+    id,
+    profile
+) {
     const { contract, reference } = backend;
     const read = operation.method === 'GET';
     if (!read && !MUTATIONS.has(operation.method))
@@ -350,15 +378,23 @@ async function renderOperation(operation, backend, session, productRoot, id) {
         id
     );
     const document = Buffer.from(JSON.stringify(definition));
-    const key = sha256(`${token}\0${document}`);
+    // Le profil est dans la clé : une même définition rendue par les deux
+    // piles dans un même processus ne relit jamais la sortie de l'autre.
+    const key = sha256(`${profile}\0${token}\0${document}`);
     if (!PIPELINE_MEMO.has(key))
         PIPELINE_MEMO.set(
             key,
-            await pipeline(read, operation, token, {
-                definitionPath: resolve(productRoot, `${id}.client.json`),
-                definitionDocument: document,
-                artifactRoot: productRoot,
-            }).catch((error) => ({
+            await pipeline(
+                read,
+                operation,
+                token,
+                {
+                    definitionPath: resolve(productRoot, `${id}.client.json`),
+                    definitionDocument: document,
+                    artifactRoot: productRoot,
+                },
+                profile
+            ).catch((error) => ({
                 refusal: pipelineRefusal(error, operation, productRoot).message,
             }))
         );
@@ -392,8 +428,8 @@ async function targetContracts(productRoot, design) {
 
 const byId = (left, right) => (left.id < right.id ? -1 : 1);
 
-// Client d'une appli extérieure : appli Angular à session seulement (le
-// socle React vient au commit 12 ; sans session, aucun point d'accès lié).
+// Client d'une appli extérieure à session, des deux piles (React depuis
+// l'étape D, commit 12) ; sans session, aucun point d'accès lié.
 // Rend `{ files, report }`, chemins relatifs au dossier du client, ou
 // `undefined`.
 export async function renderApplicationClient({
@@ -406,7 +442,8 @@ export async function renderApplicationClient({
     const experience = design.experiences?.find(
         (entry) => entry.id === experienceId
     );
-    if (profile !== 'angular-pwa' || !experience?.session) return undefined;
+    if (!Object.hasOwn(PIPELINES, profile) || !experience?.session)
+        return undefined;
     const session = {
         services: sessionServices(experience.session),
         covered: new Set(
@@ -439,7 +476,8 @@ export async function renderApplicationClient({
                     backend,
                     session,
                     productRoot,
-                    id
+                    id,
+                    profile
                 );
                 for (const [path, content] of Object.entries(rendered.files))
                     files[`${id}/${path}`] = content;

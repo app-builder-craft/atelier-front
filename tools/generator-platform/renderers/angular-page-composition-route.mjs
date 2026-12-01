@@ -31,7 +31,8 @@ function assertRouteBindings(node) {
 // converti que s'il est SÛR (`Number.isSafeInteger`). Au-delà de 2^53 - 1,
 // `Number` perd la valeur (`9007199254740993` → `…992`, une AUTRE fiche) ;
 // la valeur reste alors un texte, que la lecture refuse : `not-found`.
-const ROUTE_VALUE = `// Valeur de route convertie par le type du paramètre (entier : forme
+// Étape D, commit 12 : source UNIQUE, rendue aussi par la composition React.
+export const ROUTE_VALUE = `// Valeur de route convertie par le type du paramètre (entier : forme
 // décimale stricte et entier sûr) ; jugée ensuite par la lecture qui la
 // consomme.
 function routeValue(value: string | null, type: string): string | number | null {

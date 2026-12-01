@@ -734,7 +734,7 @@ test('une app React fraîchement rendue passe la gate library-setup', async (t) 
     assert.equal(apps.ok, true);
 });
 
-test('coque session Angular opt-in, React refusée avant sortie et pages anciennes conservées', async (t) => {
+test('coque session Angular opt-in, React au socle séparé seulement, pages anciennes conservées', async (t) => {
     const data = await createApplicationSessionFixture();
     t.after(() => rm(data.root, { recursive: true, force: true }));
     const options = {
@@ -765,8 +765,22 @@ test('coque session Angular opt-in, React refusée avant sortie et pages ancienn
     const app = rendered.files['apps/session-proof/src/app/app.ts'];
     assert.doesNotMatch(app, /localStorage|sessionStorage/);
     assert.match(app, /app-main/);
+    // Lot 2, étape D, commit 12 : la session React naît dans le socle séparé
+    // (mode extérieur) ; le mode interne la refuse toujours, avant sortie.
+    const react = await renderReactSpaShell(options);
+    assert.ok(
+        react.files['libs/session-proof-socle/src/session/session.store.ts']
+    );
+    assert.equal(
+        react.files['apps/session-proof/src/app/access-policy.tsx'],
+        undefined
+    );
+    assert.doesNotMatch(
+        react.files['apps/session-proof/src/app/app.tsx'],
+        /localStorage|sessionStorage/
+    );
     await assert.rejects(
-        renderReactSpaShell(options),
+        renderReactSpaShell({ ...options, externalWorkspace: false }),
         /APP_SESSION_REACT_UNSUPPORTED/
     );
 });

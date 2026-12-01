@@ -45,7 +45,8 @@
     "check:framework-purity:destructive": "node tools/check-framework-purity-destructive.mjs",
     "check:generator-platform:core": "node --test tools/generator-platform/*.test.mjs",
     "check:generator-platform:angular": "node tools/generator-platform/prepare-stack-tests.mjs angular && tsc -p tools/generator-platform/.stack-test-runtime/angular/tsconfig.typecheck.json && (cd tools/generator-platform/.stack-test-runtime/application-session-native && node ../../page-realization-oracle-runner.mjs --oracle test --app observatory --profile angular-pwa)",
-    "check:generator-platform": "bun run check:generator-platform:core && bun run check:generator-platform:angular",
+    "check:generator-platform:react": "node tools/generator-platform/prepare-stack-tests.mjs react && tsc -p tools/generator-platform/.stack-test-runtime/react/tsconfig.typecheck.json && (cd tools/generator-platform/.stack-test-runtime/application-session-react-native && node ../../page-realization-oracle-runner.mjs --oracle test --app session-observatory --profile react-spa && node ../../page-realization-oracle-runner.mjs --oracle test --app session-equipment-hire --profile react-spa)",
+    "check:generator-platform": "bun run check:generator-platform:core && bun run check:generator-platform:angular && bun run check:generator-platform:react",
     "check:publication-durability": "node tools/generator-platform/check-publication-durability.mjs && node --test tools/generator-platform/publication-durability.test.mjs tools/generator-platform/generation-transaction.test.mjs",
     "check:agent-operating-model": "node --test tools/check-agent-operating-model.test.mjs && node tools/check-agent-operating-model.mjs",
     "check:docs": "node --test tools/check-documentation-authority.test.mjs && node tools/check-documentation-authority.mjs",
@@ -202,7 +203,8 @@
     "qs": "^6.16.0",
     "source-map-js": "^1.2.2",
     "follow-redirects": "^1.16.2",
-    "vite": "$vite"
+    "vite": "$vite",
+    "eslint": "$eslint"
   },
   "packageManager": "bun@1.4.4",
   "engines": {

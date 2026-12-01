@@ -61,14 +61,17 @@ import {
 } from './test-support/session-command-fixture.mjs';
 import { resolveApplicationSession } from './core/application-design-session.mjs';
 import { publishEntityFiles } from './test-support/stack-entity-files.mjs';
+import { prepareReactStack } from './test-support/react-stack-runtime.mjs';
 
 const generatorRoot = dirname(fileURLToPath(import.meta.url));
 const outputRoot = resolve(generatorRoot, '.stack-test-runtime');
 const target = process.argv[2];
 
-if (target !== 'angular') {
+// Lot 2, étape D, commit 12 : banc de pile React (`react`), à côté du banc
+// Angular ; chacun prépare son propre dossier sous `.stack-test-runtime/`.
+if (target !== 'angular' && target !== 'react') {
     throw new Error(
-        'Usage: node tools/generator-platform/prepare-stack-tests.mjs angular'
+        'Usage: node tools/generator-platform/prepare-stack-tests.mjs angular|react'
     );
 }
 
@@ -303,6 +306,10 @@ async function prepareSessionTestWorkspace() {
 }
 
 const targetRoot = resolve(outputRoot, target);
+if (target === 'react') {
+    await prepareReactStack({ generatorRoot, outputRoot, targetRoot });
+    process.exit(0);
+}
 const runtimeConfigurationFiles = {
     'tsconfig.json': `${JSON.stringify(
         {

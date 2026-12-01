@@ -333,7 +333,12 @@ export default ts.config(
     },${frontiers}
 );
 `;
-    return `import reactHooks from 'eslint-plugin-react-hooks';
+    // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
+    // Q5) : accessibilité BLOQUANTE en React dès la naissance du socle, par la
+    // configuration RECOMMANDÉE de jsx-a11y (point 7 C) au niveau erreur, sous
+    // `max-warnings 0` (cible `lint` de chaque projet).
+    return `import jsxA11y from 'eslint-plugin-jsx-a11y';
+import reactHooks from 'eslint-plugin-react-hooks';
 import baseConfig, { ${names.join(', ')} } from '${base}';
 
 export default [
@@ -342,22 +347,32 @@ export default [
         files: ['**/*.ts', '**/*.tsx'],
         plugins: reactHooks.configs.flat.recommended.plugins,
         rules: reactHooks.configs.flat.recommended.rules,
-    },${frontiers}
+    },
+    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}
 ];
 `;
 }
 
 // API publique du socle (V3.4 point 3, V5.4) : la session publique de l'appli
 // (état, déconnexion, menu) et, PAR PAGE de l'expérience, l'espace de noms de
-// son module de page.
-function socleIndex(pages, session, client) {
+// son module de page. Lot 2, étape D, commit 12 : en React, la session
+// publique est lue par ses hooks ; le socle lui-même (transport) n'en sort
+// pas.
+const PUBLIC_SESSION = Object.freeze({
+    'angular-pwa': [
+        `export { ApplicationSession } from './session/session.store';`,
+        `export { ApplicationSessionMenu } from './session/session-menu';`,
+        `export type { SessionMenuItem } from './session/session.types';`,
+    ],
+    'react-spa': [
+        `export { useApplicationSession, useSessionSnapshot } from './session/session.context';`,
+        `export { SessionMenu } from './session/session-menu';`,
+        `export type { SessionMenuItem } from './session/session.types';`,
+    ],
+});
+function socleIndex(profile, pages, session, client) {
     const lines = [];
-    if (session)
-        lines.push(
-            `export { ApplicationSession } from './session/session.store';`,
-            `export { ApplicationSessionMenu } from './session/session-menu';`,
-            `export type { SessionMenuItem } from './session/session.types';`
-        );
+    if (session) lines.push(...PUBLIC_SESSION[profile]);
     for (const page of pages)
         lines.push(
             `export * as ${page.id} from './${posix.relative('src', `${SOCLE_PAGES_DIR}/${page.id}/${posix.dirname(PAGE_MODULE)}`)}';`
@@ -376,8 +391,16 @@ function socleIndex(pages, session, client) {
 // session. Sans session, rien à fournir. Les points d'accès du relais ne sont
 // fournis que si le module de relais est rendu (`relay-endpoints.ts`).
 const RELAY_MODULE = 'relay-endpoints';
-function socleCoque(session) {
+// React (étape D, commit 12) : la création du socle (session reprise de
+// l'onglet, au module de la coque), son fournisseur, la garde de route et la
+// configuration de session.
+const REACT_SOCLE_COQUE = `export { createSocle, SocleProvider } from './session/session.context';
+export { SessionGuard } from './session/session.guard';
+export { SESSION_CONFIGURATION } from './session/session.store';
+`;
+function socleCoque(profile, session) {
     if (!session) return 'export {};\n';
+    if (profile === 'react-spa') return REACT_SOCLE_COQUE;
     const relay = Object.hasOwn(session, `${RELAY_MODULE}.ts`);
     return `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import type { EnvironmentProviders, Provider } from '@angular/core';
@@ -436,8 +459,13 @@ export function layoutExternalProduct({
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
-        [SOCLE_ENTRY]: socleIndex(pages, Boolean(session), Boolean(client)),
-        [SOCLE_COQUE_ENTRY]: socleCoque(session),
+        [SOCLE_ENTRY]: socleIndex(
+            profile,
+            pages,
+            Boolean(session),
+            Boolean(client)
+        ),
+        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session),
     };
     for (const [path, content] of Object.entries(session ?? {}))
         socleSources[`${SOCLE_SESSION_DIR}/${path}`] = content;
@@ -504,6 +532,23 @@ const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 const SESSION_SOURCES = 'src/app/session/';
 const PAGE_SOURCE = /^src\/app\/pages\/(page_[a-f0-9]{16})\/(.+)$/;
 
+// Partition d'une coque rendue à une racine : la session (au socle), les
+// amorces de page (à l'interface), la coque. Une seule règle, lue aussi par
+// la coque React pour sa section `test` de Vite (L-5).
+export function partitionShellFiles(files) {
+    const coque = {};
+    const session = {};
+    const seeds = {};
+    for (const [path, content] of Object.entries(files)) {
+        const page = PAGE_SOURCE.exec(path);
+        if (path.startsWith(SESSION_SOURCES))
+            session[path.slice(SESSION_SOURCES.length)] = content;
+        else if (page) seeds[`${page[1]}/${page[2]}`] = content;
+        else coque[path] = content;
+    }
+    return { coque, session, seeds };
+}
+
 // Coque extérieure rendue à une racine (même rendu que le mode interne, plus
 // les adaptations extérieures) → trois racines. La session va au socle, les
 // amorces de page à l'interface (hors inventaire) ; la coque garde le reste,
@@ -522,16 +567,7 @@ export async function externalShellProduct({
     sources,
     client,
 }) {
-    const coque = {};
-    const session = {};
-    const seeds = {};
-    for (const [path, content] of Object.entries(files)) {
-        const page = PAGE_SOURCE.exec(path);
-        if (path.startsWith(SESSION_SOURCES))
-            session[path.slice(SESSION_SOURCES.length)] = content;
-        else if (page) seeds[`${page[1]}/${page[2]}`] = content;
-        else coque[path] = content;
-    }
+    const { coque, session, seeds } = partitionShellFiles(files);
     const project = JSON.parse(coque['project.json']);
     project.tags = coqueTags(appName, experience.id);
     // Commit 2 : ESLint de la coque (frontières) et `check-socle` avant son

@@ -21,6 +21,7 @@ import { canonicalizeGeneratedFiles } from './core/canonicalize-generated.mjs';
 import { buildGenerationManifest } from './core/generation-manifest.mjs';
 import { typecheckGenerated } from './core/typecheck-generated.mjs';
 import { renderAngularActionRequestV2 } from './renderers/angular-action-request-v2-renderer.mjs';
+import { renderReactActionRequestV2 } from './renderers/react-action-request-renderer.mjs';
 import {
     loadJson,
     repositoryRoot,
@@ -37,6 +38,11 @@ const DEFINITION_SCHEMA = new URL(
 );
 const ANGULAR_PROFILE = new URL(
     './profiles/angular-nx.profile.json',
+    import.meta.url
+);
+// Étape D, commit 12 : profil du rendu React (manifeste de génération).
+const REACT_PROFILE = new URL(
+    './profiles/react-nx.profile.json',
     import.meta.url
 );
 
@@ -155,18 +161,21 @@ async function computeModel(
     return { definition, model };
 }
 
-async function materializeAngularTarget(
+// Étape D, commit 12 : une matérialisation, deux renderers frères (Angular,
+// React) ; mêmes fichiers, mêmes rôles, le profil du rendu au manifeste.
+async function materializeTarget(
     model,
     artifactPlan,
     hostBindings,
-    { typecheck = true, renderOptions } = {}
+    {
+        typecheck = true,
+        renderOptions,
+        render = renderAngularActionRequestV2,
+        profileUrl = ANGULAR_PROFILE,
+    } = {}
 ) {
-    const profile = await loadJson(ANGULAR_PROFILE);
-    const rendered = renderAngularActionRequestV2(
-        model,
-        hostBindings,
-        renderOptions
-    );
+    const profile = await loadJson(profileUrl);
+    const rendered = render(model, hostBindings, renderOptions);
     const files = await canonicalizeGeneratedFiles(rendered.files);
     const bindings = {
         'src/index.ts': 'public-api',
@@ -205,12 +214,11 @@ async function materializeAngularTarget(
 // X2 : sortie destinée à un produit extérieur. Les liaisons d'hôte dépendent
 // du service du modèle compilé ; le typage est fait par le compilateur du
 // produit sur son candidat de publication, jamais par celui de l'atelier.
-export async function computeExternalAngularActionRequestTarget({
-    definitionPath,
-    definitionDocument,
-    artifactRoot,
-    hostBindings,
-}) {
+// Étape D, commit 12 : `target` choisit le renderer frère (Angular, React).
+async function computeExternalActionRequestTarget(
+    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    target
+) {
     const { definition, model } = await computeModel(
         definitionPath,
         definitionDocument,
@@ -226,12 +234,27 @@ export async function computeExternalAngularActionRequestTarget({
         definition,
         model,
         artifactPlan,
-        ...(await materializeAngularTarget(
+        ...(await materializeTarget(
             model,
             artifactPlan,
             hostBindings(model),
             // X4-sécurité-3, G3 : même option que la composition extérieure.
-            { typecheck: false, renderOptions: { deferServiceAddress: true } }
+            {
+                typecheck: false,
+                renderOptions: { deferServiceAddress: true },
+                ...target,
+            }
         )),
     };
 }
+
+export const computeExternalAngularActionRequestTarget = (options) =>
+    computeExternalActionRequestTarget(options, {});
+
+// Étape D, commit 12 : la commande React d'un produit extérieur (socle
+// React), mêmes entrées et même retour que la cible Angular.
+export const computeExternalReactActionRequestTarget = (options) =>
+    computeExternalActionRequestTarget(options, {
+        render: renderReactActionRequestV2,
+        profileUrl: REACT_PROFILE,
+    });

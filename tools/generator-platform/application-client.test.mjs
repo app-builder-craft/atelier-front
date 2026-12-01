@@ -311,10 +311,12 @@ test('refus nommés de la dérivation, chacun par son texte exact ; homonyme suf
     }
 });
 
-test('aucun client hors appli Angular à session', async (t) => {
+// Lot 2, étape D, commit 12 : React a son client ; un profil sans pipeline
+// n'en a pas.
+test('aucun client hors appli à session, ni pour un profil sans pipeline', async (t) => {
     const { root, input } = await product(t, 'observatory');
     for (const options of [
-        { profile: 'react-spa' },
+        { profile: 'vue-spa' },
         { design: { ...input.design, experiences: [] } },
         {
             design: {
@@ -336,6 +338,38 @@ test('aucun client hors appli Angular à session', async (t) => {
             }),
             undefined
         );
+});
+
+// Lot 2, étape D, commit 12 : la mémoire du processus porte le profil dans
+// sa clé. Une MÊME définition rendue par les deux piles dans un même
+// processus : chaque pile reçoit SES fichiers, jamais ceux de l'autre.
+test('deux piles, une même définition : chaque pile reçoit son propre client', async (t) => {
+    const { root, input } = await product(t, 'observatory');
+    const render = (profile) =>
+        renderApplicationClient({
+            productRoot: root,
+            appName: 'session-observatory',
+            design: input.design,
+            experienceId: input.experienceId,
+            profile,
+        });
+    const angular = await render('angular-pwa');
+    const react = await render('react-spa');
+    const sources = (client) =>
+        Object.entries(client.files)
+            .filter(([path]) => /\.source\.ts$/.test(path))
+            .map(([, content]) => String(content));
+    assert.ok(sources(angular).length > 0, 'sources Angular absentes');
+    assert.equal(sources(react).length, sources(angular).length);
+    for (const text of sources(angular))
+        assert.match(text, /from '@angular\/core'/, 'source Angular : pile');
+    for (const text of sources(react))
+        assert.doesNotMatch(
+            text,
+            /@angular\//,
+            'source React : sortie Angular relue'
+        );
+    assert.deepEqual(react.report, angular.report, 'rapports des deux piles');
 });
 
 test('contrats de référence hors client : seules les opérations des contrats cibles comptent', async (t) => {

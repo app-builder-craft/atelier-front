@@ -275,7 +275,7 @@ export async function main(argv = process.argv.slice(2)) {
             `native-proof elapsed_ms=${Math.round(performance.now() - proofStarted)}`,
             'PASS real-native-shells-and-mutants',
             'PASS EXT03a four document/native cells A+B Angular+React; no PWA or backend claim',
-            'PASS X0 two fictitious Angular session shells via create-app --target-root; React refused; no business page or backend claim',
+            'PASS X0 two fictitious Angular session shells via create-app --target-root; React session shell planned (dry run); no business page or backend claim',
             'PASS X1 sealed publications under reviewed plans in both session shells; hand-added file and forged registry refused',
             'PASS X2 action-request 2.1 login command published under reviewed plan in both session shells, compiled by product tools; stale plan refused; no business page or backend claim',
             'PASS X3 login page execution plan and composition published under reviewed plans in both session shells, consuming the X2 command, compiled by product tools; no backend claim',

@@ -6,7 +6,10 @@
 // candidat de publication ; l'atelier ne type-check rien de cette sortie.
 import { resolve } from 'node:path';
 
-import { computeExternalAngularListQueryTarget } from '../list-query-v2-targets.mjs';
+import {
+    computeExternalAngularListQueryTarget,
+    computeExternalReactListQueryTarget,
+} from '../list-query-v2-targets.mjs';
 import { repositoryRoot } from '../validate-ir.mjs';
 import {
     planApplicationPublication,
@@ -42,6 +45,13 @@ export {
     queryOutputRoot,
 } from './external-publication-paths.mjs';
 
+// Lot 2, étape D, commit 12 : la lecture extérieure est rendue par la pile de
+// l'appli (deux renderers frères, le même modèle).
+const QUERY_TARGETS = Object.freeze({
+    'angular-pwa': computeExternalAngularListQueryTarget,
+    'react-spa': computeExternalReactListQueryTarget,
+});
+
 async function renderExternalListQuery(options) {
     const context = await ownedProductContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
@@ -51,7 +61,8 @@ async function renderExternalListQuery(options) {
     const app = await sessionApplication(
         root,
         options.appName,
-        'external list-query'
+        'external list-query',
+        Object.keys(QUERY_TARGETS)
     );
     const definitionPath = inputFilePath(options.definitionPath ?? '');
     const document = await readProductFile(root, definitionPath);
@@ -67,7 +78,7 @@ async function renderExternalListQuery(options) {
     const inputs = await inputClosure(root, definitionPath, definition);
     let target;
     try {
-        target = await computeExternalAngularListQueryTarget({
+        target = await QUERY_TARGETS[app.manifest.profile]({
             definitionPath: resolve(root, definitionPath),
             definitionDocument: document,
             artifactRoot: root,
