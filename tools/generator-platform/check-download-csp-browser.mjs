@@ -64,19 +64,23 @@ export function replaceDirective(csp, name, value) {
 }
 
 // Contre-épreuves : la CSP réelle, modifiée pour bloquer, et la cause exacte
-// attendue de l'échec. `sandbox` sans `allow-downloads` bloque
-// l'enregistrement lui-même, sans violation signalée ; `connect-src 'none'`
-// bloque la lecture du fichier, avec une violation `connect-src`.
+// attendue de l'échec, état du clic compris (`[clic : …]`, l'état posé par la
+// page). `sandbox` sans `allow-downloads` bloque l'enregistrement LUI-MÊME :
+// l'aide a été appelée (`saved:save-observatory`), sans violation signalée.
+// Correction après les relecteurs A et B (A-8, B-2) : une sandbox qui
+// bloquerait les scripts (`[clic : aucun]`) n'est plus cette cause.
+// `connect-src 'none'` bloque la lecture du fichier : violation
+// `connect-src`, l'aide n'est jamais appelée.
 export const DOWNLOAD_CSP_MUTANTS = Object.freeze([
     Object.freeze({
         id: 'sandbox-sans-allow-downloads',
         csp: (csp) => `${csp}; sandbox allow-scripts allow-same-origin`,
-        cause: /^aucun enregistrement : observatory \(violations : aucune\)$/,
+        cause: /^aucun enregistrement : observatory \(violations : aucune\) \[clic : saved:save-observatory\]$/,
     }),
     Object.freeze({
         id: 'connect-src-none',
         csp: (csp) => replaceDirective(csp, 'connect-src', "'none'"),
-        cause: /^aucun enregistrement : observatory \(violations : connect-src\)$/,
+        cause: /^aucun enregistrement : observatory \(violations : connect-src\) \[clic : aucun\]$/,
     }),
 ]);
 
@@ -269,10 +273,15 @@ async function scenario(browser, base, csp, contents, saveTimeout) {
                     .catch((error) => timedOut(error, null)),
                 page.click(`#save-${domain}`),
             ]);
-            if (!download)
-                throw new Error(
-                    `aucun enregistrement : ${domain} (violations : ${directives(await violations())})`
+            if (!download) {
+                // État posé par la page au clic : l'aide a-t-elle été appelée ?
+                const click = await page.evaluate(
+                    () => document.body.dataset.last ?? 'aucun'
                 );
+                throw new Error(
+                    `aucun enregistrement : ${domain} (violations : ${directives(await violations())}) [clic : ${click}]`
+                );
+            }
             const name = download.suggestedFilename();
             if (name !== DOWNLOAD_FILE_NAMES[domain])
                 throw new Error(`nom enregistré : ${domain} : ${name}`);

@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+import ts from 'typescript';
 
 import { CLIENT_REPORT } from './core/application-client.mjs';
 import {
@@ -21,6 +24,7 @@ import {
     SOCLE_SESSION_DIR,
     socleRoot,
 } from './core/socle-names.mjs';
+import { pascalCase } from './renderers/shared.mjs';
 import { TOOLS_ROOT } from './test-support/external-application-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
@@ -65,6 +69,107 @@ const changed = (visible, prefix) =>
     visible.files
         .filter(({ path }) => path.startsWith(prefix))
         .map(({ change }) => change);
+
+// Module TypeScript du produit, transpilé puis chargé (imports de types
+// seulement).
+async function productModule(path) {
+    const { outputText } = ts.transpileModule(await readFile(path, 'utf8'), {
+        compilerOptions: {
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+        },
+    });
+    return import(
+        `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
+    );
+}
+
+const UUID = '3f2b8c1e-0d4a-4c7e-9b1a-2f6d8e9a0b1c';
+const pathValue = (type) =>
+    type === 'uuid' ? UUID : type === 'integer' ? 42 : 'frame-01';
+const camel = (name) =>
+    name.replace(/[._-]+([A-Za-z0-9])/g, (_match, letter) =>
+        letter.toUpperCase()
+    );
+
+// Correction après les relecteurs A et B (A-5, B-A7) : la décision du Bearer
+// est jugée sur le code du PRODUIT, pas sur un texte. Configuration de
+// session rendue (littéral du magasin), décision rendue
+// (`sessionRequestProtected` de la projection), adresse construite par le
+// `<id>.request.ts` rendu du client, comme la source de la commande la joint
+// à la base du service.
+async function assertCommandsBearer(product, app, domain, commands) {
+    const session = join(product.root, socleRoot(app), SOCLE_SESSION_DIR);
+    const store = await readFile(join(session, 'session.store.ts'), 'utf8');
+    const head = 'export const SESSION_CONFIGURATION: SessionConfiguration = ';
+    const start = store.indexOf(head);
+    const end = store.indexOf('\n};\n', start);
+    assert.ok(start >= 0 && end > start, `${domain} : configuration rendue`);
+    const { protected_operations: operations } = runInNewContext(
+        `(${store.slice(start + head.length, end + 2)})`
+    );
+    const { sessionRequestProtected } = await productModule(
+        join(session, 'session.projection.ts')
+    );
+    // Un point d'accès par service (c′ : exactement un).
+    const base = 'https://api.example.test/base/';
+    const endpoints = [
+        ...new Map(
+            operations.map(({ contract_id, service_id }) => [
+                `${contract_id}\0${service_id}`,
+                { contract_id, service_id, base_url: base },
+            ])
+        ).values(),
+    ];
+    const decide = (url, method, entries) =>
+        sessionRequestProtected(url, method, entries, endpoints);
+    const contract = JSON.parse(
+        await readFile(join(product.root, contractPath(domain)), 'utf8')
+    );
+    const client = join(product.root, socleRoot(app), SOCLE_CLIENT_DIR);
+    for (const id of commands) {
+        const operation = contract.operations.find((entry) => entry.id === id);
+        const request = await productModule(
+            join(client, id, 'src', `${id}.request.ts`)
+        );
+        const input = Object.fromEntries(
+            operation.request.parameters
+                .filter((parameter) => parameter.in === 'path')
+                .map((parameter) => [
+                    camel(parameter.name),
+                    pathValue(parameter.type.name),
+                ])
+        );
+        const url = [
+            base.replace(/\/$/, ''),
+            request[`build${pascalCase(id)}Path`](input).replace(/^\//, ''),
+        ].join('/');
+        const { method } = operation;
+        assert.equal(
+            decide(url, method, operations),
+            true,
+            `${domain} ${id} : Bearer attaché à l'adresse construite ${method} ${url}`
+        );
+        const own = operations.filter((entry) => entry.operation_id === id);
+        assert.equal(own.length, 1, `${domain} ${id} : une entrée rendue`);
+        assert.equal(
+            decide(url, method, own),
+            true,
+            `${domain} ${id} : son entrée décide`
+        );
+        const other = method === 'POST' ? 'PUT' : 'POST';
+        assert.equal(
+            decide(url, other, own),
+            false,
+            `${domain} ${id} : une autre méthode n'a pas le jeton`
+        );
+        assert.equal(
+            decide(`${url}/x`, method, own),
+            false,
+            `${domain} ${id} : un autre gabarit n'a pas le jeton`
+        );
+    }
+}
 
 // Correction après les relecteurs A et B (A-4, B-2 ; ADR 0111 § 4) : une
 // erreur d'environnement passagère pendant le rendu du client par
@@ -153,23 +258,11 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
         const after = await report();
         assert.equal(after.contract_operations, before.contract_operations + 5);
         assert.equal(after.rendered, before.rendered + 5, domain);
-        // Le Bearer : chaque commande rendue est une opération protégée de la
-        // configuration de session (méthode et gabarit), sur son service.
-        const store = await readFile(
-            join(
-                product.root,
-                socleRoot(app),
-                SOCLE_SESSION_DIR,
-                'session.store.ts'
-            ),
-            'utf8'
-        );
-        for (const id of commands)
-            assert.match(
-                store,
-                new RegExp(`operation_id: '${id}'`),
-                `${domain} ${id}`
-            );
+        // Le Bearer (B-A7 ; correction A-5) : pour chaque commande ajoutée,
+        // l'adresse construite par le client RENDU reçoit le jeton selon la
+        // décision RENDUE de la session, par SON entrée de la configuration
+        // rendue : sa méthode et son gabarit, jamais une autre.
+        await assertCommandsBearer(product, app, domain, commands);
         // Opération retirée du contrat (et de la couverture) → `removed`.
         const gone = `${domain}-relocate`;
         await edit(product, domain, ({ contract, session }) => {

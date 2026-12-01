@@ -453,6 +453,85 @@ test('L-9-3 : cinq fichiers rendus ; décodeur exécuté : statut, type de médi
     }
 });
 
+// Correction après les relecteurs A et B (B9-09 ; ADR 0109 § 4) : l'aide
+// d'enregistrement RENDUE révoque son URL `blob:` après 40 secondes, jamais
+// avant. Éprouvée ici, hors du banc de pile (qui remplace
+// `URL.revokeObjectURL` par une fonction vide) : la fonction rendue est
+// transpilée puis exécutée sous Node, minuterie simulée, document réduit au
+// lien.
+test('ADR 0109 § 4 : l’aide d’enregistrement révoque l’URL blob: après 40 secondes, jamais avant', async (t) => {
+    const original = {
+        create: URL.createObjectURL,
+        revoke: URL.revokeObjectURL,
+        document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
+    };
+    t.after(() => {
+        URL.createObjectURL = original.create;
+        URL.revokeObjectURL = original.revoke;
+        if (original.document)
+            Object.defineProperty(globalThis, 'document', original.document);
+        else delete globalThis.document;
+    });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { files, queryId } = renderAngularExternalListQuery(
+            compileFile(backendOf(domain), domain),
+            { module: '@fixture/session', token: 'FIXTURE_SERVICE' }
+        );
+        const facade = files[`src/${queryId}.facade.ts`];
+        const start = facade.indexOf('export function saveDownloadedFile(');
+        const end = facade.indexOf('\n}\n', start);
+        assert.ok(start >= 0 && end > start, `${domain} : aide rendue`);
+        const { outputText } = ts.transpileModule(
+            facade.slice(start, end + 3),
+            {
+                compilerOptions: {
+                    module: ts.ModuleKind.ESNext,
+                    target: ts.ScriptTarget.ES2022,
+                },
+            }
+        );
+        const { saveDownloadedFile } = await import(
+            `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
+        );
+        const events = [];
+        const url = `blob:fixture/${domain}`;
+        URL.createObjectURL = (blob) => {
+            events.push(['create', blob.type]);
+            return url;
+        };
+        URL.revokeObjectURL = (value) => events.push(['revoke', value]);
+        globalThis.document = {
+            createElement: (tag) => {
+                events.push(['element', tag]);
+                return {
+                    click() {
+                        events.push(['click', this.href, this.download]);
+                    },
+                };
+            },
+        };
+        saveDownloadedFile(
+            { blob: new Blob(['%']), fileName: 'résumé.bin' },
+            queryId
+        );
+        assert.deepEqual(events, [
+            ['create', 'application/octet-stream'],
+            ['element', 'a'],
+            ['click', url, 'résumé.bin'],
+        ]);
+        const revoked = () => events.filter(([kind]) => kind === 'revoke');
+        t.mock.timers.tick(39_999);
+        assert.deepEqual(revoked(), [], `${domain} : révoquée avant 40 s`);
+        t.mock.timers.tick(1);
+        assert.deepEqual(
+            revoked(),
+            [['revoke', url]],
+            `${domain} : révocation à 40 s`
+        );
+    }
+});
+
 test('L-9-3 : une page ne charge jamais un fichier (PAGE_FILE_LOAD)', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const data = await createApplicationSessionFixture({ domain });

@@ -362,14 +362,53 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             await settle();
             expect(facade.state()).toBe('error');
             expect(clicks).toEqual([]);
-            facade.save({
-                ...input,
-                [retrieve.parameters[0].source_field]: '..',
-            });
-            await settle();
+        });
+
+        // Correction après les relecteurs A et B (A-6) : une entrée de
+        // téléchargement refusée (règle R0 de l'ADR 0108 pour un paramètre
+        // texte, type, entier non sûr) n'émet AUCUNE requête : `save` ne
+        // lève pas, l'état est `error`, rien n'est enregistré.
+        it('téléchargement : une entrée refusée (R0, type, entier non sûr) n’émet aucune requête', async () => {
+            const http = configure();
+            const facade = inject<FilePort>(runtime.RetrieveFileFacade);
+            const path = files.retrieve.parameters.filter(
+                (parameter) => parameter.in === 'path'
+            );
+            const input = Object.fromEntries(
+                path.map((parameter) => [
+                    parameter.source_field,
+                    pathValue(parameter),
+                ])
+            );
+            const refused = (parameter: Parameter): readonly unknown[] =>
+                parameter.type.name === 'string'
+                    ? ['..', '.', 'a/b', 'a\\b', '50%', 'a;b', '／', '‥']
+                    : parameter.type.name === 'integer'
+                      ? [2 ** 53, 1e21, 1.5, '7']
+                      : ['..', 'pas-un-uuid'];
+            let attempts = 0;
+            for (const parameter of path)
+                for (const value of refused(parameter)) {
+                    expect(() =>
+                        facade.save({
+                            ...input,
+                            [parameter.source_field]: value,
+                        })
+                    ).not.toThrow();
+                    await settle();
+                    expect(
+                        facade.state(),
+                        `${parameter.name} ${String(value)}`
+                    ).toBe('error');
+                    attempts++;
+                }
             http.expectNone(() => true);
-            expect(facade.state()).toBe('error');
             expect(clicks).toEqual([]);
+            expect(attempts).toBeGreaterThan(0);
+            // R0 elle-même est jugée là où la lecture a un paramètre texte.
+            expect(
+                path.some((parameter) => parameter.type.name === 'string')
+            ).toBe(domain === 'observatory');
         });
 
         it('téléchargement : un fichier reçu après la fin de la session n’est jamais enregistré ; sans session, une lecture protégée n’émet aucune requête', async () => {

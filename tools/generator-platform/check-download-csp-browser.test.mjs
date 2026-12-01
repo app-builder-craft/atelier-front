@@ -133,22 +133,35 @@ test('contre-épreuves : figées, ids uniques, chacune bloque et change la CSP r
         connect.csp(CSP),
         CSP.replace("connect-src 'self'", "connect-src 'none'")
     );
-    assert.match(
-        'aucun enregistrement : observatory (violations : aucune)',
-        sandbox.cause
-    );
-    assert.doesNotMatch(
-        'aucun enregistrement : observatory (violations : connect-src)',
-        sandbox.cause
-    );
-    assert.match(
-        'aucun enregistrement : observatory (violations : connect-src)',
-        connect.cause
-    );
-    assert.doesNotMatch(
-        'aucun enregistrement : observatory (violations : aucune)',
-        connect.cause
-    );
+    // Correction A-8, B-2 : la cause porte l'état du clic. `sandbox` exige
+    // l'aide APPELÉE ; une page dont les scripts ne tournent pas (`aucun`) ou
+    // dont la lecture a échoué n'est pas sa cause.
+    const message = (violations, click) =>
+        `aucun enregistrement : observatory (violations : ${violations}) [clic : ${click}]`;
+    assert.match(message('aucune', 'saved:save-observatory'), sandbox.cause);
+    for (const [violations, click] of [
+        ['aucune', 'aucun'],
+        ['aucune', 'refused:save-observatory:InvalidPayloadError'],
+        ['aucune', 'saved:save-equipment-hire'],
+        ['script-src-elem', 'aucun'],
+        ['connect-src', 'saved:save-observatory'],
+    ])
+        assert.doesNotMatch(
+            message(violations, click),
+            sandbox.cause,
+            `${violations} ${click}`
+        );
+    assert.match(message('connect-src', 'aucun'), connect.cause);
+    for (const [violations, click] of [
+        ['aucune', 'aucun'],
+        ['connect-src', 'saved:save-observatory'],
+        ['aucune', 'saved:save-observatory'],
+    ])
+        assert.doesNotMatch(
+            message(violations, click),
+            connect.cause,
+            `${violations} ${click}`
+        );
 });
 
 test('replaceDirective : une directive présente une fois, sinon refus', () => {

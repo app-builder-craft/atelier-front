@@ -125,10 +125,14 @@ l'utilisateur ; une page qui le déclare en chargement est refusée, nommée
 - Contrat, commande, lecture, décodeur et règle du nom : tests unitaires
   (`action-request-files.test.mjs`, `list-query-file.test.mjs`,
   `content-disposition.test.mjs`), TypeScript RENDU exécuté sous Node.
+- Révocation de l'URL `blob:` : l'aide RENDUE, exécutée sous Node avec une
+  minuterie simulée, révoque son URL à 40 secondes, jamais avant
+  (`list-query-file.test.mjs`) ; le banc de pile, lui, la neutralise.
 - Sources et façades Angular, sur les deux produits de la fixture de session :
   spec de pile `entity-files.spec.ts` (`FormData`, aucun `Content-Type` posé,
   Bearer, réponse `blob`, nom tiré de l'en-tête, aide d'enregistrement,
-  remplacement d'un appel en cours).
+  remplacement d'un appel en cours ; une entrée de téléchargement refusée par
+  R0, par son type ou comme entier non sûr n'émet aucune requête).
 - Enregistrement sous la CSP réelle : `check:download-csp-browser`
   (`check-download-csp-browser.mjs`), joué par la CI dans le job « E2E smoke
   (Playwright) », avec le Chromium que ce job installe. Le décodeur et l'aide du
@@ -138,6 +142,9 @@ l'utilisateur ; une page qui le déclare en chargement est refusée, nommée
   rien ; 0 `securitypolicyviolation` ; témoin de l'écoute : un aperçu `blob:`
   est refusé par `img-src`. Contre-épreuves (`--mutations`) : sous la même CSP
   plus `sandbox` sans `allow-downloads`, ou avec `connect-src 'none'`, la preuve
-  rougit pour la cause attendue (aucun enregistrement, sans violation ou avec
-  une violation `connect-src`). Ses parties sans navigateur :
-  `check-download-csp-browser.test.mjs`. `check:ci-wiring` exige l'étape.
+  rougit pour la cause attendue, état du clic compris : sous `sandbox`, l'aide a
+  été APPELÉE (`[clic : saved:…]`) et rien n'est enregistré, sans violation (une
+  sandbox qui bloquerait les scripts n'est pas cette cause) ; sous
+  `connect-src 'none'`, une violation `connect-src` et l'aide jamais appelée.
+  Ses parties sans navigateur : `check-download-csp-browser.test.mjs`.
+  `check:ci-wiring` exige l'étape.
