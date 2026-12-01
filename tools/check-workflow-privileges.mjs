@@ -474,15 +474,26 @@ function loadWorkflows() {
 async function main() {
     const { repositoryRuntimeErrors } =
         await import('./runtime-version-policy.mjs');
-    // NGINX-FRAICHEUR : forme exacte du job de suivi (nginx-followup-policy.mjs),
-    // chargée par la CLI seulement, comme la politique des runtimes.
+    // NGINX-FRAICHEUR : forme exacte du workflow de fraîcheur
+    // (nginx-followup-policy.mjs), chargée par la CLI seulement, comme la
+    // politique des runtimes.
     const { nginxFollowupContentErrors } =
         await import('./nginx-followup-policy.mjs');
     const workflows = loadWorkflows();
+    // Un YAML illisible est déjà nommé par checkWorkflows : la politique des
+    // runtimes, qui relit les fichiers, ne doit pas le transformer en exception.
+    let runtime;
+    try {
+        runtime = repositoryRuntimeErrors(ROOT);
+    } catch (error) {
+        runtime = [
+            `runtime : workflows illisibles (${String(error?.message).split('\n')[0]})`,
+        ];
+    }
     const violations = [
         ...checkWorkflows(workflows),
         ...nginxFollowupContentErrors(workflows),
-        ...repositoryRuntimeErrors(ROOT),
+        ...runtime,
     ];
     if (violations.length) {
         console.error('❌ check:workflow-privileges');

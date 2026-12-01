@@ -5,6 +5,13 @@
 // ne lit plus `dependabot.yml` à l'exécution.
 export const NGINX_RELAY_DIRECTORY = '/tools/generator-platform/nginx-harness';
 
+// Cron du workflow quotidien de fraîcheur (.github/workflows/
+// nginx-digest-freshness.yml), seule source : la garde de forme du workflow
+// (nginx-followup-policy.mjs) l'exige à l'identique, et la politique
+// Dependabot (nginxRelayPolicyErrors) vérifie que ce cron quotidien passe au
+// moins NGINX_FRESHNESS_DELAY_MINUTES après celui de Dependabot.
+export const NGINX_FRESHNESS_CRON = '17 8 * * *';
+
 // Cadence de Dependabot pour cette entrée : un passage par jour (cron
 // quotidien) et aucun délai de réserve (`cooldown.default-days: 0`). La garde
 // (nginxRelayPolicyErrors) refuse toute autre cadence et tout autre délai : la

@@ -1,21 +1,13 @@
 // NGINX-FRAICHEUR, garde de FORME du workflow quotidien de fraîcheur
-// (décision « 1 » du propriétaire, 2026-12-01) : le workflow réel est admis,
-// chaque écart de forme du job de suivi est refusé à son message exact, et la
-// CLI check-workflow-privileges branche bien la garde. Aucune analyse de
-// shell. Importé par check-workflow-privileges.test.mjs.
+// (décision « 1 » du propriétaire, puis relecteurs A et B, 2026-12-01) : le
+// workflow réel est admis ; TOUT écart de forme (racine, déclencheurs,
+// `concurrency`, job de contrôle, job de suivi) est refusé à son message
+// exact. Aucune analyse de shell. La lecture du texte YAML, les versions des
+// actions et le branchement dans la CLI sont dans
+// nginx-followup-policy-source.test.mjs. Importé par
+// check-workflow-privileges.test.mjs.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import {
-    copyFileSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    readdirSync,
-    rmSync,
-    symlinkSync,
-    writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -28,46 +20,63 @@ import {
     NGINX_FRESHNESS_WORKFLOW,
 } from './check-workflow-privileges.mjs';
 import {
-    NGINX_FOLLOWUP_JOB,
+    ciActionVersions,
+    NGINX_CHECK_RUN,
+    NGINX_FOLLOWUP_CONDITION,
     nginxFollowupContentErrors,
     nginxFollowupErrors,
+    nginxWorkflowShape,
 } from './nginx-followup-policy.mjs';
+import { NGINX_FRESHNESS_CRON } from './nginx-relay-constants.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const source = () =>
-    readFileSync(
-        join(ROOT, '.github/workflows', NGINX_FRESHNESS_WORKFLOW),
-        'utf8'
-    );
+const read = (file) =>
+    readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
+const source = () => read(NGINX_FRESHNESS_WORKFLOW);
+const ciSource = () => read('ci.yml');
 const workflow = () => parseYaml(source());
+const { versions: VERSIONS, errors: VERSION_ERRORS } = ciActionVersions(
+    parseYaml(ciSource())
+);
+const CHECKOUT = VERSIONS['actions/checkout'];
+const SETUP_NODE = VERSIONS['actions/setup-node'];
 const F = `${NGINX_FRESHNESS_WORKFLOW} : `;
 const P = `${F}jobs.followup`;
-const ROOT_KEYS = `${F}workflow : clés racine ou jobs hors liste blanche (ni \`env\`, ni \`defaults\`, ni job en plus)`;
-const OUTPUTS = `${F}fraîcheur : le job doit exposer \`outputs.code\` et \`outputs.since\` depuis l'étape \`check\`, qui est elle-même l'appel du contrôle, écrite avant l'échec`;
-const FRESHNESS_KEYS = `${F}fraîcheur : clés du job ou droits hors liste blanche (contents et pull-requests en lecture seulement)`;
+const C = `${F}jobs.freshness`;
 const show = (value) => JSON.stringify(value);
 const errorsOf = (mutate) => {
     const bad = workflow();
     mutate(bad);
-    return nginxFollowupErrors(bad);
+    return nginxFollowupErrors(bad, VERSIONS);
 };
 const run = (w) => w.jobs.followup.steps[3];
+const check = (w) => w.jobs.freshness.steps[3];
+// La CLI lit ci.yml et le workflow nginx sous forme de texte.
+const contentErrors = (nginx, ci = ciSource()) =>
+    nginxFollowupContentErrors([
+        { file: 'ci.yml', content: ci },
+        { file: NGINX_FRESHNESS_WORKFLOW, content: nginx },
+    ]);
 
-test('nginx : le workflow réel est admis ; son job de suivi est la forme exacte', () => {
+test('nginx : le workflow réel est admis ; il est la forme exacte', () => {
+    assert.deepEqual(VERSION_ERRORS, []);
+    assert.match(CHECKOUT, /^actions\/checkout@/);
+    assert.match(SETUP_NODE, /^actions\/setup-node@/);
     const real = workflow();
-    assert.deepEqual(nginxFollowupErrors(real), []);
-    assert.deepEqual(
-        nginxFollowupContentErrors([
-            { file: 'ci.yml', content: 'x: [' },
-            { file: NGINX_FRESHNESS_WORKFLOW, content: source() },
-        ]),
-        []
-    );
-    assert.deepEqual(real.jobs.followup, NGINX_FOLLOWUP_JOB);
-    // Étapes exactes : checkout sans identifiants persistés, Node du .nvmrc,
-    // vérification native du runtime (source unique), puis Node seul.
-    assert.deepEqual(real.jobs.followup.steps[2], runtimeAssertion('node'));
+    assert.deepEqual(nginxFollowupErrors(real, VERSIONS), []);
+    assert.deepEqual(contentErrors(source()), []);
+    assert.deepEqual(real, nginxWorkflowShape(VERSIONS));
+    // Valeurs tirées de leurs sources uniques.
+    assert.deepEqual(real.on.schedule, [{ cron: NGINX_FRESHNESS_CRON }]);
+    for (const job of ['freshness', 'followup']) {
+        assert.deepEqual(real.jobs[job].steps[0].uses, CHECKOUT);
+        assert.deepEqual(real.jobs[job].steps[1].uses, SETUP_NODE);
+        assert.deepEqual(real.jobs[job].steps[2], runtimeAssertion('node'));
+    }
+    // `check` est la DERNIÈRE étape du contrôle, l'appel exact du contrôle.
+    assert.equal(real.jobs.freshness.steps.at(-1).id, 'check');
+    assert.equal(real.jobs.freshness.steps.at(-1).run, NGINX_CHECK_RUN);
     assert.deepEqual(real.jobs.followup.steps[3], {
         name: "Ouvrir, actualiser ou fermer l'issue unique",
         env: {
@@ -77,9 +86,13 @@ test('nginx : le workflow réel est admis ; son job de suivi est la forme exacte
         },
         run: 'node tools/nginx-digest-followup.mjs',
     });
-    assert.deepEqual(real.jobs.followup.permissions, { issues: 'write' });
-    // Garde générale des écritures : le job qui écrit est lié à `main`.
-    const check = (w, writes = ALLOWED_JOB_WRITES) =>
+    assert.deepEqual(real.jobs.followup.permissions, {
+        contents: 'read',
+        issues: 'write',
+    });
+    // Garde générale des écritures : le job qui écrit est lié à `main`, et
+    // `contents: read` n'est pas une écriture.
+    const general = (w, writes = ALLOWED_JOB_WRITES) =>
         checkWorkflows(
             [{ file: NGINX_FRESHNESS_WORKFLOW, content: stringifyYaml(w) }],
             {
@@ -90,17 +103,17 @@ test('nginx : le workflow réel est admis ; son job de suivi est la forme exacte
                 handovers: {},
             }
         );
-    assert.deepEqual(check(real), []);
-    assert.ok(check(real, {}).length > 0, 'écriture non listée refusée');
+    assert.deepEqual(general(real), []);
+    assert.ok(general(real, {}).length > 0, 'écriture non listée refusée');
     // `if: !cancelled()` SEUL est refusé par la garde générale (règle 3) :
     // d'où la tête `github.ref == 'refs/heads/main' &&` gardée.
     const unbound = workflow();
     unbound.jobs.followup.if = '!cancelled()';
-    assert.deepEqual(check(unbound), [
+    assert.deepEqual(general(unbound), [
         `${NGINX_FRESHNESS_WORKFLOW} › followup : un job qui écrit doit porter \`if: github.ref == 'refs/heads/main' && …\`, sans \`||\` ; sinon un lancement depuis une autre ref écrit avec le code de cette ref.`,
     ]);
-    assert.deepEqual(nginxFollowupErrors(unbound), [
-        `${P}.if : ${show(NGINX_FOLLOWUP_JOB.if)} attendu, trouvé "!cancelled()"`,
+    assert.deepEqual(nginxFollowupErrors(unbound, VERSIONS), [
+        `${P}.if : ${show(NGINX_FOLLOWUP_CONDITION)} attendu, trouvé "!cancelled()"`,
     ]);
 });
 
@@ -165,8 +178,12 @@ test('nginx : chaque écart de forme du job de suivi est refusé à son message 
         ],
         // Droit ajouté, changé ou retiré.
         [
-            (w) => (w.jobs.followup.permissions.contents = 'read'),
-            [`${P}.permissions : clé non admise « contents »`],
+            (w) => (w.jobs.followup.permissions.contents = 'write'),
+            [`${P}.permissions.contents : "read" attendu, trouvé "write"`],
+        ],
+        [
+            (w) => delete w.jobs.followup.permissions.contents,
+            [`${P}.permissions : clé manquante « contents »`],
         ],
         [
             (w) => (w.jobs.followup.permissions.actions = 'write'),
@@ -209,13 +226,13 @@ test('nginx : chaque écart de forme du job de suivi est refusé à son message 
         [
             (w) => (w.jobs.followup.steps[0].uses = 'actions/checkout@main'),
             [
-                `${P}.steps[0].uses : "actions/checkout@v7" attendu, trouvé "actions/checkout@main"`,
+                `${P}.steps[0].uses : ${show(CHECKOUT)} attendu, trouvé "actions/checkout@main"`,
             ],
         ],
         [
             (w) => (w.jobs.followup.steps[1].uses = 'tiers/setup-node@v7'),
             [
-                `${P}.steps[1].uses : "actions/setup-node@v7" attendu, trouvé "tiers/setup-node@v7"`,
+                `${P}.steps[1].uses : ${show(SETUP_NODE)} attendu, trouvé "tiers/setup-node@v7"`,
             ],
         ],
         [
@@ -322,7 +339,7 @@ test('nginx : chaque écart de forme du job de suivi est refusé à son message 
                 (w.jobs.followup.if =
                     "github.ref == 'refs/heads/main' && always()"),
             [
-                `${P}.if : ${show(NGINX_FOLLOWUP_JOB.if)} attendu, trouvé "github.ref == 'refs/heads/main' && always()"`,
+                `${P}.if : ${show(NGINX_FOLLOWUP_CONDITION)} attendu, trouvé "github.ref == 'refs/heads/main' && always()"`,
             ],
         ],
         [
@@ -364,7 +381,7 @@ test('nginx : chaque écart de forme du job de suivi est refusé à son message 
             },
             [
                 `${P} : clé non admise « container »`,
-                `${P}.permissions : clé non admise « contents »`,
+                `${P}.permissions.contents : "read" attendu, trouvé "write"`,
                 `${P}.steps[3] : clé non admise « shell »`,
             ],
         ],
@@ -373,110 +390,182 @@ test('nginx : chaque écart de forme du job de suivi est refusé à son message 
         assert.deepEqual(errorsOf(mutate), expected, mutate.toString());
 });
 
-test('nginx : racine du workflow et job de contrôle gardés à leur forme', () => {
+// Formes des relecteurs (A : R1 ; B : M01-M53), refusées chacune à son
+// message exact, sur la racine, les déclencheurs et le job de contrôle.
+test('nginx : racine, déclencheurs, concurrency et job de contrôle exacts', () => {
     const cases = [
-        [(w) => (w.env = { NODE_OPTIONS: '--require ./x.js' }), [ROOT_KEYS]],
-        [(w) => (w.defaults = { run: { shell: 'node {0}' } }), [ROOT_KEYS]],
+        // Racine.
+        [
+            (w) => (w.env = { NODE_OPTIONS: '--require ./x.js' }),
+            [`${F}racine : clé non admise « env »`],
+        ],
+        [
+            (w) => (w.defaults = { run: { shell: 'node {0}' } }),
+            [`${F}racine : clé non admise « defaults »`],
+        ],
         [
             (w) => (w.permissions = { contents: 'read', issues: 'write' }),
-            [ROOT_KEYS],
+            [`${F}permissions : clé non admise « issues »`],
+        ],
+        [
+            (w) => (w.name = 'Autre'),
+            [
+                `${F}name : "Fraîcheur de l'image nginx du relais" attendu, trouvé "Autre"`,
+            ],
         ],
         [
             (w) => (w.jobs.autre = { 'runs-on': 'ubuntu-24.04', steps: [] }),
-            [ROOT_KEYS],
+            [`${F}jobs : clé non admise « autre »`],
         ],
-        [(w) => delete w.jobs.followup, [ROOT_KEYS, `${P} : objet attendu`]],
-        [(w) => delete w.jobs.freshness.outputs, [OUTPUTS, FRESHNESS_KEYS]],
-        [(w) => (w.jobs.freshness.outputs.code = '0'), [OUTPUTS]],
-        [(w) => delete w.jobs.freshness.steps.at(-1).id, [OUTPUTS]],
         [
-            (w) => (w.jobs.freshness.steps.at(-1).run = 'node tools/x.mjs'),
-            [OUTPUTS],
+            (w) => delete w.jobs.followup,
+            [`${F}jobs : clé manquante « followup »`],
+        ],
+        // `concurrency` (B M24, M25) : deux runs simultanés ouvriraient deux
+        // issues.
+        [
+            (w) => (w.concurrency['cancel-in-progress'] = true),
+            [`${F}concurrency.cancel-in-progress : false attendu, trouvé true`],
+        ],
+        [
+            (w) =>
+                (w.concurrency.group =
+                    'nginx-digest-freshness-${{ github.run_id }}'),
+            [
+                `${F}concurrency.group : "nginx-digest-freshness" attendu, trouvé "nginx-digest-freshness-\${{ github.run_id }}"`,
+            ],
+        ],
+        [
+            (w) => delete w.concurrency,
+            [`${F}racine : clé manquante « concurrency »`],
+        ],
+        // Déclencheurs (B M49, M50, M31) : le chien de garde ne se tait pas.
+        [
+            (w) => (w.on.schedule[0].cron = '0 0 31 2 *'),
+            [
+                `${F}on.schedule[0].cron : ${show(NGINX_FRESHNESS_CRON)} attendu, trouvé "0 0 31 2 *"`,
+            ],
+        ],
+        [
+            (w) => (w.on.schedule = []),
+            [`${F}on.schedule : 0 éléments, 1 attendus`],
+        ],
+        [
+            (w) =>
+                (w.on.workflow_dispatch = {
+                    inputs: { x: { type: 'string' } },
+                }),
+            [
+                `${F}on.workflow_dispatch : null attendu, trouvé {"inputs":{"x":{"type":"string"}}}`,
+            ],
+        ],
+        [
+            (w) => (w.on.pull_request = null),
+            [`${F}on : clé non admise « pull_request »`],
+        ],
+        // Job de contrôle : étape avant `check` (B M26 : NODE_OPTIONS dans
+        // GITHUB_ENV forge `code=0` ; M27 : réécrit le script), étape après
+        // (A R1, B M40 : fermeture sur un run rouge).
+        [
+            (w) =>
+                w.jobs.freshness.steps.splice(3, 0, {
+                    run: 'echo "NODE_OPTIONS=--import=data:text/javascript,x" >> "$GITHUB_ENV"',
+                }),
+            [`${C}.steps : 5 éléments, 4 attendus`],
+        ],
+        [
+            (w) =>
+                w.jobs.freshness.steps.splice(3, 0, {
+                    run: "printf 'x' > tools/generator-platform/check-nginx-digest.mjs",
+                }),
+            [`${C}.steps : 5 éléments, 4 attendus`],
+        ],
+        [
+            (w) => w.jobs.freshness.steps.push({ run: 'exit 1' }),
+            [`${C}.steps : 5 éléments, 4 attendus`],
+        ],
+        // B M28 (checkout d'une autre ref), M29 (self-hosted), M30 (action
+        // locale), M51 (`bun run`, sans bun), M53 (délai d'une minute), M39.
+        [
+            (w) => (w.jobs.freshness.steps[0].with.ref = 'refs/pull/1/merge'),
+            [`${C}.steps[0].with : clé non admise « ref »`],
+        ],
+        [
+            (w) => (w.jobs.freshness['runs-on'] = 'self-hosted'),
+            [`${C}.runs-on : "ubuntu-24.04" attendu, trouvé "self-hosted"`],
+        ],
+        [
+            (w) => (w.jobs.freshness.steps[1].uses = './.github/actions/x'),
+            [
+                `${C}.steps[1].uses : ${show(SETUP_NODE)} attendu, trouvé "./.github/actions/x"`,
+            ],
+        ],
+        [
+            (w) => (check(w).run = 'bun run check:nginx-digest'),
+            [
+                `${C}.steps[3].run : ${show(NGINX_CHECK_RUN)} attendu, trouvé "bun run check:nginx-digest"`,
+            ],
+        ],
+        [
+            (w) => (w.jobs.freshness['timeout-minutes'] = 1),
+            [`${C}.timeout-minutes : 10 attendu, trouvé 1`],
+        ],
+        [
+            (w) => (check(w)['continue-on-error'] = true),
+            [`${C}.steps[3] : clé non admise « continue-on-error »`],
+        ],
+        // Sorties, `id`, `env` et clés de l'étape `check` ; droits du contrôle.
+        [
+            (w) => (w.jobs.freshness.outputs.code = '0'),
+            [
+                `${C}.outputs.code : "\${{ steps.check.outputs.code }}" attendu, trouvé "0"`,
+            ],
+        ],
+        [
+            (w) => (w.jobs.freshness.outputs.since = '1'),
+            [
+                `${C}.outputs.since : "\${{ steps.check.outputs.since }}" attendu, trouvé "1"`,
+            ],
+        ],
+        [(w) => delete check(w).id, [`${C}.steps[3] : clé manquante « id »`]],
+        [
+            (w) => (check(w).env.NODE_OPTIONS = '--require ./x.js'),
+            [`${C}.steps[3].env : clé non admise « NODE_OPTIONS »`],
+        ],
+        [
+            (w) => (check(w).shell = 'bash'),
+            [`${C}.steps[3] : clé non admise « shell »`],
         ],
         [
             (w) => (w.jobs.freshness.permissions.issues = 'write'),
-            [FRESHNESS_KEYS],
+            [`${C}.permissions : clé non admise « issues »`],
         ],
-        [(w) => (w.jobs.freshness.container = 'x'), [FRESHNESS_KEYS]],
-        // L'étape `check` : sortie `since`, `env` exact, clés exactes, un seul
-        // `id` `check`.
-        [(w) => (w.jobs.freshness.outputs.since = '1'), [OUTPUTS]],
         [
-            (w) =>
-                (w.jobs.freshness.steps.at(-1).env.NODE_OPTIONS =
-                    '--require ./x.js'),
-            [OUTPUTS],
+            (w) => (w.jobs.freshness.container = 'x'),
+            [`${C} : clé non admise « container »`],
         ],
-        [(w) => (w.jobs.freshness.steps.at(-1).shell = 'bash'), [OUTPUTS]],
         [
-            (w) =>
-                w.jobs.freshness.steps.push({
-                    ...w.jobs.freshness.steps.at(-1),
-                }),
-            [OUTPUTS],
-        ],
-        // Forme admise : la définition package.json du contrôle.
-        [
-            (w) =>
-                (w.jobs.freshness.steps.at(-1).run =
-                    'bun run check:nginx-digest'),
-            [],
+            (w) => (w.jobs.freshness.env = { BASH_ENV: '/tmp/x' }),
+            [`${C} : clé non admise « env »`],
         ],
     ];
     for (const [mutate, expected] of cases)
         assert.deepEqual(errorsOf(mutate), expected, mutate.toString());
-    assert.deepEqual(nginxFollowupContentErrors([]), [`${F}workflow absent`]);
-    assert.deepEqual(
-        nginxFollowupContentErrors([
-            { file: NGINX_FRESHNESS_WORKFLOW, content: 'jobs: [' },
-        ]),
-        [`${F}YAML illisible`]
+    // B M52 : `check` déplacée AVANT le checkout (elle lancerait l'ancien
+    // contrôle ou rien) : refusée ; chaque message porte sur une étape.
+    const moved = errorsOf((w) =>
+        w.jobs.freshness.steps.unshift(w.jobs.freshness.steps.pop())
     );
-});
-
-// La CLI réelle, sur une copie du dépôt réduite à ce qu'elle lit : la garde de
-// forme y est bien branchée (import dynamique dans sa fonction `main`).
-test('nginx : la CLI check-workflow-privileges branche la garde de forme', (t) => {
-    const root = mkdtempSync(join(tmpdir(), 'nginx-followup-cli-'));
-    t.after(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, 'tools'));
-    mkdirSync(join(root, '.github/workflows'), { recursive: true });
-    for (const file of [
-        'check-workflow-privileges.mjs',
-        'nginx-followup-policy.mjs',
-        'audit-exceptions.mjs',
-        'runtime-version-workflow.mjs',
-        'runtime-version-policy.mjs',
-    ])
-        copyFileSync(join(ROOT, 'tools', file), join(root, 'tools', file));
-    for (const file of readdirSync(join(ROOT, '.github/workflows')))
-        copyFileSync(
-            join(ROOT, '.github/workflows', file),
-            join(root, '.github/workflows', file)
-        );
-    for (const file of ['package.json', '.nvmrc'])
-        copyFileSync(join(ROOT, file), join(root, file));
-    symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
-    const cli = () =>
-        spawnSync(process.execPath, ['tools/check-workflow-privileges.mjs'], {
-            cwd: root,
-            encoding: 'utf8',
-        });
-    let result = cli();
-    assert.equal(result.status, 0, result.stderr);
-    const target = join(root, '.github/workflows', NGINX_FRESHNESS_WORKFLOW);
-    const line = '        run: node tools/nginx-digest-followup.mjs\n';
-    assert.equal(source().split(line).length, 2, 'ancre unique');
-    writeFileSync(
-        target,
-        source().replace(line, `        shell: bash\n${line}`)
-    );
-    result = cli();
-    assert.equal(result.status, 1);
     assert.ok(
-        result.stderr.includes(
-            `  - ${P}.steps[3] : clé non admise « shell »\n`
-        ),
-        result.stderr
+        moved.includes(`${C}.steps[0] : clé non admise « id »`),
+        moved.join('\n')
+    );
+    assert.ok(
+        moved.includes(`${C}.steps[3] : clé manquante « id »`),
+        moved.join('\n')
+    );
+    assert.ok(
+        moved.every((error) => error.startsWith(`${C}.steps[`)),
+        moved.join('\n')
     );
 });

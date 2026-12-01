@@ -1,5 +1,6 @@
 import './issue-followup.test.mjs';
 import './nginx-digest-followup.test.mjs';
+import './nginx-followup-policy-source.test.mjs';
 import './nginx-followup-policy.test.mjs';
 import './runtime-version-policy.test.mjs';
 import assert from 'node:assert/strict';

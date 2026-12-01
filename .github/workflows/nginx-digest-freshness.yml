@@ -87,9 +87,14 @@ jobs:
   # tools/issue-followup.mjs, testés comme les autres outils. Aucune logique en
   # shell, aucune expression dans un `run` : le seul shell est la vérification
   # du runtime que tools/runtime-version-workflow.mjs impose après tout
-  # `setup-node`. Sa FORME est exacte (tools/nginx-followup-policy.mjs) : clés,
-  # droits, runner, condition, étapes et `env`. Le jeton et les deux sorties du
-  # contrôle ne sont remis qu'à la dernière étape.
+  # `setup-node`. Le jeton et les deux sorties du contrôle ne sont remis qu'à la
+  # dernière étape. `contents: read` est explicite : le checkout en a besoin dès
+  # que le dépôt n'est pas public.
+  #
+  # Tout ce workflow a une FORME exacte (tools/nginx-followup-policy.mjs) :
+  # racine, déclencheurs (cron de tools/nginx-relay-constants.mjs),
+  # `concurrency`, et les deux jobs, avec `check` en dernière étape du contrôle.
+  # Les versions des actions sont celles de ci.yml.
   followup:
     name: Issue unique de suivi (main seulement)
     needs: [freshness]
@@ -97,6 +102,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      contents: read
       issues: write
     steps:
       - uses: actions/checkout@v7

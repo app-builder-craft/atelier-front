@@ -895,11 +895,15 @@ CI le cron quotidien et le délai de 0 jour dont elle dépend.
 `node tools/nginx-digest-followup.mjs`, qui s'appuie sur le module générique
 `tools/issue-followup.mjs` ; aucune logique n'est écrite en shell dans le
 workflow. Il reconnaît l'issue à son auteur, `github-actions[bot]`, et à son
-étiquette `suivi:nginx-digest`, qu'il crée au besoin. Ne pas retirer cette
-étiquette : l'issue ne serait plus suivie, et le prochain écart en ouvrirait une
-autre. Une issue écrite par quelqu'un d'autre n'est jamais reprise ni fermée. Si
-plusieurs issues du suivi sont ouvertes, la plus ancienne est gardée et les
-autres sont fermées comme doublons.
+étiquette `suivi:nginx-digest` (sans tenir compte de la casse, comme GitHub),
+qu'il crée au besoin. Ne pas retirer cette étiquette : l'issue ne serait plus
+suivie, et le prochain écart en ouvrirait une autre. Une issue écrite par
+quelqu'un d'autre n'est jamais reprise ni fermée ; seul un compte qui a au moins
+le droit « triage » peut poser l'étiquette sur l'issue d'un autre, et la faire
+ainsi reprendre. Si plusieurs issues du suivi sont ouvertes, la plus ancienne
+est gardée et les autres sont fermées comme doublons. L'issue est créée avec son
+étiquette dans la même requête ; si GitHub ne la pose pas (droit insuffisant),
+l'issue créée est refermée aussitôt et le run échoue.
 
 **Délai de réserve.** Sans clé `cooldown`, Dependabot applique 3 jours par
 défaut à partir de la dernière publication du tag, et chaque republication les
