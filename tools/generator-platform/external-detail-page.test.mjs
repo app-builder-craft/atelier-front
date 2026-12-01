@@ -342,10 +342,20 @@ test('A-2, B-1 : valeur de route entière, forme décimale stricte et entier sû
         '12345678901234567890',
         '1000000000000000000000',
         '1e21',
+        '-9007199254740992',
+        '-9007199254740993',
     ])
         assert.equal(load(route), null, `route ${route} refusée`);
     // Couche de la composition seule : un entier non sûr reste un TEXTE.
-    for (const route of ['9007199254740993', '1000000000000000000000'])
+    // Étape D, reprise D-0 (mutant O1 du validateur de l'étape C : borne
+    // haute seule, `integer <= MAX_SAFE_INTEGER`) : un entier NÉGATIF non sûr
+    // reste lui aussi un texte, sans compter sur la lecture.
+    for (const route of [
+        '9007199254740993',
+        '1000000000000000000000',
+        '-9007199254740993',
+        '-1000000000000000000000',
+    ])
         assert.equal(
             routeValue(route, 'integer'),
             route,

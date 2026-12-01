@@ -93,8 +93,19 @@ async function loadRendered(t, model, render = 'external') {
     const start = source.indexOf('function invalidInput(');
     const end = source.indexOf('\n@Service');
     let request;
-    if (start >= 0 && source.includes('function requestPath(')) {
-        const snippet = `import { InvalidPayloadError } from './session.mjs';\n${source.slice(start, end)}\nexport { requestPath };\n`;
+    // Étape D, reprise D-0 : `requestParams` (paramètres de requête) est
+    // exécuté avec un `HttpParams` minimal, immuable comme celui d'Angular.
+    const params = source.includes('function requestParams(');
+    const path = source.includes('function requestPath(');
+    if (start >= 0 && (path || params)) {
+        const httpParams = params
+            ? `class HttpParams {
+    constructor(entries = []) { this.entries = Object.freeze(entries); }
+    set(name, value) { return new HttpParams([...this.entries.filter(([key]) => key !== name), [name, value]]); }
+}
+`
+            : '';
+        const snippet = `import { InvalidPayloadError } from './session.mjs';\n${httpParams}${source.slice(start, end)}\nexport { ${[path ? 'requestPath' : '', params ? 'requestParams' : ''].filter(Boolean).join(', ')} };\n`;
         await writeFile(join(root, 'request.mjs'), transpile(snippet));
         request = await import(pathToFileURL(join(root, 'request.mjs')).href);
     }
@@ -103,6 +114,7 @@ async function loadRendered(t, model, render = 'external') {
         files,
         decode: decoder?.[`decode${pascalCase(query.id)}Response`],
         requestPath: request?.requestPath,
+        requestParams: request?.requestParams,
     };
 }
 
@@ -399,6 +411,52 @@ test('décision 3 : le chemin du profil INTERNE passe aussi par R0', async (t) =
         requestPath({ [binding.source_field]: 'a b' }),
         query.transport.path.replace(`{${binding.name}}`, 'a%20b')
     );
+});
+
+// Étape D, reprise D-0 (validation de l'étape C, réserve (c) ; ADR 0108) : un
+// paramètre de REQUÊTE entier est un entier SÛR. La lecture « history » des
+// deux domaines a un entier de requête facultatif borné en bas seulement
+// (`minimum: 1`) : seule la règle de l'entier sûr refuse `2^53` et au-delà,
+// que `String` enverrait sous une autre valeur (`…993` → `…992`, `1e+21`).
+test('D-0 : un paramètre de requête entier est un entier sûr, sinon refusé sans paramètre', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { query, requestParams } = await loadRendered(
+            t,
+            compiled(domain).history
+        );
+        const [binding] = query.transport.parameters.filter(
+            (parameter) => parameter.in === 'query'
+        );
+        assert.equal(binding.type.name, 'integer', domain);
+        assert.equal(binding.constraints.maximum, undefined, domain);
+        const sent = (value) => [
+            ...requestParams({ [binding.source_field]: value }).entries,
+        ];
+        assert.deepEqual(
+            [...requestParams({}).entries],
+            [],
+            `${domain} : facultatif absent, rien d'envoyé`
+        );
+        for (const value of [1, 3, Number.MAX_SAFE_INTEGER])
+            assert.deepEqual(
+                sent(value),
+                [[binding.name, String(value)]],
+                `${domain} : entier de requête sûr ${value} admis`
+            );
+        for (const value of [
+            2 ** 53,
+            Number('9007199254740993'),
+            1e21,
+            Number.MAX_SAFE_INTEGER + 2,
+        ])
+            assert.throws(
+                () => sent(value),
+                (error) =>
+                    error?.name === 'InvalidPayloadError' &&
+                    error.expected === 'integer',
+                `${domain} : entier de requête non sûr ${value} refusé`
+            );
+    }
 });
 
 // La réponse d'exemple de la composition (spec de contrat d'une page) se

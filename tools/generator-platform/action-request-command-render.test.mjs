@@ -160,6 +160,79 @@ test('A-3, B-1 : un paramètre de chemin entier est un entier sûr, sinon invali
     assert.equal(seen, 3);
 });
 
+// Étape D, reprise D-0 (validation de l'étape C, réserve (c) ; ADR 0108) : un
+// paramètre de REQUÊTE entier d'une commande est, lui aussi, un entier SÛR.
+// « modify » de l'observatoire a un entier de requête REQUIS borné en bas
+// seulement (`revision`, `minimum: 1`) ; une copie du contrat le rend
+// FACULTATIF : absent, il n'est pas jugé ; présent et non sûr, refusé.
+const optionalQueryIntegers = (contract) => {
+    for (const operation of contract.operations)
+        for (const parameter of operation.request.parameters ?? [])
+            if (parameter.in === 'query' && parameter.type?.name === 'integer')
+                parameter.required = false;
+};
+
+test('D-0 : un paramètre de requête entier d’une commande est un entier sûr, sinon invalid-input', async (t) => {
+    let seen = 0;
+    for (const [variant, edit] of [
+        ['requis', undefined],
+        ['facultatif', optionalQueryIntegers],
+    ])
+        for (const domain of SESSION_FIXTURE_DOMAINS) {
+            const model = compiled(domain, edit).modify;
+            const [action] = model.actions;
+            const [integer] = action.transport.parameters.filter(
+                (parameter) =>
+                    parameter.in === 'query' &&
+                    parameter.type.name === 'integer'
+            );
+            if (!integer) continue;
+            seen++;
+            assert.equal(integer.required, variant === 'requis', variant);
+            assert.equal(integer.constraints?.maximum, undefined);
+            const { base, request, validation } = await loadRendered(t, model);
+            const validate = validation[`validate${base}Input`];
+            const at = (value) => ({
+                ...sampleCommandInput(model),
+                [integer.source_field]: value,
+            });
+            for (const value of [1, 3, Number.MAX_SAFE_INTEGER])
+                assert.deepEqual(
+                    {
+                        ...request[`build${base}Query`](validate(at(value))),
+                    },
+                    { [integer.name]: String(value) },
+                    `${domain} ${variant} : entier de requête sûr ${value} admis`
+                );
+            for (const value of [
+                2 ** 53,
+                Number('9007199254740993'),
+                1e21,
+                Number.MAX_SAFE_INTEGER + 2,
+            ])
+                assert.throws(
+                    () => validate(at(value)),
+                    (error) =>
+                        error?.name === 'ActionRequestFailure' &&
+                        error.diagnostic.kind === 'invalid-input',
+                    `${domain} ${variant} : entier de requête non sûr ${value} refusé`
+                );
+            if (variant === 'facultatif') {
+                const { [integer.source_field]: _absent, ...absent } =
+                    sampleCommandInput(model);
+                void _absent;
+                const label = `${domain} : entier de requête facultatif absent admis`;
+                let built;
+                assert.doesNotThrow(() => {
+                    built = request[`build${base}Query`](validate(absent));
+                }, label);
+                assert.deepEqual({ ...built }, {}, label);
+            }
+        }
+    // « modify » de l'observatoire, requis puis facultatif.
+    assert.equal(seen, 2);
+});
+
 test('L-7-3 : corps typé aux noms du fil, facultatif absent omis', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const model = compiled(domain).modify;

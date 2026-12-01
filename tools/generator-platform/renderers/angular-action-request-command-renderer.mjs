@@ -194,18 +194,45 @@ ${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQue
 // vers la collection. Sans paramètre de chemin, la forme du commit 7 reste.
 // Un paramètre de chemin ENTIER est en plus un entier SÛR (correction A-3,
 // B-1) : au-delà de 2^53 - 1, `String` rend une autre valeur, ou `1e+21`.
+// Étape D, reprise D-0 (ADR 0108) : la même règle vaut pour un paramètre de
+// REQUÊTE entier ; facultatif et absent, il n'est pas jugé.
+const safeIntegerLine = (parameter) => {
+    const value = `validated[${property(parameter.source_field)}]`;
+    const absent =
+        parameter.in === 'query' && !parameter.required
+            ? `${value} !== undefined && `
+            : '';
+    return `    if (${absent}!Number.isSafeInteger(${value})) throw new ActionRequestFailure(diagnostic('invalid-input', 0));\n`;
+};
+const integerParameters = (parameters, location) =>
+    parameters.filter(
+        (parameter) =>
+            parameter.in === location && parameter.type?.name === 'integer'
+    );
+
 function renderCommandValidation(action) {
     const inputName = `${pascalCase(action.id)}Input`;
-    const path = (action.transport.parameters ?? []).filter(
-        (parameter) => parameter.in === 'path'
-    );
-    const integers = path
-        .filter((parameter) => parameter.type?.name === 'integer')
-        .map(
-            (parameter) =>
-                `    if (!Number.isSafeInteger(validated[${property(parameter.source_field)}])) throw new ActionRequestFailure(diagnostic('invalid-input', 0));\n`
-        )
+    const parameters = action.transport.parameters ?? [];
+    const path = parameters.filter((parameter) => parameter.in === 'path');
+    const integers = integerParameters(parameters, 'path')
+        .map(safeIntegerLine)
         .join('');
+    const queryIntegers = integerParameters(parameters, 'query')
+        .map(safeIntegerLine)
+        .join('');
+    if (!path.length && queryIntegers)
+        return `import type { ${inputName} } from './models';
+import { ActionRequestFailure, diagnostic, newBudget } from './response-runtime';
+import { decodeModel${inputName} } from './response.${action.id}-input.decoder';
+
+// Entrée validée par les décodeurs bornés du graphe : types, nuls,
+// facultatifs, énumérations, contraintes du contrat ; clé inconnue refusée.
+// Un entier de requête est ensuite un entier sûr.
+export function validate${inputName}(input: unknown): ${inputName} {
+    const validated = decodeModel${inputName}(input, newBudget());
+${queryIntegers}    return validated;
+}
+`;
     if (!path.length)
         return `import type { ${inputName} } from './models';
 import { newBudget } from './response-runtime';
@@ -226,10 +253,10 @@ ${PATH_PARAMETER_VALUE_SOURCE}
 
 // Entrée validée par les décodeurs bornés du graphe : types, nuls,
 // facultatifs, énumérations, contraintes du contrat ; clé inconnue refusée.
-// Chaque paramètre de chemin passe ensuite la règle R0${integers ? ' ; un entier de chemin est un entier sûr' : ''}.
+// Chaque paramètre de chemin passe ensuite la règle R0${integers ? ' ; un entier de chemin est un entier sûr' : ''}${queryIntegers ? ' ; un entier de requête est un entier sûr' : ''}.
 export function validate${inputName}(input: unknown): ${inputName} {
     const validated = decodeModel${inputName}(input, newBudget());
-${integers}    for (const value of [${path.map((parameter) => `validated[${property(parameter.source_field)}]`).join(', ')}])
+${integers}${queryIntegers}    for (const value of [${path.map((parameter) => `validated[${property(parameter.source_field)}]`).join(', ')}])
         if (!pathParameterValueAdmitted(String(value))) throw new ActionRequestFailure(diagnostic('invalid-input', 0));
     return validated;
 }

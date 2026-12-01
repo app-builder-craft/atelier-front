@@ -90,8 +90,14 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   (commande, lecture, valeur de route) doit être un entier SÛR
   (`Number.isSafeInteger`) ; sinon `invalid-input` sans requête. `String` d'un
   entier non sûr rend une autre valeur (`…993` devient `…992`) ou `1e+21`, que
-  R0 admettrait. Les paramètres de REQUÊTE entiers gardent la règle d'avant le
-  lot 2 (`Number.isInteger`).
+  R0 admettrait.
+- **Entier de requête** (reprise D-0 de l'étape D, après la validation de
+  l'étape C) : un paramètre de REQUÊTE de type `integer`, d'une lecture comme
+  d'une commande, est lui aussi un entier SÛR ; sinon l'entrée est refusée, sans
+  requête (lecture : `InvalidPayloadError` ; commande : `invalid-input`). Un
+  paramètre de requête facultatif et absent n'est pas jugé, ni envoyé. Avant
+  cette reprise, il gardait la règle d'avant le lot 2 (`Number.isInteger`) et
+  `9007199254740993` partait sous la valeur `9007199254740992`.
 - **Ressemblances admises** : une ressemblance que NFKC ne replie pas est ADMISE
   et encodée, la règle juge la forme NFKC, pas l'apparence : `∕` (U+2215) et `⁄`
   (U+2044) pour `/`, `¥` (U+00A5) et `₩` (U+20A9), que le « best-fit » des pages

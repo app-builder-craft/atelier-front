@@ -124,6 +124,15 @@ l'utilisateur ; une page qui le déclare en chargement est refusée, nommée
   non ASCII) ; sans nom exploitable, le fichier prend l'identifiant de la
   lecture, sans extension. Un nom en écriture de droite à gauche qui porte une
   marque de direction (U+200E, U+200F) prend donc lui aussi l'identifiant.
+- **Refus du nom entier, CONFIRMÉ par le pilote** (étape D, reprise D-0 ;
+  correction 9 de l'étape C) : un nom qui porte un caractère de contrôle ou un
+  contrôle bidirectionnel est refusé EN ENTIER, avec repli sur l'identifiant de
+  la lecture ; ces caractères ne sont pas ôtés du nom. Écartée : la lecture qui
+  ôte ces caractères (RFC 6266 § 4.3 la permet), qui proposerait en silence un
+  nom que le serveur n'a pas envoyé (`facture<RLO>gnp.exe` deviendrait
+  `facturegnp.exe`). Coût accepté : un nom légitime avec LRM (U+200E) ou RLM
+  (U+200F), courant en écriture de droite à gauche, tombe sur l'identifiant de
+  la lecture.
 - **Noms réservés et extensions** (relecteur B de l'étape C, mesuré sous
   Chromium 156 seulement ; Firefox et Safari non mesurés) : la règle du nom ne
   juge ni les noms réservés de Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1` à

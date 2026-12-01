@@ -395,13 +395,16 @@ ${resultExpression}
 // d'une lecture, les DEUX profils, passe par la règle R0.
 export const renderListQueryV2RequestPath = renderTypedRequestPath;
 
+// Étape D, reprise D-0 (validation de l'étape C, ADR 0108) : un paramètre de
+// REQUÊTE entier est, lui aussi, un entier SÛR : au-delà de 2^53 - 1,
+// `String` enverrait une autre valeur (`…993` → `…992`) ou `1e+21`.
 export function listQueryV2QueryParameterValidationLines(binding, index) {
     const variable = `parameter${index}`;
     const path = `$.${binding.source_field}`;
     const type = binding.type.name;
     const typeCheck =
         type === 'integer'
-            ? `typeof ${variable} !== 'number' || !Number.isInteger(${variable})`
+            ? `typeof ${variable} !== 'number' || !Number.isSafeInteger(${variable})`
             : `typeof ${variable} !== '${type}'`;
     const lines = [
         `if (${typeCheck}) invalidInput(${JSON.stringify(path)}, ${JSON.stringify(type)});`,
