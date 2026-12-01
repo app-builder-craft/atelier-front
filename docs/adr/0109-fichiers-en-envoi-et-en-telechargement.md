@@ -129,7 +129,15 @@ l'utilisateur ; une page qui le déclare en chargement est refusée, nommée
   spec de pile `entity-files.spec.ts` (`FormData`, aucun `Content-Type` posé,
   Bearer, réponse `blob`, nom tiré de l'en-tête, aide d'enregistrement,
   remplacement d'un appel en cours).
-- Enregistrement sous la CSP réelle : preuve navigateur du commit (aide du socle
-  rendue, page servie sous l'en-tête rendu par `externalCspHeader`, Chromium) :
-  0 `securitypolicyviolation` et un événement `download` au nom tiré de
-  `Content-Disposition`.
+- Enregistrement sous la CSP réelle : `check:download-csp-browser`
+  (`check-download-csp-browser.mjs`), joué par la CI dans le job « E2E smoke
+  (Playwright) », avec le Chromium que ce job installe. Le décodeur et l'aide du
+  socle sont RENDUS, la page est servie sous l'en-tête rendu par
+  `externalCspHeader`. Attendus : un événement `download` par domaine, au nom
+  tiré de `filename*`, octets identiques ; un type de média faux n'enregistre
+  rien ; 0 `securitypolicyviolation` ; témoin de l'écoute : un aperçu `blob:`
+  est refusé par `img-src`. Contre-épreuves (`--mutations`) : sous la même CSP
+  plus `sandbox` sans `allow-downloads`, ou avec `connect-src 'none'`, la preuve
+  rougit pour la cause attendue (aucun enregistrement, sans violation ou avec
+  une violation `connect-src`). Ses parties sans navigateur :
+  `check-download-csp-browser.test.mjs`. `check:ci-wiring` exige l'étape.

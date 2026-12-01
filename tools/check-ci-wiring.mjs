@@ -52,6 +52,9 @@ export const REQUIRED_STANDALONE_SCRIPTS = [
     'check:nginx-image',
     'check:nginx-digest',
     'check:nginx-relay-browser',
+    // Lot 2 (ADR 0109) : téléchargement sous la CSP réelle, Chromium de la
+    // CI, hors de check:all (navigateur).
+    'check:download-csp-browser',
     'check:library-setup-integration',
 ];
 
