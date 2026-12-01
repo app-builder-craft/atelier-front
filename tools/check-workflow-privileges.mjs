@@ -61,11 +61,6 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
 import { AUDIT_ENTRY, workflowAuditViolations } from './audit-exceptions.mjs';
-import {
-    NGINX_FRESHNESS_WORKFLOW,
-    nginxFollowupErrors,
-} from './nginx-followup-policy.mjs';
-import { issueFollowupAllowed } from './followup-shell-allowlist.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,14 +76,7 @@ export const REVIEWED_EVENTS = [
     'workflow_dispatch',
 ];
 
-// Le suivi de la fraîcheur nginx (ouvre, actualise, ferme) a sa garde propre.
-export {
-    NGINX_CLOSE_CONDITION,
-    NGINX_FOLLOWUP_CONDITION,
-    NGINX_FRESHNESS_WORKFLOW,
-    NGINX_OPEN_CONDITION,
-    nginxFollowupErrors,
-} from './nginx-followup-policy.mjs';
+export const NGINX_FRESHNESS_WORKFLOW = 'nginx-digest-freshness.yml';
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
@@ -463,9 +451,6 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
-                ...(file === NGINX_FRESHNESS_WORKFLOW
-                    ? nginxFollowupErrors(workflow)
-                    : []),
             ];
         }),
         ...cited
@@ -489,9 +474,14 @@ function loadWorkflows() {
 async function main() {
     const { repositoryRuntimeErrors } =
         await import('./runtime-version-policy.mjs');
+    // NGINX-FRAICHEUR : forme exacte du job de suivi (nginx-followup-policy.mjs),
+    // chargée par la CLI seulement, comme la politique des runtimes.
+    const { nginxFollowupContentErrors } =
+        await import('./nginx-followup-policy.mjs');
     const workflows = loadWorkflows();
     const violations = [
         ...checkWorkflows(workflows),
+        ...nginxFollowupContentErrors(workflows),
         ...repositoryRuntimeErrors(ROOT),
     ];
     if (violations.length) {
@@ -506,8 +496,8 @@ async function main() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
 
-// Suivi par issue unique (nx-migrations.yml) : job privilégié borné à main et
-// à `issues: write`, sans code du dépôt.
+// Suivi par issue unique (nx-migrations.yml, nginx-digest-freshness.yml) :
+// job privilégié borné à main et à `issues: write`, sans code du dépôt.
 export function issueFollowupErrors(followup, condition, needs) {
     const errors = [];
     if (
@@ -519,8 +509,16 @@ export function issueFollowupErrors(followup, condition, needs) {
         followup.steps[0].uses
     )
         errors.push('suivi privilégié non borné à main et issues:write');
-    // Liste BLANCHE (followup-shell-allowlist.mjs), pas une liste noire de motifs.
-    if (!issueFollowupAllowed(followup))
+    const run = followup?.steps?.[0]?.run ?? '';
+    if (
+        /\b(?:node|bun|bunx|nx|python[0-9.]*)\s|(?:^|\n)\s*(?:source|eval|bash|sh)\b/.test(
+            run
+        ) ||
+        !run.includes('gh issue list') ||
+        !run.includes('gh issue create') ||
+        !run.includes('gh issue edit') ||
+        /\bgh\s+(?:pr|workflow)\b|\bgit\b/.test(run)
+    )
         errors.push('suivi : code candidat ou absence de déduplication');
     if (
         /secrets|GITHUB_TOKEN/.test(JSON.stringify(followup)) ||

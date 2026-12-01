@@ -891,6 +891,16 @@ Les 36 h sont une constante (`tools/nginx-relay-constants.mjs`), et non une
 lecture de `dependabot.yml` à l'exécution : `check:dependabot-policy` impose en
 CI le cron quotidien et le délai de 0 jour dont elle dépend.
 
+**L'issue de suivi.** Le job qui l'écrit ne lance que
+`node tools/nginx-digest-followup.mjs`, qui s'appuie sur le module générique
+`tools/issue-followup.mjs` ; aucune logique n'est écrite en shell dans le
+workflow. Il reconnaît l'issue à son auteur, `github-actions[bot]`, et à son
+étiquette `suivi:nginx-digest`, qu'il crée au besoin. Ne pas retirer cette
+étiquette : l'issue ne serait plus suivie, et le prochain écart en ouvrirait une
+autre. Une issue écrite par quelqu'un d'autre n'est jamais reprise ni fermée. Si
+plusieurs issues du suivi sont ouvertes, la plus ancienne est gardée et les
+autres sont fermées comme doublons.
+
 **Délai de réserve.** Sans clé `cooldown`, Dependabot applique 3 jours par
 défaut à partir de la dernière publication du tag, et chaque republication les
 remet à zéro : en novembre 2026, ses journaux disent « Skipping tag 1.31-alpine
