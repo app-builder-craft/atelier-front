@@ -38,7 +38,7 @@
 // - `jq` : `-r`, `--arg nom valeur` et UN argument (jamais un fichier) ;
 //   `gh issue …` : dix options, `--body-file` ne reçoit que `"$body"` ; `cat`
 //   sans argument ; pas d'affectation en préfixe de commande.
-// Formes admises NOMMÉMENT parce que le suivi de cmz (R-B, #418), porté dans
+// Formes admises NOMMÉMENT parce que le suivi R-B de l'autre dépôt, porté dans
 // af avant #52, les emploie : `gh issue close` (avec `--repo`, `--comment`),
 // `exit N` (un seul code numérique littéral), `if ! [[ … ]]` (le `!` seul en
 // position de commande), `--author` de `gh issue list`, et `jq --argjson nom

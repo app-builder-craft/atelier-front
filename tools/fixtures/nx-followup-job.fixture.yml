@@ -1,4 +1,4 @@
-# Job followup de nx-migrations.yml, copié tel quel de cmz (origin/main, R-B, #418) :
+# Job followup de nx-migrations.yml, copié tel quel du suivi R-B de l'autre dépôt :
 # le suivi qui arrive dans af par portage doit rester admis par la garde.
 jobs:
   followup:

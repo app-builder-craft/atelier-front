@@ -562,19 +562,19 @@ test('liste blanche : `cat` sans argument (nx-migrations), un fichier lu est ref
     ]);
 });
 
-// Le job `followup` EXACT de cmz (R-B, #418), copié tel quel en fixture : il
+// Le job `followup` EXACT du suivi R-B de l'autre dépôt, copié tel quel en fixture : il
 // arrive dans af par portage avant #52 et doit rester admis. Il emploie
 // `gh issue close`, `exit 1`, `if ! [[ … =~ … ]]`, `--author`, `--argjson`.
-const cmzFollowup = () =>
+const portedFollowup = () =>
     parseYaml(
         readFileSync(
-            new URL('./fixtures/cmz-nx-followup-job.yml', import.meta.url),
+            new URL('./fixtures/nx-followup-job.fixture.yml', import.meta.url),
             'utf8'
         )
     ).jobs.followup;
 
-test('nx-migrations : le job de suivi de cmz (R-B) est admis tel quel, les formes voisines dangereuses sont refusées', () => {
-    const job = cmzFollowup();
+test('nx-migrations : le job de suivi R-B porté est admis tel quel, les formes voisines dangereuses sont refusées', () => {
+    const job = portedFollowup();
     const run = job.steps[0].run;
     assert.deepEqual(nxFollowupErrors(job, job.if), []);
     assert.deepEqual(issueFollowupShellErrors(run), []);
