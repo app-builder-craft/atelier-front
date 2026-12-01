@@ -201,16 +201,25 @@ test('masquage : le jeton est remplacé dans toute ligne affichée', () => {
     assert.equal(redactToken('abc', {}), 'abc');
 });
 
-// Faux serveur de l'API REST : issues, étiquettes, commentaires. Une étiquette
-// inexistante est ignorée à la création, comme le décrit la doc (« silently
-// dropped ») : la CLI doit la créer d'abord.
+// Faux serveur de l'API REST : issues, étiquettes, commentaires. Comme
+// GitHub, il ignore la casse des étiquettes (`/labels/BUG` rend `bug`) et
+// applique leur nom existant. Une étiquette inexistante est ignorée à la
+// création (« silently dropped ») : la CLI doit la créer d'abord.
+// `dropLabels` simule un droit insuffisant : toute étiquette est ignorée.
 function fakeGithub(t) {
+    const labels = new Map();
     const state = {
         issues: [],
-        labels: new Set(),
+        labels: {
+            add: (name) => labels.set(name.toLowerCase(), name),
+            has: (name) => labels.has(String(name).toLowerCase()),
+            get: (name) => labels.get(String(name).toLowerCase()),
+        },
         requests: [],
         fail: null,
+        dropLabels: false,
     };
+    const sameLabel = (a, b) => a.toLowerCase() === String(b).toLowerCase();
     const server = createServer(async (req, res) => {
         let raw = '';
         for await (const chunk of req) raw += chunk;
@@ -240,7 +249,9 @@ function fakeGithub(t) {
             const found = state.issues
                 .filter(
                     (issue) =>
-                        issue.labels.some(({ name }) => name === label) &&
+                        issue.labels.some(({ name }) =>
+                            sameLabel(name, label)
+                        ) &&
                         (url.searchParams.get('state') === 'all' ||
                             issue.state === 'open')
                 )
@@ -250,9 +261,13 @@ function fakeGithub(t) {
         const label = /^\/labels\/([^/]+)$/.exec(path);
         if (req.method === 'GET' && label)
             return state.labels.has(decodeURIComponent(label[1]))
-                ? send(200, { name: decodeURIComponent(label[1]) })
+                ? send(200, {
+                      name: state.labels.get(decodeURIComponent(label[1])),
+                  })
                 : send(404, { message: 'Not Found' });
         if (req.method === 'POST' && path === '/labels') {
+            if (state.labels.has(JSON.parse(raw).name))
+                return send(422, { message: 'already_exists' });
             state.labels.add(JSON.parse(raw).name);
             return send(201, JSON.parse(raw));
         }
@@ -264,9 +279,11 @@ function fakeGithub(t) {
                 body: input.body,
                 state: 'open',
                 user: { login: FOLLOWUP_AUTHOR, type: 'Bot' },
-                labels: input.labels
-                    .filter((name) => state.labels.has(name))
-                    .map((name) => ({ name })),
+                labels: state.dropLabels
+                    ? []
+                    : input.labels
+                          .filter((name) => state.labels.has(name))
+                          .map((name) => ({ name: state.labels.get(name) })),
                 assignees: input.assignees.map((login) => ({ login })),
                 comments: [],
             };
@@ -478,7 +495,7 @@ test('CLI de bout en bout : doublons fermés, issues de tiers et PR jamais touch
         [duplicate.state, duplicate.state_reason, duplicate.comments],
         [
             'closed',
-            'not_planned',
+            'duplicate',
             [
                 'Doublon de #4 : une seule issue de suivi par étiquette « suivi:nginx-digest ».',
             ],
@@ -493,6 +510,58 @@ test('CLI de bout en bout : doublons fermés, issues de tiers et PR jamais touch
             state.issues.find((i) => i.number === number).state,
             'open'
         );
+});
+
+// GitHub ignore la casse des étiquettes (B R2) : une étiquette existante sous
+// une autre casse désigne la même issue ; aucune issue de plus.
+test('CLI de bout en bout : étiquette sous une autre casse, reprise sans doublon', async (t) => {
+    const { state, run, seed } = fakeGithub(t);
+    state.labels.add('Suivi:Nginx-Digest');
+    let result = await run({ code: '1', since: '40' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'suivi nginx : créer une issue\n');
+    assert.deepEqual(state.issues[0].labels, [{ name: 'Suivi:Nginx-Digest' }]);
+    result = await run({ code: '1', since: '41' });
+    assert.equal(result.stdout, 'suivi nginx : actualiser #1\n');
+    // Issue existante portant l'étiquette dans une autre casse : reprise.
+    seed(5, 'open', { labels: [{ name: 'SUIVI:NGINX-DIGEST' }] });
+    result = await run({ code: '0' });
+    assert.equal(
+        result.stdout,
+        'suivi nginx : fermer #1 (résolue)\nsuivi nginx : fermer #5 (résolue)\n'
+    );
+    assert.equal(state.issues.length, 2);
+});
+
+// Création atomique (A2) : l'étiquette part dans la requête de création. Si
+// l'API l'ignore (droit insuffisant), l'issue créée est refermée aussitôt :
+// aucune issue sans étiquette ne reste ouverte, chaque run reste rouge.
+test('CLI de bout en bout : étiquette ignorée par l’API, issue refermée, aucune ouverte', async (t) => {
+    const { state, run } = fakeGithub(t);
+    state.dropLabels = true;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        const result = await run({ code: '1', since: '40' });
+        assert.equal(result.status, 1);
+        assert.equal(
+            result.stderr,
+            `✖ suivi : l'issue créée #${attempt} ne portait pas l'étiquette « suivi:nginx-digest » : refermée aussitôt (le suivi ne la retrouverait pas)\n`
+        );
+        const body = JSON.parse(
+            state.requests.find(
+                ({ method, path }) =>
+                    method === 'POST' && path === '/repos/proprio/depot/issues'
+            ).body
+        );
+        assert.deepEqual(body.labels, [NGINX_FOLLOWUP_LABEL]);
+    }
+    assert.deepEqual(
+        state.issues.map((i) => [i.number, i.state, i.state_reason]),
+        [
+            [1, 'closed', 'not_planned'],
+            [2, 'closed', 'not_planned'],
+            [3, 'closed', 'not_planned'],
+        ]
+    );
 });
 
 test('CLI de bout en bout : erreurs fermées, jeton jamais affiché, données jamais exécutées', async (t) => {

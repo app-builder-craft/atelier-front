@@ -9,10 +9,13 @@
 // Identité d'une issue de suivi : auteur `github-actions[bot]` (le jeton
 // natif du job ; un compte humain ne peut pas porter `[` dans son nom) ET
 // étiquette du suivi. Une issue d'un tiers, une issue sans l'étiquette et une
-// PR (l'API des issues rend aussi les PR) ne sont jamais reprises. Le titre
-// n'entre pas dans l'identité : il est actualisé comme le corps. L'étiquette
-// est donc PROPRE à un suivi : deux suivis qui la partageraient
-// s'adopteraient l'un l'autre.
+// PR (l'API des issues rend aussi les PR) ne sont jamais reprises. L'étiquette
+// est comparée sans la casse, comme le fait GitHub (`/labels/BUG` rend `bug`).
+// Le titre n'entre pas dans l'identité : il est actualisé comme le corps.
+// L'étiquette est donc PROPRE à un suivi : deux suivis qui la partageraient
+// s'adopteraient l'un l'autre. Seul un compte au moins « triage » peut poser
+// cette étiquette sur l'issue d'un autre : c'est le seul moyen d'en faire
+// adopter une par le suivi.
 //
 // Trois pièces, sans dépendance (le job n'installe rien) :
 //   - planIssueFollowup : planificateur PUR, issues existantes + intention →
@@ -68,9 +71,13 @@ function assertNumber(number) {
         fail('numéro d’issue invalide');
 }
 
+// GitHub ignore la casse des étiquettes ; `label` est déjà en minuscules.
 const hasLabel = (issue, label) =>
-    Array.isArray(issue.labels) &&
-    issue.labels.some((item) => item?.name === label);
+    Array.isArray(issue?.labels) &&
+    issue.labels.some(
+        (item) =>
+            typeof item?.name === 'string' && item.name.toLowerCase() === label
+    );
 
 function readIssues(issues) {
     if (!Array.isArray(issues)) fail('liste d’issues illisible');
@@ -276,9 +283,13 @@ export function createGithubIssuesClient({
 }
 
 // Applique un plan, dans son ordre ; s'arrête à la première erreur (le run
-// suivant repart de l'état réel). Une issue créée doit porter l'étiquette :
-// sans elle (droit insuffisant, étiquette ignorée par l'API), elle ne serait
-// jamais retrouvée et chaque run en créerait une autre.
+// suivant repart de l'état réel). Création ATOMIQUE : l'issue est créée avec
+// son étiquette dans la même requête. Si l'API rend une issue sans
+// l'étiquette (droit insuffisant : « silently dropped », doc « Create an
+// issue »), le suivi ne la retrouverait jamais : elle est refermée aussitôt
+// (`not_planned`, avec un commentaire), puis le run échoue pour le signaler.
+// Aucune issue sans étiquette ne reste ouverte ; tant que le droit manque,
+// chaque run rouge recrée et referme une issue, et reste rouge.
 export async function applyIssueFollowup(
     client,
     plan,
@@ -301,13 +312,21 @@ export async function applyIssueFollowup(
                 labels: [label],
                 assignees,
             });
-            if (
-                !Number.isSafeInteger(created?.number) ||
-                !hasLabel(created, label)
-            )
-                fail(
-                    `l'issue créée ne porte pas l'étiquette « ${label} » : elle ne serait jamais retrouvée`
+            if (!Number.isSafeInteger(created?.number) || created.number < 1)
+                fail('issue créée illisible');
+            if (!hasLabel(created, label)) {
+                await client.commentIssue(
+                    created.number,
+                    `Créée sans l'étiquette « ${label} » : le suivi ne la retrouverait pas. Refermée aussitôt.`
                 );
+                await client.updateIssue(created.number, {
+                    state: 'closed',
+                    state_reason: 'not_planned',
+                });
+                fail(
+                    `l'issue créée #${created.number} ne portait pas l'étiquette « ${label} » : refermée aussitôt (le suivi ne la retrouverait pas)`
+                );
+            }
         } else if (step.action === 'update') {
             await client.updateIssue(step.number, {
                 title: step.title,
@@ -320,7 +339,7 @@ export async function applyIssueFollowup(
             await client.updateIssue(step.number, {
                 state: 'closed',
                 state_reason:
-                    step.reason === 'duplicate' ? 'not_planned' : 'completed',
+                    step.reason === 'duplicate' ? 'duplicate' : 'completed',
             });
         } else fail('action inconnue');
     }

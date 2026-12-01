@@ -97,7 +97,7 @@ test('planificateur : une issue de tiers, sans étiquette ou une PR n’est jama
         issue(3, 'open', { user: null }),
         issue(4, 'open', { labels: [] }),
         issue(5, 'open', { labels: [{ name: 'suivi:autre' }] }),
-        issue(6, 'open', { labels: [{ name: 'Suivi:Essai' }] }),
+        issue(6, 'open', { labels: [{ name: 'suivi:essai2' }] }),
         issue(7, 'open', { labels: ['suivi:essai'] }),
         issue(8, 'open', { labels: undefined }),
         issue(9, 'open', { pull_request: { url: 'x' } }),
@@ -117,6 +117,21 @@ test('planificateur : une issue de tiers, sans étiquette ou une PR n’est jama
             comment: duplicateOf(20),
         },
     ]);
+});
+
+// GitHub ignore la casse des étiquettes (`/labels/BUG` rend `bug`) : la même
+// étiquette, écrite autrement, désigne la même issue de suivi.
+test('planificateur : l’étiquette est reconnue sans la casse, comme GitHub', () => {
+    for (const name of ['Suivi:Essai', 'SUIVI:ESSAI', 'suivi:essai'])
+        assert.deepEqual(
+            plan([issue(4, 'open', { body: 'ancien', labels: [{ name }] })]),
+            [{ action: 'update', number: 4, title: TITLE, body: BODY }],
+            name
+        );
+    assert.deepEqual(
+        plan([issue(4, 'closed', { labels: [{ name: 'Suivi:ESSAI' }] })]),
+        [{ action: 'reopen', number: 4 }]
+    );
 });
 
 test('planificateur : doublons, la plus ancienne ouverte est gardée, les autres fermées', () => {
@@ -550,12 +565,66 @@ test('exécution d’un plan : ordre des requêtes, étiquette exigée à la cr�
             `POST ${API}/issues`,
         ]
     );
-    // Étiquette ignorée par l'API : échec, sinon chaque run en recréerait une.
+    // L'étiquette part dans la MÊME requête que la création (corps exact
+    // vérifié par « requêtes exactes ») ; rendue sous une autre casse, elle est
+    // bien la nôtre.
+    fake = client([
+        { status: 200, body: {} },
+        {
+            status: 201,
+            body: issue(7, 'open', { labels: [{ name: 'SUIVI:Essai' }] }),
+        },
+    ]);
+    await applyIssueFollowup(
+        fake.client,
+        [{ action: 'create', title: TITLE, body: BODY }],
+        options
+    );
+    assert.equal(JSON.parse(fake.calls[1].init.body).labels[0], LABEL);
+    // Étiquette ignorée par l'API (droit insuffisant) : l'issue créée est
+    // REFERMÉE aussitôt, avec un commentaire, puis le run échoue. Aucune issue
+    // sans étiquette ne reste ouverte.
     for (const created of [
         issue(7, 'open', { labels: [] }),
         issue(7, 'open', { labels: [{ name: 'autre' }] }),
+        issue(7, 'open', { labels: undefined }),
+    ]) {
+        fake = client([
+            { status: 200, body: {} },
+            { status: 201, body: created },
+            { status: 201, body: {} },
+            { status: 200, body: {} },
+        ]);
+        await assert.rejects(
+            applyIssueFollowup(
+                fake.client,
+                [{ action: 'create', title: TITLE, body: BODY }],
+                options
+            ),
+            /^Error: suivi : l'issue créée #7 ne portait pas l'étiquette « suivi:essai » : refermée aussitôt \(le suivi ne la retrouverait pas\)$/
+        );
+        assert.deepEqual(fake.calls.slice(2).map(seen), [
+            {
+                method: 'POST',
+                url: `${API}/issues/7/comments`,
+                headers: JSON_HEADERS,
+                body: {
+                    body: "Créée sans l'étiquette « suivi:essai » : le suivi ne la retrouverait pas. Refermée aussitôt.",
+                },
+            },
+            {
+                method: 'PATCH',
+                url: `${API}/issues/7`,
+                headers: JSON_HEADERS,
+                body: { state: 'closed', state_reason: 'not_planned' },
+            },
+        ]);
+    }
+    // Réponse de création illisible : échec, sans autre requête.
+    for (const created of [
         { labels: [{ name: LABEL }] },
         null,
+        { number: 0 },
     ]) {
         fake = client([
             { status: 200, body: {} },
@@ -567,8 +636,9 @@ test('exécution d’un plan : ordre des requêtes, étiquette exigée à la cr�
                 [{ action: 'create', title: TITLE, body: BODY }],
                 options
             ),
-            /^Error: suivi : l'issue créée ne porte pas l'étiquette « suivi:essai » : elle ne serait jamais retrouvée$/
+            /^Error: suivi : issue créée illisible$/
         );
+        assert.equal(fake.calls.length, 2);
     }
     fake = client([
         { status: 200, body: {} },
@@ -611,7 +681,7 @@ test('exécution d’un plan : ordre des requêtes, étiquette exigée à la cr�
             method: 'PATCH',
             url: `${API}/issues/20`,
             headers: JSON_HEADERS,
-            body: { state: 'closed', state_reason: 'not_planned' },
+            body: { state: 'closed', state_reason: 'duplicate' },
         },
         {
             method: 'POST',
