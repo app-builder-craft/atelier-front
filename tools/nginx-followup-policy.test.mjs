@@ -21,6 +21,7 @@ import {
 } from './check-workflow-privileges.mjs';
 import {
     ciActionVersions,
+    exactShapeErrors,
     NGINX_CHECK_RUN,
     NGINX_FOLLOWUP_CONDITION,
     nginxFollowupContentErrors,
@@ -568,4 +569,63 @@ test('nginx : racine, déclencheurs, concurrency et job de contrôle exacts', ()
         moved.every((error) => error.startsWith(`${C}.steps[`)),
         moved.join('\n')
     );
+});
+
+// R3 de la validation de #52 : trois comparaisons dont la rigueur n'était
+// figée par aucun test (mutants V3, V6, V7).
+test("nginx : une action au préfixe voisin n'est pas une version de checkout (V3)", () => {
+    const ci = {
+        jobs: {
+            build: {
+                steps: [
+                    { uses: 'actions/checkout@v7' },
+                    { uses: 'actions/checkout-x@v1' },
+                    { uses: 'actions/setup-node@v6' },
+                ],
+            },
+        },
+    };
+    assert.deepEqual(ciActionVersions(ci), {
+        versions: {
+            'actions/checkout': 'actions/checkout@v7',
+            'actions/setup-node': 'actions/setup-node@v6',
+        },
+        errors: [],
+    });
+});
+
+test('nginx : les comparaisons de valeur sont strictes, sans coercition (V6)', () => {
+    const cases = [
+        ['', false],
+        [0, false],
+        [false, 0],
+        ['10', 10],
+        [10, '10'],
+        [null, undefined],
+        [undefined, null],
+    ];
+    for (const [actual, expected] of cases)
+        assert.deepEqual(
+            exactShapeErrors({ k: actual }, { k: expected }),
+            [
+                `k : ${show(expected) ?? 'rien'} attendu, trouvé ${show(actual) ?? 'rien'}`,
+            ],
+            `${show(actual)} contre ${show(expected)}`
+        );
+    assert.deepEqual(exactShapeErrors({ k: false }, { k: false }), []);
+});
+
+test("nginx : seules les clés propres comptent, pas celles d'Object.prototype (V7)", () => {
+    for (const key of ['constructor', 'toString', 'hasOwnProperty']) {
+        assert.deepEqual(
+            exactShapeErrors({ a: 1, [key]: 1 }, { a: 1 }),
+            [`racine : clé non admise « ${key} »`],
+            `clé en trop ${key}`
+        );
+        assert.deepEqual(
+            exactShapeErrors({}, { [key]: 1 }),
+            [`racine : clé manquante « ${key} »`],
+            `clé manquante ${key}`
+        );
+    }
 });
