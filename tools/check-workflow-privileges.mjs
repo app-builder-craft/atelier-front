@@ -543,13 +543,13 @@ export function nginxFollowupErrors(workflow) {
     ).map((error) => `${NGINX_FRESHNESS_WORKFLOW} : ${error}`);
 }
 
+export const QUALIFICATION_CONDITION =
+    "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'qualification'";
+
 // Le calcul « dernière version » ne tourne jamais sur une PR : la CI de l'outil
 // est hermétique (job `fixtures`, journaux réels sauvés).
 export const PLAN_CONDITION =
     "github.event_name != 'pull_request' && inputs.mode != 'qualification'";
-
-export const QUALIFICATION_CONDITION =
-    "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'qualification'";
 
 export function nxQualificationErrors(workflow) {
     const errors = [];
