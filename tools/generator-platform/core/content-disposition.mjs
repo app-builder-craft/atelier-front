@@ -12,8 +12,12 @@
 //   `filename`, admis s'il est en ASCII imprimable (RFC 6266 § 4.3 : seul
 //   l'ASCII est interopérable).
 // - Le nom garde son dernier segment (ni `/` ni `\`, RFC 6266 § 4.3), sans
-//   caractère de contrôle, ni vide, ni `.` ou `..`, de 255 caractères au
-//   plus ; sinon aucun nom (`null`), et l'appelant choisit le sien.
+//   caractère de contrôle (C0, U+007F, C1) ni contrôle bidirectionnel
+//   (U+061C, U+200E, U+200F, U+202A à U+202E, U+2066 à U+2069 : un RLO
+//   ferait lire `facture<RLO>gnp.exe` comme une image `.png`), ni vide, ni `.`
+//   ou `..`, de 255 caractères au plus ; sinon aucun nom (`null`), et
+//   l'appelant choisit le sien. Correction après le relecteur B de l'étape C
+//   (B-7) : C1 et contrôles bidirectionnels ajoutés.
 export function dispositionFileName(header = '') {
     const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
     const parameter = new RegExp(
@@ -62,7 +66,14 @@ export function dispositionFileName(header = '') {
         segment === '.' ||
         segment === '..' ||
         segment.length > 255 ||
-        [...segment].some((char) => char < ' ' || char === '\u007f')
+        [...segment].some(
+            (char) =>
+                char < ' ' ||
+                (char >= '\u007f' && char <= '\u009f') ||
+                '\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069'.includes(
+                    char
+                )
+        )
     )
         return null;
     return segment;

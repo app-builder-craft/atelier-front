@@ -100,7 +100,10 @@ test('chemin de route de session : littéraux canoniques et paramètres déclar�
         assert.equal(sessionRoutePath(path), null, path);
 });
 
-test('fournisseur du routeur Angular : liaison des paramètres seulement si une page en porte', () => {
+// Correction après le relecteur B (B-4) : aucune liaison des paramètres de
+// route aux entrées des composants (`withComponentInputBinding`), avec ou
+// sans page paramétrée ; la composition lit `ActivatedRoute.paramMap`.
+test('fournisseur du routeur Angular : le même, sans liaison des entrées, avec ou sans page paramétrée', () => {
     assert.deepEqual(angularRouterProvider(['/a', '/b']), {
         parameters: false,
         names: 'provideRouter',
@@ -108,8 +111,8 @@ test('fournisseur du routeur Angular : liaison des paramètres seulement si une 
     });
     assert.deepEqual(angularRouterProvider(['/a', '/a/:id']), {
         parameters: true,
-        names: 'provideRouter, withComponentInputBinding',
-        call: 'provideRouter(appRoutes, withComponentInputBinding())',
+        names: 'provideRouter',
+        call: 'provideRouter(appRoutes)',
     });
 });
 
@@ -392,12 +395,12 @@ test('L-10-3 : routes des coques ordonnées, liaison des paramètres en input', 
             externalWorkspace: false,
             prefix: FIXTURE_PREFIX,
         });
-        assert.match(
-            Object.entries(internal.files).find(([path]) =>
-                path.endsWith('src/app/app.config.ts')
-            )[1],
-            /withComponentInputBinding\(\)/
-        );
+        // B-4 : routeur d'avant, sans liaison des entrées.
+        const internalConfig = Object.entries(internal.files).find(([path]) =>
+            path.endsWith('src/app/app.config.ts')
+        )[1];
+        assert.match(internalConfig, /provideRouter\(appRoutes\)/);
+        assert.doesNotMatch(internalConfig, /withComponentInputBinding/);
         const output = await renderAngularPwaShell({
             design,
             experienceId: design.experiences[0].id,
@@ -424,7 +427,8 @@ test('L-10-3 : routes des coques ordonnées, liaison des paramètres en input', 
             parameterized,
             paths.join(' ')
         );
-        assert.match(config, /withComponentInputBinding\(\)/);
+        assert.match(config, /provideRouter\(appRoutes\)/);
+        assert.doesNotMatch(config, /withComponentInputBinding/);
         const spec = Object.entries(files).find(([path]) =>
             path.endsWith('session.navigation.spec.ts')
         )[1];
@@ -476,12 +480,11 @@ test('L-10-3 : routes des coques ordonnées, liaison des paramètres en input', 
             angularOrder.indexOf('notes/:noteId'),
         angularOrder.join(' ')
     );
-    assert.match(
-        Object.entries(angularFiles).find(([path]) =>
-            path.endsWith('src/app/app.config.ts')
-        )[1],
-        /withComponentInputBinding\(\)/
-    );
+    const angularConfig = Object.entries(angularFiles).find(([path]) =>
+        path.endsWith('src/app/app.config.ts')
+    )[1];
+    assert.match(angularConfig, /provideRouter\(appRoutes\)/);
+    assert.doesNotMatch(angularConfig, /withComponentInputBinding/);
     const reactRoutes = Object.entries({ ...react.files, ...react.seeds }).find(
         ([path]) => path.endsWith('app.routes.tsx')
     )[1];

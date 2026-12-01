@@ -28,8 +28,9 @@ texte est aussi du TypeScript strict, et rendue telle quelle
 (`Function.prototype.toString`) par la session et par la validation d'entrée de
 chaque client. Une valeur de paramètre de chemin est REFUSÉE (`invalid-input`,
 sans requête) si elle est vide, si elle vaut `.` ou `..`, si elle contient `/`,
-`\`, `%`, `;` ou un caractère de contrôle (U+0000 à U+001F, U+007F, dont la
-tabulation et le retour à la ligne), si elle n'est pas de l'UTF-16 bien formé
+`\`, `%`, `;` ou un caractère de contrôle (C0 : U+0000 à U+001F, dont la
+tabulation et le retour à la ligne ; U+007F ; C1 : U+0080 à U+009F, ajouté après
+le relecteur B de l'étape C), si elle n'est pas de l'UTF-16 bien formé
 (`encodeURIComponent` lève), ou si sa forme NFKC contient `/`, `\`, `%` ou `;`,
 ou vaut `.` ou `..` (`／`, `＼`, `％`, `；`, `．．`, `‥`). NFKC garde chaque
 `/`, `\`, `%`, `;` et `.` d'une valeur (mesuré sur tous les points de code) :
@@ -91,8 +92,13 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   entier non sûr rend une autre valeur (`…993` devient `…992`) ou `1e+21`, que
   R0 admettrait. Les paramètres de REQUÊTE entiers gardent la règle d'avant le
   lot 2 (`Number.isInteger`).
-- Une ressemblance que NFKC ne replie pas (`∕`, U+2215) est ADMISE et encodée :
-  la règle juge la forme NFKC, pas l'apparence.
+- **Ressemblances admises** : une ressemblance que NFKC ne replie pas est ADMISE
+  et encodée, la règle juge la forme NFKC, pas l'apparence : `∕` (U+2215) et `⁄`
+  (U+2044) pour `/`, `¥` (U+00A5) et `₩` (U+20A9), que le « best-fit » des pages
+  de code CP932 et CP949 convertit en `\` (mesuré par le relecteur B :
+  `..¥..¥admin`, `..₩..₩admin`, `..⁄x` sont admises). La requête reste dans
+  l'origine de l'API ; seul un serveur qui appliquerait un « best-fit » au
+  chemin DÉCODÉ y verrait `..\..\admin`.
 - **A4** : une opération PUBLIQUE dont le chemin instancie un gabarit protégé
   (`GET /instruments/public` sous `GET /instruments/{instrument_id}`) reçoit le
   jeton si l'appel est écrit à la main. Un client généré est sûr : il porte
@@ -112,8 +118,15 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   publication est acceptée.
 - Trous conditionnels côté serveur, supposés et non exécutés : un serveur qui
   décode deux fois, ou qui applique NFKC ou un « best-fit » ; le relais transmet
-  la forme décodée d'un `proxy_pass` avec URI. R0 refuse `%` et `;` pour les
-  fermer.
+  la forme décodée d'un `proxy_pass` avec URI. R0 ferme le double décodage (`%`
+  refusé) et NFKC (forme NFKC jugée) ; elle NE ferme PAS le « best-fit »
+  (ressemblances admises, voir plus haut). Correction après le relecteur B de
+  l'étape C : cette ADR laissait croire l'inverse.
+- **Paramètre matriciel d'une page** (relecteur B, analyse de l'URL exécutée,
+  fusion lue dans le routeur Angular) : `/orders/42;order_id=43` montre `42`
+  dans l'URL mais la composition lit `43` (`paramMap`). R0 juge toujours la
+  valeur lue (`;order_id=%2E%2E` donne `..`, refusée) : aucun contournement de
+  R0, mais l'identifiant chargé peut différer de celui qu'on lit dans l'URL.
 
 ## Écartés
 

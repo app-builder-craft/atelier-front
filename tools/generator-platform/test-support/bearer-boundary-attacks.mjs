@@ -286,6 +286,25 @@ export const REFUSED_VALUES = Object.freeze([
     '；',
     '\u037e',
     '\u2100',
+    // Correction après le relecteur B (B-6) : contrôles C1 refusés, comme
+    // C0 et U+007F.
+    '\u0080',
+    '\u0085',
+    '\u009b',
+    '\u009f',
+    'a\u0085b',
+]);
+
+// Limite écrite (ADR 0108, correction B-6) : ressemblances que NFKC ne replie
+// pas, ADMISES et encodées (`¥` et `₩`, barres inverses d'un « best-fit »
+// CP932 et CP949 ; `⁄` U+2044 et `∕` U+2215, barres obliques). Borne : NBSP
+// (U+00A0, premier point après C1), admise.
+export const BEST_FIT_ADMITTED = Object.freeze([
+    '..¥..¥admin',
+    '..₩..₩admin',
+    '..⁄x',
+    '..∕..∕admin',
+    'a\u00a0b',
 ]);
 
 // Valeurs nommées de la preuve croisée de B, puis tirage à graine fixe
@@ -317,6 +336,9 @@ export const NAMED_VALUES = Object.freeze([
     '~u',
     '0',
     '1e+21',
+    '\u0085',
+    'a\u009bb',
+    '..¥..¥admin',
 ]);
 const ALPHABET = [
     ...Array.from({ length: 128 }, (_, index) => String.fromCharCode(index)),

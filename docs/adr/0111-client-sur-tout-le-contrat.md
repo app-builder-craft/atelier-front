@@ -82,7 +82,8 @@ contrat − refus nommés.
 
 ## Limites (écrites, non construites)
 
-- **React** : le socle React vient au commit 12, avec la même zone.
+- **React** : le socle React vient au commit 12 de l'index V3.9 de la conception
+  (étape D du lot 2), avec la même zone.
 - **Appli sans session** : aucun client ; les lectures et commandes extérieures
   se lient aux points d'accès de la session.
 - **Contrats `reference`** : hors client.
@@ -92,6 +93,22 @@ contrat − refus nommés.
   et le plan d'`update-app` le montre quand il change.
 - **Poids** : une commande rend jusqu'à vingt-six fichiers (modèles de ses
   réponses d'erreur compris) ; le socle grandit avec le contrat.
+- **Motifs du contrat (commandes, L-7-3 du lot 2)** : un `pattern` du contrat
+  sur un champ du corps d'une commande est refusé (`AR_GRAPH_BODY`), sur un
+  paramètre d'une commande aussi (`AR_GRAPH_PARAMETER`), sur un paramètre de
+  CHEMIN d'une lecture aussi (`LIST_QUERY_EXTERNAL_PATH_PARAMETER`) ; la
+  commande ou la lecture sort alors du client par un refus nommé. Les lectures,
+  elles, exécutent déjà le motif d'un paramètre de REQUÊTE (`new RegExp`, avant
+  le lot 2) : la politique des motifs n'est pas la même selon le verbe et
+  l'emplacement. Une politique unique pour tous les verbes reste à décider.
+- **Corps facultatif (commandes, L-7-5 du lot 2)** : un corps déclaré
+  `required: false` est refusé (`AR_GRAPH_BODY`) ; « sans corps » reste admis.
+  L'adaptateur OpenAPI lit l'absence de `requestBody.required` comme `false`
+  (défaut d'OpenAPI 3.x) : toute commande importée d'un OpenAPI qui n'écrit pas
+  `required: true` sort du client par ce refus nommé.
+- Ces deux limites bornent fortement le client sur un contrat réel (motifs
+  courants : téléphones, codes ; `required` souvent omis) : **à mesurer sur le
+  contrat de la première appli réelle avant le lot 4**.
 
 ## Preuves
 

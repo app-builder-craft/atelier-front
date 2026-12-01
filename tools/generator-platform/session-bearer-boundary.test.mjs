@@ -32,6 +32,7 @@ import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixt
 import {
     API_BASE,
     ATTACKS,
+    BEST_FIT_ADMITTED,
     DOCUMENT_URL,
     drawnValues,
     ENDPOINTS,
@@ -174,6 +175,14 @@ test('R0 : une seule règle, rendue telle quelle dans la session et la validatio
     // Les autres valeurs encodées que B mesurait admises restent admises.
     for (const value of ['...', '~u', '0', '1e+21', 'é', ' ', '#', '?', "a'b"])
         assert.equal(session.pathParameterValueAdmitted(value), true, value);
+    // Limite écrite (ADR 0108, B-6) : ressemblances que NFKC ne replie pas,
+    // admises et encodées ; elles ne sortent jamais de l'origine.
+    for (const value of BEST_FIT_ADMITTED)
+        for (const rule of [
+            pathParameterValueAdmitted,
+            session.pathParameterValueAdmitted,
+        ])
+            assert.equal(rule(value), true, `limite best-fit ${value}`);
 });
 
 test('jeu d’attaques de B : aucune fuite, exactement les requêtes attendues reçoivent le Bearer', () => {

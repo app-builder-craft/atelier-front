@@ -177,18 +177,14 @@ export const designRouteErrors = (design) => [
     ...parameterizedTargetErrors(design),
 ];
 
-// Coque Angular : une page paramétrée reçoit ses paramètres de route en
-// `input()` (`withComponentInputBinding`) ; sans page paramétrée, le
-// fournisseur reste celui d'avant, à l'octet.
-export const angularRouterProvider = (paths) =>
-    paths.some((path) => routeParameters(path).length > 0)
-        ? {
-              parameters: true,
-              names: 'provideRouter, withComponentInputBinding',
-              call: 'provideRouter(appRoutes, withComponentInputBinding())',
-          }
-        : {
-              parameters: false,
-              names: 'provideRouter',
-              call: 'provideRouter(appRoutes)',
-          };
+// Coque Angular : le fournisseur du routeur est celui d'avant, à l'octet,
+// avec ou sans page paramétrée ; `parameters` dit si une route en porte.
+// Correction après le relecteur B de l'étape C (B-4) :
+// `withComponentInputBinding()` n'est plus activé. Aucune page ne reçoit de
+// paramètre en `input()` (la composition lit `ActivatedRoute.paramMap`), et
+// l'option rendait toute entrée d'un composant routé réglable par `?nom=`.
+export const angularRouterProvider = (paths) => ({
+    parameters: paths.some((path) => routeParameters(path).length > 0),
+    names: 'provideRouter',
+    call: 'provideRouter(appRoutes)',
+});

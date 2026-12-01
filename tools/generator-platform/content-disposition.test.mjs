@@ -71,6 +71,52 @@ test('chemin retiré ; nom vide, point, contrôle ou trop long : aucun nom', () 
         assert.equal(dispositionFileName(header), expected, header);
 });
 
+// Correction après le relecteur B de l'étape C (B-7) : un nom qui porte un
+// contrôle C1 ou un contrôle bidirectionnel n'est pas exploitable (`null`,
+// l'appelant prend l'identifiant de la lecture). Limites ÉPINGLÉES (ADR
+// 0109) : noms réservés de Windows, double extension et extension sans lien
+// avec le type de média restent admis ; le navigateur en corrige une part.
+test('B-7 : contrôle C1 ou bidirectionnel, aucun nom ; noms réservés et extensions admis (limites)', () => {
+    for (const encoded of [
+        '%C2%80',
+        '%C2%85',
+        '%C2%9F',
+        '%D8%9C',
+        '%E2%80%8E',
+        '%E2%80%8F',
+        '%E2%80%AA',
+        '%E2%80%AB',
+        '%E2%80%AC',
+        '%E2%80%AD',
+        '%E2%80%AE',
+        '%E2%81%A6',
+        '%E2%81%A7',
+        '%E2%81%A8',
+        '%E2%81%A9',
+    ])
+        assert.equal(
+            dispositionFileName(
+                `attachment; filename*=UTF-8''facture${encoded}gnp.exe`
+            ),
+            null,
+            encoded
+        );
+    for (const [header, expected] of [
+        // Bornes : U+00A0 (après C1), U+200D (liant d'un émoji), U+2065.
+        ["attachment; filename*=UTF-8''a%C2%A0b.pdf", 'a\u00a0b.pdf'],
+        [
+            "attachment; filename*=UTF-8''%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9.png",
+            '\u{1f468}\u200d\u{1f469}.png',
+        ],
+        ["attachment; filename*=UTF-8''a%E2%81%A5b.pdf", 'a\u2065b.pdf'],
+        ['attachment; filename="CON"', 'CON'],
+        ['attachment; filename="releve.png.exe"', 'releve.png.exe'],
+        ['attachment; filename="page.html"', 'page.html'],
+        ['attachment; filename="raccourci.lnk"', 'raccourci.lnk'],
+    ])
+        assert.equal(dispositionFileName(header), expected, header);
+});
+
 test('en-tête mal formé ou ambigu : aucun nom', () => {
     for (const header of [
         '',

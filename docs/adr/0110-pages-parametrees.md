@@ -40,9 +40,13 @@ sans page paramétrée garde donc ses routes à l'octet.
 
 ### 3. Coques
 
-- Angular (avec ou sans session) : route `a/:nom`, routes rangées, et
-  `withComponentInputBinding()` seulement si une page porte un paramètre : la
-  page reçoit son paramètre en `input()`.
+- Angular (avec ou sans session) : route `a/:nom` et routes rangées ; le
+  fournisseur du routeur reste `provideRouter(appRoutes)`. La composition lit la
+  valeur par `ActivatedRoute.paramMap` (§ 4). Écart écrit à la conception (lot
+  2, v1 § 4.5 : « `withComponentInputBinding()`, la page recevant `input()` ») :
+  aucune page ne reçoit son paramètre en `input()` à cette étape, et l'option
+  rendait toute entrée d'un composant routé réglable par `?nom=` dans l'URL
+  (relecteur B de l'étape C) ; elle n'est donc pas activée.
 - React : chemin canonique et même rang (react-router classe aussi ses routes) ;
   la page lit `useParams()`.
 - Une page paramétrée n'est jamais une cible sans valeur : page d'entrée, de

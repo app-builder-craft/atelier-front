@@ -71,8 +71,12 @@ n'existait dans le générateur.
   EN ENTIER (RFC 6266) : un paramètre mal formé ou répété rend l'en-tête
   inexploitable ; `filename*` en UTF-8 (RFC 8187) prime, sinon `filename` en
   ASCII imprimable ; le nom garde son dernier segment, sans caractère de
-  contrôle, ni vide, ni `.` ou `..`, de 255 caractères au plus. Sinon `fileName`
-  vaut `null`.
+  contrôle (C0, U+007F, C1) ni contrôle bidirectionnel (U+061C, U+200E, U+200F,
+  U+202A à U+202E, U+2066 à U+2069), ni vide, ni `.` ou `..`, de 255 caractères
+  au plus. Sinon `fileName` vaut `null`. Un tel caractère RETIRE le nom entier,
+  il n'est pas ôté du nom : le nom proposé est celui du serveur, ou aucun (C1 et
+  contrôles bidirectionnels ajoutés après le relecteur B de l'étape C : un RLO
+  faisait lire un `.exe` comme un `.png`).
 
 ### 4. Enregistrement par le socle
 
@@ -118,7 +122,18 @@ l'utilisateur ; une page qui le déclare en chargement est refusée, nommée
   JSON ou vide).
 - **Nom** : un `filename` non ASCII est ignoré (seul `filename*` porte un nom
   non ASCII) ; sans nom exploitable, le fichier prend l'identifiant de la
-  lecture, sans extension.
+  lecture, sans extension. Un nom en écriture de droite à gauche qui porte une
+  marque de direction (U+200E, U+200F) prend donc lui aussi l'identifiant.
+- **Noms réservés et extensions** (relecteur B de l'étape C, mesuré sous
+  Chromium 156 seulement ; Firefox et Safari non mesurés) : la règle du nom ne
+  juge ni les noms réservés de Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1` à
+  `COM9`, `LPT1` à `LPT9`), ni une double extension (`releve.png.exe`), ni une
+  extension sans lien avec le type de média du contrat (`.html`, `.svg`, `.lnk`)
+  : un fichier déposé par un autre utilisateur sous un tel nom est proposé sous
+  ce nom si le serveur le relaie. Chromium enregistre `CON`, `releve.png.exe`,
+  `raccourci.lnk`, `page.html` et `image.svg` tels quels ; il corrige le point
+  de tête et le point final. Aucun nom ne sort du dossier de téléchargement
+  (`..／..／etc／passwd` devient `／..／etc／passwd`).
 
 ## Preuves
 

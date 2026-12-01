@@ -5,7 +5,7 @@
 // dépendances de l'atelier liées : socle `typecheck` (ngc strict), `lint` et
 // `test` (dont la spec de contrat de la composition : fiche, valeur de route
 // refusée → `not-found` sans requête), coque `lint` et `build` de production
-// (routes ordonnées, `withComponentInputBinding`).
+// (routes ordonnées ; sans `withComponentInputBinding`, B-4).
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

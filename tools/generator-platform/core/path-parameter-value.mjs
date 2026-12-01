@@ -16,18 +16,24 @@
 //   correspondance segment par segment.
 
 // R0. Refusée : la valeur vide ; une valeur qui contient un caractère de
-// contrôle (U+0000 à U+001F, U+007F, dont la tabulation et le retour à la
-// ligne) ; une valeur qui n'est pas de l'UTF-16 bien formé
+// contrôle (C0 : U+0000 à U+001F, dont la tabulation et le retour à la
+// ligne ; U+007F ; C1 : U+0080 à U+009F, correction après le relecteur B,
+// B-6) ; une valeur qui n'est pas de l'UTF-16 bien formé
 // (`encodeURIComponent` lève) ; une valeur dont la forme brute OU la forme
 // NFKC contient `/`, `\`, `%` ou `;`, ou dont la forme NFKC vaut `.` ou `..`.
 // NFKC garde chaque `/`, `\`, `%`, `;` et `.` d'une valeur (aucune
 // composition ne les absorbe, mesuré sur tous les points de code) : juger la
 // forme NFKC juge donc aussi la forme brute, et refuse les ressemblances
 // (`／`, `＼`, `％`, `；`, `．．`, `‥`). Toute autre valeur est admise, puis
-// ENCODÉE par `encodeURIComponent`.
+// ENCODÉE par `encodeURIComponent` ; une ressemblance que NFKC ne replie pas
+// (`∕`, `⁄`, `¥`, `₩`) est donc admise (limite écrite, ADR 0108).
 export function pathParameterValueAdmitted(value = '') {
     if (value === '') return false;
-    if ([...value].some((char) => char < ' ' || char === '\u007f'))
+    if (
+        [...value].some(
+            (char) => char < ' ' || (char >= '\u007f' && char <= '\u009f')
+        )
+    )
         return false;
     try {
         encodeURIComponent(value);
