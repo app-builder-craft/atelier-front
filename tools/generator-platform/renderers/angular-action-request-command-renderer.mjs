@@ -192,11 +192,20 @@ ${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQue
 // rendue depuis core/path-parameter-value.mjs. Une valeur refusée est
 // `invalid-input`, sans requête : jamais `..` vers la base, ni une valeur vide
 // vers la collection. Sans paramètre de chemin, la forme du commit 7 reste.
+// Un paramètre de chemin ENTIER est en plus un entier SÛR (correction A-3,
+// B-1) : au-delà de 2^53 - 1, `String` rend une autre valeur, ou `1e+21`.
 function renderCommandValidation(action) {
     const inputName = `${pascalCase(action.id)}Input`;
     const path = (action.transport.parameters ?? []).filter(
         (parameter) => parameter.in === 'path'
     );
+    const integers = path
+        .filter((parameter) => parameter.type?.name === 'integer')
+        .map(
+            (parameter) =>
+                `    if (!Number.isSafeInteger(validated[${property(parameter.source_field)}])) throw new ActionRequestFailure(diagnostic('invalid-input', 0));\n`
+        )
+        .join('');
     if (!path.length)
         return `import type { ${inputName} } from './models';
 import { newBudget } from './response-runtime';
@@ -217,10 +226,10 @@ ${PATH_PARAMETER_VALUE_SOURCE}
 
 // Entrée validée par les décodeurs bornés du graphe : types, nuls,
 // facultatifs, énumérations, contraintes du contrat ; clé inconnue refusée.
-// Chaque paramètre de chemin passe ensuite la règle R0.
+// Chaque paramètre de chemin passe ensuite la règle R0${integers ? ' ; un entier de chemin est un entier sûr' : ''}.
 export function validate${inputName}(input: unknown): ${inputName} {
     const validated = decodeModel${inputName}(input, newBudget());
-    for (const value of [${path.map((parameter) => `validated[${property(parameter.source_field)}]`).join(', ')}])
+${integers}    for (const value of [${path.map((parameter) => `validated[${property(parameter.source_field)}]`).join(', ')}])
         if (!pathParameterValueAdmitted(String(value))) throw new ActionRequestFailure(diagnostic('invalid-input', 0));
     return validated;
 }

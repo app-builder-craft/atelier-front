@@ -2,7 +2,7 @@
 // L-10-4) : lecture initiale d'une page liée à ses paramètres de ROUTE, dans
 // la composition extérieure. La composition lit `ActivatedRoute.paramMap`,
 // convertit chaque valeur par le type du paramètre (entier : forme décimale
-// stricte), puis la fait juger par la validation RENDUE de la lecture
+// stricte et entier sûr), puis la fait juger par la validation RENDUE de la lecture
 // elle-même (`requestPath` exportée par sa source : type, contraintes du
 // contrat, règle R0 de l'ADR 0108). Refusée : le nœud vaut `not-found` et
 // AUCUNE requête ne part ; admise : `load(entrée)`, une nouvelle valeur
@@ -27,11 +27,17 @@ function assertRouteBindings(node) {
             );
 }
 
-const ROUTE_VALUE = `// Valeur de route convertie par le type du paramètre ; jugée ensuite par la
-// lecture qui la consomme.
+// Correction après les relecteurs A et B (A-2, B-1) : un entier n'est
+// converti que s'il est SÛR (`Number.isSafeInteger`). Au-delà de 2^53 - 1,
+// `Number` perd la valeur (`9007199254740993` → `…992`, une AUTRE fiche) ;
+// la valeur reste alors un texte, que la lecture refuse : `not-found`.
+const ROUTE_VALUE = `// Valeur de route convertie par le type du paramètre (entier : forme
+// décimale stricte et entier sûr) ; jugée ensuite par la lecture qui la
+// consomme.
 function routeValue(value: string | null, type: string): string | number | null {
-    if (value === null || type !== 'integer') return value;
-    return /^(?:0|-?[1-9][0-9]*)$/.test(value) ? Number(value) : value;
+    if (value === null || type !== 'integer' || !/^(?:0|-?[1-9][0-9]*)$/.test(value)) return value;
+    const integer = Number(value);
+    return Number.isSafeInteger(integer) ? integer : value;
 }
 `;
 

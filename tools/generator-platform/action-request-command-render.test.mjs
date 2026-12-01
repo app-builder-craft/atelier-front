@@ -6,6 +6,7 @@
 // prouvés par `action-request-command-native.test.mjs`, la source Angular par
 // la spec de pile `action-request-command.spec.ts`.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
@@ -17,9 +18,22 @@ import {
     entityCommandContract,
     entityCommandDefinitions,
 } from './test-support/session-command-fixture.mjs';
+import { bytesOf } from './test-support/session-fixture-contract.mjs';
 
-function compiled(domain) {
-    const backend = entityCommandContract(domain);
+// `edit` retouche une copie du contrat (empreinte recalculée).
+function compiled(domain, edit = undefined) {
+    let backend = entityCommandContract(domain);
+    if (edit) {
+        const contract = structuredClone(backend.contract);
+        edit(contract);
+        const document = bytesOf(contract);
+        backend = {
+            ...backend,
+            contract,
+            document,
+            sha256: createHash('sha256').update(document).digest('hex'),
+        };
+    }
     const definitions = entityCommandDefinitions(backend, domain);
     return Object.fromEntries(
         COMMAND_ROLES.map((role) => [
@@ -80,6 +94,70 @@ test('L-7-2 : adresse encodée segment par segment, requête sans facultatif abs
             {}
         );
     }
+});
+
+// Correction après les relecteurs A et B (A-3, B-1) : un paramètre de chemin
+// ENTIER d'une commande est un entier SÛR, sinon `invalid-input` sans
+// adresse. Le contrat est retouché SANS borne sur cet entier : seule la règle
+// de l'entier sûr juge (`0` et `-7` admis).
+const unboundedPathIntegers = (contract) => {
+    for (const operation of contract.operations)
+        for (const parameter of operation.request.parameters ?? [])
+            if (parameter.in === 'path' && parameter.type?.name === 'integer')
+                delete parameter.constraints;
+};
+
+test('A-3, B-1 : un paramètre de chemin entier est un entier sûr, sinon invalid-input sans adresse', async (t) => {
+    let seen = 0;
+    for (const domain of SESSION_FIXTURE_DOMAINS)
+        for (const [role, model] of Object.entries(
+            compiled(domain, unboundedPathIntegers)
+        )) {
+            const [action] = model.actions;
+            const [integer] = (action.transport.parameters ?? []).filter(
+                (parameter) =>
+                    parameter.in === 'path' && parameter.type.name === 'integer'
+            );
+            if (!integer) continue;
+            seen++;
+            assert.equal(integer.constraints, undefined, `${domain} ${role}`);
+            const { base, request, validation } = await loadRendered(t, model);
+            const validate = validation[`validate${base}Input`];
+            const at = (value) => ({
+                ...sampleCommandInput(model),
+                [integer.source_field]: value,
+            });
+            for (const value of [
+                42,
+                0,
+                -7,
+                Number.MAX_SAFE_INTEGER,
+                -Number.MAX_SAFE_INTEGER,
+            ])
+                assert.equal(
+                    request[`build${base}Path`](validate(at(value))),
+                    action.transport.path.replace(
+                        `{${integer.name}}`,
+                        String(value)
+                    ),
+                    `${domain} ${role} : ${value} admis`
+                );
+            for (const value of [
+                2 ** 53,
+                Number('9007199254740993'),
+                1e21,
+                -(2 ** 53),
+            ])
+                assert.throws(
+                    () => validate(at(value)),
+                    (error) =>
+                        error?.name === 'ActionRequestFailure' &&
+                        error.diagnostic.kind === 'invalid-input',
+                    `${domain} ${role} : entier non sûr ${value} refusé`
+                );
+        }
+    // Les trois commandes d'equipment-hire à `{rental_ref}` entier.
+    assert.equal(seen, 3);
 });
 
 test('L-7-3 : corps typé aux noms du fil, facultatif absent omis', async (t) => {

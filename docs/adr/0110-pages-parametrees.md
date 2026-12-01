@@ -54,12 +54,14 @@ sans page paramétrée garde donc ses routes à l'octet.
 Une liaison de lecture `source_kind: route` vise un paramètre DÉCLARÉ de la
 page, de même type que le paramètre de CHEMIN de l'opération (sinon
 `APP_PAGE_PARAMETER`). La composition extérieure lit `ActivatedRoute.paramMap`,
-convertit la valeur (entier : forme décimale stricte), puis la fait juger par
-`requestPath`, la validation RENDUE de la lecture elle-même, exportée par sa
-source au profil extérieur : type, contraintes du contrat et règle R0. Refusée,
-le nœud vaut `not-found` et AUCUNE requête ne part ; admise, la lecture est
-chargée, et une nouvelle valeur de route remplace l'appel en cours. Toute autre
-liaison d'une lecture initiale reste refusée (`PAGE_ROUTE_BINDING`).
+convertit la valeur (entier : forme décimale stricte ET entier sûr,
+`Number.isSafeInteger` ; au-delà de 2^53 − 1 la valeur reste un texte), puis la
+fait juger par `requestPath`, la validation RENDUE de la lecture elle-même,
+exportée par sa source au profil extérieur : type (un entier de chemin est un
+entier sûr), contraintes du contrat et règle R0. Refusée, le nœud vaut
+`not-found` et AUCUNE requête ne part ; admise, la lecture est chargée, et une
+nouvelle valeur de route remplace l'appel en cours. Toute autre liaison d'une
+lecture initiale reste refusée (`PAGE_ROUTE_BINDING`).
 
 ### 5. Fiche sur une page
 
@@ -80,8 +82,12 @@ dépassait la profondeur d'instanciation de TypeScript).
   compare le MOTIF déclaré (`/a/:id`) aux chemins autorisés qu'elle reçoit.
 - **Navigation déclarée** : une action `navigate` vers une page paramétrée ne
   porte pas de valeur ; le code de la page construit l'adresse concrète.
-- **Entier** : une valeur au-delà de 2^53 perd sa précision avant d'être jugée
-  par les bornes du contrat.
+- **Entier** : un entier de route ou de chemin au-delà de 2^53 − 1 (en valeur
+  absolue) est REFUSÉ : `not-found` sans requête pour une page, `invalid-input`
+  sans requête pour une lecture ou une commande. Sans cette règle, `Number`
+  perdait la valeur (`/orders/9007199254740993` chargeait la fiche `…992`, et
+  `1e21` donnait l'adresse `1e%2B21` ; relecteurs A et B de l'étape C). Un
+  identifiant de 64 bits doit donc être typé `string` au contrat.
 - **Page désignée par pointeurs** (commit 8) : pas liable à une page.
 
 ## Preuves

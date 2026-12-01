@@ -10,6 +10,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import ts from 'typescript';
+
 import {
     planExternalListQuery,
     publishExternalListQuery,
@@ -28,6 +30,7 @@ import {
     jsonReads,
     renderRouteReads,
 } from './renderers/angular-page-composition-route.mjs';
+import { renderTypedRequestPath } from './renderers/list-query-entity-renderer.mjs';
 import { hash } from './test-support/external-application-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
@@ -245,6 +248,126 @@ test('L-10-4 : liaison de lecture initiale autre que de route vers un chemin, re
             label
         );
     assert.equal(renderRouteReads([descriptor([])]).active, false);
+});
+
+// Correction après les relecteurs A et B (A-2, B-1 ; mutant B10-01) : valeur
+// de route ENTIÈRE, code RENDU exécuté (`routeValue` de la composition,
+// `requestPath` exportée par la lecture, TypeScript transpilé). Forme
+// décimale stricte et entier SÛR : sinon aucune requête (`not-found`), jamais
+// une AUTRE fiche ni une adresse forgée. Chaque couche est jugée seule.
+async function renderedIntegerRouteRead() {
+    const binding = {
+        input_field: 'itemId',
+        source: { kind: 'route', ref: 'itemId' },
+        target: { kind: 'backend-parameter', in: 'path', name: 'item_id' },
+        type: { kind: 'primitive', name: 'integer' },
+    };
+    const { helpers } = renderRouteReads([
+        {
+            node: {
+                id: 'record',
+                trigger: 'page-enter',
+                primitive_ref: { operation_id: 'op' },
+                input_bindings: [binding],
+            },
+            propertyName: 'record',
+            facadeAlias: 'RecordNodeFacade',
+            module: './queries/op/src',
+        },
+    ]);
+    const query = {
+        transport: {
+            path: '/items/{item_id}',
+            parameters: [
+                {
+                    in: 'path',
+                    name: 'item_id',
+                    source_field: 'itemId',
+                    type: { kind: 'primitive', name: 'integer' },
+                },
+            ],
+        },
+    };
+    const source = `class InvalidPayloadError extends Error {
+    constructor(readonly path: string, readonly expected: string) { super(path + ' ' + expected); this.name = 'InvalidPayloadError'; }
+}
+type ItemInput = { itemId: number };
+${renderTypedRequestPath(query, 'ItemInput', true)}
+${helpers}
+export { routeValue };
+`;
+    const { outputText } = ts.transpileModule(source, {
+        compilerOptions: {
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ES2022,
+        },
+    });
+    return import(
+        `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`
+    );
+}
+
+test('A-2, B-1 : valeur de route entière, forme décimale stricte et entier sûr (code rendu exécuté)', async () => {
+    const { routeValue, requestPath } = await renderedIntegerRouteRead();
+    // Chaîne de la composition : la valeur convertie, puis jugée par la
+    // lecture ; `null` : refusée, donc `not-found` et aucune requête.
+    const load = (route) => {
+        const input = { itemId: routeValue(route, 'integer') };
+        try {
+            return requestPath(input);
+        } catch (error) {
+            assert.equal(error.name, 'InvalidPayloadError', route);
+            return null;
+        }
+    };
+    for (const [route, path] of [
+        ['42', '/items/42'],
+        ['0', '/items/0'],
+        ['-7', '/items/-7'],
+        ['9007199254740991', '/items/9007199254740991'],
+        ['-9007199254740991', '/items/-9007199254740991'],
+    ])
+        assert.equal(load(route), path, `route ${route} admise`);
+    for (const route of [
+        '007',
+        '-0',
+        '+42',
+        '1.5',
+        '1e3',
+        ' 42',
+        '0x2A',
+        '',
+        '9007199254740992',
+        '9007199254740993',
+        '12345678901234567890',
+        '1000000000000000000000',
+        '1e21',
+    ])
+        assert.equal(load(route), null, `route ${route} refusée`);
+    // Couche de la composition seule : un entier non sûr reste un TEXTE.
+    for (const route of ['9007199254740993', '1000000000000000000000'])
+        assert.equal(
+            routeValue(route, 'integer'),
+            route,
+            `routeValue garde le texte d’un entier non sûr : ${route}`
+        );
+    assert.equal(
+        routeValue(String(Number.MAX_SAFE_INTEGER), 'integer'),
+        Number.MAX_SAFE_INTEGER
+    );
+    assert.equal(routeValue('42', 'uuid'), '42');
+    assert.equal(routeValue(null, 'integer'), null);
+    // Couche de la lecture seule : un nombre non sûr est refusé, sans adresse.
+    for (const value of [2 ** 53, 2 ** 53 + 2, 1e21, -(2 ** 53)])
+        assert.throws(
+            () => requestPath({ itemId: value }),
+            (error) => error?.name === 'InvalidPayloadError',
+            `requestPath refuse un entier non sûr : ${value}`
+        );
+    assert.equal(
+        requestPath({ itemId: Number.MAX_SAFE_INTEGER }),
+        '/items/9007199254740991'
+    );
 });
 
 test('assertion de type de la table api : valeur JSON jugée d’un bloc seulement si une lecture en porte', () => {

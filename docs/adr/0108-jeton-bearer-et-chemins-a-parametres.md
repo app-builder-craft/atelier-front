@@ -85,6 +85,12 @@ et 200 000 valeurs tirées à graine fixe, deux domaines) ; spec de pile Angular
   identifiant de chemin porte l'un de ces caractères ne peut pas être consommée
   telle quelle ; le contrat de la première appli réelle sera vérifié avant sa
   création (lot 4).
+- **Entier de chemin** : avant R0, un paramètre de chemin de type `integer`
+  (commande, lecture, valeur de route) doit être un entier SÛR
+  (`Number.isSafeInteger`) ; sinon `invalid-input` sans requête. `String` d'un
+  entier non sûr rend une autre valeur (`…993` devient `…992`) ou `1e+21`, que
+  R0 admettrait. Les paramètres de REQUÊTE entiers gardent la règle d'avant le
+  lot 2 (`Number.isInteger`).
 - Une ressemblance que NFKC ne replie pas (`∕`, U+2215) est ADMISE et encodée :
   la règle juge la forme NFKC, pas l'apparence.
 - **A4** : une opération PUBLIQUE dont le chemin instancie un gabarit protégé

@@ -350,6 +350,18 @@ test('L-8-2, L-8-3 : chemin typé, contraintes et règle R0, refus sans adresse'
             invalid(inspect.requestPath, id(0), 'minimum');
             invalid(inspect.requestPath, id('7'), 'texte');
             assert.equal(inspect.requestPath(id(7)), '/v1.0/rentals/7');
+            // Correction A-2, A-3, B-1 : un entier de chemin est SÛR ; au-delà,
+            // aucune adresse (jamais `…992` pour `…993`, ni `1e%2B21`).
+            for (const value of [2 ** 53, Number('9007199254740993'), 1e21])
+                invalid(
+                    inspect.requestPath,
+                    id(value),
+                    `entier non sûr ${value}`
+                );
+            assert.equal(
+                inspect.requestPath(id(Number.MAX_SAFE_INTEGER)),
+                '/v1.0/rentals/9007199254740991'
+            );
         }
     }
 });

@@ -131,7 +131,9 @@ export function renderSpecialFieldDecoder(field, name, returnType) {
 // Chemin d'une lecture, LES DEUX PROFILS : chaque valeur de paramètre de
 // chemin est vérifiée (type, contraintes), puis jugée par la règle R0
 // (décision T-C2, ADR 0108) : refusée, l'entrée est invalide et AUCUNE
-// requête ne part ; admise, elle est encodée par `encodeURIComponent`.
+// requête ne part ; admise, elle est encodée par `encodeURIComponent`. Un
+// entier de chemin est SÛR (correction A-2, A-3, B-1) : au-delà de
+// 2^53 - 1, `String` rend une autre valeur, ou `1e+21`.
 function pathValueCheck(binding, variable, at) {
     const name = binding.type?.name ?? 'string';
     const lines = [];
@@ -141,7 +143,7 @@ function pathValueCheck(binding, variable, at) {
         );
     else if (name === 'integer')
         lines.push(
-            `    if (typeof ${variable} !== 'number' || !Number.isInteger(${variable})) invalidInput(${at}, 'integer');`
+            `    if (typeof ${variable} !== 'number' || !Number.isSafeInteger(${variable})) invalidInput(${at}, 'integer');`
         );
     else
         lines.push(
