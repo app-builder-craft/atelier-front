@@ -34,7 +34,7 @@ projection de la session, contrat de page, spec de conformité d'une lecture)
 sont rendues par les MÊMES fonctions que pour Angular. Le manifeste de
 génération porte le profil `react-nx`.
 
-Contenu React natif (profil React de l'atelier 1, ADR-0086 de cmz-platform) :
+Contenu React natif (profil React de l'atelier 1, son ADR-0086) :
 hooks, contexte local, `useSyncExternalStore` pour un magasin externe, React
 Router en mode déclaratif ; ni TanStack Query, ni Redux, ni Zustand, ni RxJS.
 

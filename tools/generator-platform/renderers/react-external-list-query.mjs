@@ -1,4 +1,4 @@
-// Lot 2, étape D, commit 12 (conception v1 § 4.6 ; ADR-0086 de cmz) : rendu
+// Lot 2, étape D, commit 12 (conception v1 § 4.6 ; ADR-0086 de l'atelier 1) : rendu
 // REACT d'une lecture list-query v2 au profil EXTÉRIEUR, frère du rendu
 // Angular (`angular-external-list-query.mjs`). Même modèle en entrée, mêmes
 // cinq fichiers, mêmes rôles ; contenu React natif.

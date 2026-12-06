@@ -2,7 +2,7 @@
 // ligne 12) : composition de page EXTÉRIEURE du socle React, sœur de la
 // branche extérieure de `angular-page-composition-renderer.mjs`. Même plan en
 // entrée, même table `api` (`externalCompositionApi`), mêmes patrons fermés ;
-// contenu React natif (ADR-0086 de cmz) : un hook `usePageComposition()` qui
+// contenu React natif (ADR-0086 de l'atelier 1) : un hook `usePageComposition()` qui
 // crée les façades des nœuds une fois, lit leur état, celui de la session et
 // celui de la connectivité par `useSyncExternalStore`, lance les lectures
 // `page-enter`, lie une lecture initiale aux paramètres de route, remet les
