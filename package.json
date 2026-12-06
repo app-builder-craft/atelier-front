@@ -33,6 +33,7 @@
     "check:nginx-image": "node tools/generator-platform/check-nginx-image.mjs",
     "check:nginx-relay-browser": "node tools/generator-platform/check-nginx-relay-browser.mjs --mutations --browser-proof-root",
     "check:download-csp-browser": "node tools/generator-platform/check-download-csp-browser.mjs --mutations",
+    "check:session-browser": "node tools/generator-platform/check-session-browser.mjs",
     "add-library": "node tools/add-library.mjs",
     "promote-library-compatibility": "node tools/promote-library-compatibility.mjs",
     "retire-app": "node tools/retire-app.mjs",

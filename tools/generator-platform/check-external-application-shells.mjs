@@ -48,6 +48,7 @@ import { proveNativeActionRequest } from './proof-support/external-action-reques
 import { proveNativePageComposition } from './proof-support/external-page-composition-native.mjs';
 import { proveNativeListQuery } from './proof-support/external-list-query-native.mjs';
 import { proveNativePublication } from './proof-support/external-publication-native.mjs';
+import { qualifySocleRefusals } from './proof-support/external-socle-native.mjs';
 
 export { qualifyNodeVersion } from './proof-support/external-application-runtime.mjs';
 export { qualifyBrowser, qualifyWeights };
@@ -251,8 +252,11 @@ export async function main(argv = process.argv.slice(2)) {
             product,
             input.browserFixture
         );
-        for (const plan of plans)
+        for (const plan of plans) {
             await qualifyMutations(session, product, plan);
+            // Lot 2, étape D, commit 14 : refus du socle séparé, deux piles.
+            await qualifySocleRefusals(session, product, plan);
+        }
         await qualifyWeights(session, product);
         const browser = await provisionBrowser({
             policy: session.policy,
@@ -277,6 +281,7 @@ export async function main(argv = process.argv.slice(2)) {
             `native-proof elapsed_ms=${Math.round(performance.now() - proofStarted)}`,
             'PASS real-native-shells-and-mutants',
             'PASS EXT03a four document/native cells A+B Angular+React; no PWA or backend claim',
+            'PASS lot 2 socle refusals Angular+React on installed product B: socle file modified or added, interface relative import of coque or socle, deep alias import',
             'PASS X0 two fictitious Angular session shells and two React session shells via create-app --target-root, built by their native controls; no business page or backend claim',
             'PASS X1 sealed publications under reviewed plans in both session shells; hand-added file and forged registry refused',
             'PASS X2 action-request 2.1 login command published under reviewed plan in both session shells, compiled by product tools; stale plan refused; no business page or backend claim',

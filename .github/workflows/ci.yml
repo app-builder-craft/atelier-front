@@ -609,7 +609,7 @@ jobs:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
     needs: guardrails
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -659,6 +659,18 @@ jobs:
       # local, sans Docker, sans réseau ni secret ; joué à chaque exécution.
       - name: Téléchargement sous la CSP réelle (lot 2)
         run: bun run check:download-csp-browser
+
+      # Lot 2, étape D, commit 14 : preuves de sortie du socle dans les deux
+      # piles, navigateur réel (S1 à S13 de la session gardée dans l'onglet ;
+      # S5, S5-b et S5 bis dans trois moteurs). Produits du banc créés par les
+      # commandes de l'atelier, pages de référence par l'API publique du
+      # socle, construites ; servies par le relais nginx de leur coque
+      # (Docker), faux serveur local ; aucune adresse réelle ni secret.
+      - name: Install Playwright Firefox and WebKit
+        run: bunx playwright install firefox webkit --with-deps
+
+      - name: Session et socle en navigateur réel (lot 2)
+        run: bun run check:session-browser
 
       - name: Set NX base branch
         env:
@@ -899,7 +911,9 @@ jobs:
   external-application-shells:
     name: External application shells
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Lot 2, étape D : 29 min sur 370a093a ; le commit 14 ajoute les refus du
+    # socle dans les deux piles (environ 7 min mesurées par estimation).
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:

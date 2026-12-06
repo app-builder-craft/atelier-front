@@ -1,0 +1,49 @@
+{
+  "lot": "lot 2, étape D, commit 12 (eslint-plugin-jsx-a11y des coques React, surcharge eslint)",
+  "profiles": {
+    "angular-pwa": {
+      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/browser-smoke.mjs": "241bc351f346c32b6d77be63c36bbe004efff80f2e39e6d317ddfb8a3f966b6d",
+      ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
+      ".atelier/support/check-workspace.mjs": "448bfdb73b54e583be7c14cdf7790f77e197e8fc400fddfbd51c171d3f8d9157",
+      ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
+      ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
+      ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
+      "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
+      "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
+      "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
+      "nx.json": "bfa2fc75d18fc359b30e4c9d469a3795dfff43cb5fa6b4f4f3522d9b6329fbc6",
+      "package.json": "dfe45a2a42603a49aecb009d04135b1604b85f88463a9512769c2e2d06c89db0",
+      "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
+    },
+    "react-spa": {
+      ".atelier/support/browser-smoke.mjs": "241bc351f346c32b6d77be63c36bbe004efff80f2e39e6d317ddfb8a3f966b6d",
+      ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
+      ".atelier/support/check-workspace.mjs": "448bfdb73b54e583be7c14cdf7790f77e197e8fc400fddfbd51c171d3f8d9157",
+      ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
+      ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
+      ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
+      "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
+      "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
+      "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
+      "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
+      "package.json": "aea8c99f0ab8b4a51eb1f6c58c956bd22619e255ee40065e9fb61f3784c50e02",
+      "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
+    },
+    "angular-pwa+react-spa": {
+      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/browser-smoke.mjs": "241bc351f346c32b6d77be63c36bbe004efff80f2e39e6d317ddfb8a3f966b6d",
+      ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
+      ".atelier/support/check-workspace.mjs": "448bfdb73b54e583be7c14cdf7790f77e197e8fc400fddfbd51c171d3f8d9157",
+      ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
+      ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
+      ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
+      "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
+      "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
+      "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
+      "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
+      "package.json": "3e288678668eb9eaf618870aa0941c0d8588a96956491b22ca7a0ab56c38444a",
+      "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
+    }
+  }
+}

@@ -55,6 +55,9 @@ export const REQUIRED_STANDALONE_SCRIPTS = [
     // Lot 2 (ADR 0109) : téléchargement sous la CSP réelle, Chromium de la
     // CI, hors de check:all (navigateur).
     'check:download-csp-browser',
+    // Lot 2, étape D, commit 14 : session et socle en navigateur réel (deux
+    // piles, trois moteurs, relais nginx : Docker), hors de check:all.
+    'check:session-browser',
     'check:library-setup-integration',
 ];
 

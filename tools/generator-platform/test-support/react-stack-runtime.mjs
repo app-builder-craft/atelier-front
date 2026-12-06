@@ -153,12 +153,18 @@ async function fixtureData(domain, product) {
     }
 }
 
-// Un produit React du banc : créé, puis ses publications, par les commandes
-// de l'atelier, sous plan relu. Rend la racine du produit, le nom de l'appli
-// et les pages composées (par rôle : chemin de la page sans `/`).
-export async function createReactStackProduct(parent, domain) {
+// Un produit du banc : créé, puis ses publications, par les commandes de
+// l'atelier, sous plan relu. Rend la racine du produit, le nom de l'appli et
+// les pages composées (par rôle : chemin de la page sans `/`). Lot 2, étape
+// D, commit 14 : au profil donné (la preuve en navigateur crée aussi un
+// produit Angular de la même façon) ; React par défaut.
+export async function createReactStackProduct(
+    parent,
+    domain,
+    profile = 'react-spa'
+) {
     const root = join(parent, domain);
-    const workspace = workspaceOptions(root, ['react-spa']);
+    const workspace = workspaceOptions(root, [profile]);
     const plan = await planApplicationWorkspace(workspace);
     await publishApplicationWorkspace({
         ...workspace,
@@ -168,7 +174,7 @@ export async function createReactStackProduct(parent, domain) {
         addAllOperations(context, domain)
     );
     await installMetadataOnly(plan);
-    const shell = sessionShellOptions(input, 'react-spa');
+    const shell = sessionShellOptions(input, profile);
     const created = await planExternalApplicationShell(shell);
     await publishExternalApplicationShell(
         { ...shell, expectedPlanId: created.plan_id },

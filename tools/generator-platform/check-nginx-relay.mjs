@@ -242,12 +242,14 @@ export function stopRelay(relay) {
 }
 
 // Une session : réseau, service fictif, relais ; fermeture garantie.
+// `relayArgs` (lot 2, étape D, commit 14) : arguments de plus du conteneur du
+// relais (la preuve de session joint son faux serveur sur l'hôte).
 export async function withRelay(
     root,
     variable,
     upstream,
     action,
-    { prefix = HARNESS_PREFIX } = {}
+    { prefix = HARNESS_PREFIX, relayArgs: extraArgs = [] } = {}
 ) {
     const id = randomBytes(4).toString('hex');
     const network = signatureName(`relay-${id}`);
@@ -277,6 +279,7 @@ export async function withRelay(
             network,
             '-p',
             '127.0.0.1::8080',
+            ...extraArgs,
             ...relayArgs(
                 root,
                 {
