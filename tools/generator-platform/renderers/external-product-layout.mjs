@@ -393,15 +393,18 @@ function socleIndex(profile, pages, session, client) {
 const RELAY_MODULE = 'relay-endpoints';
 // React (étape D, commit 12) : la création du socle (session reprise de
 // l'onglet, au module de la coque), son fournisseur, la garde de route et la
-// configuration de session.
-const REACT_SOCLE_COQUE = `export { createSocle, SocleProvider } from './session/session.context';
+// configuration de session ; commit 13 : les liaisons du relais, que la coque
+// passe à `createSocle`, si le module de relais est rendu.
+const reactSocleCoque = (
+    relay
+) => `export { createSocle, SocleProvider } from './session/session.context';
 export { SessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
-`;
+${relay ? `export { relayEndpoints } from './session/${RELAY_MODULE}';\n` : ''}`;
 function socleCoque(profile, session) {
     if (!session) return 'export {};\n';
-    if (profile === 'react-spa') return REACT_SOCLE_COQUE;
     const relay = Object.hasOwn(session, `${RELAY_MODULE}.ts`);
+    if (profile === 'react-spa') return reactSocleCoque(relay);
     return `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 

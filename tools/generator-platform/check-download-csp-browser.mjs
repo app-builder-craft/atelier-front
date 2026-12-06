@@ -9,6 +9,9 @@
 // - Un serveur Node local (127.0.0.1, port libre) sert la page, ses modules et
 //   l'API sous l'en-tête `Content-Security-Policy` rendu par la MÊME source que
 //   la coque (`externalCspHeader`).
+// - Les DEUX piles (v1 § 12.7 ; lot 2, étape D, commit 13 : React y entre
+//   avec sa politique) : l'aide est extraite de la façade rendue par la pile,
+//   servie sous la politique de son profil.
 // - Chromium (Playwright du verrou) clique. Attendus : un événement `download`
 //   par domaine, au nom tiré de `filename*`, octets identiques ; un type de
 //   média faux n'enregistre rien ; 0 `securitypolicyviolation` ; témoin de
@@ -29,6 +32,7 @@ import ts from 'typescript';
 import { compileListQueryV2ExecutionModel } from './core/list-query-v2-compiler.mjs';
 import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
 import { externalCspHeader } from './renderers/external-content-security-policy.mjs';
+import { renderReactExternalListQuery } from './renderers/react-external-list-query.mjs';
 import { pascalCase } from './renderers/shared.mjs';
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
@@ -43,6 +47,12 @@ export const DOWNLOAD_FILE_NAMES = Object.freeze({
 });
 
 const SESSION_MODULE = '@fixture/session';
+// Rendu de la lecture de fichier par profil : décodeur NEUTRE (le même pour
+// les deux piles), aide d'enregistrement de la façade de la pile.
+export const DOWNLOAD_PROFILES = Object.freeze({
+    'angular-pwa': renderAngularExternalListQuery,
+    'react-spa': renderReactExternalListQuery,
+});
 const SAVE_TIMEOUT_MS = 15_000;
 const MUTANT_SAVE_TIMEOUT_MS = 5_000;
 const NO_SAVE_WAIT_MS = 2_000;
@@ -93,8 +103,13 @@ const transpile = (source) =>
         reportDiagnostics: false,
     }).outputText;
 
-// Page, modules et API, rendus par le générateur pour chaque domaine.
-export function renderDownloadAssets() {
+// Page, modules et API, rendus par le générateur pour chaque domaine, au
+// profil donné (OBLIGATOIRE).
+export function renderDownloadAssets(profile) {
+    assert.ok(
+        Object.hasOwn(DOWNLOAD_PROFILES, profile ?? ''),
+        `profil sans preuve du téléchargement : ${profile}`
+    );
     assert.deepEqual(
         Object.keys(DOWNLOAD_FILE_NAMES),
         [...SESSION_FIXTURE_DOMAINS],
@@ -122,7 +137,7 @@ export function renderDownloadAssets() {
             profile: 'external',
         });
         const [query] = model.queries;
-        const { files } = renderAngularExternalListQuery(model, {
+        const { files } = DOWNLOAD_PROFILES[profile](model, {
             module: SESSION_MODULE,
             token: 'FIXTURE_SERVICE',
         });
@@ -332,60 +347,71 @@ async function scenario(browser, base, csp, contents, saveTimeout) {
     }
 }
 
+// Une pile : la preuve sous sa politique, puis ses contre-épreuves ; rend le
+// nombre d'échecs.
+async function proveProfile(browser, profile, mutations) {
+    const { served, contents } = renderDownloadAssets(profile);
+    const csp = externalCspHeader(FIXTURE_PREFIX, profile);
+    let failures = 0;
+    console.log(`${profile} ; CSP réelle : ${csp}`);
+    try {
+        const downloads = await withServer(served, csp, (base) =>
+            scenario(browser, base, csp, contents, SAVE_TIMEOUT_MS)
+        );
+        console.log(
+            `✔ ${profile} sous la CSP réelle : ${downloads.join(' ; ')} ; types faux refusés ; 0 violation ; témoin img-src`
+        );
+    } catch (error) {
+        failures++;
+        console.error(`✖ ${profile} sous la CSP réelle : ${error.message}`);
+    }
+    for (const mutant of mutations ? DOWNLOAD_CSP_MUTANTS : []) {
+        const mutated = mutant.csp(csp);
+        try {
+            await withServer(served, mutated, (base) =>
+                scenario(
+                    browser,
+                    base,
+                    mutated,
+                    contents,
+                    MUTANT_SAVE_TIMEOUT_MS
+                )
+            );
+            failures++;
+            console.error(
+                `✖ ${profile} contre-épreuve ${mutant.id} : SURVIVANTE, la preuve reste verte`
+            );
+        } catch (error) {
+            if (mutant.cause.test(error.message))
+                console.log(
+                    `✔ ${profile} contre-épreuve ${mutant.id} : rouge (${error.message})`
+                );
+            else {
+                failures++;
+                console.error(
+                    `✖ ${profile} contre-épreuve ${mutant.id} : cause inattendue (${error.message})`
+                );
+            }
+        }
+    }
+    return failures;
+}
+
 async function main() {
     const mutations = process.argv.includes('--mutations');
     const { chromium } = await import('@playwright/test');
-    const { served, contents } = renderDownloadAssets();
-    const csp = externalCspHeader(FIXTURE_PREFIX);
     const browser = await chromium.launch();
     let failures = 0;
     try {
-        console.log(`Chromium ${browser.version()} ; CSP réelle : ${csp}`);
-        try {
-            const downloads = await withServer(served, csp, (base) =>
-                scenario(browser, base, csp, contents, SAVE_TIMEOUT_MS)
-            );
-            console.log(
-                `✔ sous la CSP réelle : ${downloads.join(' ; ')} ; types faux refusés ; 0 violation ; témoin img-src`
-            );
-        } catch (error) {
-            failures++;
-            console.error(`✖ sous la CSP réelle : ${error.message}`);
-        }
-        for (const mutant of mutations ? DOWNLOAD_CSP_MUTANTS : []) {
-            const mutated = mutant.csp(csp);
-            try {
-                await withServer(served, mutated, (base) =>
-                    scenario(
-                        browser,
-                        base,
-                        mutated,
-                        contents,
-                        MUTANT_SAVE_TIMEOUT_MS
-                    )
-                );
-                failures++;
-                console.error(
-                    `✖ contre-épreuve ${mutant.id} : SURVIVANTE, la preuve reste verte`
-                );
-            } catch (error) {
-                if (mutant.cause.test(error.message))
-                    console.log(
-                        `✔ contre-épreuve ${mutant.id} : rouge (${error.message})`
-                    );
-                else {
-                    failures++;
-                    console.error(
-                        `✖ contre-épreuve ${mutant.id} : cause inattendue (${error.message})`
-                    );
-                }
-            }
-        }
+        console.log(`Chromium ${browser.version()}`);
+        for (const profile of Object.keys(DOWNLOAD_PROFILES))
+            failures += await proveProfile(browser, profile, mutations);
     } finally {
         await browser.close();
     }
+    const profiles = Object.keys(DOWNLOAD_PROFILES).length;
     console.log(
-        `${failures === 0 ? '✔' : '✖'} téléchargement sous la CSP réelle : ${failures} échec(s)${mutations ? `, ${DOWNLOAD_CSP_MUTANTS.length} contre-épreuve(s)` : ''}`
+        `${failures === 0 ? '✔' : '✖'} téléchargement sous la CSP réelle, ${profiles} pile(s) : ${failures} échec(s)${mutations ? `, ${DOWNLOAD_CSP_MUTANTS.length * profiles} contre-épreuve(s)` : ''}`
     );
     process.exitCode = failures === 0 ? 0 : 1;
 }

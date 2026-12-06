@@ -62,8 +62,8 @@ async function sessionProduct(t, domain) {
 }
 
 // Politique de la coque au préfixe des produits fictifs.
-const EXTERNAL_CSP_META = externalCspMeta(FIXTURE_PREFIX);
-const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX);
+const EXTERNAL_CSP_META = externalCspMeta(FIXTURE_PREFIX, 'angular-pwa');
+const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX, 'angular-pwa');
 
 const typescript = (plan) =>
     Object.entries(plan.files).filter(([path]) => path.endsWith('.ts'));

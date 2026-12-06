@@ -25,8 +25,8 @@ import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture
 
 // Politique Trusted Types du service worker, au préfixe du produit fictif.
 const SW_POLICY = `${FIXTURE_PREFIX}-sw`;
-const EXTERNAL_CSP_META = externalCspMeta(FIXTURE_PREFIX);
-const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX);
+const EXTERNAL_CSP_META = externalCspMeta(FIXTURE_PREFIX, 'angular-pwa');
+const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX, 'angular-pwa');
 
 // Lot 2 (V5.1) : le rendu extérieur est relatif au produit ; `main.ts` et
 // `sw.js` restent à la coque. Vue de la coque par son chemin d'appli.

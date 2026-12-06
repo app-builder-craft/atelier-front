@@ -629,6 +629,61 @@ function externalWorker(worker) {
     );
 }
 
+// Coque React sous sa politique (lot 2, étape D, commit 13 ; mesures du
+// commit, guide CSP de Vite) :
+// - Vite inline par défaut les petits fichiers en `data:` ; une police
+//   inlinée est refusée par `font-src 'self'` : `build.assetsInlineLimit: 0` ;
+// - le serveur de DÉVELOPPEMENT de Vite injecte les styles en éléments
+//   `<style>`, refusés par `style-src 'self'` : lui seul sert `index.html`
+//   sans la balise (greffon `apply: 'serve'`) ; la construction et l'aperçu
+//   la gardent, et le relais sert l'en-tête.
+const REACT_VITE_PLUGINS = '    plugins: [react(), nxReadySignal()],';
+const REACT_VITE_EXPORT = 'export default defineConfig(';
+const REACT_VITE_BUILD = '        emptyOutDir: true,\n';
+const REACT_CSP_DEVELOPMENT_PLUGIN = `// Politique de sécurité de contenu (ADR-0103) : la balise de index.html vaut
+// pour la construction et l'aperçu. Le serveur de développement injecte les
+// styles en éléments <style>, refusés par style-src 'self' : lui seul sert
+// index.html sans elle.
+const CSP_META = /\\n[ \\t]*<meta\\s+http-equiv="Content-Security-Policy"\\s+content="[^"]*"\\s*\\/>/;
+const developmentWithoutCspMeta = {
+    name: 'csp-meta-development',
+    apply: 'serve' as const,
+    transformIndexHtml: {
+        order: 'pre' as const,
+        handler(html: string): string {
+            if (html.split(CSP_META).length !== 2) throw new Error('index.html : politique de sécurité de contenu absente ou répétée');
+            return html.replace(CSP_META, '');
+        },
+    },
+};
+
+`;
+
+function reactCspViteConfig(config) {
+    for (const anchor of [
+        REACT_VITE_PLUGINS,
+        REACT_VITE_EXPORT,
+        REACT_VITE_BUILD,
+    ])
+        if (config.split(anchor).length !== 2)
+            throw new Error(
+                'application shell: vite.config is not the shell config'
+            );
+    return config
+        .replace(
+            REACT_VITE_EXPORT,
+            `${REACT_CSP_DEVELOPMENT_PLUGIN}${REACT_VITE_EXPORT}`
+        )
+        .replace(
+            REACT_VITE_PLUGINS,
+            '    plugins: [react(), nxReadySignal(), developmentWithoutCspMeta],'
+        )
+        .replace(
+            REACT_VITE_BUILD,
+            `${REACT_VITE_BUILD}        // Aucun fichier inliné en data: (font-src 'self').\n        assetsInlineLimit: 0,\n`
+        );
+}
+
 export function adaptExternalShellFiles(files, { profile, appName, prefix }) {
     const root = `apps/${appName}`;
     const project = JSON.parse(files['project.json']);
@@ -658,8 +713,15 @@ export function adaptExternalShellFiles(files, { profile, appName, prefix }) {
         // L'ESLint de la coque extérieure (pile et frontières) est rendu par la
         // disposition des trois racines (`projectEslint`, lot 2, commit 2).
         // X4-sécurité : politique de sécurité de contenu générée, scellée.
-        files['src/index.html'] = withCspMeta(files['src/index.html'], prefix);
-        files[EXTERNAL_CSP_HEADER_PATH] = renderCspHeaderTemplate(prefix);
+        files['src/index.html'] = withCspMeta(
+            files['src/index.html'],
+            prefix,
+            profile
+        );
+        files[EXTERNAL_CSP_HEADER_PATH] = renderCspHeaderTemplate(
+            prefix,
+            profile
+        );
         // L'inlining du CSS critique ajoute un gestionnaire `onload` en ligne,
         // refusé par `script-src 'self'` ; l'inlining des polices joindrait le
         // réseau au build. Les deux sont coupés explicitement.
@@ -698,6 +760,15 @@ export function adaptExternalShellFiles(files, { profile, appName, prefix }) {
             "import { defineConfig } from 'vite';",
             "import { defineConfig } from 'vitest/config';"
         );
+        // Lot 2, étape D, commit 13 (v1 § 12.5) : politique de la coque React,
+        // générée et scellée comme l'Angular, et la configuration de Vite
+        // qui la tient (mesures du commit).
+        files['index.html'] = withCspMeta(files['index.html'], prefix, profile);
+        files[EXTERNAL_CSP_HEADER_PATH] = renderCspHeaderTemplate(
+            prefix,
+            profile
+        );
+        files['vite.config.mts'] = reactCspViteConfig(files['vite.config.mts']);
     }
     files['project.json'] = json(project);
     for (const name of ['tsconfig.app.json', 'tsconfig.spec.json']) {

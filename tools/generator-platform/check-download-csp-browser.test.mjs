@@ -13,6 +13,7 @@ import { REQUIRED_STANDALONE_SCRIPTS } from '../check-ci-wiring.mjs';
 import {
     DOWNLOAD_CSP_MUTANTS,
     DOWNLOAD_FILE_NAMES,
+    DOWNLOAD_PROFILES,
     renderDownloadAssets,
     replaceDirective,
 } from './check-download-csp-browser.mjs';
@@ -20,7 +21,7 @@ import { externalCspHeader } from './renderers/external-content-security-policy.
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
 
-const CSP = externalCspHeader(FIXTURE_PREFIX);
+const CSP = externalCspHeader(FIXTURE_PREFIX, 'angular-pwa');
 const directive = (csp, name) =>
     csp
         .split('; ')
@@ -47,7 +48,7 @@ function inlineScriptFindings(page) {
 }
 
 test('fichiers servis : décodeur et aide RENDUS par domaine, nom attendu en filename*', () => {
-    const { served, contents } = renderDownloadAssets();
+    const { served, contents } = renderDownloadAssets('angular-pwa');
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const decoder = served.get(`/${domain}/decoder.js`).body;
         assert.ok(decoder.includes("from '/session.js'"), domain);
@@ -76,7 +77,7 @@ test('fichiers servis : décodeur et aide RENDUS par domaine, nom attendu en fil
 });
 
 test('aucun script en ligne : le contrôle voit casse, attributs et gestionnaires', () => {
-    const page = renderDownloadAssets().served.get('/').body;
+    const page = renderDownloadAssets('angular-pwa').served.get('/').body;
     assert.deepEqual(inlineScriptFindings(page), []);
     // Formes que l'ancienne assertion `/<script>/` laissait passer (A-1,
     // exécuté par le relecteur A), et voisines.
@@ -97,6 +98,36 @@ test('aucun script en ligne : le contrôle voit casse, attributs et gestionnaire
         );
     // Le module externe lui-même est exigé, à l'octet.
     assert.notDeepEqual(inlineScriptFindings(page.replace(MODULE_TAG, '')), []);
+});
+
+// Lot 2, étape D, commit 13 (v1 § 12.7) : React entre dans la preuve avec sa
+// politique. Mêmes fichiers servis, sauf l'aide, extraite de la façade React
+// rendue (même texte que l'Angular) ; un profil absent ou inconnu est refusé.
+test('deux piles : React servi comme Angular, aide extraite de sa façade, profil obligatoire', () => {
+    assert.deepEqual(
+        Object.keys(DOWNLOAD_PROFILES),
+        ['angular-pwa', 'react-spa'],
+        'piles de la preuve du téléchargement'
+    );
+    const angular = renderDownloadAssets('angular-pwa');
+    const react = renderDownloadAssets('react-spa');
+    assert.deepEqual([...react.served.keys()], [...angular.served.keys()]);
+    for (const [path, entry] of angular.served)
+        assert.deepEqual(react.served.get(path), entry, path);
+    assert.deepEqual(react.contents, angular.contents);
+    for (const profile of [undefined, 'internal'])
+        assert.throws(
+            () => renderDownloadAssets(profile),
+            /profil sans preuve du téléchargement/
+        );
+    // La politique React, servie à la page, diffère de l'Angular par ses
+    // styles et Trusted Types ; témoin et contre-épreuves s'y appliquent.
+    const csp = externalCspHeader(FIXTURE_PREFIX, 'react-spa');
+    assert.deepEqual(directive(csp, 'style-src'), ["'self'"]);
+    assert.deepEqual(directive(csp, 'trusted-types'), ["'none'"]);
+    assert.deepEqual(directive(csp, 'img-src'), ["'self' data:"]);
+    for (const mutant of DOWNLOAD_CSP_MUTANTS)
+        assert.notEqual(mutant.csp(csp), csp, mutant.id);
 });
 
 test('noms attendus : un par domaine, non ASCII, différents du repli filename', () => {

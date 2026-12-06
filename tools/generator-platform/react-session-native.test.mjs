@@ -6,13 +6,18 @@
 // sans session, navigation bornée aux routes déclarées, connectivité) sous
 // jsdom, et construction de production de la coque par Vite (alias résolus
 // par `resolve.tsconfigPaths`). Puis une page de l'interface fautive pour
-// l'accessibilité : le lint de l'interface est ROUGE, règles nommées.
+// l'accessibilité : le lint de l'interface est ROUGE, règles nommées. Lot 2,
+// étape D, commit 13 : la construction de production GARDE la politique React
+// dans son `index.html` (le greffon qui l'ôte ne vaut qu'au service) et
+// n'inline aucun fichier en `data:` (`font-src 'self'`).
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { nativeControls } from './core/application-native-controls.mjs';
+import { externalCspMeta } from './renderers/external-content-security-policy.mjs';
+import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
 import { nativeProduct, nxTarget } from './test-support/native-product.mjs';
 
@@ -83,6 +88,28 @@ for (const domain of SESSION_FIXTURE_DOMAINS)
                             `spec rendue non lancée : ${spec}`
                         );
             }
+            // Commit 13 : politique du document CONSTRUIT, une fois, exacte ;
+            // aucun fichier inliné en `data:` dans les styles construits.
+            const built = join(root, 'dist/apps/app');
+            const document = await readFile(join(built, 'index.html'), 'utf8');
+            const metas = [
+                ...document.matchAll(
+                    /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/g
+                ),
+            ].map((match) => match[1]);
+            assert.deepEqual(
+                metas,
+                [externalCspMeta(FIXTURE_PREFIX, 'react-spa')],
+                'index.html construit : politique React absente ou fausse'
+            );
+            const assets = await readdir(join(built, 'assets'));
+            assert.ok(assets.some((name) => name.endsWith('.js')));
+            for (const name of assets.filter((entry) => entry.endsWith('.css')))
+                assert.doesNotMatch(
+                    await readFile(join(built, 'assets', name), 'utf8'),
+                    /url\(\s*["']?data:/,
+                    `styles construits : fichier inliné en data: (${name})`
+                );
             // Accessibilité bloquante : une amorce de l'interface rendue
             // fautive (image sans alternative, élément statique cliquable).
             const [page] = Object.keys(files).filter((path) => PAGE.test(path));

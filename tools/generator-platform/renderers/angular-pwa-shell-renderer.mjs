@@ -298,6 +298,7 @@ function addExternalRelay(files, appName, design, experience, prefix) {
         appName,
         config: sessionRenderConfiguration(design, experience),
         prefix,
+        profile: 'angular-pwa',
     });
     Object.assign(files, relay.files);
     const project = JSON.parse(files['project.json']);

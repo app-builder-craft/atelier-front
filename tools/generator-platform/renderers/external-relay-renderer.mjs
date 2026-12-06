@@ -227,16 +227,52 @@ export ${ENV}UPSTREAMS_VALIDATED=1
 `;
 }
 
-export function renderRelayEndpoints(table) {
+// Ce qui diffère d'un profil à l'autre (lot 2, étape D, commit 13) : la tête
+// et la queue du module des liaisons (Angular : fournisseur de
+// SESSION_ENDPOINTS ; React : module TypeScript neutre, ses liaisons passées
+// à `createSocle` par la coque), la sortie de la construction et la forme du
+// proxy de développement (Angular CLI : `pathRewrite` ; Vite : `rewrite`).
+const RELAY_PROFILES = Object.freeze({
+    'angular-pwa': Object.freeze({
+        endpointsHead: `import { type Provider } from '@angular/core';
+import { SESSION_ENDPOINTS, type SessionEndpoint } from './session.types';
+`,
+        endpointsTail: `
+export const RELAY_ENDPOINTS: Provider = { provide: SESSION_ENDPOINTS, useFactory: relayEndpoints };
+`,
+        build: (appName) => `dist/apps/${appName}/browser`,
+        devEntry: `            target: url.origin,
+            pathRewrite: { ['^' + path]: url.pathname },
+            changeOrigin: true,
+            ws: false,`,
+    }),
+    'react-spa': Object.freeze({
+        endpointsHead: `import type { SessionEndpoint } from './session.types';
+`,
+        endpointsTail: '',
+        build: (appName) => `dist/apps/${appName}`,
+        devEntry: `            target: url.origin,
+            changeOrigin: true,
+            ws: false,
+            rewrite: (requested) => url.pathname + requested.slice(path.length),`,
+    }),
+});
+
+function relayProfile(profile) {
+    if (!Object.hasOwn(RELAY_PROFILES, profile ?? ''))
+        throw new Error(`application shell: no relay for profile ${profile}`);
+    return RELAY_PROFILES[profile];
+}
+
+export function renderRelayEndpoints(table, profile) {
+    const { endpointsHead, endpointsTail } = relayProfile(profile);
     const services = table
         .map(
             (entry) =>
                 `    { contract_id: ${JSON.stringify(entry.contract_id)}, service_id: ${JSON.stringify(entry.service_id)}, path: ${JSON.stringify(entry.path)} },`
         )
         .join('\n');
-    return `import { type Provider } from '@angular/core';
-import { SESSION_ENDPOINTS, type SessionEndpoint } from './session.types';
-
+    return `${endpointsHead}
 // Généré par la coque extérieure (X4-config) : chemins de même origine,
 // relayés par le serveur. Aucune adresse de service n'est connue du
 // navigateur.
@@ -252,12 +288,11 @@ export function relayEndpoints(): readonly SessionEndpoint[] {
         )
     );
 }
-
-export const RELAY_ENDPOINTS: Provider = { provide: SESSION_ENDPOINTS, useFactory: relayEndpoints };
-`;
+${endpointsTail}`;
 }
 
-export function renderRelayReadme({ appName, table, prefix }) {
+export function renderRelayReadme({ appName, table, prefix, profile }) {
+    const { build } = relayProfile(profile);
     const { ENV, NGINX_DIR, ENVSH } = relayNames(prefix);
     const variables = table
         .map((entry) => `    --env ${entry.variable} \\\n`)
@@ -289,7 +324,7 @@ ${variables}    -v "$PWD/apps/${appName}/deploy/nginx/templates:/etc/nginx/templ
     -v "$PWD/apps/${appName}/deploy/content-security-policy.conf:${NGINX_DIR}content-security-policy.conf:ro" \\
     -v "$PWD/apps/${appName}/deploy/security-headers.conf:${NGINX_DIR}security-headers.conf:ro" \\
     -v "$PWD/apps/${appName}/deploy/nginx/docker-entrypoint.d/${ENVSH}:/docker-entrypoint.d/${ENVSH}:ro" \\
-    -v "$PWD/dist/apps/${appName}/browser:/usr/share/nginx/html:ro" \\
+    -v "$PWD/${build(appName)}:/usr/share/nginx/html:ro" \\
     ${nginxImage()}
 \`\`\`
 
@@ -306,7 +341,8 @@ de développement ne réécrit pas un \`Location\` absolu renvoyé par un servic
 `;
 }
 
-export function renderDevProxy(table, prefix) {
+export function renderDevProxy(table, prefix, profile) {
+    const { devEntry } = relayProfile(profile);
     const { ENV } = relayNames(prefix);
     const services = table.map(({ service_id, path }) => ({
         service_id,
@@ -353,10 +389,7 @@ export function devProxyConfig(file, productRoot) {
         if (typeof upstream !== 'string' || !UPSTREAM.test(upstream)) fail('INVALID ' + service_id);
         const url = new URL(upstream);
         config[path] = {
-            target: url.origin,
-            pathRewrite: { ['^' + path]: url.pathname },
-            changeOrigin: true,
-            ws: false,
+${devEntry}
         };
     }
     return config;
@@ -382,8 +415,10 @@ export function renderDevProxyExample(table) {
     );
 }
 
-// Fichiers du relais pour une coque extérieure avec session.
-export function renderExternalRelayFiles({ appName, config, prefix }) {
+// Fichiers du relais pour une coque extérieure avec session, au profil de la
+// coque (OBLIGATOIRE : absent ou inconnu, refusé).
+export function renderExternalRelayFiles({ appName, config, prefix, profile }) {
+    relayProfile(profile);
     const table = relayServiceTable(config, prefix);
     return {
         table,
@@ -391,9 +426,14 @@ export function renderExternalRelayFiles({ appName, config, prefix }) {
             [RELAY_FILES.template]: renderNginxTemplate(table, prefix),
             [RELAY_FILES.headers]: renderSecurityHeaders(),
             [relayEnvshPath(prefix)]: renderUpstreamsEnvsh(table, prefix),
-            [RELAY_FILES.readme]: renderRelayReadme({ appName, table, prefix }),
-            [RELAY_FILES.endpoints]: renderRelayEndpoints(table),
-            [RELAY_FILES.devProxy]: renderDevProxy(table, prefix),
+            [RELAY_FILES.readme]: renderRelayReadme({
+                appName,
+                table,
+                prefix,
+                profile,
+            }),
+            [RELAY_FILES.endpoints]: renderRelayEndpoints(table, profile),
+            [RELAY_FILES.devProxy]: renderDevProxy(table, prefix, profile),
             [RELAY_FILES.devExample]: renderDevProxyExample(table),
         },
     };

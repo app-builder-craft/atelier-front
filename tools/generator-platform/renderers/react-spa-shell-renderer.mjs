@@ -6,6 +6,7 @@ import {
 import { applicationRoutePattern } from '../core/application-route-pattern.mjs';
 import { createHash } from 'node:crypto';
 
+import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { productForms } from '../core/product-identity.mjs';
@@ -20,6 +21,10 @@ import {
     hasSpecs,
     partitionShellFiles,
 } from './external-product-layout.mjs';
+import {
+    RELAY_FILES,
+    renderExternalRelayFiles,
+} from './external-relay-renderer.mjs';
 import { renderReactApplicationSession } from './react-application-session-renderer.mjs';
 import { REACT_SESSION_STYLES } from './react-session-coque.mjs';
 
@@ -287,6 +292,64 @@ describe('createBrowserAccessDecision', () => {
     });
 });
 `;
+}
+
+// Relais de même origine (lot 2, étape D, commit 13) : fichiers possédés de
+// la coque (gabarit nginx, en-têtes, validation des amonts, README), liaisons
+// de même origine du socle (`relay-endpoints.ts`), que le point d'entrée de
+// la coque passe à `createSocle`, et proxy du serveur de développement de
+// Vite, lu au SERVICE seulement (ni construction, ni aperçu, ni inférence des
+// cibles par Nx, qui résout la configuration en `build`).
+const VITE_EXPORT = 'export default defineConfig(() => ({';
+const VITE_SERVER = `    server: {
+        port: 4200,
+        host: '127.0.0.1',
+    },`;
+const SOCLE_IMPORT = 'import { createSocle, SocleProvider } from ';
+const SOCLE_CREATION =
+    /const socle = createSocle\(\{ storageKey: ("[^"]*") \}\);/;
+function addExternalRelay(files, appName, design, experience, prefix) {
+    const relay = renderExternalRelayFiles({
+        appName,
+        config: sessionRenderConfiguration(design, experience),
+        prefix,
+        profile: 'react-spa',
+    });
+    Object.assign(files, relay.files);
+    for (const anchor of [VITE_EXPORT, VITE_SERVER])
+        if (files['vite.config.mts'].split(anchor).length !== 2)
+            throw new Error(
+                'application shell: vite.config is not the shell config'
+            );
+    const main = files['src/main.tsx'];
+    if (
+        main.split(SOCLE_IMPORT).length !== 2 ||
+        (main.match(new RegExp(SOCLE_CREATION.source, 'g')) ?? []).length !== 1
+    )
+        throw new Error('application shell: main.tsx is not the session entry');
+    files['src/main.tsx'] = main
+        .replace(
+            SOCLE_IMPORT,
+            'import { createSocle, relayEndpoints, SocleProvider } from '
+        )
+        .replace(
+            SOCLE_CREATION,
+            'const socle = createSocle({ storageKey: $1, endpoints: relayEndpoints() });'
+        );
+    files['vite.config.mts'] = files['vite.config.mts']
+        .replace(
+            VITE_EXPORT,
+            'export default defineConfig(async ({ command, isPreview }) => ({'
+        )
+        .replace(
+            VITE_SERVER,
+            `    server: {
+        port: 4200,
+        host: '127.0.0.1',
+        // Relais de développement : même table de chemins que nginx.
+        proxy: command === 'serve' && !isPreview ? (await import('./${RELAY_FILES.devProxy}')).default : undefined,
+    },`
+        );
 }
 
 // Amorce de page. Lot 2, mode extérieur : le module de page de l'interface
@@ -559,6 +622,10 @@ body {
         delete files['src/app/access-policy.tsx'];
         delete files['src/app/access-policy.spec.ts'];
         files['src/styles.scss'] += REACT_SESSION_STYLES;
+        // Lot 2, étape D, commit 13 (v1 § 12.5) : relais de même origine
+        // (topologie A), comme la coque Angular à session ; la session React
+        // n'existe qu'en mode extérieur.
+        addExternalRelay(files, appName, design, experience, prefix);
     }
     for (const page of pages) {
         files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(
@@ -571,13 +638,10 @@ body {
         );
     }
     if (externalWorkspace) {
-        adaptExternalShellFiles(files, {
-            profile: 'react-spa',
-            appName,
-            prefix,
-        });
         // V3.4 point 7 : la coque résout les deux alias par l'option native de
         // Vite (le greffon `nxViteTsPaths()` est inerte à la version installée).
+        // Lot 2, étape D, commit 13 : AVANT l'adaptation extérieure, qui
+        // complète la ligne des greffons (politique de sécurité de contenu).
         if (files['vite.config.mts'].split(VITE_PLUGINS).length !== 2)
             throw new Error(
                 'application shell: vite.config is not the shell config'
@@ -586,6 +650,11 @@ body {
             VITE_PLUGINS,
             `${VITE_PLUGINS}\n    resolve: { tsconfigPaths: true },`
         );
+        adaptExternalShellFiles(files, {
+            profile: 'react-spa',
+            appName,
+            prefix,
+        });
         // L-5 : sans spec dans la coque, pas de section `test`, donc aucune
         // cible `test` inférée pour elle.
         if (!hasSpecs(Object.keys(partitionShellFiles(files).coque))) {

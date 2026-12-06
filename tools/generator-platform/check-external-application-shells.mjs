@@ -193,7 +193,9 @@ export async function main(argv = process.argv.slice(2)) {
                 };
             }
         }
-        // X0 : une coque Angular avec session par produit fictif indépendant.
+        // X0 : une coque Angular avec session par produit fictif indépendant ;
+        // lot 2, étape D, commit 13 : et une coque React à session, construite
+        // (servie ensuite par la preuve derrière le relais).
         const sessionShells = [];
         for (const [kind, domain] of [
             ['A', 'observatory'],
@@ -241,7 +243,7 @@ export async function main(argv = process.argv.slice(2)) {
                 `X5/${domain} elapsed_ms=${Math.round(performance.now() - reading)}`
             );
             sessionShells.push(shell);
-            allPlans.push(shell.plan);
+            allPlans.push(shell.plan, shell.react.plan);
         }
         await session.save();
         const instrumentation = await instrumentProduct(
@@ -275,7 +277,7 @@ export async function main(argv = process.argv.slice(2)) {
             `native-proof elapsed_ms=${Math.round(performance.now() - proofStarted)}`,
             'PASS real-native-shells-and-mutants',
             'PASS EXT03a four document/native cells A+B Angular+React; no PWA or backend claim',
-            'PASS X0 two fictitious Angular session shells via create-app --target-root; React session shell planned (dry run); no business page or backend claim',
+            'PASS X0 two fictitious Angular session shells and two React session shells via create-app --target-root, built by their native controls; no business page or backend claim',
             'PASS X1 sealed publications under reviewed plans in both session shells; hand-added file and forged registry refused',
             'PASS X2 action-request 2.1 login command published under reviewed plan in both session shells, compiled by product tools; stale plan refused; no business page or backend claim',
             'PASS X3 login page execution plan and composition published under reviewed plans in both session shells, consuming the X2 command, compiled by product tools; no backend claim',
