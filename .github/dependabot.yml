@@ -100,9 +100,20 @@ updates:
   # `FROM nginx:<tag>@sha256:…` même à tag inchangé : PR #13 du 2026-11-16 ;
   # dependabot-core, docker/lib/dependabot/docker/update_checker.rb:244-285
   # (@5838e62c). Il est la source primaire des mises à jour. Tous les jours à
-  # heure fixe UTC : `daily` ne couvre que du lundi au vendredi. Le workflow
-  # nginx-digest-freshness.yml passe après lui, en chien de garde (garde :
-  # check-dependabot-policy.mjs, nginxRelayPolicyErrors).
+  # heure fixe UTC : `daily` ne couvre que du lundi au vendredi.
+  # Délai de réserve (`cooldown`) : sans cette clé, Dependabot applique 3 jours
+  # PAR DÉFAUT et, à chaque republication du tag, repart de zéro (journaux des
+  # 21, 22, 24, 25, 26, 27 et 28/11 : « Skipping tag 1.31-alpine due to cooldown
+  # period » ; seule la PR #41 du 23/11 a été ouverte). Décision du propriétaire
+  # (2026-11-30) : 0 jour pour nginx. `default-days: 0` s'écrit `0` brut (la
+  # garde refuse `0.0`, `0e0`, `0o0`...) : un entier lu par CooldownDefinition.from_hash (updater/lib/dependabot/job/
+  # cooldown_definition.rb:22-31, test cooldown_definition_spec.rb:60) et
+  # within_cooldown_window? rend false pour 0 jour (common/lib/dependabot/
+  # update_checkers/cooldown_calculation.rb:30-34), @198c21e0.
+  # Le workflow nginx-digest-freshness.yml passe après lui, en chien de garde.
+  # Sa tolérance (24 h + 12 h) est une constante de nginx-relay-constants.mjs,
+  # cohérente avec ce cron quotidien et ce délai de 0 jour par la garde
+  # (dependabot-nginx-relay-policy.mjs).
   - package-ecosystem: 'docker'
     directory: '/tools/generator-platform/nginx-harness'
     assignees:
@@ -111,6 +122,8 @@ updates:
       interval: 'cron'
       cronjob: '0 5 * * *'
       timezone: 'UTC'
+    cooldown:
+      default-days: 0
     commit-message:
       prefix: 'build(docker)'
     groups:

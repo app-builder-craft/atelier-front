@@ -631,6 +631,9 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
         'tools/check-dependabot-assignees.mjs',
+        'tools/dependabot-nginx-relay-policy.mjs',
+        'tools/dependabot-nginx-cooldown-source.mjs',
+        'tools/nginx-relay-constants.mjs',
         'tools/check-library-setup-deps.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/nx-migration-outcome.mjs',
@@ -730,6 +733,16 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
                 stringifyYaml(extra)
             );
         },
+        // Le texte brut du scalaire est bien transmis au garde : `0.0`, `0e0`,
+        // `0o0` passent l'analyse YAML 1.2 du dépôt, pas Psych (le service).
+        ...['0.0', '0e0', '0o0', '0.'].map((form) => () => {
+            const text = stringifyYaml(config);
+            assert.match(text, /default-days: 0\n/);
+            writeFileSync(
+                join(root, '.github/dependabot.yml'),
+                text.replace('default-days: 0\n', `default-days: ${form}\n`)
+            );
+        }),
         // Une entrée sans assigné : le garde des assignees est bien branché.
         () => {
             const unassigned = structuredClone(config);
