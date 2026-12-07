@@ -173,7 +173,7 @@
       "tailwindcss": "4.3.5",
       "@tailwindcss/postcss": "4.3.5",
       "@tailwindcss/vite": "4.3.5",
-      "postcss": "8.5.33"
+      "postcss": "8.5.34"
     },
     "catalogs": {
       "tooling": {
