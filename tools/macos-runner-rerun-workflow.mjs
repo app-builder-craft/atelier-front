@@ -15,7 +15,16 @@
  *     `tools/macos-runner-rerun.mjs`, sans installer de dépendance ;
  *   - `rerun`, avec `actions: write` seul, n'exécute aucun code du dépôt : ni
  *     checkout, ni action, ni `node`. Une étape `gh` relit la tentative et la
- *     branche, puis demande `rerun-failed-jobs` ;
+ *     branche, puis demande `rerun-failed-jobs` ; une tentative illisible ou
+ *     absente fait sauter la relance (`test "$attempt" != 1`, jamais `-gt`) ;
+ *     le POST est `--silent`, pour que `MACOS_RERUN_REQUESTED` sorte sur sa
+ *     propre ligne du journal ;
+ *   - le nom de branche (donnée de la PR) passe à `gh` par `-f`, chaîne
+ *     transmise telle quelle : `-F` lirait le fichier d'une branche nommée
+ *     `@<chemin>` et l'enverrait à l'API ;
+ *   - « run supplanté » ne compte que les runs de CE dépôt : la liste
+ *     `?branch=` de l'API rend aussi les runs des PR de bifurcations de même
+ *     nom de branche, qui n'entrent pas dans le groupe de concurrence ;
  *   - une seule valeur de l'événement entre dans les scripts,
  *     `github.event.workflow_run.id`, par `env`, vérifiée numérique par
  *     `if ! [[ … ]]; then exit 1; fi` (forme du workflow d'alignement : un
@@ -84,9 +93,9 @@ export const RERUN = script([
     'if test "$attempt" != 1; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=attempt"; exit 0; fi',
     'if test -z "$branch"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi',
     BRANCH_RUNS + ' > "$RUNNER_TEMP/macos-rerun-branch.json"',
-    'latest="$(jq -r \'[.workflow_runs[].id] | max // 0\' "$RUNNER_TEMP/macos-rerun-branch.json")"',
+    'latest="$(jq -r --arg repo "$GITHUB_REPOSITORY" \'[.workflow_runs[] | select(.head_repository.full_name == $repo) | .id] | max // 0\' "$RUNNER_TEMP/macos-rerun-branch.json")"',
     'if test "$latest" != "$RUN_ID"; then echo "MACOS_RERUN_SKIPPED run=$RUN_ID reason=superseded"; exit 0; fi',
-    'gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"',
+    'gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" --silent',
     'echo "MACOS_RERUN_REQUESTED run=$RUN_ID"',
 ]);
 
