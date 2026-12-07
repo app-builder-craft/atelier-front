@@ -315,8 +315,42 @@ test(
     }
 );
 
+// R-S (b), revues A et B de l'étape D (A-5, B-9) : la cause attendue du
+// `typecheck` est celle de la conception, TS2307 sur le spécifieur
+// `@socle-coque/app` lui-même (forme de la preuve du socle, 92713329). La page
+// fautive LIE donc le module (espace de noms, utilisé) : un import à effet de
+// bord seul rend TS2882 sous TypeScript 6.0 (`noUncheckedSideEffectImports`),
+// et un alias RÉSOLU vers du JavaScript sans types rend TS7016 ; aucun des
+// deux n'est la cause, le motif les refuse.
+const COQUE_ALIAS_IMPORT = (value) =>
+    `import * as coque from '@socle-coque/app';\n${value}\nvoid coque;\n`;
+const COQUE_ALIAS_REFUSAL =
+    /error TS2307: Cannot find module '@socle-coque\/app'/;
+
+test('R-S (b) : motif du `typecheck` : TS2307 sur `@socle-coque/app` seul ; ni TS2882, ni TS7016, ni un autre module', () => {
+    assert.match(
+        "libs/app-interface/src/pages/p/page.tsx(1,23): error TS2307: Cannot find module '@socle-coque/app' or its corresponding type declarations.",
+        COQUE_ALIAS_REFUSAL
+    );
+    for (const [label, line] of [
+        [
+            'TS2882 (import à effet de bord)',
+            "error TS2882: Cannot find module or type declarations for side-effect import of '@socle-coque/app'.",
+        ],
+        [
+            'TS7016 (alias résolu, sans types)',
+            "error TS7016: Could not find a declaration file for module '@socle-coque/app'. '/produit/coque/index.js' implicitly has an 'any' type.",
+        ],
+        [
+            'TS2307 d’un autre module',
+            "error TS2307: Cannot find module '@socle-coque/app/src/main' or its corresponding type declarations.",
+        ],
+    ])
+        assert.doesNotMatch(line, COQUE_ALIAS_REFUSAL, label);
+});
+
 test(
-    'R-S (b) : sous Vite, le build React de la coque ne résout pas `@socle-coque/<app>` depuis une page de l’interface ; `typecheck` de l’interface ROUGE',
+    'R-S (b) : sous Vite, le build React de la coque ne résout pas `@socle-coque/<app>` depuis une page de l’interface ; `typecheck` de l’interface ROUGE (TS2307)',
     { timeout: 240_000 },
     async (t) => {
         const { root, files } = await nativeProduct(t, 'react-spa');
@@ -327,10 +361,7 @@ test(
         const before = await nxTarget(root, 'app', 'build:production');
         assert.equal(before.code, 0, before.output);
         const original = await readFile(join(root, page), 'utf8');
-        await writeFile(
-            join(root, page),
-            "import '@socle-coque/app';\n" + original
-        );
+        await writeFile(join(root, page), COQUE_ALIAS_IMPORT(original));
         const build = await nxTarget(root, 'app', 'build:production');
         const typecheck = await nxTarget(root, 'app-interface', 'typecheck');
         await writeFile(join(root, page), original);
@@ -340,7 +371,11 @@ test(
             /Rolldown failed to resolve import "@socle-coque\/app" from "[^"]+\/libs\/app-interface\/src\/pages\/[^/]+\/page\.tsx"/
         );
         assert.notEqual(typecheck.code, 0, typecheck.output);
-        assert.match(typecheck.output, /error TS\d+: .*'@socle-coque\/app'/);
+        assert.match(
+            typecheck.output,
+            COQUE_ALIAS_REFUSAL,
+            `typecheck : cause autre que TS2307 sur @socle-coque/app\n${typecheck.output}`
+        );
     }
 );
 
