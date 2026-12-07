@@ -75,10 +75,11 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
     // Revue B de l'étape D (B-7) : CHAQUE fichier rendu par update-app est
     // couvert. L'attendu se tire du VRAI rendu (`renderWorkspaceFiles`), pas
     // de l'empreinte enregistrée ni d'une liste : chaque fichier est changé à
-    // son tour (au début ET à la fin, qu'une empreinte partielle ne le manque
-    // pas), et l'écart doit le nommer, dans chaque jeu qui le rend. Un contrat
-    // qui écarterait un fichier (empreinte réécrite par `--write --lot`)
-    // rougit ici.
+    // son tour, à son PREMIER caractère, puis à son DERNIER (une empreinte
+    // qui ne lirait qu'une partie du fichier manquerait l'un des deux), et
+    // l'écart doit le nommer, dans chaque jeu qui le rend. Un contrat qui
+    // écarterait un fichier (empreinte réécrite par `--write --lot`) rougit
+    // ici.
     const rendered = {};
     await renderWorkspaceContract(async (workspace) => {
         const files = await renderWorkspaceFiles(workspace);
@@ -89,25 +90,32 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
         ...new Set(Object.values(rendered).flatMap(Object.keys)),
     ].sort();
     assert.ok(paths.length > 0, "contrat d'espace : rendu vide");
-    for (const path of paths) {
-        const drift = contractDrift(
-            recorded.profiles,
-            await renderWorkspaceContract(async (workspace) => {
-                const files = rendered[workspace.profiles.join('+')];
-                return Object.hasOwn(files, path)
-                    ? { ...files, [path]: `#${files[path]}#` }
-                    : files;
-            })
-        );
-        assert.deepEqual(
-            drift,
-            Object.entries(rendered)
-                .filter(([, files]) => Object.hasOwn(files, path))
-                .map(([set]) => `${set} changé ${path}`)
-                .sort(),
-            `contrat d'espace : fichier rendu hors contrat (${path})`
-        );
-    }
+    // Un caractère toujours différent de celui qu'il remplace.
+    const other = (character) => (character === '#' ? '@' : '#');
+    const changes = [
+        (text) => `${other(text[0])}${text.slice(1)}`,
+        (text) => `${text.slice(0, -1)}${other(text.at(-1))}`,
+    ];
+    for (const path of paths)
+        for (const change of changes) {
+            const drift = contractDrift(
+                recorded.profiles,
+                await renderWorkspaceContract(async (workspace) => {
+                    const files = rendered[workspace.profiles.join('+')];
+                    return Object.hasOwn(files, path)
+                        ? { ...files, [path]: change(files[path]) }
+                        : files;
+                })
+            );
+            assert.deepEqual(
+                drift,
+                Object.entries(rendered)
+                    .filter(([, files]) => Object.hasOwn(files, path))
+                    .map(([set]) => `${set} changé ${path}`)
+                    .sort(),
+                `contrat d'espace : fichier rendu hors contrat (${path})`
+            );
+        }
 });
 
 // Décision « 2 B » du propriétaire : le `package.json` RENDU (rendu
