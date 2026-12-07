@@ -59,7 +59,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parse as parseYaml } from 'yaml';
+import { parseAllDocuments, parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
 import { rerunWorkflowErrors } from './macos-runner-rerun-workflow.mjs';
 
@@ -438,6 +438,32 @@ export function secretViolations(file, workflow, allowed = {}) {
         }
     }
     return violations;
+}
+
+// Lecture fermée du texte YAML, pour un workflow sous forme exacte : un seul
+// document, sans erreur, sans avertissement (étiquette inconnue comprise),
+// sans directive `%YAML`. Rend `{ workflow }` ou `{ errors }`, jamais une
+// exception.
+export function workflowSource(text) {
+    const documents = parseAllDocuments(String(text));
+    if (!Array.isArray(documents) || documents.length !== 1)
+        return {
+            errors: [
+                `un seul document YAML attendu, trouvé ${documents?.length ?? 0}`,
+            ],
+        };
+    const [document] = documents;
+    const errors = [
+        ...document.errors.map((error) => `YAML invalide (${error.code})`),
+        ...document.warnings.map(
+            (warning) => `avertissement YAML refusé (${warning.code})`
+        ),
+    ];
+    if (document.directives?.yaml?.explicit)
+        errors.push(
+            'directive %YAML refusée : la version de YAML est celle de GitHub'
+        );
+    return errors.length ? { errors } : { workflow: document.toJS() };
 }
 
 export function checkWorkflows(
