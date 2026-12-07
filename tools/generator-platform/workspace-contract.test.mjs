@@ -123,7 +123,16 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
 // base est le rendu courant, pour que l'empreinte enregistrée (montées déjà
 // admises comprises) n'y entre pas.
 test("contrat d'espace : montée de version = information ; paquet ajouté, retiré ou déplacé, surcharge ajoutée, script, autre champ ou autre forme = écart", async () => {
-    const current = await renderWorkspaceRecord();
+    // `package.json` RENDU de chaque jeu : la surcharge choisie et les
+    // versions attendues en sont tirées, jamais des tables du contrat.
+    const rendered = {};
+    const current = await renderWorkspaceRecord(async (workspace) => {
+        const files = await renderWorkspaceFiles(workspace);
+        rendered[workspace.profiles.join('+')] = JSON.parse(
+            files['package.json']
+        );
+        return files;
+    });
     const base = { lot: 'rendu courant', ...current };
     const withPackage = (change, form = renderedJson) =>
         renderWorkspaceRecord(async (workspace) => {
@@ -133,11 +142,8 @@ test("contrat d'espace : montée de version = information ; paquet ajouté, reti
             return { ...files, 'package.json': form(value) };
         });
     // Une surcharge rendue dans chaque jeu.
-    const override = Object.keys(current.versions[SETS[0]].overrides).find(
-        (name) =>
-            SETS.every((set) =>
-                Object.hasOwn(current.versions[set].overrides, name)
-            )
+    const override = Object.keys(rendered[SETS[0]].overrides).find((name) =>
+        SETS.every((set) => Object.hasOwn(rendered[set].overrides, name))
     );
     assert.ok(override, 'aucune surcharge commune aux trois jeux');
     const bumped = contractReport(
@@ -153,8 +159,7 @@ test("contrat d'espace : montée de version = information ; paquet ajouté, reti
     assert.deepEqual(
         bumped.information,
         [...SETS].sort().flatMap((set) => {
-            const { dependencies, devDependencies, overrides } =
-                current.versions[set];
+            const { dependencies, devDependencies, overrides } = rendered[set];
             return [
                 `${set} dependencies tslib : ${dependencies.tslib} → 99.0.0`,
                 `${set} devDependencies typescript : ${devDependencies.typescript} → 99.0.0`,
