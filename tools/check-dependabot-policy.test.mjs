@@ -637,6 +637,7 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/check-library-setup-deps.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/nx-migration-outcome.mjs',
+        'tools/nx-migration-qualification-guard.mjs',
         'tools/check-workflow-privileges.mjs',
         'tools/audit-exceptions.mjs',
         'tools/runtime-version-workflow.mjs',
