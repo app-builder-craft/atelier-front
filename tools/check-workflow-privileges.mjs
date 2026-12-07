@@ -269,12 +269,15 @@ function isTrustedRefCondition(condition) {
     );
 }
 
+// Fichiers et jobs sont lus comme clés PROPRES (`Object.hasOwn`) : un fichier
+// ou un job nommé `toString`, `constructor` ou `__proto__` n'hérite d'aucune
+// entrée d'Object.prototype.
 export function permissionViolations(file, workflow, allowed = {}) {
     const violations = [];
     const root = workflow?.permissions;
     const jobs = isMapping(workflow?.jobs) ? workflow.jobs : {};
     const rootDeclared = root !== undefined;
-    const reviewed = allowed[file];
+    const reviewed = Object.hasOwn(allowed, file) ? allowed[file] : undefined;
     const reviewedJobs = reviewed?.jobs ?? {};
 
     if (rootDeclared && !isMapping(root)) {
@@ -304,7 +307,9 @@ export function permissionViolations(file, workflow, allowed = {}) {
             );
             continue;
         }
-        const expected = [...(reviewedJobs[jobId] ?? [])].sort();
+        const expected = [
+            ...(Object.hasOwn(reviewedJobs, jobId) ? reviewedJobs[jobId] : []),
+        ].sort();
         const actual = writesOf(declared);
         const unexpected = actual.filter((scope) => !expected.includes(scope));
         const obsolete = expected.filter((scope) => !actual.includes(scope));
@@ -334,7 +339,7 @@ export function permissionViolations(file, workflow, allowed = {}) {
         }
     }
     for (const jobId of Object.keys(reviewedJobs)) {
-        if (!(jobId in jobs)) {
+        if (!Object.hasOwn(jobs, jobId)) {
             violations.push(
                 `${file} : ALLOWED_JOB_WRITES cite le job \`${jobId}\`, absent du workflow.`
             );
