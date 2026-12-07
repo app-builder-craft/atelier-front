@@ -302,7 +302,22 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         const context = await renderedSession(t, domain);
         const onglet = tab();
         open(documentOf(context, onglet), context);
-        const valid = JSON.parse(onglet.storage.getItem(KEY));
+        const record = onglet.storage.getItem(KEY);
+        const valid = JSON.parse(record);
+        // Borne de taille (revue A de l'étape D, A-3) : l'enregistrement
+        // VALIDE complété d'espaces reste du JSON valide ; exactement la
+        // borne est reprise, un caractère de plus n'est refusé que par la
+        // borne.
+        const max = context.projection.TAB_SESSION_MAX_CHARS;
+        const padded = (length) => record + ' '.repeat(length - record.length);
+        assert.deepEqual(JSON.parse(padded(max + 1)), valid);
+        const bound = new TabStorage();
+        bound.setItem(KEY, padded(max));
+        assert.equal(
+            documentOf(context, tab({ storage: bound })).connected(),
+            true,
+            'S8 : enregistrement à la borne exacte refusé'
+        );
         const forged = {
             'JSON invalide': '{',
             'clé en trop': JSON.stringify({ ...valid, extra: 1 }),
@@ -317,9 +332,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 ...valid,
                 config: 'f'.repeat(64),
             }),
-            'taille au-dessus de la borne': 'x'.repeat(
-                context.projection.TAB_SESSION_MAX_CHARS + 1
-            ),
+            'taille au-dessus de la borne': padded(max + 1),
         };
         for (const [label, raw] of Object.entries(forged)) {
             const storage = new TabStorage();

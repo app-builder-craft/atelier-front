@@ -372,7 +372,11 @@ export function sessionCases({
                     ...valid,
                     acknowledged: [...valid.acknowledged, 'inconnue'],
                 }),
-                'taille au-dessus de la borne': 'x'.repeat(maxChars + 1),
+                // Revue A de l'étape D (A-3) : l'enregistrement VALIDE
+                // complété d'espaces, du JSON valide qu'aucune autre règle
+                // ne refuse ; à la borne exacte, il est repris (plus bas).
+                'taille au-dessus de la borne':
+                    record + ' '.repeat(maxChars + 1 - record.length),
             };
             const inject = async (context, value) =>
                 context.addInitScript(
@@ -453,6 +457,29 @@ export function sessionCases({
                 );
             } finally {
                 await context.close();
+            }
+            // Le même enregistrement complété JUSQU'À la borne exacte est
+            // repris : le refus du cas « au-dessus » vient de la borne seule.
+            const bound = await browser.newContext();
+            try {
+                await inject(
+                    bound,
+                    record + ' '.repeat(maxChars - record.length)
+                );
+                const page = await bound.newPage();
+                await page.goto(`${origin}/dashboard`);
+                assert.equal(
+                    await storage(page, '__banc_ecrit'),
+                    '1',
+                    'borne exacte : valeur non injectée'
+                );
+                await expectPageOr(
+                    page,
+                    'dashboard',
+                    'borne exacte : enregistrement refusé'
+                );
+            } finally {
+                await bound.close();
             }
         },
         // Étapes falsifiées mais bien formées : ADMISES (garde d'affichage) ;
