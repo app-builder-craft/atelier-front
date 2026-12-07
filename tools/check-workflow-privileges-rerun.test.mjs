@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+    copyFileSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +19,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import {
     ALLOWED_JOB_WRITES,
+    ALLOWED_SECRET_HANDOVERS,
     REVIEWED_EVENTS,
     WORKFLOW_RUN_CONTRACTS,
     WORKFLOW_RUN_FILES,
@@ -20,6 +32,7 @@ import {
     rerunWorkflow,
     rerunWorkflowErrors,
 } from './macos-runner-rerun-workflow.mjs';
+import { CI_WORKFLOW, ciActionVersions } from './runtime-version-workflow.mjs';
 
 // Le nom du fichier vient du module, pas d'une chaîne recopiée.
 const FILE = WORKFLOW_FILE;
@@ -28,18 +41,26 @@ const WORKFLOWS = join(ROOT, '.github', 'workflows');
 const REAL = readFileSync(join(WORKFLOWS, FILE), 'utf8');
 const real = () => parseYaml(REAL);
 const WRITES = { [FILE]: ALLOWED_JOB_WRITES[FILE] };
+// ci.yml est la source des versions d'actions du contrat : il accompagne le
+// fichier, et passe lui-même le garde avec ses seules remises relues.
+const CI = readFileSync(join(WORKFLOWS, CI_WORKFLOW), 'utf8');
+const { versions: VERSIONS } = ciActionVersions(parseYaml(CI), 'relance');
+const CHECKOUT = VERSIONS['actions/checkout'];
+const SETUP_NODE = VERSIONS['actions/setup-node'];
+const OPTIONS = {
+    writes: WRITES,
+    handovers: { [CI_WORKFLOW]: ALLOWED_SECRET_HANDOVERS[CI_WORKFLOW] },
+};
+const withCi = (entries, ci = CI) =>
+    checkWorkflows([...entries, { file: CI_WORKFLOW, content: ci }], OPTIONS);
 
 /** Applique UNE forme fautive au vrai fichier et rend les violations. */
 function violations(mutate, file = FILE) {
     const workflow = real();
     mutate(workflow);
-    return checkWorkflows([{ file, content: stringifyYaml(workflow) }], {
-        writes: WRITES,
-        handovers: {},
-    });
+    return withCi([{ file, content: stringifyYaml(workflow) }]);
 }
-const ofText = (content, file = FILE) =>
-    checkWorkflows([{ file, content }], { writes: WRITES, handovers: {} });
+const ofText = (content, file = FILE) => withCi([{ file, content }]);
 const contract = (path) =>
     `${FILE} : contrat exact modifié en \`${path}\` ; le fichier doit égaler rerunWorkflow() (tools/macos-runner-rerun-workflow.mjs).`;
 
@@ -63,8 +84,8 @@ test('positif : tous les vrais workflows passent, dont la relance', () => {
     assert.equal(FILE, 'macos-runner-rerun.yml');
     assert.ok(workflows.some(({ file }) => file === FILE));
     assert.deepEqual(checkWorkflows(workflows), []);
-    assert.equal(contractDifference(real(), rerunWorkflow()), null);
-    assert.deepEqual(rerunWorkflowErrors(FILE, real()), []);
+    assert.equal(contractDifference(real(), rerunWorkflow(VERSIONS)), null);
+    assert.deepEqual(rerunWorkflowErrors(FILE, real(), parseYaml(CI)), []);
 });
 
 test('G1 : REVIEWED_EVENTS reste fermé, sans workflow_run', () => {
@@ -90,20 +111,17 @@ test('G5 : WORKFLOW_RUN_FILES dérive des contrats, et chaque fichier réel est 
     for (const file of WORKFLOW_RUN_FILES) {
         const workflow = parseYaml(readFileSync(join(WORKFLOWS, file), 'utf8'));
         assert.deepEqual(
-            WORKFLOW_RUN_CONTRACTS[file](file, workflow),
+            WORKFLOW_RUN_CONTRACTS[file](file, workflow, parseYaml(CI)),
             [],
             file
         );
         workflow.name += ' (modifié)';
         assert.deepEqual(
-            WORKFLOW_RUN_CONTRACTS[file](file, workflow).length,
+            WORKFLOW_RUN_CONTRACTS[file](file, workflow, parseYaml(CI)).length,
             1,
             file
         );
-        const reported = checkWorkflows(
-            [{ file, content: stringifyYaml(workflow) }],
-            { writes: { [file]: ALLOWED_JOB_WRITES[file] }, handovers: {} }
-        );
+        const reported = withCi([{ file, content: stringifyYaml(workflow) }]);
         assert.ok(
             reported.some((v) => v.includes('contrat exact modifié en `name`')),
             `${file} : ${reported.join(' | ')}`
@@ -112,15 +130,18 @@ test('G5 : WORKFLOW_RUN_FILES dérive des contrats, et chaque fichier réel est 
 });
 
 test('W5 : la condition de decide est écrite à partir de RERUN_EVENTS', () => {
-    const condition = rerunWorkflow().jobs.decide.if;
+    const condition = rerunWorkflow(VERSIONS).jobs.decide.if;
     const events = [
         ...condition.matchAll(/workflow_run\.event == '([a-z_]+)'/g),
     ].map(([, event]) => event);
     assert.deepEqual(events, RERUN_EVENTS);
-    assert.notEqual(rerunWorkflow(['push']).jobs.decide.if, condition);
+    assert.notEqual(
+        rerunWorkflow(VERSIONS, ['push']).jobs.decide.if,
+        condition
+    );
     assert.deepEqual(
         [
-            ...rerunWorkflow(['push']).jobs.decide.if.matchAll(
+            ...rerunWorkflow(VERSIONS, ['push']).jobs.decide.if.matchAll(
                 /event == '([a-z_]+)'/g
             ),
         ].map(([, event]) => event),
@@ -146,6 +167,131 @@ test('W6 : chaque borne de decide est présente et son retrait est refusé', () 
             [contract('jobs.decide.if')],
             clause
         );
+    }
+});
+
+// ─── Versions d'actions : lues dans ci.yml, comme le workflow nginx ─────────
+
+const next = (uses) =>
+    uses.replace(/@v(\d+)$/, (_, major) => `@v${Number(major) + 1}`);
+/** Montée Dependabot de checkout ET setup-node dans un texte de workflow. */
+const bump = (text) =>
+    text
+        .split(CHECKOUT)
+        .join(next(CHECKOUT))
+        .split(SETUP_NODE)
+        .join(next(SETUP_NODE));
+const uses = (from, to) => {
+    assert.equal(REAL.split(`uses: ${from}\n`).length, 2, from);
+    return REAL.replace(`uses: ${from}\n`, `uses: ${to}\n`);
+};
+// ci.yml qui emploie deux versions de checkout : la source est ambiguë.
+const AMBIGUOUS_CI =
+    CI.slice(0, CI.indexOf(CHECKOUT)) +
+    next(CHECKOUT) +
+    CI.slice(CI.indexOf(CHECKOUT) + CHECKOUT.length);
+const sourceError = (action, found) =>
+    `${FILE} : ${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions du workflow de relance), trouvé ${JSON.stringify(found)}`;
+
+test('V1 : versions lues dans ci.yml ; montée uniforme verte, isolée, tierce ou ambiguë refusée', () => {
+    assert.match(CHECKOUT, /^actions\/checkout@v\d+$/);
+    assert.match(SETUP_NODE, /^actions\/setup-node@v\d+$/);
+    // Montée Dependabot, qui touche tous les workflows à la fois : verte.
+    assert.notEqual(bump(REAL), REAL);
+    assertExactly(withCi([{ file: FILE, content: bump(REAL) }], bump(CI)), []);
+    // Montée du seul fichier de relance, ou du seul ci.yml : refusée.
+    assertExactly(withCi([{ file: FILE, content: bump(REAL) }]), [
+        contract('jobs.decide.steps[0].uses'),
+    ]);
+    assertExactly(withCi([{ file: FILE, content: REAL }], bump(CI)), [
+        contract('jobs.decide.steps[0].uses'),
+    ]);
+    // Action tierce à la place d'une action native : refusée.
+    for (const [content, path] of [
+        [uses(CHECKOUT, 'evil/checkout@v7'), 'jobs.decide.steps[0].uses'],
+        [uses(SETUP_NODE, 'tiers/setup-node@v7'), 'jobs.decide.steps[1].uses'],
+    ])
+        assertExactly(
+            withCi([{ file: FILE, content }]),
+            [contract(path)],
+            path
+        );
+    // ci.yml qui emploie deux versions d'une même action, ou absent : refusé.
+    assertExactly(withCi([{ file: FILE, content: REAL }], AMBIGUOUS_CI), [
+        sourceError('actions/checkout', [CHECKOUT, next(CHECKOUT)].sort()),
+    ]);
+    assertExactly(
+        checkWorkflows([{ file: FILE, content: REAL }], {
+            writes: WRITES,
+            handovers: {},
+        }),
+        [
+            sourceError('actions/checkout', []),
+            sourceError('actions/setup-node', []),
+        ]
+    );
+});
+
+// La vraie CLI, sur une copie du dépôt réduite à ce qu'elle lit : tous les
+// modules de tools/ (copie dérivée, aucune liste écrite à la main), les
+// workflows, package.json et .nvmrc.
+test('V2 : la vraie CLI suit ci.yml (montée uniforme verte ; isolée, tierce ou ambiguë rouges)', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'macos-rerun-versions-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'tools'));
+    for (const file of readdirSync(join(ROOT, 'tools')))
+        if (file.endsWith('.mjs'))
+            copyFileSync(join(ROOT, 'tools', file), join(root, 'tools', file));
+    for (const file of ['package.json', '.nvmrc'])
+        copyFileSync(join(ROOT, file), join(root, file));
+    symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'));
+    const copied = join(root, '.github', 'workflows');
+    mkdirSync(copied, { recursive: true });
+    const files = readdirSync(WORKFLOWS);
+    const write = (file, content) => writeFileSync(join(copied, file), content);
+    const original = (file) => readFileSync(join(WORKFLOWS, file), 'utf8');
+    for (const [label, apply, status, line] of [
+        ['inchangé', null, 0],
+        [
+            'montée uniforme de checkout et setup-node',
+            () => {
+                for (const file of files) write(file, bump(original(file)));
+            },
+            0,
+        ],
+        [
+            'montée du seul fichier de relance',
+            () => write(FILE, bump(REAL)),
+            1,
+            contract('jobs.decide.steps[0].uses'),
+        ],
+        [
+            'action tierce',
+            () => write(FILE, uses(CHECKOUT, 'evil/checkout@v7')),
+            1,
+            contract('jobs.decide.steps[0].uses'),
+        ],
+        [
+            'ci.yml à deux versions de checkout',
+            () => write(CI_WORKFLOW, AMBIGUOUS_CI),
+            1,
+            sourceError('actions/checkout', [CHECKOUT, next(CHECKOUT)].sort()),
+        ],
+    ]) {
+        for (const file of files) write(file, original(file));
+        apply?.();
+        const result = spawnSync(
+            process.execPath,
+            ['tools/check-workflow-privileges.mjs'],
+            { cwd: root, encoding: 'utf8' }
+        );
+        assert.equal(result.status, status, `${label}\n${result.stderr}`);
+        if (line)
+            assert.ok(
+                result.stderr.includes(`  - ${line}\n`),
+                `${label}\n${result.stderr}`
+            );
+        assert.doesNotMatch(result.stderr, /\n\s+at /, label);
     }
 });
 

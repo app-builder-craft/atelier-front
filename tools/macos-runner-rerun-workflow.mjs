@@ -21,11 +21,22 @@
  *     `if ! [[ … ]]; then exit 1; fi` (forme du workflow d'alignement : un
  *     `[[ … ]]` nu n'arrête pas `set -e` sous bash 3).
  *
+ * Les versions de `actions/checkout` et `actions/setup-node` ne sont pas
+ * écrites ici : elles sont lues dans ci.yml par `ciActionVersions`
+ * (runtime-version-workflow.mjs), comme pour le workflow nginx. Une montée de
+ * Dependabot, qui touche tous les workflows à la fois, reste verte ; une
+ * montée du seul fichier de relance, une action tierce ou un ci.yml qui
+ * emploie deux versions d'une même action restent refusés.
+ *
  * Ce fichier n'est jamais exécuté par le workflow : il est lu par le garde.
  */
 
 import { RERUN_EVENTS } from './macos-runner-rerun.mjs';
-import { expr, runtimeAssertion } from './runtime-version-workflow.mjs';
+import {
+    ciActionVersions,
+    expr,
+    runtimeAssertion,
+} from './runtime-version-workflow.mjs';
 
 export const RERUN_WORKFLOW_NAME =
     'Relance unique des jobs macOS non attribués';
@@ -90,7 +101,8 @@ export function decideCondition(events = RERUN_EVENTS) {
     ].join(' && ');
 }
 
-export function rerunWorkflow(events = RERUN_EVENTS) {
+/** Forme exacte du workflow ; `versions` vient de `ciActionVersions`. */
+export function rerunWorkflow(versions, events = RERUN_EVENTS) {
     return {
         name: RERUN_WORKFLOW_NAME,
         on: { workflow_run: { workflows: ['CI'], types: ['completed'] } },
@@ -113,7 +125,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                 outputs: { decision: expr('steps.decide.outputs.decision') },
                 steps: [
                     {
-                        uses: 'actions/checkout@v7',
+                        uses: versions['actions/checkout'],
                         with: {
                             ref: expr('github.sha'),
                             'persist-credentials': false,
@@ -121,7 +133,7 @@ export function rerunWorkflow(events = RERUN_EVENTS) {
                         },
                     },
                     {
-                        uses: 'actions/setup-node@v7',
+                        uses: versions['actions/setup-node'],
                         with: { 'node-version-file': '.nvmrc' },
                     },
                     runtimeAssertion('node'),
@@ -216,11 +228,17 @@ export function exactContractErrors(file, workflow, expected, origin) {
           ];
 }
 
-export function rerunWorkflowErrors(file, workflow) {
+/**
+ * Contrat du fichier de relance. `ci` est ci.yml lu (ou `null` s'il manque) :
+ * sans une version unique de chaque action, le contrat est refusé.
+ */
+export function rerunWorkflowErrors(file, workflow, ci) {
+    const { versions, errors } = ciActionVersions(ci, 'du workflow de relance');
+    if (errors.length) return errors.map((error) => `${file} : ${error}`);
     return exactContractErrors(
         file,
         workflow,
-        rerunWorkflow(),
+        rerunWorkflow(versions),
         'rerunWorkflow() (tools/macos-runner-rerun-workflow.mjs)'
     );
 }

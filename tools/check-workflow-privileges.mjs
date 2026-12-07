@@ -62,6 +62,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAllDocuments, parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
 import { rerunWorkflowErrors } from './macos-runner-rerun-workflow.mjs';
+import { CI_WORKFLOW } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
@@ -466,6 +467,17 @@ export function workflowSource(text) {
     return errors.length ? { errors } : { workflow: document.toJS() };
 }
 
+// ci.yml de la liste lue, source des versions d'actions des contrats exacts ;
+// `null` s'il manque ou ne se lit pas (le contrat est alors refusé).
+function ciWorkflowOf(workflows) {
+    const entry = workflows.find(({ file }) => file === CI_WORKFLOW);
+    try {
+        return entry ? parseYaml(entry.content) : null;
+    } catch {
+        return null;
+    }
+}
+
 export function checkWorkflows(
     workflows,
     { writes = ALLOWED_JOB_WRITES, handovers = ALLOWED_SECRET_HANDOVERS } = {}
@@ -474,6 +486,7 @@ export function checkWorkflows(
     const cited = [
         ...new Set([...Object.keys(writes), ...Object.keys(handovers)]),
     ];
+    const ci = ciWorkflowOf(workflows);
     return [
         ...workflows.flatMap(({ file, content }) => {
             let workflow;
@@ -489,7 +502,7 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
-                ...(WORKFLOW_RUN_CONTRACTS[file]?.(file, workflow) ?? []),
+                ...(WORKFLOW_RUN_CONTRACTS[file]?.(file, workflow, ci) ?? []),
             ];
         }),
         ...cited
