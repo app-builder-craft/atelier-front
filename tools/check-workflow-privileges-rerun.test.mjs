@@ -129,6 +129,42 @@ test('G5 : WORKFLOW_RUN_FILES dérive des contrats, et chaque fichier réel est 
     }
 });
 
+// Lecture fermée du fichier sous contrat, comme le workflow nginx (B-7) :
+// `yaml` lit `!inconnu` comme une chaîne avec un simple avertissement, et
+// GitHub pourrait refuser le fichier alors que le contrat serait égal.
+test('L1 : le fichier sous contrat est relu de façon fermée (étiquette inconnue, directive %YAML)', () => {
+    for (const [label, content, error] of [
+        [
+            'étiquette inconnue',
+            REAL.replace(/^name: /m, 'name: !inconnu '),
+            'avertissement YAML refusé (TAG_RESOLVE_FAILED)',
+        ],
+        [
+            'directive %YAML',
+            `%YAML 1.2\n---\n${REAL}`,
+            'directive %YAML refusée : la version de YAML est celle de GitHub',
+        ],
+    ]) {
+        assert.notEqual(content, REAL, label);
+        assertExactly(ofText(content), [`${FILE} : ${error}`], label);
+    }
+});
+
+// A-4 : une clé héritée d'Object.prototype n'est pas un contrat (le filtre
+// `.ya?ml` de la CLI l'écarte aussi ; checkWorkflows est exporté). Le fichier
+// a sa propre entrée d'écritures, pour n'observer que la recherche du contrat.
+test('L2 : seules les clés propres de WORKFLOW_RUN_CONTRACTS désignent un contrat', () => {
+    for (const file of ['toString', 'constructor', 'hasOwnProperty'])
+        assert.deepEqual(
+            checkWorkflows([{ file, content: 'on: push\njobs: {}\n' }], {
+                writes: { [file]: { events: ['push'], jobs: {} } },
+                handovers: {},
+            }),
+            [],
+            file
+        );
+});
+
 test('W5 : la condition de decide est écrite à partir de RERUN_EVENTS', () => {
     const condition = rerunWorkflow(VERSIONS).jobs.decide.if;
     const events = [

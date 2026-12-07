@@ -14,10 +14,13 @@
  *   1. événements : un workflow ne se déclenche que sur `REVIEWED_EVENTS`.
  *      Les règles suivantes ne valent que pour eux : sous
  *      `pull_request_target` ou `workflow_run`, `github.ref` désigne `main`
- *      alors que le code exécuté peut venir d'une PR. Sous `merge_group`, le
- *      code est celui d'une PR non fusionnée, mais `github.ref` est la ref du
- *      groupe (`refs/heads/gh-readonly-queue/main/…`), jamais `main` : rien
- *      n'y est écrit ni remis ;
+ *      alors que le code exécuté peut venir d'une PR. Seule exception,
+ *      `workflow_run` dans les fichiers de `WORKFLOW_RUN_CONTRACTS`, dont
+ *      chacun doit égaler exactement son contrat (texte relu de façon fermée
+ *      par `workflowSource`, versions d'actions lues dans ci.yml). Sous
+ *      `merge_group`, le code est celui d'une PR non fusionnée, mais
+ *      `github.ref` est la ref du groupe (`refs/heads/gh-readonly-queue/main/…`),
+ *      jamais `main` : rien n'y est écrit ni remis ;
  *   2. jeton : soit un bloc `permissions` racine sans écriture, soit un bloc
  *      `permissions` sur chaque job ;
  *   3. écritures : une permission `write` de job figure dans
@@ -478,6 +481,18 @@ function ciWorkflowOf(workflows) {
     }
 }
 
+// Un fichier de WORKFLOW_RUN_CONTRACTS (clé propre seulement, jamais une clé
+// héritée d'Object.prototype) est relu de façon fermée, comme le workflow
+// nginx : une étiquette YAML inconnue, un second document ou une directive
+// `%YAML` sont refusés avant la comparaison au contrat.
+function contractErrors(file, content, ci) {
+    if (!Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)) return [];
+    const source = workflowSource(content);
+    if (source.errors)
+        return source.errors.map((error) => `${file} : ${error}`);
+    return WORKFLOW_RUN_CONTRACTS[file](file, source.workflow, ci);
+}
+
 export function checkWorkflows(
     workflows,
     { writes = ALLOWED_JOB_WRITES, handovers = ALLOWED_SECRET_HANDOVERS } = {}
@@ -502,7 +517,7 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
-                ...(WORKFLOW_RUN_CONTRACTS[file]?.(file, workflow, ci) ?? []),
+                ...contractErrors(file, content, ci),
             ];
         }),
         ...cited
