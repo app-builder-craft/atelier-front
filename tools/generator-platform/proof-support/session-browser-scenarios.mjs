@@ -210,10 +210,21 @@ export function sessionCases({
                 await context.close();
             }
         },
-        // Copie par ouvreur (même origine) : la copie est EFFACÉE.
+        // Copie par ouvreur (même origine) : la copie EXISTE au démarrage du
+        // document ouvert (norme HTML), puis elle est EFFACÉE. Revue A de
+        // l'étape D (A-9) : la copie est lue AVANT tout script de l'appli
+        // (script d'initialisation du contexte) ; sans elle, le cas ne
+        // prouverait rien de la garde.
         async S5(browser) {
             const context = await browser.newContext();
             try {
+                await context.addInitScript((name) => {
+                    try {
+                        window.__bancCopie = sessionStorage.getItem(name);
+                    } catch {
+                        window.__bancCopie = 'INACCESSIBLE';
+                    }
+                }, key);
                 const a = await context.newPage();
                 await login(a, origin, 'un');
                 await expectPage(a, 'dashboard');
@@ -224,6 +235,13 @@ export function sessionCases({
                     }),
                 ]);
                 await opened.waitForLoadState();
+                const record = await storage(a, key);
+                assert.notEqual(record, null, 'session de l’ouvreur absente');
+                assert.equal(
+                    await opened.evaluate(() => window.__bancCopie ?? null),
+                    record,
+                    'copie de l’ouvreur absente au démarrage'
+                );
                 await expectPageOr(
                     opened,
                     'enter',
