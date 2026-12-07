@@ -208,6 +208,8 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     for (const file of [
         'check-workflow-privileges.mjs',
+        'macos-runner-rerun-workflow.mjs',
+        'macos-runner-rerun.mjs',
         'nginx-followup-policy.mjs',
         'nginx-relay-constants.mjs',
         'audit-exceptions.mjs',
@@ -268,7 +270,8 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
             'aucune pile d’exception'
         );
     }
-    // Montée Dependabot de checkout dans TOUS les workflows : verte.
+    // Le workflow de relance est sous contrat exact : une montée globale de
+    // checkout doit aussi passer par la revue de ce contrat.
     restore();
     const next = CHECKOUT.replace(/@v(\d+)$/, (_, n) => `@v${Number(n) + 1}`);
     for (const file of files) {
@@ -279,5 +282,9 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
         );
     }
     result = cli();
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(
+        result.stderr,
+        /macos-runner-rerun\.yml : contrat exact modifié en `jobs\.decide\.steps\[0\]\.uses`/
+    );
 });

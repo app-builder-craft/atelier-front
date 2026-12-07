@@ -103,7 +103,7 @@ test('merge_group est un événement relu', () => {
     );
 });
 
-test('workflow_run reste refusé dans tout workflow', () => {
+test('workflow_run reste refusé hors workflow relu', () => {
     const on = {
         schedule: [],
         workflow_dispatch: null,

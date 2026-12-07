@@ -61,6 +61,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
+import { rerunWorkflowErrors } from './macos-runner-rerun-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
@@ -76,10 +77,18 @@ export const REVIEWED_EVENTS = [
 ];
 
 export const NGINX_FRESHNESS_WORKFLOW = 'nginx-digest-freshness.yml';
+export const WORKFLOW_RUN_CONTRACTS = {
+    'macos-runner-rerun.yml': rerunWorkflowErrors,
+};
+export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
 export const ALLOWED_JOB_WRITES = {
+    'macos-runner-rerun.yml': {
+        events: ['workflow_run'],
+        jobs: { rerun: ['actions'] },
+    },
     'nx-migrations.yml': {
         events: ['pull_request', 'schedule', 'workflow_dispatch'],
         jobs: {
@@ -232,7 +241,11 @@ export function eventViolations(file, workflow) {
     if (events === null || events.length === 0)
         return [`${file} : déclencheurs \`on\` absents ou illisibles.`];
     return events
-        .filter((event) => !REVIEWED_EVENTS.includes(event))
+        .filter(
+            (event) =>
+                !REVIEWED_EVENTS.includes(event) &&
+                !(event === 'workflow_run' && WORKFLOW_RUN_FILES.includes(file))
+        )
         .map(
             (event) =>
                 `${file} : événement \`${event}\` non relu ; ce garde ne vaut que pour ${REVIEWED_EVENTS.join(', ')}.`
@@ -450,6 +463,7 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
+                ...(WORKFLOW_RUN_CONTRACTS[file]?.(file, workflow) ?? []),
             ];
         }),
         ...cited

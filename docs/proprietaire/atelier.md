@@ -702,10 +702,10 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Duplicate files (MD5)                                      | deux fichiers identiques entre modules                                                                                                                               |
 | SAST (Semgrep, rapport seul)                               | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                   |
 
-Un job **annulé** parce qu'il a dépassé sa durée maximale (machines chargées)
-n'est pas un échec du code : relance-le (page du run → « Re-run failed jobs »,
-ou `gh run rerun <numéro-du-run> --failed`). Un même échec deux fois de suite
-n'est plus un hasard : fais-le diagnostiquer.
+Si un job macOS n'a pas pu être attribué à un runner, la CI demande
+automatiquement une unique relance des jobs échoués. Cette relance ne concerne
+ni la file de fusion ni les échecs du code. Si le job échoue encore, consulte
+les journaux et fais diagnostiquer la cause ; ne relance pas en boucle.
 
 ### 6.6 Fusionner par la file de fusion
 
