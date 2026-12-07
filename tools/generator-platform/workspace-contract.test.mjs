@@ -8,7 +8,11 @@
 //   fichier d'espace qu'`update-app` refuserait (`UPDATE_REQUIRES_WORKSPACE_
 //   CHANGE`) est vu ici ;
 // - la comparaison nomme un fichier ajouté, retiré ou changé ; l'écriture
-//   exige un nom de lot.
+//   exige un nom de lot ;
+// - décision « 2 B » du propriétaire (correction 8 de l'étape D) : une
+//   montée de version seule est une INFORMATION (rc 0) ; un paquet ajouté,
+//   retiré ou déplacé, une surcharge ajoutée, un script ou un autre champ
+//   changé, une autre forme du fichier restent des ÉCARTS (rc 1).
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,28 +23,35 @@ import { renderWorkspaceFiles } from './core/application-update.mjs';
 import {
     PROFILE_SETS,
     contractDrift,
+    contractReport,
     readRecordedContract,
     renderWorkspaceContract,
+    renderWorkspaceRecord,
+    versionChanges,
+    workspaceStructure,
+    workspaceVersions,
     writeContract,
 } from './workspace-contract.mjs';
 
-test("contrat d'espace : le rendu courant a les empreintes enregistrées, avec son lot", async () => {
+const SETS = PROFILE_SETS.map((profiles) => profiles.join('+'));
+const renderedJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+test("contrat d'espace : le rendu courant a les empreintes enregistrées, avec son lot", async (t) => {
     const recorded = await readRecordedContract();
     assert.equal(typeof recorded.lot, 'string');
     assert.ok(recorded.lot.trim().length > 0, "contrat d'espace sans lot");
+    assert.deepEqual(Object.keys(recorded.profiles), SETS);
+    assert.deepEqual(Object.keys(recorded.versions), SETS);
+    const report = contractReport(recorded, await renderWorkspaceRecord());
+    // Montées de version depuis l'empreinte : information seulement.
+    for (const line of report.information)
+        t.diagnostic(`INFORMATION version ${line}`);
     assert.deepEqual(
-        Object.keys(recorded.profiles),
-        PROFILE_SETS.map((profiles) => profiles.join('+'))
-    );
-    const drift = contractDrift(
-        recorded.profiles,
-        await renderWorkspaceContract()
-    );
-    assert.deepEqual(
-        drift,
+        report.drift,
         [],
         `espace changé depuis le lot « ${recorded.lot} » : réécrire l'empreinte par « node tools/generator-platform/workspace-contract.mjs --write --lot <lot> » dans le commit qui le change`
     );
+    assert.equal(report.rc, 0);
 });
 
 test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'espace changé est vu", async () => {
@@ -99,6 +110,138 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
     }
 });
 
+// Décision « 2 B » du propriétaire : le `package.json` RENDU (rendu
+// d'update-app) est changé par `change`, à la forme du rendu ou à `form` ; la
+// base est le rendu courant, pour que l'empreinte enregistrée (montées déjà
+// admises comprises) n'y entre pas.
+test("contrat d'espace : montée de version = information ; paquet ajouté, retiré ou déplacé, surcharge ajoutée, script, autre champ ou autre forme = écart", async () => {
+    const current = await renderWorkspaceRecord();
+    const base = { lot: 'rendu courant', ...current };
+    const withPackage = (change, form = renderedJson) =>
+        renderWorkspaceRecord(async (workspace) => {
+            const files = await renderWorkspaceFiles(workspace);
+            const value = JSON.parse(files['package.json']);
+            change(value);
+            return { ...files, 'package.json': form(value) };
+        });
+    // Une surcharge rendue dans chaque jeu.
+    const override = Object.keys(current.versions[SETS[0]].overrides).find(
+        (name) =>
+            SETS.every((set) =>
+                Object.hasOwn(current.versions[set].overrides, name)
+            )
+    );
+    assert.ok(override, 'aucune surcharge commune aux trois jeux');
+    const bumped = contractReport(
+        base,
+        await withPackage((value) => {
+            value.dependencies.tslib = '99.0.0';
+            value.devDependencies.typescript = '99.0.0';
+            value.overrides[override] = '^99.0.0';
+        })
+    );
+    assert.deepEqual(bumped.drift, [], 'montée de version : écart');
+    assert.equal(bumped.rc, 0, 'montée de version : rc non nul');
+    assert.deepEqual(
+        bumped.information,
+        [...SETS].sort().flatMap((set) => {
+            const { dependencies, devDependencies, overrides } =
+                current.versions[set];
+            return [
+                `${set} dependencies tslib : ${dependencies.tslib} → 99.0.0`,
+                `${set} devDependencies typescript : ${devDependencies.typescript} → 99.0.0`,
+                `${set} overrides ${override} : ${overrides[override]} → ^99.0.0`,
+            ];
+        }),
+        'montée de version : information absente'
+    );
+    assert.match(
+        bumped.text,
+        /^INFORMATION version angular-pwa devDependencies typescript : .* → 99\.0\.0$/m
+    );
+    for (const [label, change, form] of [
+        ['paquet retiré', (value) => delete value.devDependencies.typescript],
+        [
+            'paquet ajouté',
+            (value) => (value.devDependencies['paquet-ajoute'] = '1.0.0'),
+        ],
+        [
+            'paquet déplacé de table',
+            (value) => {
+                value.dependencies.typescript =
+                    value.devDependencies.typescript;
+                delete value.devDependencies.typescript;
+            },
+        ],
+        [
+            'surcharge ajoutée',
+            (value) => (value.overrides['paquet-surcharge'] = '^1.0.0'),
+        ],
+        ['script changé', (value) => (value.scripts.lint += ' --fix')],
+        [
+            'autre champ packageManager',
+            (value) => (value.packageManager += '-autre'),
+        ],
+        ['autre champ engines', (value) => (value.engines.node = '>=99.0.0')],
+        ['autre champ name', (value) => (value.name += '-autre')],
+        ['autre champ workspaces', (value) => value.workspaces.push('libs/*')],
+        [
+            'autre forme du fichier',
+            (value) => value,
+            (value) => `${JSON.stringify(value, null, 4)}\n`,
+        ],
+    ]) {
+        const report = contractReport(base, await withPackage(change, form));
+        assert.deepEqual(
+            report.drift,
+            SETS.map((set) => `${set} changé package.json`).sort(),
+            `${label} : écart non vu`
+        );
+        assert.equal(report.rc, 1, `${label} : rc nul`);
+    }
+});
+
+test("contrat d'espace : seules les valeurs texte des tables de versions d'un package.json rendu sont masquées", () => {
+    const pkg = {
+        name: 'p',
+        scripts: { build: 'x' },
+        dependencies: { a: '1.0.0' },
+        devDependencies: { b: '2.0.0' },
+        overrides: { c: '^3.0.0', d: { e: '1.0.0' } },
+        engines: { node: '>=1' },
+    };
+    assert.deepEqual(
+        JSON.parse(workspaceStructure('package.json', renderedJson(pkg))),
+        {
+            ...pkg,
+            dependencies: { a: '<version>' },
+            devDependencies: { b: '<version>' },
+            overrides: { c: '<version>', d: { e: '1.0.0' } },
+        },
+        'masque des versions'
+    );
+    // Autre forme, autre fichier, texte non JSON : jugés tels quels.
+    for (const [path, content] of [
+        ['package.json', JSON.stringify(pkg)],
+        ['README.md', renderedJson(pkg)],
+        ['package.json', `#${renderedJson(pkg)}#`],
+    ])
+        assert.equal(workspaceStructure(path, content), content, path);
+    assert.deepEqual(workspaceVersions('package.json', renderedJson(pkg)), {
+        dependencies: { a: '1.0.0' },
+        devDependencies: { b: '2.0.0' },
+        overrides: { c: '^3.0.0' },
+    });
+    assert.deepEqual(
+        versionChanges(
+            { s: { dependencies: { a: '1.0.0', x: '1.0.0' } } },
+            { s: { dependencies: { a: '1.1.0', y: '2.0.0' } } }
+        ),
+        ['s dependencies a : 1.0.0 → 1.1.0'],
+        'information : seule une version changée d’un paquet présent des deux côtés'
+    );
+});
+
 test("contrat d'espace : fichier ajouté, retiré ou changé nommé ; jeu de profils retiré nommé", () => {
     const before = {
         a: { 'nx.json': '1', 'package.json': '2' },
@@ -132,4 +275,5 @@ test("contrat d'espace : l'écriture exige un nom de lot et l'enregistre", async
         'react-spa',
         'angular-pwa+react-spa',
     ]);
+    assert.deepEqual(Object.keys(written.versions), SETS);
 });

@@ -1,5 +1,5 @@
 {
-  "lot": "lot 2, étape D, commit 12 (eslint-plugin-jsx-a11y des coques React, surcharge eslint)",
+  "lot": "lot 2, étape D, correction 8 (décision 2 B : structure seule)",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -13,7 +13,7 @@
       "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
       "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
       "nx.json": "bfa2fc75d18fc359b30e4c9d469a3795dfff43cb5fa6b4f4f3522d9b6329fbc6",
-      "package.json": "dfe45a2a42603a49aecb009d04135b1604b85f88463a9512769c2e2d06c89db0",
+      "package.json": "8a548e4f3906d05cbdf215341837d7c44d9cce444483f045e5a30c1556a57fde",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     },
     "react-spa": {
@@ -27,7 +27,7 @@
       "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
       "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
-      "package.json": "aea8c99f0ab8b4a51eb1f6c58c956bd22619e255ee40065e9fb61f3784c50e02",
+      "package.json": "ab8aeb7953ecd87d678f332551d70a5f5e20df805437e413b0b821415f97caec",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     },
     "angular-pwa+react-spa": {
@@ -42,8 +42,162 @@
       "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
       "eslint.config.mjs": "6e9c33d24296f74f81b91d13962b502a6db9278e268f60a11c6b28680733db90",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
-      "package.json": "3e288678668eb9eaf618870aa0941c0d8588a96956491b22ca7a0ab56c38444a",
+      "package.json": "81ebc031205aac678402f19c42d79bbc64d9e2b4ae7782b8e474b61261714515",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
+    }
+  },
+  "versions": {
+    "angular-pwa": {
+      "dependencies": {
+        "@angular/common": "22.2.4",
+        "@angular/compiler": "22.2.4",
+        "@angular/core": "22.2.4",
+        "@angular/localize": "22.2.4",
+        "@angular/platform-browser": "22.2.4",
+        "@angular/router": "22.2.4",
+        "rxjs": "7.8.2",
+        "tslib": "2.8.1"
+      },
+      "devDependencies": {
+        "@angular-devkit/architect": "0.2202.5",
+        "@angular-devkit/core": "22.2.5",
+        "@angular/build": "22.2.5",
+        "@angular/compiler-cli": "22.2.4",
+        "@eslint/js": "10.0.1",
+        "@nx/eslint": "24.0.3",
+        "@nx/eslint-plugin": "24.0.3",
+        "@nx/web": "24.0.3",
+        "@playwright/test": "1.64.1",
+        "@types/node": "26.6.6",
+        "angular-eslint": "22.8.0",
+        "eslint": "10.15.0",
+        "jsdom": "30.1.3",
+        "nx": "24.0.3",
+        "prettier": "3.10.1",
+        "sass": "1.108.2",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.73.0",
+        "vitest": "5.1.1"
+      },
+      "overrides": {
+        "brace-expansion": "^5.0.12",
+        "fast-uri": "^4.1.5",
+        "nanoid": "^3.3.19",
+        "smol-toml": "^1.8.1",
+        "undici": "^8.12.2",
+        "browserslist": "^4.28.8",
+        "qs": "^6.16.0",
+        "source-map-js": "^1.2.2",
+        "follow-redirects": "^1.16.2",
+        "vite": "^8.3.5",
+        "eslint": "$eslint"
+      }
+    },
+    "react-spa": {
+      "dependencies": {
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.2",
+        "tslib": "2.8.1"
+      },
+      "devDependencies": {
+        "@eslint/js": "10.0.1",
+        "@nx/eslint": "24.0.3",
+        "@nx/eslint-plugin": "24.0.3",
+        "@nx/js": "24.0.3",
+        "@nx/react": "24.0.3",
+        "@nx/vite": "24.0.3",
+        "@nx/vitest": "24.0.3",
+        "@nx/web": "24.0.3",
+        "@playwright/test": "1.64.1",
+        "@types/node": "26.6.6",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.0",
+        "eslint": "10.15.0",
+        "eslint-plugin-jsx-a11y": "6.10.2",
+        "eslint-plugin-react-hooks": "7.1.1",
+        "jsdom": "30.1.3",
+        "nx": "24.0.3",
+        "prettier": "3.10.1",
+        "sass": "1.108.2",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.73.0",
+        "vite": "8.3.5",
+        "vitest": "5.1.1"
+      },
+      "overrides": {
+        "brace-expansion": "^5.0.12",
+        "fast-uri": "^4.1.5",
+        "nanoid": "^3.3.19",
+        "smol-toml": "^1.8.1",
+        "undici": "^8.12.2",
+        "browserslist": "^4.28.8",
+        "qs": "^6.16.0",
+        "source-map-js": "^1.2.2",
+        "follow-redirects": "^1.16.2",
+        "vite": "$vite",
+        "eslint": "$eslint"
+      }
+    },
+    "angular-pwa+react-spa": {
+      "dependencies": {
+        "@angular/common": "22.2.4",
+        "@angular/compiler": "22.2.4",
+        "@angular/core": "22.2.4",
+        "@angular/localize": "22.2.4",
+        "@angular/platform-browser": "22.2.4",
+        "@angular/router": "22.2.4",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.2",
+        "rxjs": "7.8.2",
+        "tslib": "2.8.1"
+      },
+      "devDependencies": {
+        "@angular-devkit/architect": "0.2202.5",
+        "@angular-devkit/core": "22.2.5",
+        "@angular/build": "22.2.5",
+        "@angular/compiler-cli": "22.2.4",
+        "@eslint/js": "10.0.1",
+        "@nx/eslint": "24.0.3",
+        "@nx/eslint-plugin": "24.0.3",
+        "@nx/js": "24.0.3",
+        "@nx/react": "24.0.3",
+        "@nx/vite": "24.0.3",
+        "@nx/vitest": "24.0.3",
+        "@nx/web": "24.0.3",
+        "@playwright/test": "1.64.1",
+        "@types/node": "26.6.6",
+        "@types/react": "19.3.0",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.0",
+        "angular-eslint": "22.8.0",
+        "eslint": "10.15.0",
+        "eslint-plugin-jsx-a11y": "6.10.2",
+        "eslint-plugin-react-hooks": "7.1.1",
+        "jsdom": "30.1.3",
+        "nx": "24.0.3",
+        "prettier": "3.10.1",
+        "sass": "1.108.2",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.73.0",
+        "vite": "8.3.5",
+        "vitest": "5.1.1"
+      },
+      "overrides": {
+        "brace-expansion": "^5.0.12",
+        "fast-uri": "^4.1.5",
+        "nanoid": "^3.3.19",
+        "smol-toml": "^1.8.1",
+        "undici": "^8.12.2",
+        "browserslist": "^4.28.8",
+        "qs": "^6.16.0",
+        "source-map-js": "^1.2.2",
+        "follow-redirects": "^1.16.2",
+        "vite": "$vite",
+        "eslint": "$eslint"
+      }
     }
   }
 }
