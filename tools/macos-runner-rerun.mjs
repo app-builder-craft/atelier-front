@@ -53,9 +53,10 @@
  *     lui donne qu'une tentative de plus, sans privilège nouveau ;
  *   - entre cette décision et la relance, un run plus récent peut naître :
  *     l'étape d'écriture relit la tentative et la branche juste avant ;
- *   - la liste de branche n'est lue que sur sa première page (20 runs) : plus
- *     de 20 runs de bifurcations plus récents en font sortir ce run, qui
- *     n'est alors pas relancé (relance à la main) ;
+ *   - la liste de branche n'est lue que sur sa première page, de 100 runs
+ *     (`per_page=100`, le maximum de l'API ; 30 sans le paramètre) : plus de
+ *     100 runs de bifurcations plus récents en font sortir ce run, qui n'est
+ *     alors pas relancé (relance à la main) ;
  *   - la file de fusion n'est jamais relancée : la remise en file reste un
  *     acte humain.
  *

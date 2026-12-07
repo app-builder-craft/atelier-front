@@ -24,7 +24,9 @@
  *     `@<chemin>` et l'enverrait à l'API ;
  *   - « run supplanté » ne compte que les runs de CE dépôt : la liste
  *     `?branch=` de l'API rend aussi les runs des PR de bifurcations de même
- *     nom de branche, qui n'entrent pas dans le groupe de concurrence ;
+ *     nom de branche, qui n'entrent pas dans le groupe de concurrence. Elle
+ *     est lue sur une page de 100 runs, le maximum de l'API (30 sans
+ *     `per_page`) ;
  *   - une seule valeur de l'événement entre dans les scripts,
  *     `github.event.workflow_run.id`, par `env`, vérifiée numérique par
  *     `if ! [[ … ]]; then exit 1; fi` (forme du workflow d'alignement : un
@@ -56,7 +58,7 @@ const runEnv = () => ({
     RUN_ID: expr(EVENT + '.id'),
 });
 const BRANCH_RUNS =
-    'gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=20';
+    'gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -F per_page=100';
 const script = (lines) => lines.join('\n') + '\n';
 
 export const COLLECT = script([

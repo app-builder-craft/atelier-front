@@ -45,6 +45,12 @@ const API = `repos/${REPO}`;
  * une valeur `@<chemin>` (il le note dans `requests[].reads`, sans le lire)
  * et remplace `{owner}`, `{repo}`, `{branch}` ; le corps de la réponse sort
  * sans saut de ligne final, et `--silent` le tait.
+ * Une liste `workflow_runs` suit la pagination de l'API, mesurée le
+ * 2026-12-07 sur `GET …/actions/workflows/ci.yml/runs?branch=…` : 30 runs
+ * sans `per_page`, 100 au plus (101 et 200 rendent 100), les plus récents
+ * d'abord, `total_count` compté sur toutes les pages. Sa réponse est donc
+ * donnée en entier, indexée sans `per_page` : c'est le faux `gh` qui coupe la
+ * page. Un `per_page` illisible ou répété n'est pas imité : échec.
  */
 function runStep(t, jobId, stepId, responses, env = {}, cwd = ROOT) {
     const root = mkdtempSync(join(tmpdir(), 'macos-rerun-shell-'));
@@ -81,9 +87,18 @@ for (let i = 1; i < args.length; i++) {
   } else if (!path) path = args[i];
 }
 fs.appendFileSync(process.env.GH_TEST_REQUESTS, JSON.stringify({ method, path, sent, reads }) + '\\n');
-const key = method + ' ' + path + (sent.length ? ' ' + sent.join('&') : '');
+const page = sent.filter((field) => field.startsWith('per_page='));
+const fields = sent.filter((field) => !field.startsWith('per_page='));
+const key = method + ' ' + path + (fields.length ? ' ' + fields.join('&') : '');
 if (args[0] !== 'api' || !(key in responses)) { console.error('gh factice : ' + key); process.exit(1); }
-if (!silent) process.stdout.write(JSON.stringify(responses[key]));
+let body = responses[key];
+if (Array.isArray(body?.workflow_runs)) {
+  const asked = page.length ? page[0].slice('per_page='.length) : '30';
+  if (page.length > 1 || !/^[1-9][0-9]*$/.test(asked)) { console.error('gh factice : per_page non imité ' + page.join('&')); process.exit(1); }
+  const runs = [...body.workflow_runs].sort((a, b) => b.id - a.id);
+  body = { ...body, total_count: runs.length, workflow_runs: runs.slice(0, Math.min(Number(asked), 100)) };
+}
+if (!silent) process.stdout.write(JSON.stringify(body));
 `
     );
     chmodSync(gh, 0o755);
@@ -140,12 +155,17 @@ const runResponse = (attempt, branch = 'branche-01') => ({
 });
 // Runs de ci.yml de CE dépôt sur la branche (forme REST : `head_repository`).
 const own = (id) => ({ id, head_repository: { full_name: REPO } });
-const branchResponse = (ids, branch = 'branche-01') => ({
-    [`GET ${API}/actions/workflows/ci.yml/runs branch=${branch}&per_page=20`]: {
-        total_count: ids.length,
-        workflow_runs: ids.map(own),
+// Run d'une PR de bifurcation de même nom de branche.
+const fork = (id) => ({ id, head_repository: { full_name: 'fork-01/repo' } });
+// Liste de branche donnée EN ENTIER, sans `per_page` : le faux `gh` en coupe
+// la page comme l'API.
+const branchList = (runs, branch = 'branche-01') => ({
+    [`GET ${API}/actions/workflows/ci.yml/runs branch=${branch}`]: {
+        total_count: runs.length,
+        workflow_runs: runs,
     },
 });
+const branchResponse = (ids, branch) => branchList(ids.map(own), branch);
 const POST_KEY = `POST ${API}/actions/runs/${RUN_ID}/rerun-failed-jobs`;
 const JOBS_KEY = `GET ${API}/actions/runs/${RUN_ID}/attempts/1/jobs?per_page=100`;
 
@@ -228,10 +248,6 @@ test('rerun (M2) : tentative illisible ou absente → relance sautée, aucun POS
 // même nom de branche ; ils ne supplantent pas le run de ce dépôt.
 test('rerun (B-4) : un run plus récent d’une bifurcation de même branche ne supplante pas', (t) => {
     const id = Number(RUN_ID);
-    const fork = (n) => ({
-        id: n,
-        head_repository: { full_name: 'fork-01/repo' },
-    });
     for (const [runs, requested] of [
         [[fork(id + 1), own(id)], true],
         [[{ id: id + 1, head_repository: null }, own(id)], true],
@@ -240,8 +256,7 @@ test('rerun (B-4) : un run plus récent d’une bifurcation de même branche ne 
     ]) {
         const result = runStep(t, 'rerun', 'rerun', {
             ...runResponse(1),
-            [`GET ${API}/actions/workflows/ci.yml/runs branch=branche-01&per_page=20`]:
-                { total_count: runs.length, workflow_runs: runs },
+            ...branchList(runs),
             [POST_KEY]: {},
         });
         const label = JSON.stringify(runs);
@@ -313,7 +328,7 @@ test('collect et rerun : branche hostile transmise par -f, telle quelle, sans le
             );
             assert.deepEqual(
                 listing.map((request) => request.sent),
-                [[`branch=${branch}`, 'per_page=20']],
+                [[`branch=${branch}`, 'per_page=100']],
                 label
             );
             const argv = result.calls.find((args) =>
@@ -366,8 +381,21 @@ test('rerun : une lecture en échec → échec sans POST', (t) => {
 const annotationsKey = (id) =>
     `GET ${API}/check-runs/${id}/annotations?per_page=100`;
 
-test('collect puis decide : annotations des seuls jobs annulés, deux lignes de sortie', (t) => {
-    const jobs = {
+// Run CI rouge dont le seul job non vert est un macOS « not acquired » : la
+// décision ne dépend plus que de la liste de branche, à ajouter.
+const notAcquired = () => ({
+    [`GET ${API}/actions/runs/${RUN_ID}`]: {
+        id: Number(RUN_ID),
+        name: 'CI',
+        path: '.github/workflows/ci.yml',
+        status: 'completed',
+        conclusion: 'failure',
+        event: 'pull_request',
+        run_attempt: 1,
+        head_branch: 'branche-01',
+        head_repository: { full_name: REPO },
+    },
+    [JOBS_KEY]: {
         total_count: 3,
         jobs: [
             {
@@ -395,30 +423,46 @@ test('collect puis decide : annotations des seuls jobs annulés, deux lignes de 
                 runner_name: null,
             },
         ],
-    };
-    const responses = {
-        [`GET ${API}/actions/runs/${RUN_ID}`]: {
-            id: Number(RUN_ID),
-            name: 'CI',
-            path: '.github/workflows/ci.yml',
-            status: 'completed',
-            conclusion: 'failure',
-            event: 'pull_request',
-            run_attempt: 1,
-            head_branch: 'branche-01',
-            head_repository: { full_name: REPO },
+    },
+    [annotationsKey(12)]: [
+        {
+            annotation_level: 'failure',
+            message:
+                'The job was not acquired by Runner of type hosted even after multiple attempts',
         },
-        [JOBS_KEY]: jobs,
-        [annotationsKey(12)]: [
-            {
-                annotation_level: 'failure',
-                message:
-                    'The job was not acquired by Runner of type hosted even after multiple attempts',
-            },
+    ],
+});
+
+/** Vrai script de `decide`, sur ce que `collect` a écrit sous `root`. */
+function decideStep(root) {
+    return spawnSync(
+        '/bin/bash',
+        [
+            '--noprofile',
+            '--norc',
+            '-eo',
+            'pipefail',
+            '-c',
+            real().jobs.decide.steps[4].run,
         ],
+        {
+            cwd: ROOT,
+            encoding: 'utf8',
+            env: {
+                PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+                RUNNER_TEMP: root,
+                GITHUB_OUTPUT: join(root, 'decide-output'),
+                GITHUB_REPOSITORY: REPO,
+            },
+        }
+    );
+}
+
+test('collect puis decide : annotations des seuls jobs annulés, deux lignes de sortie', (t) => {
+    const collected = runStep(t, 'decide', 'collect', {
+        ...notAcquired(),
         ...branchResponse([Number(RUN_ID)]),
-    };
-    const collected = runStep(t, 'decide', 'collect', responses);
+    });
     assert.equal(collected.status, 0, collected.stderr);
     assert.deepEqual(
         collected.calls.map(
@@ -434,32 +478,71 @@ test('collect puis decide : annotations des seuls jobs annulés, deux lignes de 
     const directory = join(collected.root, 'macos-rerun');
     assert.deepEqual(readdirSync(join(directory, 'annotations')), ['12.json']);
     // La décision lit ce que collect a écrit, avec le vrai script de decide.
-    const decided = spawnSync(
-        '/bin/bash',
-        [
-            '--noprofile',
-            '--norc',
-            '-eo',
-            'pipefail',
-            '-c',
-            real().jobs.decide.steps[4].run,
-        ],
-        {
-            cwd: ROOT,
-            encoding: 'utf8',
-            env: {
-                PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-                RUNNER_TEMP: collected.root,
-                GITHUB_OUTPUT: join(collected.root, 'decide-output'),
-                GITHUB_REPOSITORY: REPO,
-            },
-        }
-    );
+    const decided = decideStep(collected.root);
     assert.equal(decided.status, 0, decided.stderr);
     assert.equal(decided.stdout, 'decision=rerun\nreason=rerun\n');
     assert.equal(
         readFileSync(join(collected.root, 'decide-output'), 'utf8'),
         'decision=rerun\nreason=rerun\n'
+    );
+});
+
+// P2 : la liste de branche est lue sur une page de 100 runs (`per_page=100`,
+// le maximum de l'API). `n` runs de bifurcations plus récents que le run de
+// ce dépôt le placent en position n + 1 de la liste : 21 dépassent l'ancienne
+// page de 20, 99 le défaut de 30 sans `per_page`. Le run est quand même
+// trouvé par `decide` et relancé par `rerun`.
+const behindForks = (n) => [
+    own(Number(RUN_ID)),
+    ...Array.from({ length: n }, (_, index) =>
+        fork(Number(RUN_ID) + 1 + index)
+    ),
+];
+/** Vrai collect puis vrai decide, puis vrai rerun, sur la même liste. */
+function collectDecideRerun(t, runs) {
+    const collected = runStep(t, 'decide', 'collect', {
+        ...notAcquired(),
+        ...branchList(runs),
+    });
+    assert.equal(collected.status, 0, collected.stderr);
+    const decided = decideStep(collected.root);
+    assert.equal(decided.status, 0, decided.stderr);
+    const rerun = runStep(t, 'rerun', 'rerun', {
+        ...runResponse(1),
+        ...branchList(runs),
+        [POST_KEY]: {},
+    });
+    assert.equal(rerun.status, 0, rerun.stderr);
+    return { decided: decided.stdout, rerun };
+}
+
+test('collect, decide et rerun (P2) : 21 ou 99 runs de bifurcations plus récents → run trouvé et relancé', (t) => {
+    for (const n of [21, 99]) {
+        const { decided, rerun } = collectDecideRerun(t, behindForks(n));
+        assert.equal(
+            decided,
+            'decision=rerun\nreason=rerun\n',
+            `${n} : decide`
+        );
+        assert.equal(posts(rerun.calls).length, 1, `${n} : rerun`);
+        assert.equal(
+            rerun.stdout,
+            `MACOS_RERUN_REQUESTED run=${RUN_ID}\n`,
+            `${n} : rerun`
+        );
+    }
+});
+
+// Borne restante, écrite dans l'en-tête du module : au-delà de 100 runs de
+// bifurcations plus récents, le run sort de la page et n'est pas relancé
+// (relance à la main). Ce cas prouve aussi que le faux `gh` coupe la page.
+test('collect, decide et rerun (P2, borne) : 100 runs de bifurcations plus récents → run hors page, pas de relance', (t) => {
+    const { decided, rerun } = collectDecideRerun(t, behindForks(100));
+    assert.equal(decided, 'decision=skip\nreason=superseded\n');
+    assert.deepEqual(posts(rerun.calls), []);
+    assert.equal(
+        rerun.stdout,
+        `MACOS_RERUN_SKIPPED run=${RUN_ID} reason=superseded\n`
     );
 });
 
