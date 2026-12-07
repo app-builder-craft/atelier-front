@@ -4,6 +4,7 @@
     "strict": true,
     "contexts": [
       "Garde-fous socle",
+      "Moteur de l'étape B (tranche 2/2)",
       "Publication durability (linux-ext4)",
       "Publication durability (macos-apfs)",
       "Library candidate isolation (linux-docker)",

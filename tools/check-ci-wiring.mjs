@@ -364,6 +364,58 @@ function loadParsedWorkflows() {
  * besoin par ailleurs — même résultat, forme différente, cf. jobs
  * `docs-freshness`/`secrets` existants).
  */
+// ─── Suites découpées par le lanceur natif (`node --test --test-shard`) ────
+// Une FAMILLE = une même commande `node --test`, à l'option `--test-shard=k/N`
+// près. Node garde chaque fichier de test dans une seule tranche ; la suite
+// entière n'est donc jouée que si les N tranches existent, chacune une seule
+// fois, avec le même N, et chacune lancée automatiquement (`wired`). Une
+// tranche oubliée, ou un N changé d'un seul côté, perdrait des fichiers de
+// test sans aucun rouge. Rend les écarts, nommés.
+const SHARD_OPTION = /\s--test-shard=(\d+)\/(\d+)(?=\s|$)/;
+export function shardFamilyErrors(pkgScripts, wired) {
+    const families = new Map();
+    for (const [script, definition] of Object.entries(pkgScripts ?? {})) {
+        if (typeof definition !== 'string') continue;
+        for (const command of definition.split(/\s*&&\s*/)) {
+            const match = SHARD_OPTION.exec(command);
+            if (!match) continue;
+            const family = command.replace(SHARD_OPTION, '').trim();
+            const shards = families.get(family) ?? [];
+            shards.push({
+                script,
+                index: Number(match[1]),
+                total: Number(match[2]),
+            });
+            families.set(family, shards);
+        }
+    }
+    const errors = [];
+    for (const [family, shards] of families) {
+        const totals = [...new Set(shards.map(({ total }) => total))];
+        if (totals.length !== 1) {
+            errors.push(
+                `${family} : nombres de tranches différents (${totals.join(', ')})`
+            );
+            continue;
+        }
+        const [total] = totals;
+        const indexes = shards
+            .map(({ index }) => index)
+            .sort((left, right) => left - right);
+        const expected = Array.from({ length: total }, (_, at) => at + 1);
+        if (indexes.join(',') !== expected.join(','))
+            errors.push(
+                `${family} : tranches ${indexes.join(', ')} sur ${total} (attendu : ${expected.join(', ')}, chacune une fois)`
+            );
+        for (const { script, index } of shards)
+            if (!wired(script))
+                errors.push(
+                    `${family} : tranche ${index}/${total} (${script}) jamais lancée par la CI ni par un hook`
+                );
+    }
+    return errors;
+}
+
 function isWired(scriptName, pkgScripts, sources) {
     for (const { commands } of sources) {
         if (
@@ -427,6 +479,14 @@ async function main() {
     );
     if (nginxErrors.length) {
         for (const error of nginxErrors) console.error(`✖ ${error}`);
+        process.exit(1);
+    }
+
+    const shardErrors = shardFamilyErrors(pkg.scripts, (script) =>
+        isWired(script, pkg.scripts, sources)
+    );
+    if (shardErrors.length) {
+        for (const error of shardErrors) console.error(`✖ ${error}`);
         process.exit(1);
     }
 

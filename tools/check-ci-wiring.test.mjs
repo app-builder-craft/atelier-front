@@ -24,6 +24,7 @@ import {
     commandInvokes,
     hookCommands,
     packageToolInvocations,
+    shardFamilyErrors,
     workflowRunCommands,
 } from './check-ci-wiring.mjs';
 import {
@@ -652,4 +653,129 @@ test('Nx : une montée sans migration conserve une file vide dérivée du messag
         ),
         { migrations: [] }
     );
+});
+
+// Suites découpées par le lanceur natif (`node --test --test-shard=k/N`) :
+// une tranche oubliée perdrait des fichiers de test sans aucun rouge.
+test('tranches natives : famille complète admise ; tranche manquante, N différent, tranche répétée ou non lancée : refusés, nommés', () => {
+    const suite = 'node --test tools/suite/*.test.mjs';
+    const shard = (index, total) =>
+        `node --test --test-shard=${index}/${total} tools/suite/*.test.mjs`;
+    const all = () => true;
+    assert.deepEqual(
+        shardFamilyErrors(
+            {
+                'check:suite': suite,
+                'check:suite:1': shard(1, 2),
+                'check:suite:2': `${shard(2, 2)} && node tools/autre.mjs`,
+            },
+            all
+        ),
+        [],
+        'famille complète refusée'
+    );
+    assert.deepEqual(
+        shardFamilyErrors({ 'check:suite:1': shard(1, 2) }, all),
+        [`${suite} : tranches 1 sur 2 (attendu : 1, 2, chacune une fois)`],
+        'tranche manquante non vue'
+    );
+    assert.deepEqual(
+        shardFamilyErrors(
+            { 'check:suite:1': shard(1, 2), 'check:suite:2': shard(2, 3) },
+            all
+        ),
+        [`${suite} : nombres de tranches différents (2, 3)`],
+        'N différent non vu'
+    );
+    assert.deepEqual(
+        shardFamilyErrors(
+            {
+                'check:suite:1': shard(1, 2),
+                'check:suite:1b': shard(1, 2),
+                'check:suite:2': shard(2, 2),
+            },
+            all
+        ),
+        [
+            `${suite} : tranches 1, 1, 2 sur 2 (attendu : 1, 2, chacune une fois)`,
+        ],
+        'tranche répétée non vue'
+    );
+    assert.deepEqual(
+        shardFamilyErrors(
+            { 'check:suite:1': shard(1, 2), 'check:suite:2': shard(2, 2) },
+            (script) => script !== 'check:suite:2'
+        ),
+        [
+            `${suite} : tranche 2/2 (check:suite:2) jamais lancée par la CI ni par un hook`,
+        ],
+        'tranche non lancée non vue'
+    );
+    // Deux suites différentes sont deux familles : aucune ne complète l'autre.
+    assert.equal(
+        shardFamilyErrors(
+            {
+                'check:a:1': shard(1, 2),
+                'check:b:2': shard(2, 2).replace('suite', 'autre'),
+            },
+            all
+        ).length,
+        2,
+        'deux suites prises pour une famille'
+    );
+});
+
+test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs de ci.yml, chaque tranche lancée', () => {
+    const ci = readFileSync(
+        new URL('../.github/workflows/ci.yml', import.meta.url),
+        'utf8'
+    );
+    const { scripts } = JSON.parse(
+        readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    );
+    const shards = [
+        'check:generator-platform:core:shard-1',
+        'check:generator-platform:core:shard-2',
+    ];
+    // La famille des deux tranches est la commande de la suite cœur entière.
+    for (const [index, script] of shards.entries())
+        assert.equal(
+            scripts[script],
+            scripts['check:generator-platform:core'].replace(
+                'node --test ',
+                `node --test --test-shard=${index + 1}/2 `
+            ),
+            script
+        );
+    const jobs = Object.entries(parse(ci).jobs).filter(([, job]) =>
+        (job.steps ?? []).some(
+            (step) =>
+                typeof step.run === 'string' &&
+                shards.some((script) =>
+                    commandInvokes(step.run, `bun run ${script}`)
+                )
+        )
+    );
+    // Une tranche par job : les deux tournent en parallèle, chacune sous le
+    // délai de son job.
+    assert.deepEqual(
+        jobs.map(([id]) => id),
+        ['guardrails', 'generator-core-shard-2'],
+        'une tranche par job'
+    );
+    const commands = workflowRunCommands(ci);
+    assert.deepEqual(
+        shardFamilyErrors(scripts, (script) =>
+            commands.some((command) =>
+                commandInvokes(command, `bun run ${script}`)
+            )
+        ),
+        [],
+        'tranches du moteur incomplètes ou non lancées'
+    );
+    for (const script of shards)
+        assert.ok(
+            scripts['check:all'].includes(`bun run ${script} `),
+            `check:all : ${script}`
+        );
 });
