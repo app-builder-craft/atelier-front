@@ -165,6 +165,52 @@ const open = (session, context) =>
         context.fixture.sessionResult,
         session.epoch()
     );
+// Résultat de connexion d'une session : son propre jeton (son identité) ;
+// seule l'étape à acquitter est due (forme de l'utilisateur « etape » du
+// banc en navigateur, `loginResponse`).
+const resultWith = (context, token) => {
+    const result = place(
+        structuredClone(context.fixture.sessionResult),
+        context.config.projection.token_pointer,
+        token
+    );
+    for (const stage of context.config.stages) {
+        const due = stage.completion.effect === 'acknowledge';
+        const { pointer, operator } = stage.predicate;
+        place(
+            result,
+            pointer,
+            operator === 'is-null' ? (due ? null : '2026-01-01T00:00:00Z') : due
+        );
+    }
+    return result;
+};
+// Reconnexion : la session est effacée, puis une AUTRE session s'ouvre, avec
+// son propre jeton.
+const reopen = (session, context, token) => {
+    session.clear();
+    return session.establish(
+        context.config.producer,
+        resultWith(context, token),
+        session.epoch()
+    );
+};
+// Acquittement de l'étape en cours, qui doit être à acquitter (S2).
+const acknowledge = (session) => {
+    const stage = session.stage();
+    assert.equal(
+        stage?.completion.effect,
+        'acknowledge',
+        'la fixture ouvre sur une étape à acquitter'
+    );
+    const condition = stage.completion.result_condition;
+    session.complete(
+        stage.id,
+        stage.completion.producer,
+        condition ? place({}, condition.pointer, condition.equals) : {},
+        session.epoch()
+    );
+};
 // Un document neuf de l'onglet : le magasin renaît (rechargement, F5).
 const documentOf = (context, onglet) =>
     new context.store.ApplicationSession({
@@ -382,16 +428,16 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             undefined,
             'URL relative : jeton envoyé'
         );
-        // Changement de session pendant l'appel : la réponse est refusée.
+        // Changement de SESSION pendant l'appel (reconnexion, autre jeton) :
+        // la réponse est refusée.
         reply = () => {
-            session.clear();
-            open(session, context);
+            reopen(session, context, 'jeton-suivant');
             return new Response('{}', { status: 200 });
         };
         await assert.rejects(
             transport.request(protectedUrl, { method: operation.method }),
             (error) => error?.code === 'SESSION_CHANGED',
-            'réponse d’une autre époque acceptée'
+            'réponse d’une autre session acceptée'
         );
         // Expiration constatée par le serveur (S7) : le 401 efface la session
         // et la clé de l'onglet.
@@ -406,6 +452,110 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             null,
             'S7 : clé gardée après 401'
         );
+    });
+
+    // Revue B de l'étape D (B-3) : une réponse protégée est jugée contre la
+    // SESSION qui a envoyé la requête, par son identité (son jeton), jamais
+    // par l'époque, qui change aussi quand une étape de la MÊME session est
+    // acquittée. Chaque branche du transport a son cas.
+    test(`S7 bis : 401 après l'acquittement d'une étape de la même session : effacée ; 401 tardif d'une session précédente : la nouvelle reste : ${domain}`, async (t) => {
+        const context = await renderedSession(t, domain);
+        const onglet = tab();
+        const session = documentOf(context, onglet);
+        let reply;
+        const transport = new context.transport.SessionTransport(
+            session,
+            async () => reply()
+        );
+        const [operation] = context.config.protected_operations;
+        const url =
+            context.endpoint.base_url +
+            operation.path.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, 'valeur');
+        const send = () => transport.request(url, { method: operation.method });
+        const token = () => JSON.parse(onglet.storage.getItem(KEY)).token;
+        // Même session, étape acquittée pendant l'appel : la réponse est
+        // délivrée (l'époque a changé, pas la session).
+        reopen(session, context, 'jeton-un');
+        const epoch = session.epoch();
+        reply = () => {
+            acknowledge(session);
+            return new Response('{}', { status: 200 });
+        };
+        const delivered = await send().catch((error) => error);
+        assert.equal(
+            delivered?.status,
+            200,
+            'S7 bis : réponse de la même session refusée après un acquittement'
+        );
+        assert.notEqual(session.epoch(), epoch, 'acquittement sans effet');
+        // Même session, étape acquittée, puis 401 : la session est effacée.
+        reopen(session, context, 'jeton-un');
+        reply = () => {
+            acknowledge(session);
+            return new Response('', { status: 401 });
+        };
+        const expired = await send().catch((error) => error);
+        assert.equal(
+            expired?.status,
+            401,
+            'S7 bis : 401 après un acquittement non délivré'
+        );
+        assert.equal(
+            session.connected(),
+            false,
+            'S7 bis : 401 après un acquittement sans effacement'
+        );
+        assert.equal(
+            onglet.storage.getItem(KEY),
+            null,
+            'S7 bis : clé gardée après un 401 suivant un acquittement'
+        );
+        // Même session, étape acquittée, puis erreur réseau : l'erreur
+        // d'origine, jamais un faux changement de session.
+        reopen(session, context, 'jeton-un');
+        reply = () => {
+            acknowledge(session);
+            throw new TypeError('réseau coupé');
+        };
+        await assert.rejects(
+            send(),
+            (error) =>
+                error instanceof TypeError && error.message === 'réseau coupé',
+            'S7 bis : erreur de la même session changée en SESSION_CHANGED'
+        );
+        // Reconnexion pendant l'appel (autre jeton), puis 401 tardif de
+        // l'ancienne : refusé, et la NOUVELLE session reste, clé comprise.
+        reply = () => {
+            reopen(session, context, 'jeton-deux');
+            return new Response('', { status: 401 });
+        };
+        await assert.rejects(
+            send(),
+            (error) => error?.code === 'SESSION_CHANGED',
+            'S7 bis : 401 tardif d’une session précédente délivré'
+        );
+        assert.equal(
+            session.connected(),
+            true,
+            'S7 bis : nouvelle session effacée par un 401 tardif'
+        );
+        assert.equal(session.identity(), 'jeton-deux');
+        assert.equal(
+            token(),
+            'jeton-deux',
+            'S7 bis : clé de la nouvelle session'
+        );
+        // Reconnexion pendant l'appel, puis erreur réseau : SESSION_CHANGED.
+        reply = () => {
+            reopen(session, context, 'jeton-trois');
+            throw new TypeError('réseau coupé');
+        };
+        await assert.rejects(
+            send(),
+            (error) => error?.code === 'SESSION_CHANGED',
+            'S7 bis : erreur d’une session précédente délivrée'
+        );
+        assert.equal(token(), 'jeton-trois');
     });
 
     // V3.7.10 point 1, V4.7 points 3, 5 et 9 : sur TOUS les fichiers rendus

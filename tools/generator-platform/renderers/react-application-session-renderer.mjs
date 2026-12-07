@@ -161,6 +161,8 @@ export class ApplicationSession implements ApplicationSessionPort {
         for (const listener of [...this.listeners]) listener();
     }
     epoch(): number { return this.current.epoch; }
+    // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
+    identity(): string | null { return this.current.session?.token ?? null; }
     connected(): boolean { return this.current.session !== null; }
     stage(): SessionStage | null {
         const session = this.current.session;
@@ -277,9 +279,14 @@ export class ApplicationSession implements ApplicationSessionPort {
 // (équivalent de l'intercepteur Angular) : une opération publique
 // (\`skipAuth\`) part sans jeton, sans cache, sans redirection ni identifiants ;
 // une opération protégée porte le Bearer sous les mêmes options ; une réponse
-// arrivée après un changement de session est refusée (SESSION_CHANGED) ; un
-// 401 efface la session (la garde de route, re-rendue, renvoie à la
-// reconnexion). Toute autre requête part telle quelle.
+// arrivée après un changement de SESSION est refusée (SESSION_CHANGED) ; un
+// 401 efface la session qui a envoyé la requête (la garde de route,
+// re-rendue, renvoie à la reconnexion). La comparaison porte sur l'IDENTITÉ
+// de la session (son jeton), jamais sur l'époque, qui change aussi quand une
+// étape de la MÊME session est acquittée (revue B de l'étape D, B-3) : un 401
+// arrivé après l'acquittement efface la session ; celui d'une session
+// précédente (reconnexion) n'efface pas la nouvelle. Toute autre requête
+// part telle quelle.
 function sessionTransport() {
     return `import { SessionFailure } from './session.projection';
 import type { ApplicationSession } from './session.store';
@@ -302,16 +309,16 @@ export class SessionTransport {
         if (skipAuth) return this.fetcher(url, { ...rest, headers: { ...headers }, cache: 'no-store', redirect: 'error', credentials: 'omit' });
         const authorization = this.session.authorize(url, rest.method ?? 'GET');
         if (authorization === null) return this.fetcher(url, { ...rest, headers: { ...headers } });
-        const epoch = this.session.epoch();
+        const identity = this.session.identity();
         let response: Response;
         try {
             response = await this.fetcher(url, { ...rest, headers: { ...headers, Authorization: authorization }, cache: 'no-store', redirect: 'error', credentials: 'omit' });
         } catch (error) {
-            if (this.session.epoch() !== epoch) throw new SessionFailure('SESSION_CHANGED');
+            if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
             throw error;
         }
-        if (this.session.epoch() !== epoch) throw new SessionFailure('SESSION_CHANGED');
-        if (response.status === 401) this.session.clear(epoch);
+        if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
+        if (response.status === 401) this.session.clear();
         return response;
     }
 }

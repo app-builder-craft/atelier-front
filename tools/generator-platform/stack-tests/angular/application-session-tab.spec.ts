@@ -4,6 +4,7 @@
 // service de session renaît et relit le stockage de session de l'onglet.
 import {
     HttpClient,
+    HttpErrorResponse,
     provideHttpClient,
     withInterceptors,
 } from '@angular/common/http';
@@ -30,6 +31,26 @@ const FIELDS = [
     'token',
     'v',
 ];
+
+// Valeur posée à un pointeur JSON (objets créés en chemin).
+function place(
+    target: Record<string, unknown>,
+    pointer: string,
+    value: unknown
+): Record<string, unknown> {
+    const keys = pointer
+        .slice(1)
+        .split('/')
+        .map((entry) => entry.replaceAll('~1', '/').replaceAll('~0', '~'));
+    let current = target;
+    for (const entry of keys.slice(0, -1)) {
+        const next = current[entry];
+        if (!next || typeof next !== 'object') current[entry] = {};
+        current = current[entry] as Record<string, unknown>;
+    }
+    current[keys[keys.length - 1]] = value;
+    return target;
+}
 
 type SessionPort = Pick<
     observatory.ApplicationSession,
@@ -231,6 +252,133 @@ for (const { runtime, sessionToken } of runtimes) {
             const { session: reloaded } = reload();
             expect(reloaded.connected()).toBe(false);
             expect(window.sessionStorage.getItem(key)).toBeNull();
+        });
+
+        // Revue B de l'étape D (B-3) : une réponse protégée est jugée contre
+        // la SESSION qui a envoyé la requête, par son identité (son jeton),
+        // jamais par l'époque, qui change aussi quand une étape de la MÊME
+        // session est acquittée. Un cas par branche de l'intercepteur.
+        function identityCase() {
+            const { session, http, client } = configure();
+            const url =
+                runtime.fixture.endpoint.base_url +
+                runtime.fixture.operations.catalogue;
+            const config = runtime.SESSION_CONFIGURATION;
+            // Une session à SON jeton ; seule l'étape à acquitter est due.
+            const reopen = (token: string) => {
+                const result = place(
+                    structuredClone(runtime.fixture.sessionResult) as Record<
+                        string,
+                        unknown
+                    >,
+                    config.projection.token_pointer,
+                    token
+                );
+                for (const stage of config.stages) {
+                    const due = stage.completion.effect === 'acknowledge';
+                    place(
+                        result,
+                        stage.predicate.pointer,
+                        stage.predicate.operator === 'is-null'
+                            ? due
+                                ? null
+                                : '2026-01-01T00:00:00Z'
+                            : due
+                    );
+                }
+                session.clear();
+                session.establish(config.producer, result, session.epoch());
+            };
+            const acknowledge = () => {
+                const stage = session.stage();
+                expect(stage?.completion.effect).toBe('acknowledge');
+                if (!stage) throw new Error('étape à acquitter attendue');
+                const epoch = session.epoch();
+                session.complete(
+                    stage.id,
+                    stage.completion.producer,
+                    runtime.fixture.commandResult,
+                    session.epoch()
+                );
+                expect(session.epoch()).not.toBe(epoch);
+            };
+            const stored = () =>
+                (
+                    JSON.parse(String(window.sessionStorage.getItem(key))) as {
+                        token: string;
+                    }
+                ).token;
+            const send = () => firstValueFrom(client.get(url));
+            const pending = () => http.expectOne(url);
+            reopen('jeton-un');
+            return {
+                session,
+                http,
+                reopen,
+                acknowledge,
+                stored,
+                send,
+                pending,
+            };
+        }
+
+        it('S7 bis (a) : étape acquittée pendant l’appel : la réponse de la même session est délivrée', async () => {
+            const { http, acknowledge, send, pending } = identityCase();
+            const delivered = send();
+            acknowledge();
+            pending().flush({ ok: true });
+            await expect(delivered).resolves.toEqual({ ok: true });
+            http.verify();
+        });
+
+        it('S7 bis (b) : étape acquittée, puis erreur réseau : l’erreur d’origine, sans faux changement de session', async () => {
+            const { session, http, acknowledge, send, pending } =
+                identityCase();
+            const failed = send();
+            acknowledge();
+            pending().error(new ProgressEvent('error'));
+            await expect(failed).rejects.toBeInstanceOf(HttpErrorResponse);
+            expect(session.connected()).toBe(true);
+            http.verify();
+        });
+
+        it('S7 bis (c) : étape acquittée, puis 401 : session et clé effacées', async () => {
+            const { session, http, acknowledge, send, pending } =
+                identityCase();
+            const expired = send();
+            acknowledge();
+            pending().flush({}, { status: 401, statusText: 'Unauthorized' });
+            await expect(expired).rejects.toBeInstanceOf(HttpErrorResponse);
+            expect(session.connected()).toBe(false);
+            expect(window.sessionStorage.getItem(key)).toBeNull();
+            http.verify();
+        });
+
+        it('S7 bis (d) : reconnexion pendant l’appel, puis 401 tardif de l’ancienne : refusé, la nouvelle session reste', async () => {
+            const { session, http, reopen, stored, send, pending } =
+                identityCase();
+            const late = send();
+            reopen('jeton-deux');
+            pending().flush({}, { status: 401, statusText: 'Unauthorized' });
+            await expect(late).rejects.toThrow(
+                'La session ne peut pas être utilisée.'
+            );
+            expect(session.connected()).toBe(true);
+            expect(session.identity()).toBe('jeton-deux');
+            expect(stored()).toBe('jeton-deux');
+            http.verify();
+        });
+
+        it('S7 bis (e) : reconnexion pendant l’appel, puis réponse 200 de l’ancienne : refusée', async () => {
+            const { http, reopen, stored, send, pending } = identityCase();
+            const old = send();
+            reopen('jeton-deux');
+            pending().flush({ ok: true });
+            await expect(old).rejects.toThrow(
+                'La session ne peut pas être utilisée.'
+            );
+            expect(stored()).toBe('jeton-deux');
+            http.verify();
         });
 
         it('sans clé fournie par la coque : la session vit en mémoire seule', () => {

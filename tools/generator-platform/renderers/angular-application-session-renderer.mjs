@@ -240,6 +240,8 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly state = signal<TabSession | null>(null);
     private readonly generation = signal(0);
     readonly epoch = this.generation.asReadonly();
+    // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
+    readonly identity = computed(() => this.state()?.token ?? null);
     readonly connected = computed(() => this.state() !== null);
     readonly stage = computed(() => {
         const session = this.state();
@@ -378,15 +380,20 @@ export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) 
     if (request.context.get(SKIP_AUTH)) return next(request.clone({ cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false }));
     const protectedRequest = session.authorize(request);
     if (!protectedRequest) return next(request);
-    const epoch = session.epoch();
+    // Une réponse est jugée contre la session qui a envoyé la requête, par son
+    // IDENTITÉ (son jeton), jamais par l'époque, qui change aussi quand une
+    // étape de la MÊME session est acquittée : un 401 arrivé après
+    // l'acquittement efface la session ; celui d'une session précédente
+    // (reconnexion) n'efface pas la nouvelle.
+    const identity = session.identity();
     return next(protectedRequest).pipe(
         map((event) => {
-            if (session.epoch() !== epoch) throw new SessionFailure('SESSION_CHANGED');
+            if (session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
             return event;
         }),
         catchError((error: unknown) => {
-            if (session.epoch() !== epoch) return throwError(() => new SessionFailure('SESSION_CHANGED'));
-            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear(epoch))
+            if (session.identity() !== identity) return throwError(() => new SessionFailure('SESSION_CHANGED'));
+            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear())
                 void router.navigateByUrl(session.nextPath(), { replaceUrl: true });
             return throwError(() => error);
         })
