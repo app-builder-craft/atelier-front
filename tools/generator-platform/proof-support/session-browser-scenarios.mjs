@@ -212,36 +212,83 @@ export function sessionCases({
         },
         // Copie par ouvreur (même origine) : la copie EXISTE au démarrage du
         // document ouvert (norme HTML), puis elle est EFFACÉE. Revue A de
-        // l'étape D (A-9) : la copie est lue AVANT tout script de l'appli
-        // (script d'initialisation du contexte) ; sans elle, le cas ne
-        // prouverait rien de la garde.
+        // l'étape D (A-9) : la copie est lue AVANT tout script de l'appli ;
+        // sans elle, le cas ne prouverait rien de la garde. Lecture SANS
+        // script d'initialisation du contexte : sous Firefox (Playwright),
+        // `addInitScript` supprime à lui seul la copie dans la fenêtre
+        // ouverte (mesuré le 2026-12-07). Les scripts du document ouvert sont
+        // RETENUS par `context.route` (aucun script en ligne : la CSP les
+        // refuse) ; la copie est lue quand l'analyse du document est finie,
+        // puis ils sont relâchés. Service worker bloqué dans ce contexte : il
+        // servirait ces scripts hors de `context.route` ; il ne touche pas au
+        // stockage de l'onglet.
         async S5(browser) {
-            const context = await browser.newContext();
+            const context = await browser.newContext({
+                serviceWorkers: 'block',
+            });
+            let release;
             try {
-                await context.addInitScript((name) => {
-                    try {
-                        window.__bancCopie = sessionStorage.getItem(name);
-                    } catch {
-                        window.__bancCopie = 'INACCESSIBLE';
-                    }
-                }, key);
                 const a = await context.newPage();
                 await login(a, origin, 'un');
                 await expectPage(a, 'dashboard');
+                const held = new Promise((done) => (release = done));
+                let onHeld;
+                const firstHeld = new Promise((done) => (onHeld = done));
+                await context.route(
+                    (url) => url.pathname.endsWith('.js'),
+                    async (route) => {
+                        let page = null;
+                        try {
+                            page = route.request().frame().page();
+                        } catch {
+                            // Requête sans document : retenue elle aussi.
+                        }
+                        if (page !== a) {
+                            onHeld();
+                            await held;
+                        }
+                        try {
+                            await route.continue();
+                        } catch {
+                            // Contexte déjà fermé (fin du cas) : rien à relâcher.
+                        }
+                    }
+                );
                 const [opened] = await Promise.all([
                     context.waitForEvent('page'),
                     a.evaluate(() => {
                         window.open(location.href);
                     }),
                 ]);
-                await opened.waitForLoadState();
+                await opened.waitForURL(a.url(), { waitUntil: 'commit' });
+                await opened.waitForFunction(
+                    () => document.readyState !== 'loading',
+                    undefined,
+                    { timeout: READY_MS }
+                );
+                let timer;
+                await Promise.race([
+                    firstHeld,
+                    new Promise((_, reject) => {
+                        timer = setTimeout(
+                            () =>
+                                reject(
+                                    new Error(
+                                        'scripts du document ouvert non retenus'
+                                    )
+                                ),
+                            READY_MS
+                        );
+                    }),
+                ]).finally(() => clearTimeout(timer));
                 const record = await storage(a, key);
                 assert.notEqual(record, null, 'session de l’ouvreur absente');
                 assert.equal(
-                    await opened.evaluate(() => window.__bancCopie ?? null),
+                    await storage(opened, key),
                     record,
                     'copie de l’ouvreur absente au démarrage'
                 );
+                release();
                 await expectPageOr(
                     opened,
                     'enter',
@@ -258,6 +305,7 @@ export function sessionCases({
                     'session de l’ouvreur effacée'
                 );
             } finally {
+                release?.();
                 await context.close();
             }
         },
