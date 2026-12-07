@@ -214,12 +214,12 @@ test('rerun (M2) : tentative illisible ou absente → relance sautée, aucun POS
             ...branchResponse([Number(RUN_ID)]),
             [POST_KEY]: {},
         });
-        assert.deepEqual(posts(result.calls), [], JSON.stringify(attempt));
+        assert.deepEqual(posts(result.calls), [], String(attempt));
         assert.equal(result.status, 0, result.stderr);
         assert.equal(
             result.stdout,
             `MACOS_RERUN_SKIPPED run=${RUN_ID} reason=attempt\n`,
-            JSON.stringify(attempt)
+            String(attempt)
         );
     }
 });

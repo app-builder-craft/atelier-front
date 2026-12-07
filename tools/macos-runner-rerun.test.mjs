@@ -402,6 +402,29 @@ test('job-not-macos : job Linux annulé sans machine refusé', () => {
         );
 });
 
+// M5 : un runner macOS hébergé porte un libellé qui COMMENCE par `macos-`.
+// Un libellé proche (sans tiret, auto-hébergé, préfixé, autre casse) n'en est
+// pas un ; les profils hébergés, eux, gardent la relance.
+test('job-not-macos (M5) : libellés proches refusés, profils hébergés gardés', () => {
+    for (const [label, decision] of [
+        ['macos', skipped('job-not-macos')],
+        ['self-hosted-macos', skipped('job-not-macos')],
+        ['xmacos-15', skipped('job-not-macos')],
+        ['macOS', skipped('job-not-macos')],
+        ['macos-15', { rerun: true, reason: 'rerun' }],
+        ['macos-26', { rerun: true, reason: 'rerun' }],
+        ['macos-latest', { rerun: true, reason: 'rerun' }],
+        ['macos-15-xlarge', { rerun: true, reason: 'rerun' }],
+    ])
+        assert.deepEqual(
+            variant((v) => {
+                redJob(v).labels = [label];
+            }),
+            decision,
+            label
+        );
+});
+
 test('annotation : texte, niveau et unicité exacts', () => {
     const withAnnotations = (list) =>
         variant((v) => {

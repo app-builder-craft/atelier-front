@@ -185,7 +185,15 @@ test('W5 : la condition de decide est écrite à partir de RERUN_EVENTS', () => 
     );
 });
 
+// A-1 (V9) : la condition réelle de `decide` est comparée à une chaîne
+// exacte, écrite ici. `… || true` ajouté au contrat ET au YAML garderait
+// chaque clause et la liste d'événements (W5), mais ouvrirait `decide` à
+// toute fin de CI, bifurcations comprises.
+const DECIDE_IF =
+    "github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')";
+
 test('W6 : chaque borne de decide est présente et son retrait est refusé', () => {
+    assert.equal(real().jobs.decide.if, DECIDE_IF);
     const clauses = [
         "github.event.workflow_run.conclusion == 'failure'",
         'github.event.workflow_run.head_repository.full_name == github.repository',
@@ -204,6 +212,23 @@ test('W6 : chaque borne de decide est présente et son retrait est refusé', () 
             clause
         );
     }
+});
+
+// M9 : la concurrence est PAR RUN CI, et un run de ce workflow n'est jamais
+// annulé par un autre. Le même run CI peut déclencher ce workflow plusieurs
+// fois sous le même `workflow_run.id` (fin de chaque tentative, livraison en
+// double, relance manuelle de ce workflow) : avec `false`, ces runs passent
+// l'un après l'autre, et le second relit la tentative (C-4) puis ne fait
+// rien ; avec `true`, le second annulerait le premier, au besoin entre sa
+// relecture et son POST (relance faite sans `MACOS_RERUN_REQUESTED` au
+// journal). Le groupe porte l'id du run : sous `workflow_run`, `github.ref`
+// vaut toujours `main`, et un groupe commun ferait remplacer les runs en
+// attente d'autres runs CI, dont la décision serait perdue.
+test('W7 : concurrence par run CI, jamais annulée en cours', () => {
+    assert.deepEqual(real().concurrency, {
+        group: 'macos-runner-rerun-${{ github.event.workflow_run.id }}',
+        'cancel-in-progress': false,
+    });
 });
 
 // ─── Versions d'actions : lues dans ci.yml, comme le workflow nginx ─────────
