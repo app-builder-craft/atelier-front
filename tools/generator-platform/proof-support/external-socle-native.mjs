@@ -10,7 +10,12 @@
 // - page de l'interface qui importe la coque, ou l'interne du socle, par un
 //   chemin relatif : `lint` de l'interface ROUGE (frontières natives de Nx) ;
 // - import profond par l'alias du socle : compilation ROUGE (TS2307), en
-//   Angular (ngc) comme en React (tsc).
+//   Angular (ngc) comme en React (tsc) ; en React, la cible `typecheck` de
+//   l'interface ROUGIT aussi (v1 § 12.10, avis 10).
+// Les mutations de la page (`pageMutations`) sont aussi jouées, avec les
+// outils natifs INSTALLÉS et leurs sorties réelles, par le test léger
+// `external-socle-native.test.mjs` : chaque motif y est éprouvé sur la
+// sortie du contrôle qui doit le produire.
 // La page de référence ACCEPTÉE par l'API publique (construction, `lint`,
 // vérification de types) est prouvée par `check-session-browser.mjs`.
 import assert from 'node:assert/strict';
@@ -33,8 +38,66 @@ export const SOCLE_REFUSALS = Object.freeze({
     added: /Fichier ajouté hors du générateur : libs\/[a-z0-9-]+-socle\/src\/ajout-hors-generateur\.ts/,
     relative:
         /Projects cannot be imported by a relative or absolute path|Imports of apps are forbidden/,
-    deep: /TS2307/,
+    // TS2307 et le spécifieur profond lui-même, jamais un autre module.
+    deep: /error TS2307: Cannot find module '@socle\/[a-z0-9-]+\/src\/index'/,
 });
+
+// Import PROFOND par l'alias du socle, sous la forme d'un vrai import d'API :
+// il LIE le module (espace de noms, utilisé). Un import à effet de bord seul
+// (`import '…';`) ne donne pas TS2307 : TypeScript 6.0 rend alors TS2882
+// (`noUncheckedSideEffectImports`, vrai par défaut), mesuré par la CI d'af
+// #48 sur 1b1ddb02.
+export const deepAliasImport = (app) => (value) =>
+    `import * as socleProfond from '@socle/${app}/src/index';\n${value}\nvoid socleProfond;\n`;
+
+// Mutations de la page de l'interface : SOURCE UNIQUE de la preuve (CI) et
+// de son test léger. `oracle` nomme le contrôle natif qui doit ROUGIR :
+// - imports RELATIFS de la coque, puis de l'interne du socle : `lint` de
+//   l'interface (`interface-lint`) ;
+// - import PROFOND par l'alias : compilation de la coque (`compile`, ngc ou
+//   tsc) ; en React, aussi la cible `typecheck` de l'interface
+//   (`interface-typecheck`, v1 § 12.10 avis 10 : « pas seulement par le
+//   build Vite »).
+export function pageMutations(app, profile, page) {
+    const angular = profile === 'angular-pwa';
+    const from = posix.dirname(page);
+    const relativeImport = (target, label) => (value) =>
+        `import '${posix.relative(from, target)}'; // ${label}\n${value}`;
+    const deep = deepAliasImport(app);
+    return [
+        {
+            oracle: 'interface-lint',
+            transform: relativeImport(
+                coqueMain(app, profile).replace(/\.tsx?$/, ''),
+                'coque'
+            ),
+            diagnostic: SOCLE_REFUSALS.relative,
+        },
+        {
+            oracle: 'interface-lint',
+            transform: relativeImport(
+                socleEntry(app).replace(/\.ts$/, ''),
+                'interne du socle'
+            ),
+            diagnostic: SOCLE_REFUSALS.relative,
+        },
+        { oracle: 'compile', transform: deep, diagnostic: SOCLE_REFUSALS.deep },
+        ...(angular
+            ? []
+            : [
+                  {
+                      oracle: 'interface-typecheck',
+                      transform: deep,
+                      diagnostic: SOCLE_REFUSALS.deep,
+                  },
+              ]),
+    ];
+}
+
+// Entrée de la coque et entrée publique du socle d'une appli.
+const coqueMain = (app, profile) =>
+    `apps/${app}/src/${profile === 'angular-pwa' ? 'main.ts' : 'main.tsx'}`;
+const socleEntry = (app) => `${socleRoot(app)}/${SOCLE_ENTRY}`;
 
 // Fichier ajouté : absent avant, écrit, contrôle ROUGE, retiré, contrôle vert.
 async function addedFile(session, product, path, content, run, diagnostic) {
@@ -60,7 +123,7 @@ async function addedFile(session, product, path, content, run, diagnostic) {
 }
 
 // Amorce de page de l'interface du plan (chemin relatif au produit).
-const interfacePage = (plan) =>
+export const interfacePage = (plan) =>
     Object.keys(plan.seeds ?? {}).find((path) =>
         path.endsWith(
             plan.profile === 'angular-pwa' ? '/page.component.ts' : '/page.tsx'
@@ -69,18 +132,20 @@ const interfacePage = (plan) =>
 
 export async function qualifySocleRefusals(session, product, plan) {
     const app = plan.app_name;
-    const angular = plan.profile === 'angular-pwa';
     const coqueLint = () =>
         confinedNode(session, product, targetArguments(plan, 'lint'));
-    const interfaceLint = () =>
+    const interfaceTarget = (target) => () =>
         confinedNode(
             session,
             product,
-            targetArguments(plan, 'lint', `${app}-interface`)
+            targetArguments(plan, target, `${app}-interface`)
         );
-    const compile = () =>
-        confinedNode(session, product, compilerArguments(plan));
-    const entry = `${socleRoot(app)}/${SOCLE_ENTRY}`;
+    const oracles = {
+        'interface-lint': interfaceTarget('lint'),
+        'interface-typecheck': interfaceTarget('typecheck'),
+        compile: () => confinedNode(session, product, compilerArguments(plan)),
+    };
+    const entry = socleEntry(app);
     await fileMutation(
         session,
         product,
@@ -99,30 +164,23 @@ export async function qualifySocleRefusals(session, product, plan) {
     );
     const page = interfacePage(plan);
     assert.ok(page, `${app} : amorce de page absente`);
-    const from = posix.dirname(page);
-    const coqueMain = `apps/${app}/src/${angular ? 'main.ts' : 'main.tsx'}`;
-    assert.ok(await pathExists(resolve(product, coqueMain)), coqueMain);
-    for (const [target, label] of [
-        [coqueMain.replace(/\.tsx?$/, ''), 'coque'],
-        [entry.replace(/\.ts$/, ''), 'interne du socle'],
-    ])
+    const main = coqueMain(app, plan.profile);
+    assert.ok(await pathExists(resolve(product, main)), main);
+    for (const { oracle, transform, diagnostic } of pageMutations(
+        app,
+        plan.profile,
+        page
+    )) {
+        assert.ok(Object.hasOwn(oracles, oracle), `oracle inconnu : ${oracle}`);
         await fileMutation(
             session,
             product,
             page,
-            (value) =>
-                `import '${posix.relative(from, target)}'; // ${label}\n${value}`,
-            interfaceLint,
-            SOCLE_REFUSALS.relative
+            transform,
+            oracles[oracle],
+            diagnostic
         );
-    await fileMutation(
-        session,
-        product,
-        page,
-        (value) => `import '@socle/${app}/src/index';\n${value}`,
-        compile,
-        SOCLE_REFUSALS.deep
-    );
+    }
     // L'amorce est rétablie à l'octet (fileMutation le vérifie) ; le socle aussi.
     assert.equal(
         await readFile(resolve(product, entry), 'utf8'),

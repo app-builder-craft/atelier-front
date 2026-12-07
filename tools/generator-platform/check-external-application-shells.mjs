@@ -281,7 +281,7 @@ export async function main(argv = process.argv.slice(2)) {
             `native-proof elapsed_ms=${Math.round(performance.now() - proofStarted)}`,
             'PASS real-native-shells-and-mutants',
             'PASS EXT03a four document/native cells A+B Angular+React; no PWA or backend claim',
-            'PASS lot 2 socle refusals Angular+React on installed product B: socle file modified or added, interface relative import of coque or socle, deep alias import',
+            'PASS lot 2 socle refusals Angular+React on installed product B: socle file modified or added, interface relative import of coque or socle, deep alias import (TS2307 by the compiler; React interface typecheck too)',
             'PASS X0 two fictitious Angular session shells and two React session shells via create-app --target-root, built by their native controls; no business page or backend claim',
             'PASS X1 sealed publications under reviewed plans in both session shells; hand-added file and forged registry refused',
             'PASS X2 action-request 2.1 login command published under reviewed plan in both session shells, compiled by product tools; stale plan refused; no business page or backend claim',
