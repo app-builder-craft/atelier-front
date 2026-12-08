@@ -210,85 +210,50 @@ export function sessionCases({
                 await context.close();
             }
         },
-        // Copie par ouvreur (même origine) : la copie EXISTE au démarrage du
-        // document ouvert (norme HTML), puis elle est EFFACÉE. Revue A de
-        // l'étape D (A-9) : la copie est lue AVANT tout script de l'appli ;
-        // sans elle, le cas ne prouverait rien de la garde. Lecture SANS
-        // script d'initialisation du contexte : sous Firefox (Playwright),
-        // `addInitScript` supprime à lui seul la copie dans la fenêtre
-        // ouverte (mesuré le 2026-12-07). Les scripts du document ouvert sont
-        // RETENUS par `context.route` (aucun script en ligne : la CSP les
-        // refuse) ; la copie est lue quand l'analyse du document est finie,
-        // puis ils sont relâchés. Service worker bloqué dans ce contexte : il
-        // servirait ces scripts hors de `context.route` ; il ne touche pas au
-        // stockage de l'onglet.
+        // Copie par ouvreur (même origine) : la copie EXISTE dès l'ouverture
+        // (norme HTML), puis l'appli l'EFFACE. Revue A de l'étape D (A-9) :
+        // la copie est constatée AVANT tout script de l'appli ; sans elle, le
+        // cas ne prouverait rien de la garde. Lecture par l'OUVREUR, dans la
+        // MÊME tâche que `window.open` : le document initial de la fenêtre
+        // ouverte (about:blank, origine de l'ouvreur) partage le stockage de
+        // session de son onglet avec le document de l'appli qui le remplace ;
+        // aucune navigation n'y est encore validée, aucun script de l'appli
+        // n'a pu y tourner. Mesuré le 2026-12-08 dans les trois moteurs : la
+        // copie lue ainsi est celle que lit le script de l'appli. Écartés,
+        // mesurés le 2026-12-07 : un script d'initialisation du contexte
+        // (sous Firefox, il supprime la copie de la fenêtre ouverte) ; la
+        // retenue des scripts par `context.route` (sous WebKit, le bundle de
+        // l'appli est servi depuis le cache mémoire, hors de la route).
         async S5(browser) {
-            const context = await browser.newContext({
-                serviceWorkers: 'block',
-            });
-            let release;
+            const context = await browser.newContext();
             try {
                 const a = await context.newPage();
                 await login(a, origin, 'un');
                 await expectPage(a, 'dashboard');
-                const held = new Promise((done) => (release = done));
-                let onHeld;
-                const firstHeld = new Promise((done) => (onHeld = done));
-                await context.route(
-                    (url) => url.pathname.endsWith('.js'),
-                    async (route) => {
-                        let page = null;
-                        try {
-                            page = route.request().frame().page();
-                        } catch {
-                            // Requête sans document : retenue elle aussi.
-                        }
-                        if (page !== a) {
-                            onHeld();
-                            await held;
-                        }
-                        try {
-                            await route.continue();
-                        } catch {
-                            // Contexte déjà fermé (fin du cas) : rien à relâcher.
-                        }
-                    }
-                );
-                const [opened] = await Promise.all([
-                    context.waitForEvent('page'),
-                    a.evaluate(() => {
-                        window.open(location.href);
-                    }),
-                ]);
-                await opened.waitForURL(a.url(), { waitUntil: 'commit' });
-                await opened.waitForFunction(
-                    () => document.readyState !== 'loading',
-                    undefined,
-                    { timeout: READY_MS }
-                );
-                let timer;
-                await Promise.race([
-                    firstHeld,
-                    new Promise((_, reject) => {
-                        timer = setTimeout(
-                            () =>
-                                reject(
-                                    new Error(
-                                        'scripts du document ouvert non retenus'
-                                    )
-                                ),
-                            READY_MS
-                        );
-                    }),
-                ]).finally(() => clearTimeout(timer));
                 const record = await storage(a, key);
                 assert.notEqual(record, null, 'session de l’ouvreur absente');
+                const [opened, initial] = await Promise.all([
+                    context.waitForEvent('page'),
+                    a.evaluate((name) => {
+                        const view = window.open(location.href);
+                        // Sans ouvreur (`noopener`), aucune fenêtre à lire.
+                        if (view === null) return { href: null, copy: null };
+                        return {
+                            href: view.location.href,
+                            copy: view.sessionStorage.getItem(name),
+                        };
+                    }, key),
+                ]);
                 assert.equal(
-                    await storage(opened, key),
+                    initial.copy,
                     record,
                     'copie de l’ouvreur absente au démarrage'
                 );
-                release();
+                assert.equal(
+                    initial.href,
+                    'about:blank',
+                    'copie lue hors du document initial'
+                );
                 await expectPageOr(
                     opened,
                     'enter',
@@ -305,7 +270,6 @@ export function sessionCases({
                     'session de l’ouvreur effacée'
                 );
             } finally {
-                release?.();
                 await context.close();
             }
         },
