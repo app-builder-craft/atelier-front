@@ -60,6 +60,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
 import { AUDIT_ENTRY, workflowAuditViolations } from './audit-exceptions.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
 
@@ -492,6 +493,7 @@ async function main() {
     }
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionVersionContentErrors(workflows),
         ...nginxFollowupContentErrors(workflows),
         ...runtime,
     ];

@@ -36,6 +36,7 @@
 // dépendent pas.
 import { parse as parseYaml, parseAllDocuments } from 'yaml';
 
+import { ciActionVersions as versionsFromCi } from './ci-action-versions.mjs';
 import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
 import { NGINX_FRESHNESS_CRON } from './nginx-relay-constants.mjs';
 import { runtimeAssertion } from './runtime-version-workflow.mjs';
@@ -53,29 +54,8 @@ const isMapping = (value) =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 const show = (value) => JSON.stringify(value) ?? 'rien';
 
-// Version de chaque action dans ci.yml : `{ 'actions/checkout':
-// 'actions/checkout@v7', … }`, ou une erreur si ci.yml en emploie plusieurs
-// (ou aucune).
 export function ciActionVersions(ci) {
-    const versions = {};
-    const errors = [];
-    const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
-    for (const action of VERSIONED_ACTIONS) {
-        const found = new Set();
-        for (const job of jobs)
-            for (const step of Array.isArray(job?.steps) ? job.steps : [])
-                if (
-                    typeof step?.uses === 'string' &&
-                    step.uses.startsWith(`${action}@`)
-                )
-                    found.add(step.uses);
-        if (found.size === 1) versions[action] = [...found][0];
-        else
-            errors.push(
-                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions du workflow nginx), trouvé ${show([...found].sort())}`
-            );
-    }
-    return { versions, errors };
+    return versionsFromCi(ci, 'du workflow nginx', VERSIONED_ACTIONS);
 }
 
 // Forme exacte du workflow, construite depuis les sources uniques.
