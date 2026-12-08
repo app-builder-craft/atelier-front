@@ -334,7 +334,13 @@ test('collect et rerun : branche hostile transmise par -f, telle quelle, sans le
             const argv = result.calls.find((args) =>
                 args.includes(`branch=${branch}`)
             );
-            assert.equal(argv[argv.indexOf(`branch=${branch}`) - 1], '-f');
+            // Épingle de `-f` : elle tombe la première sous `-F`, dès la
+            // première branche (sans `@`) ; son message nomme donc la cause.
+            assert.equal(
+                argv[argv.indexOf(`branch=${branch}`) - 1],
+                '-f',
+                `${label} : gh -F lirait un fichier désigné par la branche`
+            );
             assert.equal(result.status, 0, `${label}\n${result.stderr}`);
             assert.equal(posts(result.calls).length, post, label);
             assert.ok(!JSON.stringify(result.calls).includes(TOKEN), label);
