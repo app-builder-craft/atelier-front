@@ -228,7 +228,7 @@ for (const root of [source, '/${signatureName('repository-0')}']) {
     try { readFileSync(root + '/package.json'); readable = true; } catch {}
     assert.equal(readable, false, 'Lecture atelier autorisée');
     let resolved = false;
-    try { require.resolve('exceljs', { paths: [root] }); resolved = true; } catch {}
+    try { require.resolve('husky', { paths: [root] }); resolved = true; } catch {}
     assert.equal(resolved, false, 'Résolution atelier autorisée');
 }
 let writable = false;
@@ -244,7 +244,7 @@ process.stdout.write('Confinement : lectures/résolution/écriture refusées.\\n
     }
     assert.equal(
         await pathExists(
-            resolve(TOOLS_ROOT, 'node_modules/exceljs/package.json')
+            resolve(TOOLS_ROOT, 'node_modules/husky/package.json')
         ),
         true
     );
