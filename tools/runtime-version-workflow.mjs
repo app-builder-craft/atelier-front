@@ -2,6 +2,40 @@
 // mutants. Node et Bun ne sont lus que depuis `.nvmrc` et `package.json`.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isMapping = (value) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+const show = (value) => JSON.stringify(value) ?? 'rien';
+
+// Versions des actions natives, lues dans ci.yml (une seule version par
+// action), source unique des workflows écrits sous forme exacte : une montée
+// de Dependabot, qui touche tous les workflows à la fois, reste verte.
+export const CI_WORKFLOW = 'ci.yml';
+export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
+
+// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
+// nomme, dans le message, le workflow qui dépend de ces versions.
+export function ciActionVersions(ci, consumer) {
+    const versions = {};
+    const errors = [];
+    const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
+    for (const action of VERSIONED_ACTIONS) {
+        const found = new Set();
+        for (const job of jobs)
+            for (const step of Array.isArray(job?.steps) ? job.steps : [])
+                if (
+                    typeof step?.uses === 'string' &&
+                    step.uses.startsWith(`${action}@`)
+                )
+                    found.add(step.uses);
+        if (found.size === 1) versions[action] = [...found][0];
+        else
+            errors.push(
+                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
+            );
+    }
+    return { versions, errors };
+}
 
 export function runtimeAssertion(
     runtime,
