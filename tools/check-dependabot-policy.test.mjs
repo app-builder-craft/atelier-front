@@ -28,6 +28,7 @@ import { fixture } from './test-support/dependabot-policy-fixture.mjs';
 // check:dependabot-policy conserve ce point d’entrée ; ces imports exécutent
 // aussi les contre-tests PEER-GRAPH et nginx dans le même contexte CI.
 import './check-dependabot-peer-policy.test.mjs';
+import './security-override-policy.test.mjs';
 import './check-dependabot-nginx-policy.test.mjs';
 import './check-dependabot-assignees.test.mjs';
 import { signatureName } from './generator-platform/core/atelier-signature.mjs';
@@ -109,23 +110,29 @@ test('refuse un élargissement de bloc non formalisé', () => {
     );
 });
 
-function securityFixture() {
+function securityFixture({ floors = [] } = {}) {
+    const forcing = Object.entries(SECURITY_OVERRIDE_MINIMUMS).filter(
+        ([name]) => !floors.includes(name)
+    );
     const overrides = Object.fromEntries(
-        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, minimum]) => [
+        forcing.map(([name, minimum]) => [name, `^${minimum}`])
+    );
+    const packages = Object.fromEntries(
+        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, version]) => [
             name,
-            `^${minimum}`,
+            [`${name}@${version}`],
         ])
     );
+    for (const [name, minimum] of forcing) {
+        packages[`blocker-${name}`] = [
+            `blocker-${name}@1.0.0`,
+            '',
+            { optionalDependencies: { [name]: `<${minimum}` } },
+        ];
+    }
     return {
         pkg: { devDependencies: {}, overrides },
-        lock: {
-            overrides: { ...overrides },
-            packages: Object.fromEntries(
-                Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(
-                    ([name, version]) => [name, [`${name}@${version}`]]
-                )
-            ),
-        },
+        lock: { overrides: { ...overrides }, packages },
     };
 }
 
@@ -154,7 +161,7 @@ test('refuse aussi un plancher exact ajouté hors de la table des minimums', () 
     lock.overrides['fixture-floor'] = '2.0.0';
     lock.packages['fixture-floor'] = ['fixture-floor@2.0.0'];
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
-        'overrides.fixture-floor doit être un plancher caret auto-actualisable, trouvé 2.0.0',
+        'overrides.fixture-floor : surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée (seul l\'alignement "$fixture-floor" sur la dépendance directe est admis) ; correctif de sécurité : inscrire fixture-floor dans SECURITY_OVERRIDE_MINIMUMS ; sinon : retirer la surcharge',
     ]);
 });
 
@@ -168,19 +175,15 @@ test('refuse une résolution transitive sous son minimum de sécurité', () => {
 });
 
 test('refuse une résolution qui ne satisfait pas la plage déclarée', () => {
-    const { pkg, lock } = securityFixture();
-    pkg.overrides['fixture-floor'] = '^2.0.0';
-    lock.overrides['fixture-floor'] = '^2.0.0';
-    lock.packages['fixture-floor'] = ['fixture-floor@1.0.0'];
+    const { pkg, lock } = overrideFixture('fixture-floor', '^2.0.0', '1.0.0');
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
         'fixture-floor@1.0.0 ne respecte pas ^2.0.0',
     ]);
 });
 
 test('refuse et nomme un plancher dormant sans consommateur requis', () => {
-    const { pkg, lock } = securityFixture();
-    pkg.overrides['fixture-floor'] = '^2.0.0';
-    lock.overrides['fixture-floor'] = '^2.0.0';
+    const { pkg, lock } = overrideFixture('fixture-floor', '^2.0.0', '2.0.0');
+    delete lock.packages['fixture-floor'];
     assert.deepEqual(requiredLockConsumers(lock, 'fixture-floor'), []);
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), [
         'overrides.fixture-floor doit être retiré : paquet absent de packages dans bun.lock',
@@ -295,7 +298,8 @@ test("refuse un lockfile qui ne matérialise pas exactement l'override", () => {
 
 function overrideFixture(name, range, version) {
     const { pkg, lock } = securityFixture();
-    pkg.overrides[name] = range;
+    pkg.devDependencies[name] = range;
+    pkg.overrides[name] = '$' + name;
     lock.overrides[name] = range;
     lock.packages[name] = [name + '@' + version];
     return { pkg, lock };
@@ -616,6 +620,8 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
     mkdirSync(join(root, 'tools'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     mkdirSync(join(root, 'node_modules'));
+    mkdirSync(join(root, 'tools/library-setup'), { recursive: true });
+    mkdirSync(join(root, 'tools/generator-platform/core'), { recursive: true });
     // Copies physiques des trois dépendances de ces outils seulement : ce
     // test de CLI ne monte aucun projet ni graphe de qualification factice.
     const require = createRequire(import.meta.url);
@@ -630,6 +636,10 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'package.json',
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
+        'tools/security-override-policy.mjs',
+        'tools/library-setup/dependency-resolution.mjs',
+        'tools/library-setup/git-tree.mjs',
+        'tools/generator-platform/core/atelier-signature.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
         'tools/dependabot-nginx-cooldown-source.mjs',

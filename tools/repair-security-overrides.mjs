@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
- * Répare les vulnérabilités high/critical des dépendances transitives déjà
- * gouvernées par un override racine.
- *
- * Bun 1.3.14 n'expose pas encore `bun audit fix`. Le chemin volontairement
- * étroit est donc le même que celui du résolveur Bun de Dependabot :
+ * Répare les vulnérabilités high/critical des dépendances transitives
+ * gouvernées par une surcharge racine ou par un minimum de sécurité.
+ * La réparation ciblée utilise :
  * `bun update <nom> --lockfile-only --ignore-scripts`, puis restauration
  * octet-par-octet de package.json. Seul bun.lock peut sortir modifié.
  *
@@ -34,10 +32,29 @@ import {
     validateAuditExceptions,
 } from './audit-exceptions.mjs';
 
+import { SECURITY_OVERRIDE_MINIMUMS } from './security-override-policy.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ACTIONABLE_SEVERITIES = new Set(['high', 'critical']);
 const PACKAGE_NAME_PATTERN =
     /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
+/**
+ * Paquets gouvernés, donc réparables : les surcharges déclarées (FORÇAGES et
+ * surcharges non sécuritaires) et les paquets de SECURITY_OVERRIDE_MINIMUMS,
+ * y compris les PLANCHERS, qui n'ont volontairement AUCUNE surcharge. Pour un
+ * plancher, `bun update <nom> --lockfile-only` suffit : Bun choisit seul une
+ * version compatible. La réparation n'ajoute jamais de surcharge : package.json
+ * est restauré octet-par-octet avant et après chaque commande.
+ */
+export function governedRepairScope(overrides) {
+    return {
+        ...Object.fromEntries(
+            Object.keys(SECURITY_OVERRIDE_MINIMUMS).map((name) => [name, null])
+        ),
+        ...(overrides ?? {}),
+    };
+}
+
 export function securityRepairPlan(
     report,
     overrides,
@@ -155,7 +172,8 @@ export function repairSecurityOverrides(
         now,
         latestVersion,
     });
-    const initial = securityRepairPlan(report, pkg.overrides, {
+    const governed = governedRepairScope(pkg.overrides);
+    const initial = securityRepairPlan(report, governed, {
         ignoredAdvisories,
     });
 
@@ -203,7 +221,7 @@ export function repairSecurityOverrides(
 
         const remaining = securityRepairPlan(
             audit(root, runCommand),
-            pkg.overrides,
+            governed,
             { ignoredAdvisories }
         );
         if (remaining.findings.length > 0) {
