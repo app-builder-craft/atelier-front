@@ -702,10 +702,45 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Duplicate files (MD5)                                      | deux fichiers identiques entre modules                                                                                                                               |
 | SAST (Semgrep, rapport seul)                               | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                   |
 
-Un job **annulé** parce qu'il a dépassé sa durée maximale (machines chargées)
-n'est pas un échec du code : relance-le (page du run → « Re-run failed jobs »,
-ou `gh run rerun <numéro-du-run> --failed`). Un même échec deux fois de suite
-n'est plus un hasard : fais-le diagnostiquer.
+Un job macOS que GitHub n'a pu confier à aucune machine (annotation « The job
+was not acquired by Runner of type hosted even after multiple attempts ») n'est
+pas un échec du code. Le workflow `macos-runner-rerun.yml` relance alors
+automatiquement, une seule fois, les jobs échoués du run CI : le run passe à sa
+deuxième tentative (« Attempt #2 »), et le journal de ce workflow porte la ligne
+`MACOS_RERUN_REQUESTED run=<numéro-du-run>`.
+
+La relance automatique n'a pas lieu :
+
+- pour un run d'une PR venue d'une bifurcation (fork) ;
+- pour les workflows `nightly-integration.yml` et `nx-migrations.yml`, qui ne
+  sont pas la CI ;
+- quand un run plus récent de ce dépôt existe sur la même branche (run
+  supplanté) ;
+- après la première tentative (le run a déjà été relancé une fois) ;
+- dans la file de fusion : la remise en file reste l'acte du relecteur (§ 6.6) ;
+- quand un autre job du run a un vrai échec : corrige-le, le push relance la CI.
+
+Quand un job n'a pas reçu de machine et que la relance automatique n'a pas eu
+lieu, ce que tu fais dépend du cas :
+
+- **PR venue d'une bifurcation**, ou **`nightly-integration.yml` et
+  `nx-migrations.yml`** : relance à la main, une seule fois : page du run → «
+  Re-run failed jobs », ou `gh run rerun <numéro-du-run> --failed` ;
+- **run supplanté** : ne relance PAS l'ancien run. Il est dans le même groupe de
+  concurrence que le run plus récent (`CI-<numéro-de-la-PR>`, ou `CI-<ref>` pour
+  un push, avec `cancel-in-progress: true`) : sa relance pourrait annuler ce run
+  plus récent, qui porte la tête de la PR. Regarde le run le plus récent : s'il
+  échoue à son tour, c'est lui qu'on relance, automatiquement ou à la main selon
+  le cas qui le concerne ;
+- **tentative supérieure à 1** (le run a déjà été relancé une fois) : si la
+  nouvelle tentative échoue encore faute de machine (même annotation), relance
+  de nouveau à la main, au plus une fois par heure et trois fois au plus ;
+  au-delà, ne relance plus et fais diagnostiquer la cause.
+
+Pour un job annulé parce qu'il a dépassé sa durée maximale, relance à la main,
+une seule fois, de la même façon. Tout autre échec qui se répète n'est plus un
+hasard : consulte les journaux et fais diagnostiquer la cause ; ne relance pas
+en boucle.
 
 ### 6.6 Fusionner par la file de fusion
 
