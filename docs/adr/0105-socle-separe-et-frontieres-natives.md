@@ -3,7 +3,8 @@
 - Statut : acceptée (2026-11-24).
 - Portée : atelier 2, disposition des produits extérieurs (lot 2, commits 1a,
   1b, 2 et 3, corrections de l'étape A, correction de tête de l'étape B, commits
-  6a et 6b) et outils de l'atelier qui les écrivent.
+  6a et 6b, défaut D-1 corrigé à l'étape E) et outils de l'atelier qui les
+  écrivent.
 - Décisions appliquées : point 1 des décisions de l'atelier 2 (trois couches,
   option A) ; lecture A du pilote (tout le code généré est au socle) ;
   frontières par projet (conception du lot 2, v4 § V4.3) ; noms fixes sans
@@ -128,6 +129,9 @@ Ligne « lot 2 » du tableau des lots qui changent l'espace :
   surcharge `overrides.eslint = "$eslint"` du `package.json` de tout produit
   (projection des surcharges de l'atelier : `jsx-a11y` 6.10.2 déclare un pair
   requis `eslint` au plus 9).
+- étape E (rattrapage des étapes A à C, défaut D-1) : l'ESLint racine ajoute à
+  `INTERFACE_RESTRICTED_SYNTAX` l'invariant « aucun `import.meta` dans
+  l'interface » (§ 5).
 
 Aucun produit extérieur n'existait avant ces changements ; il n'y a pas de
 migration.
@@ -151,20 +155,21 @@ migration.
   (`external-library-frontiers.test.mjs`, sortie JSON d'ESLint citée au journal
   du test) :
 
-    | Import écrit                                                                                                                      | Refus natif                                                                                                           |
-    | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-    | interface → `../../<app>-socle/src/coque` (relatif vers l'entrée de la coque)                                                     | `noRelativeOrAbsoluteImportsAcrossLibraries` : « Projects cannot be imported by a relative or absolute path… »        |
-    | interface → fichier interne du socle, par un chemin relatif                                                                       | idem                                                                                                                  |
-    | interface → fichier de la coque, par un chemin relatif                                                                            | idem                                                                                                                  |
-    | interface → `@socle/<autre>`                                                                                                      | `onlyTagsConstraintViolation` : « A project tagged with "app:<app>" can only depend on libs tagged with "app:<app>" » |
-    | interface → `@socle-coque/<app>`                                                                                                  | `no-restricted-imports` (et, au `typecheck` de l'interface, TS2307 ; TS2882 pour un import d'effet)                   |
-    | interface → `import.meta.glob('<relatif>')` (globbing de Vite)                                                                    | `no-restricted-syntax` (`import.meta.glob…`, données `INTERFACE_RESTRICTED_SYNTAX`)                                   |
-    | interface → `/// <reference types="vite/client" />`                                                                               | `@typescript-eslint/triple-slash-reference` (`lib`, `path`, `types` : `never`)                                        |
-    | interface → `new Worker(…)` dont l'appel contient `import.meta` (`new URL('<relatif>', import.meta.url)`, `.href`, `.toString()`) | `no-restricted-syntax` (worker construit sur un chemin)                                                               |
-    | socle → `@interface/<app>`                                                                                                        | `onlyTagsConstraintViolation` (`layer:socle`)                                                                         |
-    | socle ou coque → `@socle/<autre>`                                                                                                 | `onlyTagsConstraintViolation` (`app:<app>`)                                                                           |
-    | coque → socle par un chemin relatif                                                                                               | `noRelativeOrAbsoluteImportsAcrossLibraries`                                                                          |
-    | interface → `@socle/<app>` (API publique)                                                                                         | admis                                                                                                                 |
+    | Import écrit                                                                                                                       | Refus natif                                                                                                                                     |
+    | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+    | interface → `../../<app>-socle/src/coque` (relatif vers l'entrée de la coque)                                                      | `noRelativeOrAbsoluteImportsAcrossLibraries` : « Projects cannot be imported by a relative or absolute path… »                                  |
+    | interface → fichier interne du socle, par un chemin relatif                                                                        | idem                                                                                                                                            |
+    | interface → fichier de la coque, par un chemin relatif                                                                             | idem                                                                                                                                            |
+    | interface → `@socle/<autre>`                                                                                                       | `onlyTagsConstraintViolation` : « A project tagged with "app:<app>" can only depend on libs tagged with "app:<app>" »                           |
+    | interface → `@socle-coque/<app>`                                                                                                   | `no-restricted-imports` (et, au `typecheck` de l'interface, TS2307 ; TS2882 pour un import d'effet)                                             |
+    | interface → `import.meta.glob('<relatif>')` (globbing de Vite)                                                                     | `no-restricted-syntax` (`import.meta.glob…`, données `INTERFACE_RESTRICTED_SYNTAX`)                                                             |
+    | interface → `/// <reference types="vite/client" />`                                                                                | `@typescript-eslint/triple-slash-reference` (`lib`, `path`, `types` : `never`)                                                                  |
+    | interface → `new Worker(…)` dont l'appel contient `import.meta` (`new URL('<relatif>', import.meta.url)`, `.href`, `.toString()`)  | `no-restricted-syntax` (worker construit sur un chemin)                                                                                         |
+    | interface → TOUT `import.meta` (URL relative hors d'un worker, `globalThis.Worker`, accès calculé, alias, déstructuration, `.env`) | `no-restricted-syntax` (invariant « aucun `import.meta` dans l'interface », sélecteur `MetaProperty[meta.name='import'][property.name='meta']`) |
+    | socle → `@interface/<app>`                                                                                                         | `onlyTagsConstraintViolation` (`layer:socle`)                                                                                                   |
+    | socle ou coque → `@socle/<autre>`                                                                                                  | `onlyTagsConstraintViolation` (`app:<app>`)                                                                                                     |
+    | coque → socle par un chemin relatif                                                                                                | `noRelativeOrAbsoluteImportsAcrossLibraries`                                                                                                    |
+    | interface → `@socle/<app>` (API publique)                                                                                          | admis                                                                                                                                           |
 
     Les quatre premières formes étaient OUVERTES au commit 1b (revue du 1b, A-2)
     : TypeScript compile un import relatif hors de `include` sans erreur, parce
@@ -185,16 +190,41 @@ migration.
   tout `import.meta` dans l'appel d'un worker. Un `URL` renommé écrit DANS
   l'appel (`const U = URL; new Worker(new U('<relatif>', import.meta.url))`)
   n'est pas suivi par la construction et il est REFUSÉ par le `lint`, l'appel
-  contenant `import.meta`. Deux réécritures ne sont PAS suivies par la
-  construction et ne sont pas refusées par le `lint` : l'accès calculé
-  `import.meta['glob'](…)` (pas une forme de Vite ; `undefined` à l'exécution)
-  et une URL construite HORS de l'appel du worker
-  (`const u = new URL(…); new Worker(u)`, `URL` renommé ou non) : rien du socle
-  n'est émis, et l'adresse vise un chemin que le produit ne sert pas (refus et
-  admissions mesurés avec l'ESLint 10.15.0 installé et le sélecteur rendu,
-  relecture de l'étape B). C'est la limite exacte : ces formes n'atteignent pas
-  le code du socle dans la construction mesurée ; le serveur de développement de
-  Vite n'a pas été mesuré.
+  contenant `import.meta`.
+- **Invariant : AUCUN `import.meta` dans l'interface** (étape E, défaut D-1 du
+  rattrapage des étapes A à C). Jusqu'à l'étape E, ce paragraphe écrivait qu'une
+  URL construite HORS de l'appel du worker
+  (`const u = new URL(…); new Worker(u)`, `URL` renommé ou non) n'émettait rien
+  du socle. C'était FAUX pour la forme non renommée : Vite 8.3.5 traite toute
+  `new URL('<relatif>', import.meta.url)` littérale comme un actif statique.
+  Mesuré sur un produit fictif React (`nx run app:build:production`, marqueur
+  dans un fichier du socle, sortie cherchée dans `dist/`) : `fetch(new URL(…))`,
+  `const u = new URL(…); new Worker(u)` et `new globalThis.Worker(new URL(…))`
+  passaient le `lint`, et la construction publiait la SOURCE BRUTE du fichier
+  visé sous `dist/apps/<app>/assets/`, référencée par la page et servie par la
+  coque ; un fichier hors de toute bibliothèque aussi (un `.env` à la racine du
+  produit). Le code du socle n'était ni empaqueté ni exécuté, mais son texte
+  était publié. Angular, mesuré de la même façon (`@angular/build`) : ces quatre
+  formes ne publient rien, la construction garde l'adresse telle quelle ; seul
+  le worker littéral (`new Worker(new URL('<relatif>', import.meta.url))`, déjà
+  refusé) y est empaqueté. Depuis l'étape E, `no-restricted-syntax` refuse le
+  nœud `import.meta` lui-même
+  (`MetaProperty[meta.name='import'][property.name='meta']`, données
+  `INTERFACE_RESTRICTED_SYNTAX`, deux piles). Sont refusés : l'URL relative hors
+  d'un worker, `globalThis.Worker`, l'accès calculé `import.meta['url']`,
+  l'alias `const m = import.meta`, la déstructuration, `import.meta.env` et
+  `import.meta.resolve`. 15 formes ont été mesurées avec l'ESLint 10.15.0
+  installé ; seul `new.target` reste admis, et ce n'est pas `import.meta`. Les
+  sélecteurs du globbing et du worker restent, pour leur message. Coût voulu :
+  l'interface passe par l'API publique du socle, jamais par `import.meta.env`.
+  Preuves : `external-library-frontiers.test.mjs` (huit sondes de plus, deux
+  piles, texte de l'invariant exigé) ; le mutant « règle retirée » y est tué.
+  Sur ce mutant, les quatre formes passent le `lint`, et la construction React
+  publie le fichier visé ; avec la règle, le `lint` les refuse dans les deux
+  piles. L'accès calculé `import.meta['glob'](…)` n'est pas une forme de Vite
+  (`undefined` à l'exécution) ; il est refusé, lui aussi, par l'invariant. Le
+  serveur de développement de Vite n'a pas été mesuré : il ne sert pas le
+  produit publié.
 - **Portée des règles de l'interface, par construction** :
   `no-restricted-syntax` et `@typescript-eslint/triple-slash-reference` ne sont
   posées que sur l'interface. Ce n'est pas une limite : le socle et la coque

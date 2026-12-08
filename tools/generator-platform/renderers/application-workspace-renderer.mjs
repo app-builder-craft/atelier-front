@@ -39,6 +39,16 @@ export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
         message:
             "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
     }),
+    // AUCUN `import.meta` dans l'interface (rattrapage des étapes A à C,
+    // défaut D-1, mesuré : `new URL('<relatif>', import.meta.url)` hors d'un
+    // worker fait publier par Vite la source brute du fichier visé, socle ou
+    // `.env` du produit). Le nœud `import.meta` lui-même : l'accès calculé,
+    // l'alias et la déstructuration sont refusés aussi.
+    Object.freeze({
+        selector: "MetaProperty[meta.name='import'][property.name='meta']",
+        message:
+            "`import.meta` n'est pas une API de l'interface : importer l'API publique du socle.",
+    }),
 ]);
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
@@ -502,7 +512,9 @@ export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(s
 // Revue Fable de l'étape A, B-3 : des formes de Vite que la règle de Nx ne
 // voit pas (chemin passé à \`import.meta.glob\`, \`new Worker(new URL(…))\`,
 // types de Vite tirés par une directive) atteindraient le socle depuis
-// l'interface ; deux règles STANDARD les ferment, en DONNÉES.
+// l'interface ; deux règles STANDARD les ferment, en DONNÉES. Invariant :
+// AUCUN \`import.meta\` dans l'interface (une URL relative à
+// \`import.meta.url\` fait publier le fichier visé par la construction).
 export const INTERFACE_RESTRICTED_SYNTAX = ${JSON.stringify(INTERFACE_RESTRICTED_SYNTAX)};
 
 export default [

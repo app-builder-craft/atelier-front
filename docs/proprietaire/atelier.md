@@ -438,6 +438,7 @@ Les lots qui changent l'espace :
 | 2, commit 3                      | `.atelier/support/check-socle.mjs` ajouté ; `.atelier/support/check-workspace.mjs` modifié                                                                     |
 | 2, corrections des étapes A et B | ESLint racine (`INTERFACE_RESTRICTED_SYNTAX`, puis son sélecteur du worker élargi)                                                                             |
 | 2, commit 12 (socle React)       | paquet `eslint-plugin-jsx-a11y` (`package.json`, `bun.lock` d'un produit React) ; `overrides.eslint = "$eslint"` dans le `package.json` de TOUT produit (A-11) |
+| 2, étape E (défaut D-1)          | ESLint racine : `INTERFACE_RESTRICTED_SYNTAX` refuse tout `import.meta` dans l'interface (ADR 0105, § 5)                                                       |
 | 3, 4                             | à venir : chaque lot écrit sa ligne ici ; le lot 4 change l'espace (supports scellés, dont `.atelier/support/check-messages.mjs`)                              |
 
 Le détail du lot 2 est dans l'ADR 0105, § 4 ; la décision A-11 dans l'ADR 0112,

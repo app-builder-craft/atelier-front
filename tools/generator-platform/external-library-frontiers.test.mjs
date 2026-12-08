@@ -7,6 +7,9 @@
 // - les quatre formes qu'ouvrait le 1b, depuis l'interface, sont REFUSÉES :
 //   import relatif vers l'entrée de la coque, vers l'interne du socle, vers la
 //   coque, et `@socle/<autre>` ; avec `@socle-coque/<app>` (jambe ii) ;
+// - AUCUN `import.meta` dans l'interface (défaut D-1 du rattrapage des
+//   étapes A à C) : URL relative hors d'un worker, accès calculé, alias,
+//   déstructuration et `import.meta.env` sont refusés ;
 // - le socle ne dépend pas de l'interface ; la coque n'importe ni le socle
 //   d'une autre appli, ni son socle par un chemin relatif ;
 // - `check-socle` (L-1) : le `lint` de la coque et celui de l'interface
@@ -36,6 +39,7 @@ import {
 const BOUNDARIES = '@nx/enforce-module-boundaries';
 const RELATIVE = [BOUNDARIES, 'noRelativeOrAbsoluteImportsAcrossLibraries'];
 const ONLY_TAGS = [BOUNDARIES, 'onlyTagsConstraintViolation'];
+const RESTRICTED = ['no-restricted-syntax', 'restrictedSyntax'];
 
 // `lint` d'un projet, sortie JSON d'ESLint : { chemin relatif → [[règle,
 // identifiant de message, texte]] }, fichiers sans message omis.
@@ -158,6 +162,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                     // règle de Nx (un chemin passé au globbing ou à un worker,
                     // types de Vite tirés par une directive) ; refusées par
                     // deux règles standard de l'ESLint de l'interface.
+                    // Chaque forme à `import.meta` porte AUSSI le refus de
+                    // l'invariant « aucun import.meta dans l'interface ».
                     [`${ui}/probe-vite-glob.ts`]: {
                         source: `/// <reference types="vite/client" />\nexport const coque = import.meta.glob('${fromUi('libs/app-socle/src/coque.ts')}', { eager: true });\n`,
                         refusals: [
@@ -165,29 +171,61 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                                 '@typescript-eslint/triple-slash-reference',
                                 'tripleSlashReference',
                             ],
-                            ['no-restricted-syntax', 'restrictedSyntax'],
+                            RESTRICTED,
+                            RESTRICTED,
                         ],
                     },
                     [`${ui}/probe-worker-url.ts`]: {
                         source: `export const worker = new Worker(new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url), { type: 'module' });\n`,
-                        refusals: [
-                            ['no-restricted-syntax', 'restrictedSyntax'],
-                        ],
+                        refusals: [RESTRICTED, RESTRICTED],
                     },
                     // Réserve R3 de la validation de l'étape A : réécritures
                     // que Vite SUIT jusqu'au fichier visé (mesuré par une
                     // construction), refusées par le même sélecteur.
                     [`${ui}/probe-worker-url-href.ts`]: {
                         source: `export const worker = new Worker(new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url).href, { type: 'module' });\n`,
-                        refusals: [
-                            ['no-restricted-syntax', 'restrictedSyntax'],
-                        ],
+                        refusals: [RESTRICTED, RESTRICTED],
                     },
                     [`${ui}/probe-worker-url-chaine.ts`]: {
                         source: `export const worker = new Worker(new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url).toString(), { type: 'module' });\n`,
-                        refusals: [
-                            ['no-restricted-syntax', 'restrictedSyntax'],
-                        ],
+                        refusals: [RESTRICTED, RESTRICTED],
+                    },
+                    // Rattrapage des étapes A à C, défaut D-1 : une URL
+                    // relative à `import.meta.url` HORS d'un appel `Worker`
+                    // fait publier par la construction Vite la source brute
+                    // du fichier visé (socle, ou fichier du produit). Seul
+                    // l'invariant « aucun import.meta » les refuse.
+                    [`${ui}/probe-meta-fetch.ts`]: {
+                        source: `void fetch(new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url));\nexport {};\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-hors-appel.ts`]: {
+                        source: `const url = new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url);\nexport const worker = new Worker(url, { type: 'module' });\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-globalthis.ts`]: {
+                        source: `export const worker = new globalThis.Worker(new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta.url), { type: 'module' });\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-fichier-produit.ts`]: {
+                        source: `void fetch(new URL('${fromUi('.env')}', import.meta.url));\nexport {};\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-calcule.ts`]: {
+                        source: `export const url = new URL('${fromUi('libs/app-socle/src/coque.ts')}', import.meta['url']);\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-alias.ts`]: {
+                        source: `const meta = import.meta;\nexport const url = new URL('${fromUi('libs/app-socle/src/coque.ts')}', meta.url);\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-destructure.ts`]: {
+                        source: `const { url: base } = import.meta;\nexport const url = new URL('${fromUi('libs/app-socle/src/coque.ts')}', base);\n`,
+                        refusals: [RESTRICTED],
+                    },
+                    [`${ui}/probe-meta-env.ts`]: {
+                        source: 'export const env = import.meta.env;\n',
+                        refusals: [RESTRICTED],
                     },
                     // Admis : l'API publique du socle de l'appli.
                     [`${ui}/probe-admis.ts`]: {
@@ -221,6 +259,26 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 cited[`${ui}/probe-worker-url.ts`][0][2],
                 /^Un worker construit sur un chemin n'est pas une API de l'interface/
             );
+            // D-1 : chaque forme à `import.meta` porte le texte de
+            // l'invariant ; hors worker et hors glob, c'est son seul refus.
+            const META = /^`import\.meta` n'est pas une API de l'interface/;
+            for (const [path, messages] of Object.entries(cited))
+                if (/\/probe-(?:meta|vite-glob|worker)/.test(path))
+                    assert.ok(
+                        messages.some(([, , text]) => META.test(text)),
+                        `${path} : invariant import.meta\n${JSON.stringify(messages)}`
+                    );
+            for (const name of [
+                'fetch',
+                'hors-appel',
+                'globalthis',
+                'fichier-produit',
+                'calcule',
+                'alias',
+                'destructure',
+                'env',
+            ])
+                assert.match(cited[`${ui}/probe-meta-${name}.ts`][0][2], META);
             // Le socle ne dépend ni de l'interface, ni d'un autre socle.
             const socleCited = await refused(
                 root,
