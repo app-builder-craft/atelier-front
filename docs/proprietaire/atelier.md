@@ -720,12 +720,27 @@ La relance automatique n'a pas lieu :
 - dans la file de fusion : la remise en file reste l'acte du relecteur (§ 6.6) ;
 - quand un autre job du run a un vrai échec : corrige-le, le push relance la CI.
 
-Dans les quatre premiers cas, et pour un job annulé parce qu'il a dépassé sa
-durée maximale, relance à la main, une seule fois, si le run n'a pas déjà une
-deuxième tentative : page du run → « Re-run failed jobs », ou
-`gh run rerun <numéro-du-run> --failed`. Un même échec deux fois de suite n'est
-plus un hasard : consulte les journaux et fais diagnostiquer la cause ; ne
-relance pas en boucle.
+Quand un job n'a pas reçu de machine et que la relance automatique n'a pas eu
+lieu, ce que tu fais dépend du cas :
+
+- **PR venue d'une bifurcation**, ou **`nightly-integration.yml` et
+  `nx-migrations.yml`** : relance à la main, une seule fois : page du run → «
+  Re-run failed jobs », ou `gh run rerun <numéro-du-run> --failed` ;
+- **run supplanté** : ne relance PAS l'ancien run. Il est dans le même groupe de
+  concurrence que le run plus récent (`CI-<numéro-de-la-PR>`, ou `CI-<ref>` pour
+  un push, avec `cancel-in-progress: true`) : sa relance pourrait annuler ce run
+  plus récent, qui porte la tête de la PR. Regarde le run le plus récent : s'il
+  échoue à son tour, c'est lui qu'on relance, automatiquement ou à la main selon
+  le cas qui le concerne ;
+- **tentative supérieure à 1** (le run a déjà été relancé une fois) : si la
+  nouvelle tentative échoue encore faute de machine (même annotation), relance
+  de nouveau à la main, au plus une fois par heure et trois fois au plus ;
+  au-delà, ne relance plus et fais diagnostiquer la cause.
+
+Pour un job annulé parce qu'il a dépassé sa durée maximale, relance à la main,
+une seule fois, de la même façon. Tout autre échec qui se répète n'est plus un
+hasard : consulte les journaux et fais diagnostiquer la cause ; ne relance pas
+en boucle.
 
 ### 6.6 Fusionner par la file de fusion
 
