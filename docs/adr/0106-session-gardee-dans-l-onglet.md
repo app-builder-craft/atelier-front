@@ -3,7 +3,9 @@
 - Statut : acceptée (2026-11-25).
 - Portée : atelier 2, session générée du socle des produits extérieurs, pile
   Angular (lot 2, commit 4) ; la pile React la reçoit à sa naissance (commit 12)
-  ; les mesures dans trois navigateurs la complètent au commit 14.
+  ; les mesures dans trois navigateurs la complètent au commit 14. Mise à jour
+  de l'étape E (commit 15) : règle du 401 (§ 4), preuves et mesures en
+  navigateur (§ 5), L3 mesurée (Conséquences).
 - Décisions du propriétaire appliquées : session au rafraîchissement, réponse «
   B » du 2026-11-20 (« gardée dans l'onglet ; F5 garde l'utilisateur connecté,
   sur la même page ; fermer l'onglet déconnecte ; jamais partagée entre onglets
@@ -71,6 +73,15 @@ langue ; et jamais ailleurs que le stockage de session de l'onglet
   déconnecte).
 - **À la déconnexion, au 401 et à l'effet `clear-and-reconnect`** : la clé est
   effacée, puis l'état.
+- **Quelle session un 401 efface** (relecteur B de l'étape D, B-3) : celle qui a
+  envoyé la requête, jugée par son IDENTITÉ, c'est-à-dire son jeton
+  (`identity`), lue avant l'envoi et au retour, jamais par l'époque, qui change
+  aussi quand une étape de la MÊME session est acquittée. Une étape acquittée
+  pendant l'appel, puis un 401 : la session et sa clé sont effacées. Une
+  reconnexion pendant l'appel, puis le 401 tardif de l'ancienne session : la
+  réponse est refusée (`SESSION_CHANGED`) et la nouvelle session reste. Même
+  règle dans l'intercepteur Angular et dans le transport React (ADR 0112 § 3).
+  Une reconnexion qui rendrait le MÊME jeton serait vue comme la même session.
 - **À l'expiration** : constatée par le serveur (premier 401 d'une opération
   protégée), comme avant ; aucune horloge côté client. Après un rafraîchissement
   avec un jeton expiré, une page sans requête protégée reste affichée jusqu'à la
@@ -91,8 +102,55 @@ langue ; et jamais ailleurs que le stockage de session de l'onglet
 - Pile React (commit 12, ADR 0112) : le même contrôle de texte sur la coque et
   le socle React rendus ; le magasin React RENDU exécuté sous Node, cas de
   reprise compris ; banc React de la pile sous jsdom.
-- Comportement dans le navigateur, trois moteurs, derrière le relais :
-  commit 14.
+- Comportement dans le navigateur, derrière le relais (commit 14,
+  `check:session-browser`) : pour chaque pile (Angular sur le domaine
+  `observatory`, React sur `equipment-hire`), un produit du banc créé et publié
+  par les commandes de l'atelier, des pages de référence écrites par la seule
+  API publique du socle, la construction de production servie par le relais
+  nginx rendu par SA coque (en-têtes et politique réels), contre le faux serveur
+  du banc. Cas S1 à S13 dans Chromium ; S5, S5-b et S5 bis aussi dans Firefox et
+  WebKit ; 40 résultats, dont le nombre est tiré des listes statiques des cas.
+  S11 (langue) est au lot 4 ; S12 (renommage) est unitaire. Moteurs de
+  `@playwright/test` 1.64.1 : Chromium 156, Firefox 157, WebKit 27.2.
+- **S5, méthode retenue** (revue A de l'étape D, A-9 : prouver que la copie
+  EXISTE avant que l'appli l'efface). L'OUVREUR lit la copie dans la MÊME tâche
+  que `window.open(location.href)`, dans le document initial de la fenêtre
+  ouverte (`about:blank`, origine de l'ouvreur). Ce document partage le stockage
+  de session de son onglet avec le document de l'appli qui le remplace ; aucune
+  navigation n'y est encore validée et aucun script de l'appli n'a pu y tourner.
+  Le cas exige, dans l'ordre : la copie égale à l'enregistrement de l'ouvreur («
+  copie de l’ouvreur absente au démarrage ») ; la lecture dans `about:blank` («
+  copie lue hors du document initial ») ; puis la page de connexion, la copie
+  effacée et la session de l'ouvreur gardée. Mesuré le 2026-12-08 sur une page
+  minimale, 18 passages sur 18 identiques dans les trois moteurs : la copie lue
+  ainsi est celle que lit le script de l'appli. Une seule méthode et les mêmes
+  assertions pour les trois moteurs.
+- **S5, deux méthodes écartées, avec leur cause mesurée** :
+    - un script d'initialisation du contexte (`addInitScript`) qui lit la copie
+      : sous Firefox, sa seule présence SUPPRIME la copie du stockage de session
+      dans la fenêtre ouverte (mesuré avec et sans délai, avec et sans la
+      politique du produit ; sans le script, la copie existe) ;
+    - la retenue des scripts du document ouvert par `context.route`, puis la
+      lecture : sous WebKit, le module principal de l'appli, déjà chargé par
+      l'ouvreur, est servi depuis le cache mémoire (taille transférée nulle)
+      sans passer par la route, que celle-ci soit posée après l'ouvreur ou avant
+      tout chargement ; l'appli démarre et efface la copie avant la lecture.
+      Défaut de la méthode de mesure, pas du produit.
+- **S7 bis en navigateur : non fait**, décision du pilote. Le banc de la preuve
+  ne sait pas produire, au bon moment, un 401 de la même session après
+  l'acquittement d'une étape pendant l'appel. La règle (§ 4) est prouvée par les
+  tests unitaires des deux piles (« S7 bis » de
+  `react-application-session.test.mjs`, « S7 bis (a) à (e) » du banc Angular),
+  avec un mutant par branche.
+- **Limites des preuves** (revue A de l'étape D) :
+    - A-7 : S10 ne lit que les NOMS du Cache Storage (`caches.keys()`), pas les
+      valeurs qu'il contient. Sans effet aujourd'hui : React n'a pas de service
+      worker, et celui d'Angular ne garde que ses fichiers statiques. À
+      compléter si un cache de données apparaît ;
+    - A-10 : S3 (onglet neuf après la fermeture du premier : non connecté) ne
+      rougit que pour un stockage PARTAGÉ entre onglets ; aucun mutant annoncé
+      ne le fait rougir. Ce risque est couvert par S10 et par le contrôle de
+      texte (§ 5, premier point).
 
 ## Conséquences
 
@@ -108,6 +166,19 @@ langue ; et jamais ailleurs que le stockage de session de l'onglet
   ouvreur nul), mesurée au commit 14. Leur seule borne est l'expiration du jeton
   chez le serveur : au lot 2, la déconnexion est locale et n'invalide pas le
   jeton.
+- **L3, mesurée** (commit 14, derrière le relais, deux piles ; revue A de
+  l'étape D, R3) : S5 bis (l'appli ouverte par une page d'une AUTRE origine du
+  même site, `127.0.0.1` sur un autre port, depuis un onglet connecté) rend «
+  connecté » sous Chromium et WebKit, « non connecté » sous Firefox. L3 est donc
+  CONFIRMÉE dans deux moteurs sur trois.
+- **Ouvreur fermé aussitôt (S5-b), mesuré** : l'appli ouverte par `window.open`
+  depuis un onglet connecté, puis cet onglet fermé avant le chargement : «
+  connecté » dans les trois moteurs et les deux piles. La garde de l'ouvreur
+  (`window.opener !== null`) a donc une COURSE (lecture du relecteur A de
+  l'étape D, A-2) : un ouvreur fermé avant le chargement de l'onglet ouvert rend
+  `opener` nul, et la copie est reprise. La phrase de la conception « garde
+  décisive … sans délai ni course » (v3, V3.7.9 point 3) est réfutée par la
+  mesure. Même nature et même borne que L1 et L3.
 - `token`, `menu`, `paths`, `permissions`, `stages` et `acknowledged` sont
   modifiables à la main dans l'onglet : les chemins, les permissions et les
   étapes ne sont que des gardes d'AFFICHAGE. Des étapes falsifiées mais bien

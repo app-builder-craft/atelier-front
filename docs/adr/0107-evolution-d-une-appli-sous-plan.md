@@ -4,7 +4,9 @@
 - Portée : atelier 2, mise à jour des applis d'un produit extérieur (lot 2,
   commit 6c) : `update-app`, sa reprise `recover:application-update`,
   l'enregistrement `update-app` du sceau, et les preuves de la commande. Les
-  preuves natives (produit installé, deux piles) viennent au commit 14.
+  preuves natives (produit installé, deux piles) viennent au commit 14, avec le
+  contrat d'espace (§ 7), mis à jour par la décision « 2 B » du propriétaire
+  (étape D, correction 8) et décrit ici à l'étape E (commit 15).
 - Décisions appliquées : cadrage § 20 ; lectures A et B du pilote (conception du
   lot 2, v4 § V4.8) ; décisions du pilote T-B1 à T-B4 de l'étape B ; zone par
   dernier écrivain et page conservée (v5 C-B3) ; opération `files` (ADR 0105,
@@ -119,6 +121,66 @@ l'interface, copies d'avant dans le journal). Dans cet ordre :
 
 Rejouer un plan appliqué est sans effet (`replayed: true`) : le dernier
 enregistrement porte déjà ce `plan_id`.
+
+### 7. Contrat d'espace : la structure, pas les versions
+
+- **Règle** (conception du lot 2, v3 V3.6 point 2, option (a)) : `update-app`
+  refuse un produit dont l'espace diffère de celui que rend le générateur
+  courant (`UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`, § 2). Le produit réel
+  est donc créé APRÈS le dernier lot qui change l'espace, le lot 4 (décision de
+  forme du pilote, inscrite au cadrage).
+- **Garde-fou permanent** (commit 14) :
+  `tools/generator-platform/workspace-contract.mjs` rend l'espace d'un produit
+  de banc par la fonction même d'`update-app` (`renderWorkspaceFiles`), pour
+  chaque jeu de profils (`angular-pwa`, `react-spa`, les deux), et compare
+  l'empreinte de chaque fichier rendu à celle ENREGISTRÉE dans le dépôt
+  (`workspace-contract.json`), avec le nom du lot qui l'a écrite. L'empreinte ne
+  s'écrit que par
+  `node tools/generator-platform/workspace-contract.mjs --write --lot "<lot>"`,
+  dans le commit qui change l'espace : le changement devient visible en revue.
+  Le test `workspace-contract.test.mjs` reste rouge tant qu'elle n'est pas
+  réécrite. Il exige que CHAQUE fichier rendu par `update-app` soit couvert,
+  l'attendu étant tiré du vrai rendu (relecteur B de l'étape D, B-7), et que
+  l'empreinte enregistrée de chaque fichier soit le sha256 de son contenu
+  ENTIER, refait dans le test (validation de l'étape D, V-1).
+- **Décision « 2 B » du propriétaire (2026-12-07)** : le contrat surveille la
+  STRUCTURE de l'espace, c'est-à-dire tout fichier rendu, la LISTE des paquets,
+  la table de chacun, les scripts et les autres champs. Il ne surveille plus la
+  VALEUR des versions. Dans un `package.json` rendu, à la forme exacte du rendu,
+  la valeur texte de chaque entrée des tables de versions (tables des paquets de
+  coque et `overrides`) est masquée avant l'empreinte ; les versions sont
+  enregistrées à part. Une montée de version seule s'affiche comme
+  `INFORMATION version <jeu> <table> <paquet> : <avant> → <après>`, rc 0 ; une
+  différence de structure reste un `ÉCART`, rc 1, qui nomme le fichier. Une PR
+  Dependabot qui monte un paquet de coque passe donc sans `--write`. Écartés par
+  le propriétaire : rester strict (un commit à la main par PR Dependabot) ; un
+  robot qui réécrit l'empreinte ; Dependabot désactivé pour ces paquets.
+- **Qui garde les versions** :
+    - le `check-workspace` scellé du produit
+      (`renderers/application-workspace-renderer.mjs:221-236`) : paquets
+      déclarés = manifeste (`:226`), version exacte semver (`:231`) = manifeste
+      (`:232`) = installée (`:236`) ;
+    - `sourceToolchain` (`core/application-workspace-toolchain.mjs:441-458`) :
+      surcharges du manifeste = verrou, paquet de coque absent du verrou refusé,
+      version installée = verrou ;
+    - `bun install --frozen-lockfile`, dans chaque job de la CI qui installe
+      (`.github/workflows/ci.yml:92` et suivants) ;
+    - la qualification des bibliothèques (`tools/library-ci-impact.mjs:19-27` :
+      `package.json` et `bun.lock` sont des entrées communes ; jobs
+      `library-candidate-isolation` et `library-end-to-end`) ;
+    - la politique Dependabot (`tools/check-dependabot-policy.mjs` : groupes et
+      types de mise à jour, `SECURITY_OVERRIDE_MINIMUMS`,
+      `securityResolutionPolicyErrors`).
+
+    `check:versions` ne garde pas « installé = verrou » : il contrôle l'usage du
+    catalogue (`tools/check-catalog-usage.mjs`).
+
+- **Vigilance en revue d'une PR Dependabot** (validation de l'étape D, V-8) :
+  une valeur masquée peut changer de NATURE (`file:`, `github:`, `link:`) en
+  n'affichant qu'une ligne d'information. Le produit la refuse, car son
+  `check-workspace` exige une version exacte (`:231`) et `sourceToolchain` lie
+  l'installé au verrou ; la revue lit néanmoins chaque ligne `INFORMATION` et
+  refuse une valeur qui n'est pas une version.
 
 ### 6. La reprise
 

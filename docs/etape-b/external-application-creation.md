@@ -6,6 +6,36 @@ production T19 à T28 sont reportés, ainsi que la configuration Git/GitHub et
 l'évolution du produit, par la décision du propriétaire du 2026-10-15 à 10:49.
 La qualification du socle reste distincte de la livraison d'une application.
 
+## Lecture après le lot 2 de l'atelier 2
+
+Ce document retrace les étapes EXT et X de la création d'un produit extérieur.
+Le lot 2 de l'atelier 2 en change les faits suivants, qui priment sur les
+sections plus bas :
+
+- **Disposition** : une appli a trois racines, la coque `apps/<app>`, le socle
+  `libs/<app>-socle` (la session et tout le code publié par l'atelier) et
+  l'interface `libs/<app>-interface` (zone libre de l'IA)
+  ([ADR 0105](../adr/0105-socle-separe-et-frontieres-natives.md)). Les fichiers
+  de session cités plus bas sous `src/app/session/` vivent désormais dans
+  `libs/<app>-socle/src/session/`.
+- **React n'est plus « coque seulement »** : en mode extérieur, une conception
+  avec session est admise en `react-spa`
+  ([ADR 0112](../adr/0112-socle-react.md)). Session, lectures, commandes,
+  fichiers, plans et compositions de page, client, politique de sécurité et
+  relais existent dans les deux piles. `APP_SESSION_REACT_UNSUPPORTED` ne vaut
+  plus qu'en mode atelier.
+- **Refus des commandes qui publient** : chaque outil tient une table fermée
+  profil → renderer. Une appli d'un autre profil est refusée
+  (`… requires an angular-pwa or react-spa app`), une appli sans module de
+  session aussi (`application has no session module`).
+- **Session gardée dans l'onglet**
+  ([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)) : F5 garde
+  l'utilisateur connecté ; « aucun stockage persistant » ne vaut plus.
+- **Évolution** : `update-app` met un produit à jour sous plan
+  ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)) ; le client du
+  socle couvre tout le contrat
+  ([ADR 0111](../adr/0111-client-sur-tout-le-contrat.md)).
+
 ## Deux racines
 
 L'atelier possède les outils, schémas et versions qualifiées. Le produit possède
@@ -362,13 +392,14 @@ laboratoire reste disponible. Le rapport est `report.txt`, sans copie
 d'environnement, HAR, trace ou JSON de test. En cas de défaut inattendu, arrêter
 et analyser ; ne pas relancer ni assouplir le contrôle.
 
-Les cellules utilisent `ATELIER_EXT03A_NATIVE_CELL` et `ATELIER_EXT03A_NATIVE_ROOT`. Le
-job leur fournit un contexte de preuve pour employer le confinement natif ; le
-mode autonome reste disponible sur un produit possédé et installé. Le rapport
-conserve l’empreinte et la durée de chaque cellule. Les contrats A (Postman et
-définition structurée) et B (définition structurée indépendante) restent
-déclaratifs ; aucun backend réel n’est appelé. La variante technique
-`offline_policy: none` est explicite, sans qualification PWA.
+Les cellules utilisent `ATELIER_EXT03A_NATIVE_CELL` et
+`ATELIER_EXT03A_NATIVE_ROOT`. Le job leur fournit un contexte de preuve pour
+employer le confinement natif ; le mode autonome reste disponible sur un produit
+possédé et installé. Le rapport conserve l’empreinte et la durée de chaque
+cellule. Les contrats A (Postman et définition structurée) et B (définition
+structurée indépendante) restent déclaratifs ; aucun backend réel n’est appelé.
+La variante technique `offline_policy: none` est explicite, sans qualification
+PWA.
 
 La CI contient une exécution Linux dédiée, limitée à 45 minutes, et un reçu
 texte limité. Ce câblage n'est pas une CI exécutée. La preuve Mac reste
@@ -456,12 +487,11 @@ Le parseur natif est utilisé ; aucun parsing streaming n'est revendiqué. Seule
 les opérations sélectionnées et leurs composants de requête/sécurité
 atteignables sont extraits. L'extrait conserve les pointeurs RFC6901 et
 l'empreinte de la source complète. Il est limité à64Kio,8opérations,32modèles.
-Deux sources réelles, de 229287 et 483822 octets, ont motivé cette
-séparation des budgets ; leur volume ne devient pas un quota de routes dans
-l'IR. Une nouvelle source hors plafond exige une revue, pas une hausse
-implicite. Les limites de données des versions R1 1.0/1.1 restent inchangées.
-Seule la lecture des schémas installés dispose de son budget propre
-de32768nœuds.
+Deux sources réelles, de 229287 et 483822 octets, ont motivé cette séparation
+des budgets ; leur volume ne devient pas un quota de routes dans l'IR. Une
+nouvelle source hors plafond exige une revue, pas une hausse implicite. Les
+limites de données des versions R1 1.0/1.1 restent inchangées. Seule la lecture
+des schémas installés dispose de son budget propre de32768nœuds.
 
 Publication en quatre plans distincts, recalculés sous le verrou existant :
 
@@ -624,7 +654,8 @@ empreintes. Le Bearer est limité aux origines, méthodes et chemins déclarés.
 requêtes protégées interdisent cache et redirection ; 401 courant efface la
 session, 403 la conserve. Les générations de session et de façade empêchent
 qu’une réponse tardive restaure des données d’un ancien sujet. Aucun stockage
-persistant n’est utilisé ; un rechargement nécessite une reconnexion.
+persistant n’est utilisé ; un rechargement nécessite une reconnexion (lot 2 de
+l'atelier 2 : la session est gardée dans l'onglet, ADR 0106).
 
 Le menu intersecte les chemins serveur et les routes générées, applique la
 politique de permission déclarée et retire les groupes vides. Les chemins
@@ -643,7 +674,8 @@ Les résultats de tests, le build de la sortie, le clavier et le reflow en
 navigateur ainsi que la revue visuelle restent des preuves distinctes à exécuter
 sur les images relues. Les nouvelles capacités sont explicitement refusées dans
 les trois rendus React ; la régression React historique reste requise et aucune
-parité n’est revendiquée.
+parité n’est revendiquée (lot 2 de l'atelier 2 : en mode extérieur, le socle
+React les porte, ADR 0112).
 
 ## Coque Angular avec session en extérieur — X0
 
@@ -683,9 +715,11 @@ domaine :
 
 - `observatory` : refus d’un plan transféré à un produit aux entrées identiques,
   puis d’une entrée modifiée après relecture ;
-- `equipment-hire` : refus React (`APP_SESSION_REACT_UNSUPPORTED`), en API comme
-  en CLI, sans écriture, puis état d’entrée du modèle de propriété : un fichier
-  ajouté à la main dans la coque bloque toute commande suivante.
+- `equipment-hire` : depuis le lot 2 de l'atelier 2, une coque React avec
+  session est planifiée, même plan en API et en CLI, sans écriture (le refus
+  `APP_SESSION_REACT_UNSUPPORTED` ne reste qu'en mode atelier) ; puis état
+  d’entrée du modèle de propriété : un fichier ajouté à la main dans la coque
+  bloque toute commande suivante.
 
 Ces tests utilisent un runner injecté et ne prouvent aucune compilation.
 `check:external-application-shells` ajoute une coque avec session dans chacun
@@ -703,10 +737,10 @@ n’est revendiquée.
 ## Inventaire scellé et publications sous plan — X1
 
 L'inventaire scellé étend la propriété d’une application extérieure au-delà de
-la coque. Le registre reste
-`apps/<app>/.atelier/app-manifest.json`. En mode extérieur, `create-app` y ajoute un
-bloc `ownership` : identité du produit, empreinte de l’inventaire de la coque,
-publications acceptées et sceau. Le mode atelier ne change pas.
+la coque. Le registre reste `apps/<app>/.atelier/app-manifest.json`. En mode
+extérieur, `create-app` y ajoute un bloc `ownership` : identité du produit,
+empreinte de l’inventaire de la coque, publications acceptées et sceau. Le mode
+atelier ne change pas.
 
 Chaque commande extérieure vérifie, pour chaque application, que le sceau est
 présent, lié au produit et égal au recalcul. Elle vérifie aussi qu’en annulant
@@ -790,7 +824,8 @@ Le mode est fermé : `--dry-run` ou `--apply <plan_id>` est obligatoire ;
 sont refusés. La définition, son contrat backend et les sources de ce contrat
 sont lus dans le produit, à des chemins relatifs confinés hors de `apps/`. Une
 définition 2.0 ou 1.0 est refusée, car son rendu importe des bibliothèques de
-l’atelier. Une application React ou sans module de session est refusée.
+l’atelier. Une application sans module de session est refusée (depuis le lot 2
+de l'atelier 2, une application React avec session est admise, ADR 0112).
 
 La sortie est écrite sous `src/app/generated/actions/<action>/` : les sources
 TypeScript du rendu Angular 2.1 et son `generation-manifest.json`. Les liaisons
@@ -866,12 +901,14 @@ recompilé qu’après elle (commande, puis plan, puis composition), et une opti
 pour forcer serait contraire au plan relu obligatoire.
 
 Limites : aucun backend n’est appelé ; la sortie n’est pas exécutée en
-navigateur. Seule la variante 2.1 Angular est publiable en extérieur.
+navigateur. Seule la variante 2.1 Angular est publiable en extérieur (lot 2 de
+l'atelier 2 : la variante React aussi, ADR 0112).
 
 ## Plan de page et composition extérieurs — X3
 
 Deux commandes fermées, toutes deux sous plan relu et par la primitive de
-l’inventaire scellé, pour une application Angular avec session :
+l’inventaire scellé, pour une application avec session (Angular, puis React
+depuis le lot 2 de l'atelier 2) :
 
 ```sh
 bun run compile:page-execution-plan --target-root /chemin/absolu/produit --app <app> --page <page_id> --dry-run
@@ -918,17 +955,17 @@ commande refuse avec un message fermé.
 `external-page-composition.test.mjs` couvre, sur les deux domaines fictifs : le
 plan et la composition publiés, la recompilation déterministe, le rejeu, le plan
 périmé après régénération de la commande, les refus (commande ou plan absent,
-page inconnue ou à lectures, coque sans session ou React, références hors
-application ou non textuelles, commande consommée différente, modèle attribué à
-un autre outil, deux commandes pour la même action), les pages dépendantes
-nommées par une commande republiée et les deux CLI fermées.
-`check:external-application-shells` publie le plan et la composition de la page
-Connexion dans chaque coque avec session des produits A et B, avec les binaires
-du produit, et vérifie T11.
+page inconnue ou à lectures, coque sans session (et React, avant le lot 2 de
+l'atelier 2), références hors application ou non textuelles, commande consommée
+différente, modèle attribué à un autre outil, deux commandes pour la même
+action), les pages dépendantes nommées par une commande republiée et les deux
+CLI fermées. `check:external-application-shells` publie le plan et la
+composition de la page Connexion dans chaque coque avec session des produits A
+et B, avec les binaires du produit, et vérifie T11.
 
 Limites : la composition n’est montée dans aucune page (la page réalisée de X4
-est retirée, [ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)) ;
-aucun backend n’est appelé. Une page avec lectures attend X5. Une page retirée ou
+est retirée, [ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)) ; aucun
+backend n’est appelé. Une page avec lectures attend X5. Une page retirée ou
 renommée laisse son plan et sa composition, faute de suppression.
 
 ## Réalisation de page extérieure — X4 (retirée)
@@ -936,9 +973,9 @@ renommée laisse son plan et sa composition, faute de suppression.
 Le bon de travail, la vérification et la publication d’une page réalisée, leurs
 règles et la page Connexion réalisée de la preuve native sont retirés :
 [ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
-grammaire héritée ». Le contrat de page `.atelier/pages/<page>.json` reste
-une entrée du plan d’exécution ; la fourniture des adresses de service est
-l’objet de X4-config.
+grammaire héritée ». Le contrat de page `.atelier/pages/<page>.json` reste une
+entrée du plan d’exécution ; la fourniture des adresses de service est l’objet
+de X4-config.
 
 ## Sécurité de la coque — X4-sécurité
 
@@ -957,9 +994,9 @@ le bac à sable de l’atelier (`runConfined`, profil `execution`) :
 - lecture limitée au produit et au nœud exécutable qualifié ;
 - écriture limitée aux caches et sorties jetables (`.angular`, `.nx`,
   `coverage`, `dist`, `tmp`, `node_modules/.*`) ; les sources, le marqueur
-  d’espace et chaque paquet installé sont en lecture seule ; les fichiers et
-  les dossiers neufs de la racine du produit restent inscriptibles, et toute
-  dérive y est refusée après la commande ;
+  d’espace et chaque paquet installé sont en lecture seule ; les fichiers et les
+  dossiers neufs de la racine du produit restent inscriptibles, et toute dérive
+  y est refusée après la commande ;
 - sur Linux, le même profil passe par Docker (`--network none`), avec les
   chemins du produit traduits en jetons.
 
@@ -972,7 +1009,7 @@ avec la première spec de l’interface
 ([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)).
 
 **Politique de sécurité de contenu de la coque.** La coque Angular extérieure la
-génère, et le registre la scelle :
+génère, et le registre la scelle (politique de la coque React : ADR 0112, § 8) :
 
 - en balise `meta` dans `src/index.html`, juste après le jeu de caractères,
   avant toute ressource ;
@@ -1002,9 +1039,9 @@ majuscule.
   éléments `<style>` ; un nonce n’a pas de sens en service statique ; les
   `url()` restent soumises à `img-src` et `font-src`.
 - Trusted Types est gardé : mesuré sans violation sur la coque construite, sur
-  le serveur de développement et sur une mise à jour à chaud d’un composant.
-  Ces mesures bloquaient le service worker : son enregistrement par chaîne,
-  puits `TrustedScriptURL`, était refusé sans être vu. Corrigé par `<p>-sw`.
+  le serveur de développement et sur une mise à jour à chaud d’un composant. Ces
+  mesures bloquaient le service worker : son enregistrement par chaîne, puits
+  `TrustedScriptURL`, était refusé sans être vu. Corrigé par `<p>-sw`.
 - `<p>-sw` : politique créée par `main.ts` avant tout autre code, locale au
   module ; `createScriptURL` n’accepte que la chaîne exacte `/sw.js` et lève
   sinon. Sans `'allow-duplicates'`, une seconde création est refusée par le
@@ -1035,16 +1072,16 @@ navigateur est `check:nginx-relay-browser` (X4-config).
 Topologie A (décision du propriétaire) : l'application et ses services sont
 joints depuis une seule origine. Le navigateur ne connaît que des chemins
 `/api/<service_id>/` ; les adresses des services ne vivent que dans les
-variables de l'opérateur `<P>_UPSTREAM_<SERVICE>`, lues par nginx au
-démarrage. Il n'y a pas d'`env.js` dans la coque extérieure (portée : produits
-extérieurs, topologie A).
+variables de l'opérateur `<P>_UPSTREAM_<SERVICE>`, lues par nginx au démarrage.
+Il n'y a pas d'`env.js` dans la coque extérieure (portée : produits extérieurs,
+topologie A).
 
 **Une seule table de chemins**, générée depuis les services de la session de la
 conception, est lue à l'identique par :
 
 - `src/app/session/relay-endpoints.ts` : fournit `SESSION_ENDPOINTS`
-  (`base_url = new URL('/api/<svc>/', location.origin)`, `[]` hors
-  navigateur), branché dans `app.config.ts` ;
+  (`base_url = new URL('/api/<svc>/', location.origin)`, `[]` hors navigateur),
+  branché dans `app.config.ts` ;
 - `deploy/nginx/templates/default.conf.template` : un bloc
   `location ^~ /api/<svc>/` par service ;
 - `deploy/nginx/docker-entrypoint.d/15-<p>-upstreams.envsh` : validation ;
@@ -1063,21 +1100,21 @@ conception, est lue à l'identique par :
 - `proxy_pass` littéral, `proxy_redirect` par défaut (un `Location` interne
   devient `/api/<svc>/…`), `proxy_cookie_path / /api/<svc>/`,
   `X-Forwarded-Proto` par `map`, `X-Forwarded-Host/For/Prefix` ;
-- `/api/` inconnu et `/api` : 404, jamais le repli SPA ; `try_files $uri
-  /index.html` ; `absolute_redirect off`, `server_tokens off`,
+- `/api/` inconnu et `/api` : 404, jamais le repli SPA ;
+  `try_files $uri /index.html` ; `absolute_redirect off`, `server_tokens off`,
   `client_max_body_size 10m`, `proxy_read_timeout 60s`.
 
-**Invariant d'échappement.** Seules les variables de l'opérateur, en
-majuscules `<P>_*`, sont écrites `${…}` ; nginx garde ses variables en
-minuscules. Les noms de variables nginx ignorent la casse : aucune variable
-nginx ne porte le nom, en minuscules, d'une variable de l'opérateur (mesuré :
+**Invariant d'échappement.** Seules les variables de l'opérateur, en majuscules
+`<P>_*`, sont écrites `${…}` ; nginx garde ses variables en minuscules. Les noms
+de variables nginx ignorent la casse : aucune variable nginx ne porte le nom, en
+minuscules, d'une variable de l'opérateur (mesuré :
 `set $<p>_upstreams_validated "${<P>_UPSTREAMS_VALIDATED}"` se référençait
 lui-même, et nginx acceptait la configuration).
 
 **Validation avant nginx, sans valeur.** Le `.envsh`, sourcé par l'entrypoint
 officiel avant le rendu des gabarits, refuse un filtre autre que `^<P>_` et
-toute variable absente, vide ou hors de
-`^http://hôte[:port]/` (chemin facultatif, `/` final) ; il n'écrit que le nom
+toute variable absente, vide ou hors de `^http://hôte[:port]/` (chemin
+facultatif, `/` final) ; il n'écrit que le nom
 (`<P>_UPSTREAM_<SVC>_MISSING|_EMPTY|_INVALID`) et n'exporte
 `<P>_UPSTREAMS_VALIDATED` qu'en cas de succès. La garde
 `set $<p>_relay_guard "${<P>_UPSTREAMS_VALIDATED}"` fait refuser la
@@ -1085,13 +1122,12 @@ configuration si le script n'a pas tourné (non monté ou non exécutable). La
 publication écrit ce seul fichier en `0755`.
 
 **Fichiers locaux hors du produit (T3).** Le proxy de développement lit ses
-cibles dans le fichier désigné par `<P>_DEV_PROXY_FILE`, refusé s'il est sous
-la racine du produit (chemins réels) ; la commande de référence lit ses
-variables par `--env-file` hors du produit. Toute commande de l'atelier sur un
-produit existant refuse la présence de `proxy.local.json`, `.env` ou `.env.*`
-sous sa racine ou sous `apps/<app>/`, avec ou sans Git. Cette liste est la
-portée de T3 ; un secret au nom arbitraire relève du balayage anti-fuite
-général.
+cibles dans le fichier désigné par `<P>_DEV_PROXY_FILE`, refusé s'il est sous la
+racine du produit (chemins réels) ; la commande de référence lit ses variables
+par `--env-file` hors du produit. Toute commande de l'atelier sur un produit
+existant refuse la présence de `proxy.local.json`, `.env` ou `.env.*` sous sa
+racine ou sous `apps/<app>/`, avec ou sans Git. Cette liste est la portée de T3
+; un secret au nom arbitraire relève du balayage anti-fuite général.
 
 **Image.** `tools/generator-platform/nginx-harness/Dockerfile`
 (`FROM nginx:<tag>@sha256:<digest>`) en est la seule source, lue par un seul
@@ -1117,40 +1153,39 @@ voit, au plus tard le lendemain.
 script de validation par `sh`, proxy de développement sur chemins réels, mode
 des fichiers, refus de présence avec et sans Git) ; `check:nginx-relay` sur
 l'image épinglée (matrice d'en-têtes sur onze chemins, ce que reçoit l'amont,
-redirection et cookie, arrêt en code non nul de chaque cas d'échec sans
-valeur écrite, `nginx -t` par l'entrypoint, invariant sur la configuration
-rendue, contre-mutations) ; seule la CI Linux prouve nginx.
-`check:nginx-relay-browser` ouvre la coque
-construite par la preuve native, servie par le relais, dans son Chromium, pour
-chaque coque Angular avec service worker (avec et sans session) : politique
-exacte en en-tête et en `meta`, aucune violation, service worker enregistré et
-actif (URL et portée), nouveau document au rechargement, `<p>-sw` fermée
-(doublon et nom hors liste refusés), `innerHTML` et `new Worker` par chaîne
-toujours bloqués, cache conforme à la variante déclarée, document servi relais
-arrêté ; une soumission native de même origine bloquée et signalée par chaque
-politique qui porte `form-action 'none'`, document inchangé, et un
+redirection et cookie, arrêt en code non nul de chaque cas d'échec sans valeur
+écrite, `nginx -t` par l'entrypoint, invariant sur la configuration rendue,
+contre-mutations) ; seule la CI Linux prouve nginx. `check:nginx-relay-browser`
+ouvre la coque construite par la preuve native, servie par le relais, dans son
+Chromium, pour chaque coque Angular avec service worker (avec et sans session) :
+politique exacte en en-tête et en `meta`, aucune violation, service worker
+enregistré et actif (URL et portée), nouveau document au rechargement, `<p>-sw`
+fermée (doublon et nom hors liste refusés), `innerHTML` et `new Worker` par
+chaîne toujours bloqués, cache conforme à la variante déclarée, document servi
+relais arrêté ; une soumission native de même origine bloquée et signalée par
+chaque politique qui porte `form-action 'none'`, document inchangé, et un
 `<form method="dialog">` fermé sans violation. Ses vérifications forment une
 liste statique, dont le compte attendu dérive ; trois contre-mutations de
-`form-action` (en-tête, `meta`, les deux) sont tuées chacune par sa
-vérification nommée. Garde des deux variantes : la page appelle le relais (fetch GET, fetch
+`form-action` (en-tête, `meta`, les deux) sont tuées chacune par sa vérification
+nommée. Garde des deux variantes : la page appelle le relais (fetch GET, fetch
 POST, image GET) et le cache ne contient jamais `/api/`, jamais une requête
-autre que GET, jamais une autre origine ; la contre-mutation d'un service
-worker qui met `/api/` en cache doit la rendre rouge.
+autre que GET, jamais une autre origine ; la contre-mutation d'un service worker
+qui met `/api/` en cache doit la rendre rouge.
 
 **Service worker sans session.** Celui de l'atelier met en cache, réseau
 d'abord, toute requête de même origine de destination document, script, style,
 image ou police, `/api/` compris. La coque extérieure ignore `/api` et `/api/…`
-; la coque d’atelier est inchangée. Le cache contient la coque et ses ressources de
-même origine ; l'application démarre hors ligne.
+; la coque d’atelier est inchangée. Le cache contient la coque et ses ressources
+de même origine ; l'application démarre hors ligne.
 
 **Limites.** Une expérience avec session est en `offline_policy: none` : son
-service worker ne met en cache que le document, le manifeste et l'icône ;
-aucun fonctionnement hors ligne n'est revendiqué. Défaut possédé :
-`offline_policy` n'est pas lu par le moteur Angular pour choisir le service
-worker, et `none` produit deux comportements selon la variante ; la sémantique
-des valeurs n'est pas définie (lot séparé). Un déploiement sous un
-sous-chemin n'est pas pris en charge (`/sw.js`, `<base href="/">`). Firefox et
-WebKit ne sont pas mesurés dans ce lot ; seul Chromium l'est.
+service worker ne met en cache que le document, le manifeste et l'icône ; aucun
+fonctionnement hors ligne n'est revendiqué. Défaut possédé : `offline_policy`
+n'est pas lu par le moteur Angular pour choisir le service worker, et `none`
+produit deux comportements selon la variante ; la sémantique des valeurs n'est
+pas définie (lot séparé). Un déploiement sous un sous-chemin n'est pas pris en
+charge (`/sw.js`, `<base href="/">`). Firefox et WebKit ne sont pas mesurés dans
+ce lot ; seul Chromium l'est.
 
 La coque ne se republie pas : un produit créé avant X4-config ne reçoit ces
 fichiers qu'en recréant son application.
@@ -1158,9 +1193,10 @@ fichiers qu'en recréant son application.
 ## Composition bornée — X4-sécurité-3
 
 La grammaire fermée de la page (O-G, O-C), l’obligation de soumission (O-S), le
-bon de travail qui les publiait, la mesure de la page réalisée et les témoins
-de soumission sont retirés
-([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)). Restent, au socle :
+bon de travail qui les publiait, la mesure de la page réalisée et les témoins de
+soumission sont retirés
+([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)). Restent, au socle
+:
 
 - **O-A, capacité de la composition.** La composition extérieure est rendue
   depuis une table `api` fermée : `online`, et par commande des signaux en
@@ -1180,8 +1216,8 @@ de soumission sont retirés
   pas : un produit plus ancien ne les reçoit qu’en recréant son application.
 
 **Limites.** Le scénario « adresse du service absente de la configuration »
-n’est pas reproductible dans un produit construit depuis X4-config, où
-l’adresse est toujours dérivée de la même origine ;
+n’est pas reproductible dans un produit construit depuis X4-config, où l’adresse
+est toujours dérivée de la même origine ;
 `apps/<app>/src/app/generated/pages/<page>/composition/src/page-composition.contract.spec.ts`
 le couvre (la commande échoue sans requête).
 
@@ -1189,8 +1225,8 @@ le couvre (la commande échoue sans requête).
 
 `generate:list-query --target-root` génère une lecture `list-query` v2 depuis
 les entrées du produit et la publie dans une de ses applications Angular avec
-session, par la primitive de l’inventaire scellé, sur le modèle exact de la commande
-extérieure (X2) :
+session, par la primitive de l’inventaire scellé, sur le modèle exact de la
+commande extérieure (X2) :
 
 ```sh
 bun run generate:list-query --target-root /chemin/absolu/produit --app <app> --definition descriptions/<…>.json --dry-run
@@ -1206,9 +1242,9 @@ coque, comme pour une commande.
 ### Profil extérieur d’une lecture
 
 - **Décodage des seuls champs lus.** Le décodeur décode strictement les champs
-  que la page lit (type, requis, nullable, contraintes) et ignore les autres.
-  Un champ non lu d’un type que l’atelier ne décode pas (modèle imbriqué,
-  booléen) ne bloque donc pas la page.
+  que la page lit (type, requis, nullable, contraintes) et ignore les autres. Un
+  champ non lu d’un type que l’atelier ne décode pas (modèle imbriqué, booléen)
+  ne bloque donc pas la page.
 - **Aucun cache.** La définition déclare `cache: { mode: 'bypass' }`. Une
   déclaration `host` est refusée, avec le refus nommé
   `LIST_QUERY_EXTERNAL_CACHE_HOST`, car la coque n’a aucun cache.
@@ -1225,16 +1261,16 @@ coque, comme pour une commande.
 La lecture publiée porte `src/<lecture>.contract.spec.ts`, lancé par le vitest
 installé du produit. Il vérifie trois choses :
 
-- une fixture complète et typée du contrat (tous les champs de l’élément, lus
-  ou non) est acceptée, et la sortie ne porte que les champs lus ;
+- une fixture complète et typée du contrat (tous les champs de l’élément, lus ou
+  non) est acceptée, et la sortie ne porte que les champs lus ;
 - un champ non lu modifié, ou un champ ajouté, est accepté et absent de la
   sortie ;
 - un champ lu de mauvais type est refusé.
 
 La fixture est **synthétisée depuis les types du contrat**. Rien n’est inventé :
 
-- une chaîne respecte ses longueurs ; un entier ou un nombre respecte ses
-  bornes ; un booléen vaut `false` ;
+- une chaîne respecte ses longueurs ; un entier ou un nombre respecte ses bornes
+  ; un booléen vaut `false` ;
 - une valeur permise du contrat est prise telle quelle ;
 - un tableau a son nombre minimal d’éléments ;
 - un modèle imbriqué est synthétisé récursivement, et un objet sans champ vaut
@@ -1266,46 +1302,45 @@ publiée par `generate:list-query` :
 - une seule lecture publiée peut servir chaque lecture de la page ;
 - une lecture absente ou en double est un refus nommé (« publish it with
   generate:list-query », « keep one ») ;
-- une lecture republiée nomme les pages dont le plan la référence, à
-  recompiler ensuite.
+- une lecture republiée nomme les pages dont le plan la référence, à recompiler
+  ensuite.
 
 `generate:page-composition --target-root` consomme la lecture publiée telle
-quelle. Elle la rend de nouveau et la compare à l’octet ; un écart est refusé
-(« republish it with generate:list-query »). Chaque lecture publie six membres
+quelle. Elle la rend de nouveau et la compare à l’octet ; un écart est refusé («
+republish it with generate:list-query »). Chaque lecture publie six membres
 fermés dans la table `api` de la composition :
 
-| Membre | Genre | Contenu |
-| --- | --- | --- |
-| `items` | signal | lignes lues, gelées |
-| `state` | signal | `idle`, `loading`, `success`, `empty`, `error`, `reloading` |
-| `error` | signal | statut numérique seul (0 = hors ligne ou réseau), jamais un message du serveur |
-| `pagination` | signal | `currentPage`, `lastPage`, `pageSize`, `totalItems`, gelés, sans les lignes ; `undefined` pour une liste |
-| `load` | commande | pose les paramètres puis se termine aussitôt ; aucune requête avant `subscribe` |
-| `reload` | commande | relit avec les mêmes paramètres |
+| Membre       | Genre    | Contenu                                                                                                  |
+| ------------ | -------- | -------------------------------------------------------------------------------------------------------- |
+| `items`      | signal   | lignes lues, gelées                                                                                      |
+| `state`      | signal   | `idle`, `loading`, `success`, `empty`, `error`, `reloading`                                              |
+| `error`      | signal   | statut numérique seul (0 = hors ligne ou réseau), jamais un message du serveur                           |
+| `pagination` | signal   | `currentPage`, `lastPage`, `pageSize`, `totalItems`, gelés, sans les lignes ; `undefined` pour une liste |
+| `load`       | commande | pose les paramètres puis se termine aussitôt ; aucune requête avant `subscribe`                          |
+| `reload`     | commande | relit avec les mêmes paramètres                                                                          |
 
-- **Lecture initiale.** Une lecture que le plan déclare `page-enter` est
-  lancée une fois par la composition elle-même, à sa construction, par sa
-  façade.
-  - Son entrée vient des liaisons du plan. Sans liaison, l’entrée est `{}` :
-    aucun paramètre n’est envoyé, et la page renvoyée est celle que le service
-    choisit par défaut. L’atelier n’envoie pas `page=1`, car le contrat ne dit
-    pas ce que signifie ce paramètre.
-  - Une lecture `page-enter` **avec** des liaisons d’entrée est, pour
-    l’instant, un refus nommé.
+- **Lecture initiale.** Une lecture que le plan déclare `page-enter` est lancée
+  une fois par la composition elle-même, à sa construction, par sa façade.
+    - Son entrée vient des liaisons du plan. Sans liaison, l’entrée est `{}` :
+      aucun paramètre n’est envoyé, et la page renvoyée est celle que le service
+      choisit par défaut. L’atelier n’envoie pas `page=1`, car le contrat ne dit
+      pas ce que signifie ce paramètre.
+    - Une lecture `page-enter` **avec** des liaisons d’entrée est, pour
+      l’instant, un refus nommé.
 - **Données gelées.** Les lignes et la pagination naissent gelées dans le
   décodeur et la façade. La composition ne gèle rien elle-même.
-- **Spec de contrat des lectures.** `page-composition.queries.spec.ts` est
-  lancé par le vitest du produit. Il vérifie :
-  - la lecture initiale, sans rien appeler ;
-  - aucune requête avant `subscribe` ;
-  - l’annulation de la lecture précédente ;
-  - l’annulation à la destruction ;
-  - l’adresse de service absente, qui donne une erreur 0 sans requête ;
-  - les Données gelées ;
-  - l’échec sans lignes ;
-  - pour une lecture protégée par la session, la session déconnectée :
-    `load` est accepté, mais aucune requête ne part, l’état reste `idle` et
-    les lignes restent vides et gelées.
-  - Une page de lectures seules n’a pas de spec de commandes. Ses contrôles
-    généraux (table `api` exacte, gestion asynchrone des erreurs de rxjs) sont
-    dans la spec des lectures.
+- **Spec de contrat des lectures.** `page-composition.queries.spec.ts` est lancé
+  par le vitest du produit. Il vérifie :
+    - la lecture initiale, sans rien appeler ;
+    - aucune requête avant `subscribe` ;
+    - l’annulation de la lecture précédente ;
+    - l’annulation à la destruction ;
+    - l’adresse de service absente, qui donne une erreur 0 sans requête ;
+    - les Données gelées ;
+    - l’échec sans lignes ;
+    - pour une lecture protégée par la session, la session déconnectée : `load`
+      est accepté, mais aucune requête ne part, l’état reste `idle` et les
+      lignes restent vides et gelées.
+    - Une page de lectures seules n’a pas de spec de commandes. Ses contrôles
+      généraux (table `api` exacte, gestion asynchrone des erreurs de rxjs) sont
+      dans la spec des lectures.

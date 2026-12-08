@@ -67,7 +67,7 @@ entretien produit
 → contrat backend canonique
 → source de conception applicative
 → conception canonique validée
-→ coque Angular
+→ coque (Angular ou React)
 → lectures et actions
 → plan et composition d’une page
 → page suivante
@@ -126,8 +126,9 @@ bun run create-app -- --target-root <racine> --design <conception.json> --experi
 bun run create-app -- --target-root <racine> --design <conception.json> --experience <experience-id> --app <app> --profile angular-pwa --expect-plan <plan_id>
 ```
 
-La coque porte la session, le relais nginx de même origine et la politique de
-sécurité de contenu. Elle ne contient aucune règle métier.
+`--profile react-spa` crée une appli React. La coque porte la session, le relais
+nginx de même origine et la politique de sécurité de contenu. Elle ne contient
+aucune règle métier.
 
 ### 5. Générer les lectures, les actions et la composition
 
@@ -147,8 +148,8 @@ n’est jamais simulée.
 
 L’atelier ne réalise plus l’interface d’une page : le bon de travail, la
 grammaire fermée et les preuves de réalisation sont retirés
-([ADR 0104](./docs/adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de
-la grammaire héritée »). Jusqu’à l’arrivée de l’interface libre et de ses
+([ADR 0104](./docs/adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
+grammaire héritée »). Jusqu’à l’arrivée de l’interface libre et de ses
 contrôles, la chaîne s’arrête au plan et à la composition de la page.
 
 Le fonctionnement de cette chaîne est prouvé par des produits fictifs dans le
@@ -163,7 +164,8 @@ Avant le premier entretien, lis au minimum :
 - `README.md` ;
 - `package.json` ;
 - [`docs/proprietaire/produit.md`](./docs/proprietaire/produit.md) ;
-- [`docs/etape-b/external-application-creation.md`](./docs/etape-b/external-application-creation.md) ;
+- [`docs/etape-b/external-application-creation.md`](./docs/etape-b/external-application-creation.md)
+  ;
 - les schémas sous `tools/generator-platform/schemas/` ;
 - la racine du produit, si elle existe déjà : `descriptions/`, `apps/` et son
   manifeste `.atelier/application-workspace.json`.
@@ -403,9 +405,10 @@ et sa propre provenance. Présente explicitement l’une de ces options :
 - utiliser temporairement un mock clairement isolé.
 
 La conception produit reste agnostique de la cible. Les lectures, actions,
-compositions de page des produits extérieurs sont Angular avec session. Deux variantes d’une même application partagent le domaine, mais
-déclarent séparément audiences, capacités, routes et permissions ; une page
-validée pour une variante ne l’est pas implicitement pour une autre.
+compositions de page des produits extérieurs visent une application avec
+session, Angular ou React. Deux variantes d’une même application partagent le
+domaine, mais déclarent séparément audiences, capacités, routes et permissions ;
+une page validée pour une variante ne l’est pas implicitement pour une autre.
 
 ### 6.7 Traduction vers les instruments de l’atelier
 
@@ -462,7 +465,8 @@ Une fois la page validée :
 
 1. inspecte les fichiers du produit qui seront touchés ;
 2. vérifie l’état Git du produit et préserve les changements existants ;
-3. génère les lectures et actions avec un `--dry-run`, puis applique le plan relu ;
+3. génère les lectures et actions avec un `--dry-run`, puis applique le plan
+   relu ;
 4. compile le plan d’exécution et génère la composition de la page ;
 5. présente le résultat avant de passer à la suivante.
 
@@ -485,8 +489,8 @@ La vérification doit être proportionnée à la page, mais couvrir au minimum :
 - formatage.
 
 Utilise les targets Nx exactes du produit lorsque la modification est locale.
-Avant de déclarer l’application terminée, exécute dans le produit son build,
-son lint, ses tests et ses contrôles natifs, avec ses propres binaires.
+Avant de déclarer l’application terminée, exécute dans le produit son build, son
+lint, ses tests et ses contrôles natifs, avec ses propres binaires.
 
 N’annonce jamais une gate comme réussie si elle n’a pas été exécutée. Si elle
 échoue à cause d’un changement appartenant à l’utilisateur, explique le fichier
@@ -571,6 +575,31 @@ Pour faire évoluer une sortie générée :
 
 N’efface jamais manuellement une sortie générée.
 
+Quand une source LIÉE change (contrat backend, conception), sa commande autrice
+affiche `SOURCES_A_LIER: <genre> <chemin> ; lancer update-app …`, et toute
+commande qui la consomme refuse l'appli (`APP_SOURCES_STALE …`), `create-app`
+d'une autre appli compris. `update-app` est la SEULE commande qui lie la
+nouvelle source et re-rend la coque, le socle et le client du socle :
+
+```bash
+bun run update-app -- --target-root <racine> --dry-run
+bun run update-app -- --target-root <racine> --expect-plan <plan_id>
+```
+
+Le second appel écrit sur sa sortie d'erreur une ligne
+`RAPPORT_INTERFACE: VERT`, ou `RAPPORT_INTERFACE: ROUGE <couche> <chemin>` :
+
+- `ROUGE interface <chemin>` : tes pages ne suivent plus ; c'est à toi de les
+  corriger ;
+- `ROUGE coque <chemin>` ou `ROUGE socle <chemin>` : faute du générateur ; ne
+  touche à rien et rapporte-la avec la ligne exacte.
+
+Son code de sortie vaut 0 même sur un rapport rouge. Ce rapport n'est jamais un
+succès : le `lint` et la construction du produit restent rouges tant que
+l'interface n'est pas corrigée. Une mise à jour interrompue bloque toute
+commande : `bun run recover:application-update -- --target-root <racine>`.
+Détails : [ADR 0107](./docs/adr/0107-evolution-d-une-appli-sous-plan.md).
+
 ## Première réponse attendue de la LLM
 
 Après avoir lu ce fichier et inspecté le workspace, commence ainsi :
@@ -603,8 +632,7 @@ conclusion d'autonomie. T19–T28, pages extérieures, API réelle, session et
 publication restent des étapes séparées. Un shell ne certifie aucune règle
 métier. La qualification utilise uniquement des fixtures fictives.
 
-Lire
-[le protocole extérieur](./docs/etape-b/external-application-creation.md)
+Lire [le protocole extérieur](./docs/etape-b/external-application-creation.md)
 et le runbook avant de proposer une commande. Le registre d’exécution est celui
 du projet choisi et de son autorité.
 
