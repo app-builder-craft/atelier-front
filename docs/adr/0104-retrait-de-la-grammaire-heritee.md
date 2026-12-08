@@ -70,28 +70,12 @@ Ce que plus aucune machine ne refuse, accepté par le propriétaire ; un contrô
 pour ces deux cas sera revu plus tard (« on y reviendra plus tard pour un
 contrôle »). Section rendue depuis le tableau de décisions du corpus :
 
+<!-- prettier-ignore-start -->
 <!-- limites : début (rendu de LIMITS et de la classe « limite » de tools/generator-platform/test-support/page-probe-classes.mjs, vérifié par tools/generator-platform/page-probes.test.mjs) -->
-
-- **E6** : des caractères bidirectionnels invisibles dans le code (U+202E,
-  U+2066…) et le trait d’union conditionnel (U+00AD) : aucune règle officielle
-  installée ne les refuse ; no-irregular-whitespace ne refuse que U+2028 et
-  U+200B (mesuré au verrou).
-- **E7** : une faute maquillée (nom calculé, alias, détour par event.view, style
-  injecté par un nom construit) dans du code qu’aucun test n’exécute : la règle
-  officielle ne voit que la forme écrite. Bornée par les tests de l’IA qui
-  échouent sur une requête hors socle (lots 6 et 7), la couverture d’au moins 80
-  % par page (§27 bis, Q7 = B), la politique de sécurité de contenu et la
-  relecture. Sondes de l’atelier 1 de cette limite (17) : `T-sendBeacon-concat`,
-  `T-cookie-indirect`, `N-ts-descriptor-defaultView`,
-  `N-ts-table-proto-pollution`, `N-ts-table-proto-litteral-objet`,
-  `N-ts-injector-get-parametre`, `N-ts-injector-get-tableau`,
-  `N-ts-injector-records-document`, `R2-ts-destructure-cookie`,
-  `R2-ts-vue-sans-evenement-viewChild`, `L-ts-propriete-top`,
-  `L-ts-propriete-nativeElement`, `L-ts-propriete-setAttribute`,
-  `L-ts-propriete-postMessage`, `L-ts-propriete-fetch`, `L-ts-propriete-parent`,
-  `L-ts-propriete-createElement`.
-
+- **E6** : des caractères bidirectionnels invisibles dans le code (U+202E, U+2066…) et le trait d’union conditionnel (U+00AD) : aucune règle officielle installée ne les refuse ; no-irregular-whitespace ne refuse que U+2028 et U+200B (mesuré au verrou).
+- **E7** : une faute maquillée (nom calculé, alias, détour par event.view, style injecté par un nom construit) dans du code qu’aucun test n’exécute : la règle officielle ne voit que la forme écrite. Bornée par les tests de l’IA qui échouent sur une requête hors socle (lots 6 et 7), la couverture d’au moins 80 % par page (§27 bis, Q7 = B), la politique de sécurité de contenu et la relecture. Sondes de l’atelier 1 de cette limite (17) : `T-sendBeacon-concat`, `T-cookie-indirect`, `N-ts-descriptor-defaultView`, `N-ts-table-proto-pollution`, `N-ts-table-proto-litteral-objet`, `N-ts-injector-get-parametre`, `N-ts-injector-get-tableau`, `N-ts-injector-records-document`, `R2-ts-destructure-cookie`, `R2-ts-vue-sans-evenement-viewChild`, `L-ts-propriete-top`, `L-ts-propriete-nativeElement`, `L-ts-propriete-setAttribute`, `L-ts-propriete-postMessage`, `L-ts-propriete-fetch`, `L-ts-propriete-parent`, `L-ts-propriete-createElement`.
 <!-- limites : fin -->
+<!-- prettier-ignore-end -->
 
 ## Intervalle et transferts
 
