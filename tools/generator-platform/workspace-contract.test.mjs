@@ -14,6 +14,7 @@
 //   retiré ou déplacé, une surcharge ajoutée, un script ou un autre champ
 //   changé, une autre forme du fichier restent des ÉCARTS (rc 1).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,6 +28,7 @@ import {
     readRecordedContract,
     renderWorkspaceContract,
     renderWorkspaceRecord,
+    VERSION_TABLES,
     versionChanges,
     workspaceStructure,
     workspaceVersions,
@@ -35,6 +37,30 @@ import {
 
 const SETS = PROFILE_SETS.map((profiles) => profiles.join('+'));
 const renderedJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+// Validation de l'étape D (V-1) : empreinte d'un fichier rendu refaite SANS
+// le module, sur son contenu ENTIER (`node:crypto`). Seul le `package.json`
+// rendu est réduit à sa structure (décision « 2 B ») : le masque des valeurs
+// de version est refait ici, à partir de la seule liste des tables.
+function wholeFingerprint(path, content) {
+    let whole = content;
+    if (path === 'package.json') {
+        const value = JSON.parse(content);
+        assert.equal(renderedJson(value), content, 'package.json hors rendu');
+        const masked = { ...value };
+        for (const table of VERSION_TABLES.filter(
+            (name) => typeof value[name] === 'object' && value[name] !== null
+        ))
+            masked[table] = Object.fromEntries(
+                Object.entries(value[table]).map(([name, version]) => [
+                    name,
+                    typeof version === 'string' ? '<version>' : version,
+                ])
+            );
+        whole = renderedJson(masked);
+    }
+    return createHash('sha256').update(whole).digest('hex');
+}
 
 test("contrat d'espace : le rendu courant a les empreintes enregistrées, avec son lot", async (t) => {
     const recorded = await readRecordedContract();
@@ -76,10 +102,10 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
     // couvert. L'attendu se tire du VRAI rendu (`renderWorkspaceFiles`), pas
     // de l'empreinte enregistrée ni d'une liste : chaque fichier est changé à
     // son tour, à son PREMIER caractère, puis à son DERNIER (une empreinte
-    // qui ne lirait qu'une partie du fichier manquerait l'un des deux), et
-    // l'écart doit le nommer, dans chaque jeu qui le rend. Un contrat qui
-    // écarterait un fichier (empreinte réécrite par `--write --lot`) rougit
-    // ici.
+    // qui ne lirait que le début ou que la fin du fichier manquerait l'un des
+    // deux), et l'écart doit le nommer, dans chaque jeu qui le rend. Un
+    // contrat qui écarterait un fichier (empreinte réécrite par `--write
+    // --lot`) rougit ici.
     const rendered = {};
     await renderWorkspaceContract(async (workspace) => {
         const files = await renderWorkspaceFiles(workspace);
@@ -90,6 +116,18 @@ test("contrat d'espace : le rendu jugé est celui d'update-app ; un fichier d'es
         ...new Set(Object.values(rendered).flatMap(Object.keys)),
     ].sort();
     assert.ok(paths.length > 0, "contrat d'espace : rendu vide");
+    // Validation de l'étape D (V-1) : changer le premier et le dernier
+    // caractère ne voit pas une empreinte qui ne lirait que le début ET la
+    // fin (survivant mesuré). L'empreinte ENREGISTRÉE de chaque fichier rendu,
+    // dans chaque jeu, doit donc être le sha256 de son contenu ENTIER, refait
+    // ici sans le module.
+    for (const [set, files] of Object.entries(rendered))
+        for (const [path, content] of Object.entries(files))
+            assert.equal(
+                recorded.profiles[set]?.[path],
+                wholeFingerprint(path, content),
+                `contrat d'espace : empreinte qui n'est pas celle du contenu entier (${set} ${path})`
+            );
     // Un caractère toujours différent de celui qu'il remplace.
     const other = (character) => (character === '#' ? '@' : '#');
     const changes = [
