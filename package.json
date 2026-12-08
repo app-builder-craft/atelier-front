@@ -80,7 +80,7 @@
     "@angular/material": "catalog:",
     "@angular/platform-browser": "catalog:",
     "@angular/router": "catalog:",
-    "react-router": "8.5.2",
+    "react-router": "8.5.3",
     "rxjs": "catalog:",
     "tslib": "catalog:"
   },
