@@ -6,6 +6,9 @@
 //   `protected: false`, donc son cas idle ne s'exécute pas.
 // - R3 : chaque refus de assertQueryOutputBinding, par son message exact, et
 //   la contrainte `minimum: 1` du paramètre page (E-f2).
+// Lot 2, commit 10 : chaque entrée porte `record` et `route`, et le cas idle
+// lit les données affichées (`shown`, `none` : lignes d'une liste ou
+// enregistrement d'une fiche). Littéraux mis à jour en conséquence.
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
@@ -33,8 +36,8 @@ const IDLE_CASE = `        if (query.protected)
                     await settle();
                     expect(context.backend.pending.length).toBe(0);
                     expect(context.read(query.name + '.state')).toBe('idle');
-                    const items = context.read(query.name + '.items');
-                    expect(items).toEqual([]);
+                    const items = shown(context, query);
+                    expect(items).toEqual(none(query));
                     expectReadOnly(items);
                 }
             );
@@ -44,6 +47,8 @@ const entry = (protectedRead) => `const QUERIES = [
         name: 'catalogue',
         initial: true,
         protected: ${protectedRead},
+        record: false,
+        route: false,
         input: {},
 `;
 

@@ -12,8 +12,13 @@
 //   form-action : une soumission native de même origine est bloquée et
 //        signalée par chaque politique livrée qui porte `form-action 'none'`,
 //        document inchangé ; un formulaire `method="dialog"` reste permis.
-// La liste des vérifications est STATIQUE (`RELAY_BROWSER_CHECKS`) : un nom
-// hors liste est refusé et le compte attendu en dérive.
+// Lot 2, étape D, commit 13 : la coque React à session, construite par la
+// preuve native, servie par le relais rendu par sa coque, sous la politique
+// React : 10 (en-tête et meta exacts, aucune violation au chargement),
+// aucune politique Trusted Types, puits bloqués, relais joint, form-action.
+// La liste des vérifications est STATIQUE et PAR PROFIL
+// (`relay-browser-profiles.mjs`) : un nom hors liste est refusé et le compte
+// attendu en dérive.
 // Usage : --browser-proof-root <racine d'une preuve native> [--mutations].
 import assert from 'node:assert/strict';
 import {
@@ -47,82 +52,21 @@ import {
     externalCspHeader,
     externalCspMeta,
 } from './renderers/external-content-security-policy.mjs';
+import {
+    POLICY_MUTATIONS,
+    READY_TIMEOUT_MS,
+    RELAY_BROWSER_CHECKS,
+    relayCheckRecorder,
+    routedSelector,
+    runFormActionChecks,
+    runReactRelayCheck,
+    runReactTrustedTypesCheck,
+    weakenDirective,
+} from './relay-browser-profiles.mjs';
 
-const READY_TIMEOUT_MS = 15_000;
-// Attente après la dernière violation attendue : une violation de plus serait
-// rapportée dans ce délai.
-const SETTLE_MS = 500;
-
-// Liste STATIQUE des vérifications de chaque coque : gabarits de noms, dont
-// `<kebab>` est la seule partie rendue (forme du préfixe du produit). Le compte
-// attendu en dérive ; il ne se déduit jamais des résultats obtenus.
-export const RELAY_BROWSER_CHECKS = Object.freeze([
-    '10-trusted-types-on-nginx',
-    '8-service-worker-registered',
-    '8-reload-new-document',
-    '<kebab>sw-policy-closed',
-    'sinks-still-blocked',
-    'cache-security',
-    '8-offline-document',
-    'form-action-none',
-    'form-dialog-allowed',
-]);
-
-export const relayBrowserCheckNames = (prefix) =>
-    RELAY_BROWSER_CHECKS.map((name) =>
-        name.replace('<kebab>', productForms(prefix).kebab)
-    );
-
-// Une politique porte-t-elle `form-action 'none'` ? Chaque politique livrée
-// (en-tête, balise meta) qui la porte rapporte sa propre violation (CSP3
-// §4.2.4) : le nombre attendu de violations en dérive.
-const FORM_ACTION_NONE = /(?:^|;)\s*form-action 'none'\s*(?:;|$)/;
-export const formActionSources = (policies) =>
-    policies.filter((policy) => FORM_ACTION_NONE.test(policy ?? '')).length;
-
-// Contre-mutations de la directive, sur la COPIE servie (jamais l'arbre du
-// dépôt) : `'none'` → `'self'` dans l'en-tête nginx, dans la balise meta, ou
-// dans les deux. Critères de mort spécifiques ; sous une seule source
-// affaiblie, la sonde comportementale reste verte (l'autre bloque).
-export const FORM_ACTION_MUTATIONS = Object.freeze([
-    Object.freeze({
-        id: 'form-action-header',
-        sources: Object.freeze(['header']),
-        killedBy: '10-trusted-types-on-nginx',
-        stillGreen: 'form-action-none',
-    }),
-    Object.freeze({
-        id: 'form-action-meta',
-        sources: Object.freeze(['meta']),
-        killedBy: '10-trusted-types-on-nginx',
-        stillGreen: 'form-action-none',
-    }),
-    Object.freeze({
-        id: 'form-action-both',
-        sources: Object.freeze(['header', 'meta']),
-        killedBy: 'form-action-none',
-    }),
-]);
-
-// Affaiblit la directive dans un fichier de la copie : exactement une
-// occurrence, sinon la contre-mutation s'arrête (ancre absente ou ambiguë).
-export async function weakenFormAction(path) {
-    const text = await readFile(path, 'utf8');
-    const count = text.split("form-action 'none'").length - 1;
-    if (count !== 1)
-        throw new Error(
-            `contre-mutation form-action : ${count} occurrence(s) dans ${path}`
-        );
-    await writeFile(
-        path,
-        text.replace("form-action 'none'", "form-action 'self'")
-    );
-}
 // Globale d'instrumentation du harnais et marqueur de redéploiement.
 const VIOLATIONS = signatureGlobal('Violations');
 const DEPLOY = signatureName('deploy');
-// Composant routé : le premier enfant d'app-root est le router-outlet, caché.
-const ROUTED = 'app-root router-outlet + *';
 export const SW_CACHES_API = `
 self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
@@ -140,12 +84,14 @@ const SHELL_ENTRIES = [
     '/manifest.webmanifest',
 ];
 
-// Attendus par variante déclarée (session, offline_policy). Une variante
-// absente de la table arrête la preuve.
+// Attendus par variante déclarée (profil, session, offline_policy). Une
+// variante absente de la table arrête la preuve ; chacune doit avoir au moins
+// une coque construite.
 export const EXPECTATIONS = {
     // Avec session : offline_policy none (X0) ; document, manifeste et icône
     // seulement, version installée ; aucun démarrage hors ligne revendiqué.
     'session:none': {
+        profile: 'angular-pwa',
         cache: (cached, files, forms) =>
             assert.deepEqual(cached, [
                 [`${forms.kebab}session-static-v1`, SHELL_ENTRIES],
@@ -156,6 +102,7 @@ export const EXPECTATIONS = {
     // Sans session : service worker de la coque, réseau d'abord ; le cache
     // garde la coque et ses ressources de même origine, jamais /api/.
     'shell:none': {
+        profile: 'angular-pwa',
         cache: (cached, files, forms) => {
             assert.equal(cached.length, 1);
             assert.equal(cached[0][0], `${forms.kebab}shell-v1`);
@@ -180,105 +127,16 @@ export const EXPECTATIONS = {
         offlineDeploy: 1,
         bootsOffline: true,
     },
+    // Lot 2, étape D, commit 13 : coque React à session (X0), sans service
+    // worker, servie par le relais que rend sa coque.
+    'react-spa:session': { profile: 'react-spa' },
 };
 
-// Enregistreur des vérifications d'une coque : un nom hors de la liste
-// statique, ou une vérification lancée deux fois, arrête la preuve ; le compte
-// attendu ne peut donc pas être contourné.
-export function relayCheckRecorder(prefix) {
-    const results = {};
-    const declared = relayBrowserCheckNames(prefix);
-    const check = async (name, run) => {
-        if (!declared.includes(name) || Object.hasOwn(results, name))
-            throw new Error(`vérification non déclarée ou répétée : ${name}`);
-        try {
-            await run();
-            results[name] = 'PASS';
-        } catch (error) {
-            results[name] = `FAIL ${String(error.message).split('\n')[0]}`;
-        }
-    };
-    return { results, check };
-}
-
-// Sondes `form-action` (décision L10-2 = B), après la vérification 10 et par
-// DELTA du tableau de violations du document courant. Le formulaire est créé
-// par l'API du DOM (jamais innerHTML : Trusted Types).
-// - `form-action-none` : un formulaire POST de MÊME origine soumis par
-//   `requestSubmit()` est bloqué (au moins une violation dans le délai, même
-//   URL, composant routé présent) ; chaque entrée ajoutée vient de
-//   `form-action` ; leur nombre égale celui des politiques livrées qui portent
-//   `form-action 'none'` (en-tête servi, balise meta), au moins une.
-// - `form-dialog-allowed` : un `<form method="dialog">` dans un `<dialog open>`
-//   ferme le dialogue sans aucune violation (HTML : aucune navigation).
-export async function runFormActionChecks(
-    page,
-    check,
-    { violations, violationsName, servedHeader, routed }
-) {
-    const settle = () =>
-        page.evaluate(
-            (delay) => new Promise((done) => setTimeout(done, delay)),
-            SETTLE_MS
-        );
-    await check('form-action-none', async () => {
-        const href = page.url();
-        const before = (await violations()).length;
-        const meta = await page
-            .locator('meta[http-equiv="Content-Security-Policy"]')
-            .getAttribute('content');
-        const expected = formActionSources([servedHeader, meta]);
-        await page.evaluate(() => {
-            const form = document.createElement('form');
-            form.setAttribute('method', 'post');
-            form.setAttribute('action', '/sonde');
-            document.body.appendChild(form);
-            form.requestSubmit();
-        });
-        // Une soumission non bloquée navigue : l'attente échoue (délai ou
-        // contexte détruit), puis l'URL nomme la cause.
-        const reported = await page
-            .waitForFunction(
-                ([name, count]) => globalThis[name].length >= count,
-                [violationsName, before + Math.max(expected, 1)],
-                { timeout: READY_TIMEOUT_MS }
-            )
-            .then(
-                () => true,
-                () => false
-            );
-        if (reported) await settle();
-        assert.equal(page.url(), href, 'soumission native non bloquée');
-        assert.ok(reported, 'violation form-action non rapportée');
-        assert.ok((await page.locator(routed).count()) > 0, 'document changé');
-        const added = (await violations()).slice(before);
-        assert.ok(
-            added.every((entry) => entry.startsWith('form-action ')),
-            added.join(' | ')
-        );
-        assert.ok(
-            expected >= 1,
-            "aucune politique ne porte form-action 'none'"
-        );
-        assert.equal(added.length, expected);
-    });
-    await check('form-dialog-allowed', async () => {
-        const before = (await violations()).length;
-        const open = await page.evaluate(() => {
-            const dialog = document.createElement('dialog');
-            dialog.setAttribute('open', '');
-            const form = document.createElement('form');
-            form.setAttribute('method', 'dialog');
-            dialog.appendChild(form);
-            document.body.appendChild(dialog);
-            form.requestSubmit();
-            return dialog.open;
-        });
-        await settle();
-        assert.equal(open, false, 'dialogue resté ouvert');
-        assert.deepEqual((await violations()).slice(before), []);
-    });
-}
+// Sortie de la construction et fichier qui la signe, par profil.
+const BUILDS = Object.freeze({
+    'angular-pwa': Object.freeze({ under: ['browser'], marker: 'sw.js' }),
+    'react-spa': Object.freeze({ under: [], marker: 'index.html' }),
+});
 
 // Assertions communes, quel que soit le serveur. `server.update(index)` remplace
 // index.html servi ; `server.stop()` arrête réellement le serveur.
@@ -286,11 +144,14 @@ export async function runShellBrowserChecks(
     launched,
     origin,
     server,
-    { expectation, files, api, prefix }
+    { expectation, files, api, prefix, profile }
 ) {
     // Noms au préfixe du produit servi : caches, politique, CSP.
     const forms = productForms(prefix);
-    const { results, check } = relayCheckRecorder(prefix);
+    const { results, check } = relayCheckRecorder(prefix, profile);
+    // Lot 2, étape D, commit 13 : vérifications du profil de la coque.
+    const routed = routedSelector(profile);
+    const angular = profile === 'angular-pwa';
     const context = await launched.newContext();
     await context.addInitScript((name) => {
         const violations = [];
@@ -312,7 +173,7 @@ export async function runShellBrowserChecks(
             const response = await page.goto(origin + '/');
             servedHeader = response.headers()['content-security-policy'];
             assert.equal(response.status(), 200);
-            assert.equal(servedHeader, externalCspHeader(prefix));
+            assert.equal(servedHeader, externalCspHeader(prefix, profile));
             // En-tête ET balise meta égaux, chacun, au texte rendu par l'atelier.
             const meta = page.locator(
                 'meta[http-equiv="Content-Security-Policy"]'
@@ -320,84 +181,86 @@ export async function runShellBrowserChecks(
             assert.equal(await meta.count(), 1);
             assert.equal(
                 await meta.getAttribute('content'),
-                externalCspMeta(prefix)
+                externalCspMeta(prefix, profile)
             );
             await page
-                .locator(ROUTED)
+                .locator(routed)
                 .first()
                 .waitFor({ timeout: READY_TIMEOUT_MS });
             assert.deepEqual(await violations(), []);
         });
-        await check('8-service-worker-registered', async () => {
-            const registration = await page.evaluate(
-                (timeout) =>
-                    Promise.race([
-                        navigator.serviceWorker.ready.then((ready) => ({
-                            scope: ready.scope,
-                            script: ready.active?.scriptURL,
-                        })),
-                        new Promise((done) =>
-                            setTimeout(() => done('timeout'), timeout)
-                        ),
-                    ]),
-                READY_TIMEOUT_MS
-            );
-            assert.deepEqual(registration, {
-                scope: origin + '/',
-                script: origin + '/sw.js',
+        if (angular) {
+            await check('8-service-worker-registered', async () => {
+                const registration = await page.evaluate(
+                    (timeout) =>
+                        Promise.race([
+                            navigator.serviceWorker.ready.then((ready) => ({
+                                scope: ready.scope,
+                                script: ready.active?.scriptURL,
+                            })),
+                            new Promise((done) =>
+                                setTimeout(() => done('timeout'), timeout)
+                            ),
+                        ]),
+                    READY_TIMEOUT_MS
+                );
+                assert.deepEqual(registration, {
+                    scope: origin + '/',
+                    script: origin + '/sw.js',
+                });
+                assert.deepEqual(await violations(), []);
             });
-            assert.deepEqual(await violations(), []);
-        });
-        await check('8-reload-new-document', async () => {
-            await server.update((index) =>
-                index.replace(
-                    '</head>',
-                    `<meta name="${DEPLOY}" content="2"></head>`
-                )
-            );
-            await page.reload();
-            await page
-                .locator(ROUTED)
-                .first()
-                .waitFor({ timeout: READY_TIMEOUT_MS });
-            assert.equal(
-                await page.locator(`meta[name="${DEPLOY}"]`).count(),
-                1
-            );
-            assert.equal(
-                await page.evaluate(() =>
-                    Boolean(navigator.serviceWorker.controller)
-                ),
-                true
-            );
-            assert.deepEqual(await violations(), []);
-        });
-        await check(`${forms.kebab}sw-policy-closed`, async () => {
-            const outcome = await page.evaluate(
-                (names) => {
-                    const attempt = (name) => {
-                        try {
-                            globalThis.trustedTypes.createPolicy(name, {});
-                            return 'created';
-                        } catch (error) {
-                            return error.name;
-                        }
-                    };
-                    return {
-                        duplicate: attempt(names.duplicate),
-                        unlisted: attempt(names.unlisted),
-                    };
-                },
-                {
-                    duplicate: `${forms.kebab}sw`,
-                    unlisted: `${forms.kebab}other`,
-                }
-            );
-            assert.deepEqual(outcome, {
-                duplicate: 'TypeError',
-                unlisted: 'TypeError',
+            await check('8-reload-new-document', async () => {
+                await server.update((index) =>
+                    index.replace(
+                        '</head>',
+                        `<meta name="${DEPLOY}" content="2"></head>`
+                    )
+                );
+                await page.reload();
+                await page
+                    .locator(routed)
+                    .first()
+                    .waitFor({ timeout: READY_TIMEOUT_MS });
+                assert.equal(
+                    await page.locator(`meta[name="${DEPLOY}"]`).count(),
+                    1
+                );
+                assert.equal(
+                    await page.evaluate(() =>
+                        Boolean(navigator.serviceWorker.controller)
+                    ),
+                    true
+                );
+                assert.deepEqual(await violations(), []);
             });
-        });
+            await check(`${forms.kebab}sw-policy-closed`, async () => {
+                const outcome = await page.evaluate(
+                    (names) => {
+                        const attempt = (name) => {
+                            try {
+                                globalThis.trustedTypes.createPolicy(name, {});
+                                return 'created';
+                            } catch (error) {
+                                return error.name;
+                            }
+                        };
+                        return {
+                            duplicate: attempt(names.duplicate),
+                            unlisted: attempt(names.unlisted),
+                        };
+                    },
+                    {
+                        duplicate: `${forms.kebab}sw`,
+                        unlisted: `${forms.kebab}other`,
+                    }
+                );
+                assert.deepEqual(outcome, {
+                    duplicate: 'TypeError',
+                    unlisted: 'TypeError',
+                });
+            });
+        } else await runReactTrustedTypesCheck(page, check, prefix);
         await check('sinks-still-blocked', async () => {
             const outcome = await page.evaluate(() => {
                 const blocked = (run) => {
@@ -420,43 +283,49 @@ export async function runShellBrowserChecks(
                 worker: 'TypeError',
             });
         });
-        // Garde de sécurité des deux variantes : la page appelle réellement le
-        // relais (fetch GET, fetch POST, image GET) ; le cache ne contient
-        // jamais /api/, jamais une requête autre que GET, jamais une autre
-        // origine.
-        await check('cache-security', async () => {
-            const statuses = await page.evaluate(async (base) => {
-                const image = await new Promise((done) => {
-                    const element = new Image();
-                    element.onload = element.onerror = () => done('image');
-                    element.src = base + 'ok?image';
-                });
-                return [
-                    (await fetch(base + 'ok')).status,
-                    (await fetch(base + 'echo', { method: 'POST', body: 'x' }))
-                        .status,
-                    image,
-                ];
-            }, api);
-            assert.deepEqual(statuses, [200, 200, 'image']);
-            const requests = await page.evaluate(async () =>
-                (
-                    await Promise.all(
-                        (await caches.keys()).map(async (name) =>
-                            (await (await caches.open(name)).keys()).map(
-                                (entry) => [entry.method, entry.url]
+        // Garde de sécurité des deux variantes Angular : la page appelle
+        // réellement le relais (fetch GET, fetch POST, image GET) ; le cache ne
+        // contient jamais /api/, jamais une requête autre que GET, jamais une
+        // autre origine. React : le relais joint, sans violation.
+        if (angular) {
+            await check('cache-security', async () => {
+                const statuses = await page.evaluate(async (base) => {
+                    const image = await new Promise((done) => {
+                        const element = new Image();
+                        element.onload = element.onerror = () => done('image');
+                        element.src = base + 'ok?image';
+                    });
+                    return [
+                        (await fetch(base + 'ok')).status,
+                        (
+                            await fetch(base + 'echo', {
+                                method: 'POST',
+                                body: 'x',
+                            })
+                        ).status,
+                        image,
+                    ];
+                }, api);
+                assert.deepEqual(statuses, [200, 200, 'image']);
+                const requests = await page.evaluate(async () =>
+                    (
+                        await Promise.all(
+                            (await caches.keys()).map(async (name) =>
+                                (await (await caches.open(name)).keys()).map(
+                                    (entry) => [entry.method, entry.url]
+                                )
                             )
                         )
-                    )
-                ).flat()
-            );
-            assert.ok(requests.length > 0, 'cache vide');
-            for (const [method, url] of requests) {
-                assert.equal(method, 'GET', url);
-                assert.equal(new URL(url).origin, origin, url);
-                assert.ok(!new URL(url).pathname.startsWith('/api'), url);
-            }
-        });
+                    ).flat()
+                );
+                assert.ok(requests.length > 0, 'cache vide');
+                for (const [method, url] of requests) {
+                    assert.equal(method, 'GET', url);
+                    assert.equal(new URL(url).origin, origin, url);
+                    assert.ok(!new URL(url).pathname.startsWith('/api'), url);
+                }
+            });
+        } else await runReactRelayCheck(page, check, { violations, api });
         // Après la vérification 10 (qui exige un tableau VIDE) et après les
         // vérifications 8 qui l'exigent aussi dans le même document ; avant
         // l'arrêt du serveur.
@@ -464,52 +333,55 @@ export async function runShellBrowserChecks(
             violations,
             violationsName: VIOLATIONS,
             servedHeader,
-            routed: ROUTED,
+            routed,
         });
-        await check('8-offline-document', async () => {
-            const cached = await page.evaluate(async () =>
-                Promise.all(
-                    (await caches.keys()).map(async (name) => [
-                        name,
-                        (await (await caches.open(name)).keys())
-                            .map((entry) => new URL(entry.url).pathname)
-                            .sort(),
-                    ])
-                )
-            );
-            expectation.cache(cached, files, forms);
-            await server.stop();
-            const response = await page.goto(origin + '/');
-            assert.equal(response?.status(), 200);
-            assert.equal(
-                response?.fromServiceWorker(),
-                true,
-                'servi par le service worker'
-            );
-            assert.equal(
-                await page.locator(`meta[name="${DEPLOY}"]`).count(),
-                expectation.offlineDeploy
-            );
-            if (expectation.bootsOffline)
-                await page
-                    .locator(ROUTED)
-                    .first()
-                    .waitFor({ timeout: READY_TIMEOUT_MS });
-            assert.equal(
-                await page
-                    .locator('meta[http-equiv="Content-Security-Policy"]')
-                    .count(),
-                1
-            );
-        });
+        if (angular) {
+            await check('8-offline-document', async () => {
+                const cached = await page.evaluate(async () =>
+                    Promise.all(
+                        (await caches.keys()).map(async (name) => [
+                            name,
+                            (await (await caches.open(name)).keys())
+                                .map((entry) => new URL(entry.url).pathname)
+                                .sort(),
+                        ])
+                    )
+                );
+                expectation.cache(cached, files, forms);
+                await server.stop();
+                const response = await page.goto(origin + '/');
+                assert.equal(response?.status(), 200);
+                assert.equal(
+                    response?.fromServiceWorker(),
+                    true,
+                    'servi par le service worker'
+                );
+                assert.equal(
+                    await page.locator(`meta[name="${DEPLOY}"]`).count(),
+                    expectation.offlineDeploy
+                );
+                if (expectation.bootsOffline)
+                    await page
+                        .locator(routed)
+                        .first()
+                        .waitFor({ timeout: READY_TIMEOUT_MS });
+                assert.equal(
+                    await page
+                        .locator('meta[http-equiv="Content-Security-Policy"]')
+                        .count(),
+                    1
+                );
+            });
+        }
     } finally {
         await context.close();
     }
     return results;
 }
 
-// Variante déclarée d'une coque Angular : session et offline_policy, lues dans
-// la conception que référence son manifeste.
+// Variante déclarée d'une coque : profil, session et offline_policy, lus dans
+// son manifeste et dans la conception qu'il référence. Une coque React sans
+// session n'a pas de relais : aucune variante (`null`).
 export async function shellVariant(product, app) {
     const manifest = JSON.parse(
         await readFile(
@@ -517,7 +389,7 @@ export async function shellVariant(product, app) {
             'utf8'
         )
     );
-    if (manifest.profile !== 'angular-pwa') return null;
+    if (!Object.hasOwn(BUILDS, manifest.profile)) return null;
     const design = JSON.parse(
         await readFile(join(product, manifest.design_ref.path), 'utf8')
     );
@@ -525,13 +397,18 @@ export async function shellVariant(product, app) {
         (entry) => entry.id === manifest.experience_id
     );
     assert.ok(experience, `${app} : expérience introuvable`);
-    const key = `${experience.session ? 'session' : 'shell'}:${experience.offline_policy}`;
+    if (manifest.profile === 'react-spa' && !experience.session) return null;
+    const key =
+        manifest.profile === 'react-spa'
+            ? 'react-spa:session'
+            : `${experience.session ? 'session' : 'shell'}:${experience.offline_policy}`;
     assert.ok(EXPECTATIONS[key], `${app} : variante non qualifiée ${key}`);
+    assert.equal(EXPECTATIONS[key].profile, manifest.profile);
     return key;
 }
 
-// Coques Angular construites avec service worker, et Chromium d'une racine de
-// preuve native.
+// Coques construites d'une racine de preuve native (Angular avec service
+// worker ; React à session, lot 2, étape D, commit 13), et son Chromium.
 export async function fromProofRoot(root) {
     const shells = [];
     for (const product of (await readdir(root))
@@ -539,17 +416,19 @@ export async function fromProofRoot(root) {
         .sort()) {
         const dist = join(root, product, 'dist', 'apps');
         for (const app of (await readdir(dist).catch(() => [])).sort()) {
-            const build = join(dist, app, 'browser');
-            const files = await readdir(build).catch(() => []);
-            if (!files.includes('sw.js')) continue;
             const variant = await shellVariant(join(root, product), app);
-            if (variant)
-                shells.push({
-                    app: `${product}/${app}`,
-                    build,
-                    variant,
-                    prefix: await sealedProductPrefix(join(root, product)),
-                });
+            if (!variant) continue;
+            const { profile } = EXPECTATIONS[variant];
+            const build = join(dist, app, ...BUILDS[profile].under);
+            const files = await readdir(build).catch(() => []);
+            if (!files.includes(BUILDS[profile].marker)) continue;
+            shells.push({
+                app: `${product}/${app}`,
+                build,
+                variant,
+                profile,
+                prefix: await sealedProductPrefix(join(root, product)),
+            });
         }
     }
     const browsers = (await readdir(join(root, 'browser'), { recursive: true }))
@@ -579,13 +458,15 @@ export async function runRelayBrowserChecks({
     build,
     browser,
     variant,
+    profile,
     prefix,
     mutateServiceWorker = false,
-    weakenFormActionIn = [],
+    weaken,
 }) {
-    // Le relais est rendu au préfixe du produit servi : sa CSP, son dossier
-    // nginx et son filtre doivent être ceux du build.
-    const { files, table } = await relayFixture({ prefix });
+    // Le relais est rendu au préfixe et au profil du produit servi : sa CSP,
+    // son dossier nginx et son filtre doivent être ceux du build.
+    assert.equal(EXPECTATIONS[variant]?.profile, profile);
+    const { files, table } = await relayFixture({ prefix, profile });
     const root = await mkdtemp(join(tmpdir(), signatureName('nginx-browser-')));
     try {
         await stage(root, files, { prefix });
@@ -600,14 +481,14 @@ export async function runRelayBrowserChecks({
                 (await readFile(join(root, 'html', 'sw.js'), 'utf8')) +
                     SW_CACHES_API
             );
-        // Contre-mutations `form-action` : la copie de l'en-tête, la balise
-        // meta de la copie du build, ou les deux.
-        const formActionFiles = {
+        // Contre-mutations d'une directive des politiques livrées : la copie
+        // de l'en-tête, la balise meta de la copie du build, ou les deux.
+        const policyFiles = {
             header: join(root, HOST_CONF, 'content-security-policy.conf'),
             meta: index,
         };
-        for (const source of weakenFormActionIn)
-            await weakenFormAction(formActionFiles[source]);
+        for (const source of weaken?.sources ?? [])
+            await weakenDirective(policyFiles[source], weaken);
         return await withRelay(
             root,
             table[0].variable,
@@ -637,6 +518,7 @@ export async function runRelayBrowserChecks({
                             files: builtFiles,
                             api: table[0].path,
                             prefix,
+                            profile,
                         }
                     );
                 } finally {
@@ -650,13 +532,34 @@ export async function runRelayBrowserChecks({
     }
 }
 
-async function main() {
-    const index = process.argv.indexOf('--browser-proof-root');
-    assert.ok(
-        index > 0 && process.argv[index + 1],
-        'usage : --browser-proof-root <racine>'
-    );
-    const { shells, browser } = await fromProofRoot(process.argv[index + 1]);
+// Comptes attendus, DÉRIVÉS des coques à prouver et de leurs profils (lot 2,
+// étape D, commit 13) : les vérifications (liste statique de chaque profil),
+// les contre-mutations des politiques livrées (par profil) et celle du
+// service worker (une par variante qui en a un). Jamais déduits des résultats.
+export function relayBrowserTotals(shells, mutations) {
+    const sum = (count) =>
+        shells.reduce((total, shell) => total + count(shell), 0);
+    return {
+        checks: sum((shell) => RELAY_BROWSER_CHECKS[shell.profile].length),
+        policy: mutations
+            ? sum((shell) => POLICY_MUTATIONS[shell.profile].length)
+            : 0,
+        serviceWorker: mutations
+            ? new Set(
+                  shells
+                      .filter((shell) => EXPECTATIONS[shell.variant].cache)
+                      .map((shell) => shell.variant)
+              ).size
+            : 0,
+    };
+}
+
+// La preuve sur des coques données (racine de preuve en CI, ou coques
+// construites ailleurs) : vérifications, puis contre-mutations ; une ligne
+// par résultat ; rc 1 au moindre écart ou si un compte diffère du compte
+// dérivé.
+export async function runRelayBrowserProof({ shells, browser, mutations }) {
+    const totals = relayBrowserTotals(shells, mutations);
     const results = {};
     for (const shell of shells)
         for (const [name, outcome] of Object.entries(
@@ -664,10 +567,15 @@ async function main() {
         ))
             results[`${shell.app} ${shell.variant} ${name}`] = outcome;
     let failed = 0;
-    // Contre-mutation par variante : la garde de cache devient rouge.
+    // Contre-mutation par variante à service worker : la garde de cache
+    // devient rouge.
     let killed = 0;
-    if (process.argv.includes('--mutations'))
-        for (const variant of Object.keys(EXPECTATIONS)) {
+    if (mutations)
+        for (const variant of new Set(
+            shells
+                .filter((shell) => EXPECTATIONS[shell.variant].cache)
+                .map((shell) => shell.variant)
+        )) {
             const shell = shells.find((entry) => entry.variant === variant);
             const mutated = await runRelayBrowserChecks({
                 ...shell,
@@ -681,21 +589,19 @@ async function main() {
             if (red) killed += 1;
             else failed += 1;
         }
-    // Contre-mutations `form-action`, par coque : une ligne par mutant et par
+    // Contre-mutations des politiques livrées, par coque et selon son profil
+    // (`form-action` ; React : `trusted-types`) : une ligne par mutant et par
     // coque ; mort SPÉCIFIQUE (la vérification nommée rougit) ; sous une seule
     // source affaiblie, la sonde comportementale reste verte (l'autre source
     // bloque encore : intersection des deux politiques).
-    let formActionKilled = 0;
-    const formActionMutants = process.argv.includes('--mutations')
-        ? FORM_ACTION_MUTATIONS.length * shells.length
-        : 0;
-    if (formActionMutants)
+    let policyKilled = 0;
+    if (mutations)
         for (const shell of shells)
-            for (const mutation of FORM_ACTION_MUTATIONS) {
+            for (const mutation of POLICY_MUTATIONS[shell.profile]) {
                 const mutated = await runRelayBrowserChecks({
                     ...shell,
                     browser,
-                    weakenFormActionIn: mutation.sources,
+                    weaken: mutation,
                 });
                 const red = mutated[mutation.killedBy] !== 'PASS';
                 const green =
@@ -704,7 +610,7 @@ async function main() {
                 console.log(
                     `${red && green ? 'PASS' : 'FAIL'} nginx-relay-browser/mutation ${mutation.id} ${shell.app} -> ${mutation.killedBy} ${red ? 'red' : 'still green'}${mutation.stillGreen ? `, ${mutation.stillGreen} ${mutated[mutation.stillGreen]}` : ''}`
                 );
-                if (red && green) formActionKilled += 1;
+                if (red && green) policyKilled += 1;
                 else failed += 1;
             }
     for (const [name, outcome] of Object.entries(results)) {
@@ -713,21 +619,38 @@ async function main() {
         );
         if (outcome !== 'PASS') failed += 1;
     }
-    const expected = RELAY_BROWSER_CHECKS.length * shells.length;
+    const checks = Object.keys(results).length;
     console.log(
-        `nginx-relay-browser checks=${Object.keys(results).length}/${expected} failed=${failed}`
+        `nginx-relay-browser checks=${checks}/${totals.checks} failed=${failed}`
     );
-    process.exitCode =
+    if (killed) console.log(`nginx-relay-browser mutations killed=${killed}`);
+    if (totals.policy)
+        console.log(
+            `nginx-relay-browser policy mutations killed=${policyKilled}/${totals.policy}`
+        );
+    const rc =
         failed ||
-        Object.keys(results).length !== expected ||
-        formActionKilled !== formActionMutants
+        checks !== totals.checks ||
+        killed !== totals.serviceWorker ||
+        policyKilled !== totals.policy
             ? 1
             : 0;
-    if (killed) console.log(`nginx-relay-browser mutations killed=${killed}`);
-    if (formActionMutants)
-        console.log(
-            `nginx-relay-browser form-action mutations killed=${formActionKilled}/${formActionMutants}`
-        );
+    return { rc, checks, failed, killed, policyKilled, totals };
+}
+
+async function main() {
+    const index = process.argv.indexOf('--browser-proof-root');
+    assert.ok(
+        index > 0 && process.argv[index + 1],
+        'usage : --browser-proof-root <racine>'
+    );
+    const { shells, browser } = await fromProofRoot(process.argv[index + 1]);
+    const { rc } = await runRelayBrowserProof({
+        shells,
+        browser,
+        mutations: process.argv.includes('--mutations'),
+    });
+    process.exitCode = rc;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

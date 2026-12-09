@@ -255,6 +255,90 @@ for (const {
             ])
                 expect(bearer(anomaly), anomaly).toBeNull();
         });
+        // Décision T-C2 (ADR 0108), b′ : une URL RELATIVE ne reçoit jamais le
+        // Bearer (le navigateur la résout contre le document, pas l'API) et,
+        // sans session, elle ne lève rien.
+        it('une URL relative ne reçoit jamais le Bearer, et sans session ne lève rien', () => {
+            const { http, session } = configure();
+            const client = TestBed.inject(HttpClient);
+            const base = new URL(runtime.fixture.endpoint.base_url);
+            const declared = runtime.fixture.operations.agree;
+            const relative = [
+                base.pathname.replace(/\/$/, '') + declared,
+                base.pathname.replace(/^\//, '').replace(/\/$/, '') + declared,
+                base.protocol + base.pathname.replace(/\/$/, '') + declared,
+            ];
+            const send = (url: string) => {
+                client.post(url, null).subscribe({ error: () => undefined });
+                const request = http.expectOne(() => true);
+                const header = request.request.headers.get('Authorization');
+                request.flush(runtime.fixture.commandResult);
+                return header;
+            };
+            for (const url of relative) expect(send(url), url).toBeNull();
+            session.establish(
+                runtime.SESSION_CONFIGURATION.producer,
+                runtime.fixture.sessionResult,
+                session.epoch()
+            );
+            for (const url of relative) expect(send(url), url).toBeNull();
+            expect(send(runtime.fixture.endpoint.base_url + declared)).toBe(
+                'Bearer fixture-token-value'
+            );
+        });
+        // b′ et C3 : un gabarit protégé (`{nom}`) ne reçoit le Bearer qu'à
+        // l'image exacte d'une valeur admise par la règle R0.
+        it('gabarit protégé : Bearer à une instance, jamais à un segment forgé ou normalisé', () => {
+            const { http, session } = configure();
+            session.establish(
+                runtime.SESSION_CONFIGURATION.producer,
+                runtime.fixture.sessionResult,
+                session.epoch()
+            );
+            const client = TestBed.inject(HttpClient);
+            const command = runtime.fixture.entityCommands.remove;
+            const [parameter] = command.parameters;
+            const at = (segment: string) =>
+                runtime.fixture.endpoint.base_url +
+                command.path.replace(`{${parameter.name}}`, segment);
+            const send = (url: string) => {
+                client
+                    .request(command.method, url)
+                    .subscribe({ error: () => undefined });
+                const request = http.expectOne(() => true);
+                const header = request.request.headers.get('Authorization');
+                request.flush(null, { status: 204, statusText: 'No Content' });
+                return header;
+            };
+            expect(send(at('42'))).toBe('Bearer fixture-token-value');
+            expect(send(at(encodeURIComponent('+15550100123')))).toBe(
+                'Bearer fixture-token-value'
+            );
+            for (const segment of [
+                '',
+                '.',
+                '..',
+                '%2e%2e',
+                '%2E',
+                'a%2Fb',
+                '%41',
+                '%2b225',
+                '42;jsessionid=x',
+                '..;',
+                'a@b',
+                '%zz',
+                '42/',
+                '4\t2',
+            ])
+                expect(send(at(segment)), segment).toBeNull();
+            for (const url of [
+                at('42').replace('https://', 'http://'),
+                at('42').replace('.example', '.example:443'),
+                at('42').toUpperCase(),
+                at('42') + '#fragment',
+            ])
+                expect(send(url), url).toBeNull();
+        });
         it('une requête anormale sans jeton ne déclenche pas la gestion du 401', () => {
             const { http, session } = configure();
             session.establish(

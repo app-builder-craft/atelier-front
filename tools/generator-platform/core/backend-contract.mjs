@@ -5,6 +5,7 @@ import { resolve, sep } from 'node:path';
 import { RegExpParser } from '@eslint-community/regexpp';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
+import { contractOperationErrors } from './operation-template-shape.mjs';
 
 const TYPE_KEYS = {
     __proto__: null,
@@ -547,7 +548,8 @@ export function validateBackendContract(contract, schema) {
                 operation?.method,
                 operation?.path,
             ]
-        ).map((error) => `${error} endpoint`)
+        ).map((error) => `${error} endpoint`),
+        ...contractOperationErrors(contract)
     );
     const modern = contract.schema_version === '1.1.0';
     const pending = [contract];

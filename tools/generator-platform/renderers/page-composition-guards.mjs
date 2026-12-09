@@ -27,3 +27,31 @@ export function sessionEffects(plan) {
         throw new Error('page composition: session without declared effects');
     return plan.session.effects;
 }
+
+// Liste FERMÉE des imports d'une composition extérieure (hors hôte et
+// primitives) ; lot 2, commit 10 : `ActivatedRoute` et `takeUntilDestroyed`
+// pour une lecture liée à la route.
+export const EXTERNAL_IMPORTS = Object.freeze({
+    '@angular/core': [
+        'DestroyRef',
+        'InjectionToken',
+        'Service',
+        'computed',
+        'effect',
+        'inject',
+        'signal',
+        'type Signal',
+    ],
+    '@angular/router': ['ActivatedRoute', 'Router'],
+    '@angular/core/rxjs-interop': ['takeUntilDestroyed'],
+    rxjs: [
+        'catchError',
+        'defer',
+        'map',
+        // X5 C4 : `of` termine une commande froide de lecture.
+        'of',
+        'tap',
+        'throwError',
+        'type Observable',
+    ],
+});

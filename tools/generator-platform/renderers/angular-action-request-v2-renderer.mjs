@@ -2,9 +2,12 @@ import { INTERNAL } from '../core/atelier-signature.mjs';
 import { pascalCase } from './shared.mjs';
 import {
     actionGraphRequestTypeName,
+    isExtendedCommand,
     renderActionGraphModels,
     renderActionGraphDecoder,
+    resultTypeName,
 } from './action-request-typed-result-renderer.mjs';
+import { renderAngularCommandAction } from './angular-action-request-command-renderer.mjs';
 import {
     assertActionRequestV2RendererModel,
     exactKeys,
@@ -290,7 +293,8 @@ ${action.request_model.id === null ? '' : '                body,\n'}            
 
 function graphFacade(action) {
     const base = pascalCase(action.id);
-    const result = pascalCase(action.result_model.id.replaceAll('.', '-'));
+    // Le modèle de résultat, ou `<Base>NoContent` (succès sans corps).
+    const result = resultTypeName(action);
     return `import { Service, inject, signal } from '@angular/core';
 import { catchError, defer, tap, throwError, type Observable } from 'rxjs';
 import { ${base}Source } from './${action.id}.source';
@@ -344,6 +348,15 @@ export class ${base}Facade {
 }
 
 function renderGraphAction(action, binding, options) {
+    // Lot 2, commit 7 : une commande étendue a son rendu ; la forme ancienne
+    // garde le sien, à l'octet.
+    if (isExtendedCommand(action))
+        return renderAngularCommandAction(
+            action,
+            binding,
+            options,
+            graphFacade
+        );
     const files = {
         ...renderActionGraphModels(action),
         'src/validation.ts': renderActionRequestV2Validation(

@@ -76,6 +76,9 @@ export function assertQueryOutputBinding(binding, operation, fail) {
 }
 
 export function assertActionOutputBinding(binding, operation, fail) {
+    // Lot 2, commit 7 (L-7-4) : un succès sans corps n'a rien à montrer.
+    if (operation.result_model === null)
+        fail(`${binding.id} binds the result of a command without result`);
     if ((binding.source_path ?? []).length > 0)
         fail(`${binding.id} action result cannot declare a source path`);
     if (binding.response_status !== operation.transport.success_response_status)

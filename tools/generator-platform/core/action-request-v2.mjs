@@ -1,7 +1,8 @@
 import {
+    NAMED_COMMAND_REFUSALS,
     resolveActionRequestGraphMutation,
-    validateActionGraphDefinition,
-} from './action-request-result-graph.mjs';
+} from './action-request-command.mjs';
+import { validateActionGraphDefinition } from './action-request-result-graph.mjs';
 
 const V2_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -166,10 +167,13 @@ function resolveMutation(
 }
 
 function validateInput(action, wireModel, path, errors) {
-    const fields = action.input?.fields ?? [];
+    const named = action.input?.fields ?? [];
+    // Lot 2, commit 7 : les champs liés à un paramètre (chemin, requête) sont
+    // contrôlés par la résolution de la commande ; ici, le corps seul.
+    const fields = named.filter((field) => field?.body_field !== undefined);
     errors.push(
         ...duplicateErrors(
-            fields,
+            named,
             (field) => field?.name,
             `${path}.input.fields`
         ),
@@ -366,9 +370,17 @@ export function validateActionRequestV2Definition(
         validateExecution(action.execution, `${path}.execution`, errors);
         if (!resolved) continue;
         validateInput(action, resolved.inputModel, path, errors);
-        validateResult(action, resolved.resultModel, path, errors);
+        // Lot 2, commit 7 (L-7-4) : un succès sans corps n'a pas de résultat.
+        if (resolved.resultModel)
+            validateResult(action, resolved.resultModel, path, errors);
     }
-    return graphMode && errors.length ? ['AR_GRAPH_DEFINITION'] : errors;
+    // Les refus d'une commande sur une entité existante restent NOMMÉS.
+    return graphMode && errors.length
+        ? [
+              errors.find((code) => NAMED_COMMAND_REFUSALS.has(code)) ??
+                  'AR_GRAPH_DEFINITION',
+          ]
+        : errors;
 }
 
 function normalizedPath(path) {

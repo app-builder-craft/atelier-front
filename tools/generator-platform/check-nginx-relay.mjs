@@ -18,16 +18,18 @@ import { sessionRenderConfiguration } from './core/application-design-session.mj
 import { escapeRegExp, signatureName } from './core/atelier-signature.mjs';
 import { relayEnvshPath } from './core/external-application-paths.mjs';
 import { prefixInitials, productForms } from './core/product-identity.mjs';
+import { coqueRoot } from './core/socle-names.mjs';
 import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mjs';
 import {
+    EXTERNAL_CSP_HEADER_PATH,
     externalCspHeader,
-    renderCspHeaderTemplate,
 } from './renderers/external-content-security-policy.mjs';
 import {
     RELAY_FILES,
     nginxImage,
     relayServiceTable,
 } from './renderers/external-relay-renderer.mjs';
+import { renderReactSpaShell } from './renderers/react-spa-shell-renderer.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 
 // Préfixe du produit fictif du harnais : les initiales de son appli, comme le
@@ -88,14 +90,26 @@ export function get(port, path, headers = {}) {
     });
 }
 
-// Fichiers du relais et site statique fictif.
-export async function relayFixture({ prefix = HARNESS_PREFIX } = {}) {
+// Coque à session rendue par profil (lot 2, étape D, commit 13 : la coque
+// React porte son relais et sa politique).
+const SHELL_RENDERERS = Object.freeze({
+    'angular-pwa': renderAngularPwaShell,
+    'react-spa': renderReactSpaShell,
+});
+
+// Fichiers du relais et site statique fictif, lus dans la coque rendue du
+// profil : gabarit, en-têtes, script d'entrée et politique servie.
+export async function relayFixture({
+    prefix = HARNESS_PREFIX,
+    profile = 'angular-pwa',
+} = {}) {
+    assert.ok(Object.hasOwn(SHELL_RENDERERS, profile), `profil ${profile}`);
     const data = await createApplicationSessionFixture({
         domain: 'observatory',
     });
     try {
         const experience = data.design.experiences[0];
-        const shell = await renderAngularPwaShell({
+        const shell = await SHELL_RENDERERS[profile]({
             design: data.design,
             experienceId: experience.id,
             appName: APP,
@@ -108,14 +122,26 @@ export async function relayFixture({ prefix = HARNESS_PREFIX } = {}) {
             sessionRenderConfiguration(data.design, experience),
             prefix
         );
+        // Lot 2 (V5.1) : le rendu est relatif au produit ; les fichiers du
+        // relais vivent dans la coque. Un fichier absent du rendu est un refus
+        // nommé, jamais un `undefined` écrit plus loin.
+        const owned = (path) => {
+            const content = shell.files[`${coqueRoot(APP)}/${path}`];
+            assert.equal(
+                typeof content,
+                'string',
+                `relay file missing from the rendered shell: ${path}`
+            );
+            return content;
+        };
         return {
             table,
             prefix,
             files: {
-                template: shell.files[RELAY_FILES.template],
-                headers: shell.files[RELAY_FILES.headers],
-                envsh: shell.files[relayEnvshPath(prefix)],
-                csp: renderCspHeaderTemplate(prefix),
+                template: owned(RELAY_FILES.template),
+                headers: owned(RELAY_FILES.headers),
+                envsh: owned(relayEnvshPath(prefix)),
+                csp: owned(EXTERNAL_CSP_HEADER_PATH),
             },
         };
     } finally {
@@ -216,12 +242,14 @@ export function stopRelay(relay) {
 }
 
 // Une session : réseau, service fictif, relais ; fermeture garantie.
+// `relayArgs` (lot 2, étape D, commit 14) : arguments de plus du conteneur du
+// relais (la preuve de session joint son faux serveur sur l'hôte).
 export async function withRelay(
     root,
     variable,
     upstream,
     action,
-    { prefix = HARNESS_PREFIX } = {}
+    { prefix = HARNESS_PREFIX, relayArgs: extraArgs = [] } = {}
 ) {
     const id = randomBytes(4).toString('hex');
     const network = signatureName(`relay-${id}`);
@@ -251,6 +279,7 @@ export async function withRelay(
             network,
             '-p',
             '127.0.0.1::8080',
+            ...extraArgs,
             ...relayArgs(
                 root,
                 {
@@ -343,7 +372,7 @@ export async function runChecks(files, table) {
                         // prend la sienne dans les en-têtes de /sw.js.
                         assert.deepEqual(
                             headers['content-security-policy'],
-                            [externalCspHeader(HARNESS_PREFIX)],
+                            [externalCspHeader(HARNESS_PREFIX, 'angular-pwa')],
                             path
                         );
                         assert.equal(

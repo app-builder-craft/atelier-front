@@ -406,6 +406,44 @@ exige la requalification (§ 7).
 Règle de base : **une version change dans une PR à elle, et la CI verte
 décide.**
 
+### 4.7 Le contrat d'espace des produits
+
+L'espace d'un produit est sa racine : `package.json`, `nx.json`,
+`tsconfig.base.json`, l'ESLint racine, `.gitignore`, les vérificateurs scellés
+sous `.atelier/support/`… L'atelier le rend à la préparation. `update-app` ne le
+change jamais : un produit dont l'espace diffère de celui que rend l'atelier
+courant est refusé (`UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`) et ne suit
+plus. Le produit réel naît donc APRÈS le dernier lot qui change l'espace, le lot
+4 ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
+
+Le test `workspace-contract.test.mjs` garde cette règle. Une PR qui change un
+fichier d'espace le rend rouge tant qu'un agent n'a pas réécrit l'empreinte,
+dans la même PR, avec le nom du lot :
+
+```sh
+node tools/generator-platform/workspace-contract.mjs --write --lot "<lot qui change l'espace>"
+```
+
+Il ne surveille que la STRUCTURE (décision « 2 B » du 2026-12-07). La montée de
+version seule d'un paquet de la coque d'un produit s'affiche en
+`INFORMATION version …` et reste verte. Un paquet ajouté, retiré ou changé de
+table, un script ou un autre champ changé, un autre fichier rendu sont rouges.
+
+Les lots qui changent l'espace :
+
+| Lot                              | Fichiers d'espace changés                                                                                                                                      |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2, commit 1                      | `tsconfig.base.json` (deux motifs fixes) ; vérificateur scellé ; dossiers de travail des transactions ignorés par `.gitignore` et par l'ESLint racine          |
+| 2, commit 2                      | ESLint racine (contraintes de couche) ; paquet `@nx/eslint-plugin` (`package.json`, `bun.lock`)                                                                |
+| 2, commit 3                      | `.atelier/support/check-socle.mjs` ajouté ; `.atelier/support/check-workspace.mjs` modifié                                                                     |
+| 2, corrections des étapes A et B | ESLint racine (`INTERFACE_RESTRICTED_SYNTAX`, puis son sélecteur du worker élargi)                                                                             |
+| 2, commit 12 (socle React)       | paquet `eslint-plugin-jsx-a11y` (`package.json`, `bun.lock` d'un produit React) ; `overrides.eslint = "$eslint"` dans le `package.json` de TOUT produit (A-11) |
+| 2, étape E (défaut D-1)          | ESLint racine : `INTERFACE_RESTRICTED_SYNTAX` refuse tout `import.meta` dans l'interface (ADR 0105, § 5)                                                       |
+| 3, 4                             | à venir : chaque lot écrit sa ligne ici ; le lot 4 change l'espace (supports scellés, dont `.atelier/support/check-messages.mjs`)                              |
+
+Le détail du lot 2 est dans l'ADR 0105, § 4 ; la décision A-11 dans l'ADR 0112,
+§ 6.
+
 ## 5. Requalifier les bibliothèques
 
 ### 5.1 Quand
@@ -689,6 +727,7 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Job                                                        | Un rouge veut le plus souvent dire                                                                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Garde-fous socle                                           | un contrôle `check:…` a échoué ; le nom de l'étape le dit. « Format check » : lancer `bun run format`                                                                |
+| Moteur de l'étape B (tranche 2/2)                          | un test du moteur a échoué (seconde moitié des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`              |
 | Publication durability (linux-ext4 / macos-apfs)           | une régression des publications transactionnelles du moteur                                                                                                          |
 | Library candidate isolation (linux-docker / macos-sandbox) | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                             |
 | Library integration (create-app → Material → Tailwind)     | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent          |
@@ -817,15 +856,16 @@ Deux workflows ouvrent aussi des PR : `security-overrides-repair.yml`
 (§ 4.6). Le workflow quotidien `nginx-digest-freshness.yml` n'ouvre pas de PR :
 en cas d'écart, il ouvre une issue (§ 8.2).
 
-| Type de PR                                                                                                                             | Que faire                                                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mise à jour simple, CI verte                                                                                                           | Lire le titre et le journal des changements lié ; approuver ; la fusion est faite par le relecteur, par la file de fusion quand elle est active (**Merge when ready**, § 6.6). Si la PR sort de la file : § 6.6, « Quand une PR sort de la file »                                                                            |
-| Mise à jour d'une bibliothèque qualifiée (`@angular/material`, `@angular/cdk`, `tailwindcss`, `@tailwindcss/*`) ou d'Angular, de React | « Library integration » devient rouge : les pistes doivent être adaptées et requalifiées dans la même PR. Récupère la branche (`gh pr checkout <numéro>`), fais repasser les pistes en `candidate` par un agent (et mettre à jour leurs versions de paquets si la PR les change), requalifie (§ 5), pousse                   |
-| Nx                                                                                                                                     | Dependabot ne la propose pas : c'est la PR brouillon de `nx-migrations.yml`, déjà requalifiée ; vérifier sa CI                                                                                                                                                                                                               |
-| Nouvelle version d'une action GitHub (`ci(deps)`)                                                                                      | La relire : une action s'exécute avec le jeton du dépôt. Si `check:dependabot-policy` ou `check:ci-wiring` affiche `action non relue dans la publication`, l'action sert à la publication de `nx-migrations.yml` : la liste relue est dans `tools/nx-migration-plan.mjs`, à faire mettre à jour par un agent après relecture |
-| Toute PR qui change `.nvmrc` ou `packageManager`                                                                                       | Suivre la procédure du § 4.3                                                                                                                                                                                                                                                                                                 |
-| Image nginx (`build(docker)`)                                                                                                          | Vérifier que « External application shells » est vert : forme de l'image et relais sur la nouvelle empreinte. La faire fusionner vite : tant qu'elle attend, la vérification quotidienne reste rouge et son issue ouverte. Si une autre PR propose la même empreinte, fermer l'une des deux (§ 8.2)                          |
-| Jobs annulés par dépassement de durée                                                                                                  | Relancer (§ 6.5)                                                                                                                                                                                                                                                                                                             |
+| Type de PR                                                                                                                             | Que faire                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mise à jour simple, CI verte                                                                                                           | Lire le titre et le journal des changements lié ; approuver ; la fusion est faite par le relecteur, par la file de fusion quand elle est active (**Merge when ready**, § 6.6). Si la PR sort de la file : § 6.6, « Quand une PR sort de la file »                                                                                   |
+| Mise à jour d'une bibliothèque qualifiée (`@angular/material`, `@angular/cdk`, `tailwindcss`, `@tailwindcss/*`) ou d'Angular, de React | « Library integration » devient rouge : les pistes doivent être adaptées et requalifiées dans la même PR. Récupère la branche (`gh pr checkout <numéro>`), fais repasser les pistes en `candidate` par un agent (et mettre à jour leurs versions de paquets si la PR les change), requalifie (§ 5), pousse                          |
+| Nx                                                                                                                                     | Dependabot ne la propose pas : c'est la PR brouillon de `nx-migrations.yml`, déjà requalifiée ; vérifier sa CI                                                                                                                                                                                                                      |
+| Nouvelle version d'une action GitHub (`ci(deps)`)                                                                                      | La relire : une action s'exécute avec le jeton du dépôt. Si `check:dependabot-policy` ou `check:ci-wiring` affiche `action non relue dans la publication`, l'action sert à la publication de `nx-migrations.yml` : la liste relue est dans `tools/nx-migration-plan.mjs`, à faire mettre à jour par un agent après relecture        |
+| Toute PR qui change `.nvmrc` ou `packageManager`                                                                                       | Suivre la procédure du § 4.3                                                                                                                                                                                                                                                                                                        |
+| Montée d'un paquet de la coque des produits (`build(deps)`, `fix(deps)` du robot de réparation)                                        | `workspace-contract.test.mjs` affiche des lignes `INFORMATION version …` et reste vert (§ 4.7). Relire chaque ligne : une valeur qui n'est plus une version (`file:`, `github:`, `link:`) est refusée. Un rouge du contrat d'espace veut dire que la STRUCTURE change : faire réécrire l'empreinte par un agent, dans la PR (§ 4.7) |
+| Image nginx (`build(docker)`)                                                                                                          | Vérifier que « External application shells » est vert : forme de l'image et relais sur la nouvelle empreinte. La faire fusionner vite : tant qu'elle attend, la vérification quotidienne reste rouge et son issue ouverte. Si une autre PR propose la même empreinte, fermer l'une des deux (§ 8.2)                                 |
+| Jobs annulés par dépassement de durée                                                                                                  | Relancer (§ 6.5)                                                                                                                                                                                                                                                                                                                    |
 
 Après un push humain sur une branche Dependabot, Dependabot ne la met plus à
 jour : c'est normal.

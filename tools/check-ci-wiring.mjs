@@ -52,6 +52,12 @@ export const REQUIRED_STANDALONE_SCRIPTS = [
     'check:nginx-image',
     'check:nginx-digest',
     'check:nginx-relay-browser',
+    // Lot 2 (ADR 0109) : téléchargement sous la CSP réelle, Chromium de la
+    // CI, hors de check:all (navigateur).
+    'check:download-csp-browser',
+    // Lot 2, étape D, commit 14 : session et socle en navigateur réel (deux
+    // piles, trois moteurs, relais nginx : Docker), hors de check:all.
+    'check:session-browser',
     'check:library-setup-integration',
 ];
 
@@ -358,6 +364,131 @@ function loadParsedWorkflows() {
  * besoin par ailleurs — même résultat, forme différente, cf. jobs
  * `docs-freshness`/`secrets` existants).
  */
+// ─── Suites découpées par le lanceur natif (`node --test --test-shard`) ────
+// Une FAMILLE = une même commande `node --test`, à l'option `--test-shard=k/N`
+// près. Node garde chaque fichier de test dans une seule tranche ; la suite
+// entière n'est donc jouée que si les N tranches existent, chacune une seule
+// fois, avec le même N, et chacune lancée par un appel EXACT et BLOQUANT de
+// la CI. Une tranche oubliée, un N changé d'un seul côté, ou une tranche dont
+// l'échec est masqué perdrait des fichiers de test sans aucun rouge. Rend les
+// écarts, nommés.
+//
+// Forme CANONIQUE (revues A et B de l'étape D du lot 2) : un script de
+// package.json qui découpe est, EN ENTIER, une seule commande `node --test`
+// dont un seul argument mentionne l'option, `--test-shard=k/N` (k, N ≥ 1).
+// Refusés, car la garde ne les verrait pas comme une tranche : la forme à
+// deux arguments (`--test-shard k/N`, que Node accepte) et l'option passée
+// par `NODE_OPTIONS`. Refusé aussi : tout opérateur ou développement du shell
+// (`;`, `||`, `|`, `&`, `$`, redirection, sous-shell), qui pourrait masquer
+// le code de sortie. Dans les workflows, l'option n'apparaît dans aucune
+// valeur (`run`, `env`…) : une tranche se lance par `bun run <tranche>`,
+// seul dans son `run`, sur une étape bloquante (`blocking` : ni `if`, ni
+// `continue-on-error`, ni `shell`, ni dossier, sur l'étape, son job ou sa
+// chaîne `needs`), comme la garde nginx plus haut.
+const SHARD_MENTION = 'test-shard';
+const SHARD_TOKEN = /^--test-shard=([1-9]\d*)\/([1-9]\d*)$/;
+const SHELL_SYNTAX = /[;|&$`<>()\\\n]/;
+
+// Tranche canonique d'une définition de script, ou `null`.
+function canonicalShard(definition) {
+    const command = definition.trim();
+    if (!command.startsWith('node --test ') || SHELL_SYNTAX.test(command))
+        return null;
+    const tokens = command.split(/\s+/);
+    const mentions = tokens.filter((token) => token.includes(SHARD_MENTION));
+    const match = mentions.length === 1 && SHARD_TOKEN.exec(mentions[0]);
+    if (!match) return null;
+    return {
+        family: tokens.filter((token) => token !== mentions[0]).join(' '),
+        index: Number(match[1]),
+        total: Number(match[2]),
+    };
+}
+
+// Chemins des valeurs d'un workflow qui mentionnent l'option.
+function shardMentions(value, path = []) {
+    if (typeof value === 'string')
+        return value.includes(SHARD_MENTION) ? [path.join('.')] : [];
+    if (!value || typeof value !== 'object') return [];
+    return Object.entries(value).flatMap(([key, entry]) =>
+        shardMentions(entry, [...path, key])
+    );
+}
+
+/**
+ * @param {Record<string, string>} pkgScripts scripts de package.json
+ * @param {{ file: string, workflow: object }[]} workflows workflows lus
+ */
+export function shardFamilyErrors(pkgScripts, workflows) {
+    const errors = [];
+    const families = new Map();
+    for (const [script, definition] of Object.entries(pkgScripts ?? {})) {
+        if (
+            typeof definition !== 'string' ||
+            !definition.includes(SHARD_MENTION)
+        )
+            continue;
+        const shard = canonicalShard(definition);
+        if (!shard) {
+            errors.push(
+                `package.json › ${script} : tranche non canonique « ${definition} » (attendu : une seule commande « node --test … --test-shard=k/N … », sans NODE_OPTIONS, sans forme à deux arguments, sans opérateur du shell)`
+            );
+            continue;
+        }
+        const shards = families.get(shard.family) ?? [];
+        shards.push({ script, index: shard.index, total: shard.total });
+        families.set(shard.family, shards);
+    }
+    const scripts = [...families.values()].flat().map(({ script }) => script);
+    const exact = new Set();
+    for (const { file, workflow } of workflows ?? []) {
+        for (const path of shardMentions(workflow))
+            errors.push(
+                `${file} › ${path} : « --test-shard » hors de package.json ; une tranche se lance par « bun run <tranche> »`
+            );
+        for (const call of runSteps(workflow, (run) =>
+            scripts.some((script) => commandInvokes(run, `bun run ${script}`))
+        )) {
+            const script = scripts.find(
+                (name) => call.step.run.trim() === `bun run ${name}`
+            );
+            if (!script)
+                errors.push(
+                    `${file} › ${call.jobId} : appel inexact d'une tranche « ${call.step.run.trim()} » (attendu : « bun run <tranche> », seul)`
+                );
+            else if (!blocking(call))
+                errors.push(
+                    `${file} › ${call.jobId} : tranche ${script} masquée ou conditionnelle (if, continue-on-error, shell, working-directory, defaults.run ou chaîne needs)`
+                );
+            else if (file === 'ci.yml') exact.add(script);
+        }
+    }
+    for (const [family, shards] of families) {
+        const totals = [...new Set(shards.map(({ total }) => total))];
+        if (totals.length !== 1) {
+            errors.push(
+                `${family} : nombres de tranches différents (${totals.join(', ')})`
+            );
+            continue;
+        }
+        const [total] = totals;
+        const indexes = shards
+            .map(({ index }) => index)
+            .sort((left, right) => left - right);
+        const expected = Array.from({ length: total }, (_, at) => at + 1);
+        if (indexes.join(',') !== expected.join(','))
+            errors.push(
+                `${family} : tranches ${indexes.join(', ')} sur ${total} (attendu : ${expected.join(', ')}, chacune une fois)`
+            );
+        for (const { script, index } of shards)
+            if (!exact.has(script))
+                errors.push(
+                    `${family} : tranche ${index}/${total} (${script}) sans appel exact et bloquant dans ci.yml`
+                );
+    }
+    return errors;
+}
+
 function isWired(scriptName, pkgScripts, sources) {
     for (const { commands } of sources) {
         if (
@@ -409,8 +540,9 @@ async function main() {
         process.exit(1);
     }
 
+    const workflows = loadParsedWorkflows();
     const nginxErrors = nginxWiringErrors(
-        loadParsedWorkflows(),
+        workflows,
         pkg.scripts,
         JSON.parse(
             readFileSync(
@@ -421,6 +553,12 @@ async function main() {
     );
     if (nginxErrors.length) {
         for (const error of nginxErrors) console.error(`✖ ${error}`);
+        process.exit(1);
+    }
+
+    const shardErrors = shardFamilyErrors(pkg.scripts, workflows);
+    if (shardErrors.length) {
+        for (const error of shardErrors) console.error(`✖ ${error}`);
         process.exit(1);
     }
 
