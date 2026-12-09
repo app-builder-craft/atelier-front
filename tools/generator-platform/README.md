@@ -88,6 +88,10 @@ bun run check:generator-platform
   propriété, reprise, lectures, actions et compositions de l'étape B.
 - `check:generator-platform:core` exécute tous les tests `node:test` de ce
   répertoire.
+- `check:generator-platform:core:shard-1` et `:shard-2` en sont les deux
+  tranches (`node --test --test-shard`), lancées par deux jobs CI parallèles,
+  `Garde-fous socle` et `Moteur de l'étape B (tranche 2/2)` ; `check:ci-wiring`
+  exige les deux.
 - `check:generator-platform:angular` prépare les deux produits de session
   fictifs (`observatory`, `equipment-hire`), type-check leurs sources et leurs
   specs, puis lance le test natif Angular du produit `observatory`.

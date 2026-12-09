@@ -1,7 +1,7 @@
 // X4-sécurité-3, O-A : table `api` de la composition extérieure, source unique
 // de ses membres publiés (G-A1), et assertion de type générée (G-A5).
 // Profil extérieur seulement : le profil interne n'a ni table ni assertion.
-import { productForms } from '../core/product-identity.mjs';
+import { SAMPLE_EMAIL, SAMPLE_TEXT } from '../core/socle-names.mjs';
 import { camelCase } from './shared.mjs';
 
 // Genres publiés. `read` reste réservé et non ajouté (X5, D-X5-3, R1) : une
@@ -34,6 +34,19 @@ export const QUERY_MEMBER_KINDS = Object.freeze({
     reload: 'command',
     state: 'signal',
 });
+
+// Lot 2, commit 10 (L-10-5) : patron fermé d'un nœud de FICHE (lecture
+// `object`) : un enregistrement, ni lignes ni pagination.
+export const RECORD_MEMBER_KINDS = Object.freeze({
+    error: 'signal',
+    load: 'command',
+    record: 'signal',
+    reload: 'command',
+    state: 'signal',
+});
+
+export const queryMemberKinds = (node) =>
+    node.read === 'record' ? RECORD_MEMBER_KINDS : QUERY_MEMBER_KINDS;
 
 function fail(message) {
     throw new Error(`angular page composition api: ${message}`);
@@ -76,15 +89,15 @@ export function externalCompositionApi(plan) {
     // le nom vaudrait `absentText` entrerait en collision avec elle.
     const names = new Set(['online', ABSENT_TEXT_ROOT]);
     for (const [nodes, kinds] of [
-        [plan.query_nodes ?? [], QUERY_MEMBER_KINDS],
-        [plan.command_nodes, COMMAND_MEMBER_KINDS],
+        [plan.query_nodes ?? [], queryMemberKinds],
+        [plan.command_nodes, () => COMMAND_MEMBER_KINDS],
     ])
         for (const node of nodes) {
             const name = camelCase(node.id);
             if (!MEMBER.test(name) || names.has(name))
                 fail(`unsafe or duplicate member ${node.id}`);
             names.add(name);
-            for (const [member, kind] of Object.entries(kinds))
+            for (const [member, kind] of Object.entries(kinds(node)))
                 entries.push({ path: `${name}.${member}`, kind });
         }
     // X5 C5 (B+) : un texte d'absence par liaison qui en déclare un, publié en
@@ -141,7 +154,10 @@ export function nodeMembers(api, name) {
 // G-A5 : la composition satisfait exactement la table, genre par genre. Le
 // typage vérifie ici un générateur, pas un adversaire : il est compilé en mode
 // strict par l'oracle du produit.
-export function renderCompositionApiAssertion(api) {
+// Lot 2, commit 10 : une lecture à champ \`json\` (une fiche, surtout) : une
+// valeur JSON est une Donnée, jugée d'un bloc (le type récursif dépasserait
+// la profondeur d'instanciation de TypeScript, TS2589).
+export function renderCompositionApiAssertion(api, json = false) {
     const roots = [...new Set(api.map((entry) => entry.path.split('.')[0]))];
     const union = (values) =>
         values.length === 0
@@ -178,10 +194,15 @@ import type { PageComposition } from './page-composition';
 
 export const PAGE_COMPOSITION_API = ${JSON.stringify(api)} as const;
 
-type PageDataPrimitive = null | undefined | void | boolean | number | string;
+type PageDataPrimitive = null | undefined | void | boolean | number | string;${
+        json
+            ? `
+type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
+            : ''
+    }
 type IsData<T, Seen = never> = [T] extends [PageDataPrimitive]
     ? true
-    : [T] extends [Seen]
+    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[T] extends [Seen]
       ? true
       : T extends PageDataPrimitive
         ? true
@@ -223,35 +244,120 @@ ${assertions.map((assertion) => `    PageCompositionAssert<${assertion}>,`).join
 
 // Entrée d'exemple valide d'une commande : chaînes non vides, format courriel
 // et bornes de longueur déclarées (seules contraintes du validateur rendu).
-export function sampleCommandInput(model, prefix) {
-    // Formes du préfixe du produit (valeurs d'exemple de la spec générée).
-    const forms = productForms(prefix);
+// Lot 2 (V5.3) : valeurs FIXES et neutres (`socle-names.mjs`), sans aucune
+// forme du préfixe du produit ; la règle de longueur est inchangée.
+// Lot 2, commit 7 : une entrée TYPÉE (paramètres, corps typé) reçoit, champ
+// par champ, une valeur que son validateur rendu admet ; un texte garde la
+// règle ci-dessus, donc une commande de forme ancienne garde son exemple.
+export function sampleCommandInput(model) {
     const [action] = model.actions;
     if (action.port.input.kind === 'none') return {};
-    return Object.fromEntries(
-        action.port.input.fields.map((field) => {
-            const email = field.validations.some(
-                (validation) =>
-                    validation.kind === 'format' &&
-                    validation.format === 'email'
-            );
-            const domain = '@exemple.test';
-            let value = email
-                ? `${forms.prefix}${domain}`
-                : `${forms.kebab}contrat`;
-            const min = field.constraints?.min_length ?? 0;
-            const max = field.constraints?.max_length;
-            while (value.length < min) value += 'x';
-            // Un courriel trop long est tronqué sur sa PARTIE LOCALE (au moins
-            // un caractère), jamais sur son domaine : avec un préfixe long,
-            // l'exemple reste un courriel valide sous `max_length`.
-            if (max !== undefined && value.length > max)
-                value = email
-                    ? `${value.slice(0, Math.max(1, max - domain.length))}${domain}`
-                    : value.slice(0, Math.max(1, max));
-            return [field.name, value];
-        })
+    const graph = new Map(
+        (action.request_graph ?? []).map((entry) => [entry.id, entry])
     );
+    return Object.fromEntries(
+        action.port.input.fields.map((field) => [
+            field.name,
+            sampleValue(
+                field,
+                field.type,
+                (field.validations ?? []).some(
+                    (validation) =>
+                        validation.kind === 'format' &&
+                        validation.format === 'email'
+                ),
+                graph,
+                field.name
+            ),
+        ])
+    );
+}
+
+function textSample(field, email) {
+    const domain = SAMPLE_EMAIL.slice(SAMPLE_EMAIL.indexOf('@'));
+    let value = email ? SAMPLE_EMAIL : SAMPLE_TEXT;
+    const min = field.constraints?.min_length ?? 0;
+    const max = field.constraints?.max_length;
+    while (value.length < min) value += 'x';
+    // Un courriel trop long est tronqué sur sa PARTIE LOCALE (au moins
+    // un caractère), jamais sur son domaine : sous une borne courte,
+    // l'exemple reste un courriel valide sous `max_length`.
+    if (max !== undefined && value.length > max)
+        value = email
+            ? `${value.slice(0, Math.max(1, max - domain.length))}${domain}`
+            : value.slice(0, Math.max(1, max));
+    return value;
+}
+
+// Formes canoniques de syntaxe, sans contenu métier (celles de la conformité
+// des lectures, `core/list-query-conformance.mjs`).
+const CANONICAL = Object.freeze({
+    uuid: '00000000-0000-4000-8000-000000000000',
+    date: '2000-01-01',
+    datetime: '2000-01-01T00:00:00Z',
+});
+
+function unsynthesizable(path, reason) {
+    fail(`PAGE_COMMAND_SAMPLE_UNSYNTHESIZABLE: field ${path} ${reason}`);
+}
+
+function sampleValue(field, type, email, graph, path) {
+    if (field?.allowed_values?.length) return field.allowed_values[0];
+    if (!type || (type.kind === 'primitive' && type.name === 'string'))
+        return textSample(field ?? {}, email || field?.format === 'email');
+    const constraints = field?.constraints ?? {};
+    if (type.kind === 'array') {
+        const count = constraints.min_items ?? 0;
+        if (
+            constraints.max_items !== undefined &&
+            count > constraints.max_items
+        )
+            unsynthesizable(path, 'has an empty item-count range');
+        return Array.from({ length: count }, () =>
+            sampleValue(undefined, type.items, false, graph, `${path}[]`)
+        );
+    }
+    if (type.kind === 'model') {
+        const target = graph.get(type.model_id);
+        if (target?.kind !== 'object')
+            unsynthesizable(path, `references ${type.model_id}`);
+        return Object.fromEntries(
+            target.fields.map((entry) => [
+                entry.name,
+                sampleValue(
+                    entry,
+                    entry.type,
+                    false,
+                    graph,
+                    `${path}.${entry.name}`
+                ),
+            ])
+        );
+    }
+    if (type.kind !== 'primitive')
+        unsynthesizable(path, `has kind ${type.kind}`);
+    if (type.name === 'integer' || type.name === 'number') {
+        const { minimum, maximum } = constraints;
+        let value =
+            minimum ?? (maximum === undefined ? 0 : Math.min(0, maximum));
+        if (type.name === 'integer') value = Math.ceil(value);
+        if (maximum !== undefined && value > maximum)
+            unsynthesizable(path, 'has an empty numeric range');
+        return value;
+    }
+    if (Object.hasOwn(CANONICAL, type.name)) {
+        const value = CANONICAL[type.name];
+        const { min_length: min = 0, max_length: max } = constraints;
+        if (value.length < min || (max !== undefined && value.length > max))
+            unsynthesizable(
+                path,
+                `has length bounds a ${type.name} cannot meet`
+            );
+        return value;
+    }
+    if (type.name === 'boolean') return false;
+    if (type.name === 'null' || type.name === 'json') return null;
+    return unsynthesizable(path, `has type ${type.name}`);
 }
 
 // P-A3 : spec de contrat générée et scellée, exécutée par `<app>:test`. Le

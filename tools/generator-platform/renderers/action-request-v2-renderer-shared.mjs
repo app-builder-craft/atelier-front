@@ -359,7 +359,12 @@ export function assertActionRequestV2RendererModel(
     renderer,
     options = {}
 ) {
-    if (model?.schema_version === '1.1.0' && renderer !== 'Angular')
+    // Étape D, commit 12 : le modèle 1.1 à graphe a deux renderers frères,
+    // Angular et React (`react-action-request-renderer.mjs`).
+    if (
+        model?.schema_version === '1.1.0' &&
+        !['Angular', 'React'].includes(renderer)
+    )
         fail(
             renderer,
             'execution1.1 typed graph has no renderer on this target'

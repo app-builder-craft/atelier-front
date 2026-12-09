@@ -1,3 +1,4 @@
+import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
 import { pascalCase } from './shared.mjs';
 
 const property = (name) => JSON.stringify(name);
@@ -11,6 +12,12 @@ const PRIMITIVE_DECODERS = new Map(
         integer: 'Integer',
         number: 'Number',
         null: 'Null',
+        // Lot 2, commit 7 : primitifs d'une ENTRÉE de commande.
+        date: 'Date',
+        datetime: 'Datetime',
+        json: 'Json',
+        // Lot 2, commit 9 : un fichier envoyé (multipart).
+        binary: 'Binary',
     })
 );
 
@@ -23,10 +30,88 @@ function typeOf(type) {
     if (type.kind === 'array') return `readonly (${typeOf(type.items)})[]`;
     if (type.kind !== 'primitive') fail();
     if (['integer', 'number'].includes(type.name)) return 'number';
-    if (['uuid', 'string'].includes(type.name)) return 'string';
+    if (['uuid', 'string', 'date', 'datetime'].includes(type.name))
+        return 'string';
     if (['boolean', 'null'].includes(type.name)) return type.name;
+    if (type.name === 'json') return 'JsonValue';
+    if (type.name === 'binary') return 'Blob';
     fail();
 }
+
+// Lot 2, commit 7 : une commande ÉTENDUE (paramètres, corps typé, graphe du
+// corps, succès sans corps). Une commande de forme ancienne (textes requis
+// non nuls) garde son rendu, à l'octet. Commit 9 : un envoi multipart l'est
+// toujours, son champ fichier n'étant pas un texte.
+export function isExtendedCommand(action) {
+    return (
+        Object.hasOwn(action.transport, 'parameters') ||
+        Object.hasOwn(action, 'request_graph') ||
+        action.port.output.kind === 'none' ||
+        action.port.input.fields.some(
+            (field) =>
+                field.type.kind !== 'primitive' ||
+                field.type.name !== 'string' ||
+                !field.required ||
+                field.nullable ||
+                field.allowed_values !== undefined
+        )
+    );
+}
+
+// Type du résultat : le modèle de résultat, ou `null` pour un succès sans
+// corps (204).
+export const resultTypeName = (action) =>
+    action.result_model
+        ? nameOf(action.result_model)
+        : `${pascalCase(action.id)}NoContent`;
+
+// Entrée d'une commande étendue, vue comme un modèle objet : décodée par les
+// mêmes décodeurs bornés que la réponse (toute exception y vaut
+// `invalid-input`, la source la ramène). Son type est l'interface
+// `<Base>Input`.
+export function commandInputModel(action) {
+    return {
+        id: `${action.id}-input`,
+        kind: 'object',
+        fields: action.port.input.fields.map(({ validations, ...field }) => ({
+            ...field,
+            ...(validations.some((rule) => rule.kind === 'format')
+                ? { format: 'email' }
+                : {}),
+        })),
+    };
+}
+
+// Modèles décodés par le rendu : ceux de la réponse ; pour une commande
+// étendue, ceux du corps et l'entrée en plus.
+const decodedModels = (action) =>
+    isExtendedCommand(action)
+        ? [
+              ...action.model_graph,
+              ...(action.request_graph ?? []),
+              commandInputModel(action),
+          ]
+        : action.model_graph;
+
+const usesJsonType = (type) =>
+    (type?.kind === 'primitive' && type.name === 'json') ||
+    (type?.kind === 'array' && usesJsonType(type.items));
+const usesJson = (models) =>
+    models.some((model) =>
+        [
+            ...(model.fields ?? []).map((field) => field.type),
+            model.additional_properties,
+            model.items,
+            model.type,
+        ].some(usesJsonType)
+    );
+// Types importés par un fichier rendu : les modèles cités, plus `JsonValue`
+// quand une valeur JSON y est typée (jamais pour une commande de forme
+// ancienne, dont le graphe n'a pas de `json`).
+const withJson = (names, types) => {
+    if (types.some(usesJsonType)) names.add('JsonValue');
+    return names;
+};
 
 function fieldType(field) {
     const base = typeOf(field.type);
@@ -76,7 +161,12 @@ function typeImports(names) {
 }
 
 export function actionGraphRequestTypeName(action) {
-    if (!action.request_model.id) return null;
+    // Lot 2, commit 9 : un corps multipart est un `FormData`, sans type JSON.
+    if (
+        !action.request_model.id ||
+        action.transport.request_media_type === 'multipart/form-data'
+    )
+        return null;
     const name = nameOf(action.request_model);
     return action.model_graph.some(
         (model) => model.id === action.request_model.id
@@ -85,7 +175,111 @@ export function actionGraphRequestTypeName(action) {
         : `${name}RequestBody`;
 }
 
+const JSON_VALUE = `export type JsonValue = null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };`;
+const DIAGNOSTIC_TYPE = `export interface ActionRequestDiagnostic {
+    readonly kind: 'request' | 'fields' | 'unauthenticated' | 'forbidden' | 'transport' | 'invalid-response' | 'invalid-input';
+    readonly status: number;
+    readonly message: string;
+    readonly fields: Readonly<Record<string, readonly string[]>>;
+}`;
+
+// Modèles d'une commande étendue (lot 2, commit 7) : types de la réponse et
+// du corps (un fichier par modèle, une seule fois par identifiant), corps de
+// requête, entrée typée, et résultat (ou `null` pour un succès sans corps).
+function renderCommandModels(action) {
+    const base = pascalCase(action.id);
+    const inputName = `${base}Input`;
+    const resultName = resultTypeName(action);
+    const requestName = actionGraphRequestTypeName(action);
+    const graphs = [
+        ...action.model_graph.map((model) => ['response', model]),
+        ...(action.request_graph ?? [])
+            .filter(
+                (model) =>
+                    !action.model_graph.some((entry) => entry.id === model.id)
+            )
+            .map((model) => ['request', model]),
+    ];
+    const ownRequest =
+        requestName !== null &&
+        !action.model_graph.some(
+            (model) => model.id === action.request_model.id
+        );
+    const names = [
+        ...graphs.map(([, model]) => nameOf(model)),
+        inputName,
+        resultName,
+        'ActionRequestDiagnostic',
+        'ActionRequestFailure',
+        ...(ownRequest ? [requestName] : []),
+    ];
+    if (
+        new Set(names).size !== names.length ||
+        names.some((name) => !/^[A-Z][A-Za-z0-9]*$/.test(name))
+    )
+        fail();
+    const files = {};
+    const exports = [];
+    const graphIds = new Map();
+    for (const [kind, model] of graphs) {
+        const type =
+            model.kind === 'array'
+                ? { kind: 'array', items: model.items }
+                : model.type;
+        const content =
+            model.kind === 'object'
+                ? objectType(model)
+                : `export type ${nameOf(model)} = ${typeOf(type)};`;
+        const references = modelReferences(model);
+        if (usesJson([model])) references.add('JsonValue');
+        files[`src/${kind}.${model.id}.types.ts`] =
+            typeImports(references) + content + '\n';
+        exports.push(
+            `export type { ${nameOf(model)} } from './${kind}.${model.id}.types';`
+        );
+        graphIds.set(nameOf(model), `${kind}.${model.id}`);
+    }
+    const local = [
+        ...(ownRequest ? [objectType(action.request_model, requestName)] : []),
+        // Sans entrée : la forme de 2.1.0 (jamais une interface vide).
+        action.port.input.kind === 'none'
+            ? `export type ${inputName} = Readonly<Record<string, never>>;`
+            : objectType({ fields: action.port.input.fields }, inputName),
+        action.result_model
+            ? objectType(action.result_model)
+            : `export type ${resultName} = null;`,
+    ];
+    const localNames = new Set();
+    for (const field of [
+        ...action.port.input.fields,
+        ...action.request_model.fields,
+        ...(action.result_model?.fields ?? []),
+    ])
+        referencedModels(field.type, localNames);
+    const json = usesJson([
+        ...graphs.map(([, model]) => model),
+        commandInputModel(action),
+    ]);
+    files['src/models.ts'] =
+        [...localNames]
+            .sort()
+            .map(
+                (name) =>
+                    `import type { ${name} } from './${graphIds.get(name)}.types';\n`
+            )
+            .join('') +
+        [
+            ...exports,
+            ...(json ? [JSON_VALUE] : []),
+            ...local,
+            DIAGNOSTIC_TYPE,
+        ].join('\n\n') +
+        '\n';
+    return files;
+}
+
 export function renderActionGraphModels(action) {
+    if (isExtendedCommand(action)) return renderCommandModels(action);
     const names = action.model_graph.map(nameOf);
     const inputName = `${pascalCase(action.id)}Input`;
     const resultName = nameOf(action.result_model);
@@ -176,13 +370,16 @@ function decodeType(type, value = 'value', budget = 'budget') {
 function constraints(field) {
     const checks = [];
     for (const [key, bound] of Object.entries(field.constraints ?? {})) {
+        // Lot 2, commit 9 : la longueur d'un fichier est sa taille.
         const operand = [
             'min_length',
             'max_length',
             'min_items',
             'max_items',
         ].includes(key)
-            ? 'decoded.length'
+            ? field.type.name === 'binary'
+                ? 'decoded.size'
+                : 'decoded.length'
             : 'decoded';
         const operator = ['min_length', 'min_items', 'minimum'].includes(key)
             ? '<'
@@ -205,7 +402,7 @@ function constraints(field) {
 function runtimeCalls(source) {
     return source
         .replace(
-            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|diagnostic|at|text)\(/g,
+            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|decodeDate|decodeDatetime|decodeJson|decodeBinary|diagnostic|at|text)\(/g,
             'response.$1('
         )
         .replace(/\bBudget\b/g, 'response.Budget')
@@ -221,8 +418,12 @@ function modelDecoder(model) {
     const dependencies = modelReferences(model);
     // Filenames retain the canonical id; imported symbols use its checked TS name.
     const header =
-        typeImports(new Set([name, ...dependencies])) +
-        "import * as response from './response-runtime';\n";
+        typeImports(
+            withJson(new Set([name, ...dependencies]), [
+                model.items,
+                model.type,
+            ])
+        ) + "import * as response from './response-runtime';\n";
     if (model.kind !== 'object') {
         const type =
             model.kind === 'array'
@@ -242,7 +443,7 @@ ${constraints(field)}
     return decoded;
 }`;
         files[`src/response.${model.id}.field${index}.ts`] =
-            typeImports(referencedModels(field.type)) +
+            typeImports(withJson(referencedModels(field.type), [field.type])) +
             "import * as response from './response-runtime';\n" +
             runtimeCalls(source);
     }
@@ -270,7 +471,13 @@ ${constraints(field)}
         .join('\n');
     files[`src/response.${model.id}.decoder.ts`] =
         typeImports(
-            new Set([name, ...referencedModels(model.additional_properties)])
+            withJson(
+                new Set([
+                    name,
+                    ...referencedModels(model.additional_properties),
+                ]),
+                [model.additional_properties]
+            )
         ) +
         "import * as response from './response-runtime';\n" +
         fieldImports +
@@ -322,7 +529,7 @@ function primitiveDecoders(action) {
             visit(type.items);
         }
     };
-    for (const model of action.model_graph) {
+    for (const model of decodedModels(action)) {
         if (model.kind === 'object') {
             for (const field of model.fields) visit(field.type);
             if (model.additional_properties) visit(model.additional_properties);
@@ -344,33 +551,31 @@ function primitiveDecoders(action) {
     }
     if (used.has('uuid')) used.add('string');
     if (used.has('integer')) used.add('number');
-    const sources = {
-        string: `function decodeString(value: unknown, budget: Budget): string { take(budget); if (typeof value !== 'string' || value.length > 8192) invalid(); return value; }`,
-        uuid: `function decodeUuid(value: unknown, budget: Budget): string { const text = decodeString(value, budget); if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) invalid(); return text; }`,
-        boolean: `function decodeBoolean(value: unknown, budget: Budget): boolean { take(budget); if (typeof value !== 'boolean') invalid(); return value; }`,
-        number: `function decodeNumber(value: unknown, budget: Budget): number { take(budget); if (typeof value !== 'number' || !Number.isFinite(value)) invalid(); return value; }`,
-        integer: `function decodeInteger(value: unknown, budget: Budget): number { const number = decodeNumber(value, budget); if (!Number.isInteger(number)) invalid(); return number; }`,
-        null: `function decodeNull(value: unknown, budget: Budget): null { take(budget); if (value !== null) invalid(); return null; }`,
-        array: `function decodeArray<T>(value: unknown, budget: Budget, decode: (value: unknown, budget: Budget) => T): readonly T[] {
-    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length > 2048 || Reflect.ownKeys(value).length !== value.length + 1) invalid();
-    return container(budget, () => {
-        const items: T[] = [];
-        for (let index = 0; index < value.length; index++) {
-            const entry = Object.getOwnPropertyDescriptor(value, String(index));
-            if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) invalid();
-            items.push(decode(entry.value, budget));
-        }
-        return Object.freeze(items);
-    });
-}`,
-    };
+    if (used.has('date') || used.has('datetime')) {
+        used.add('string');
+        used.add('calendar');
+    }
+    if (used.has('date')) used.add('calendar-date');
+    if (used.has('datetime')) used.add('calendar-datetime');
     return [...used]
-        .map((name) => (Object.hasOwn(sources, name) ? sources[name] : fail()))
+        .map((name) =>
+            Object.hasOwn(PRIMITIVE_DECODER_SOURCES, name)
+                ? PRIMITIVE_DECODER_SOURCES[name]
+                : fail()
+        )
         .join('\n');
 }
 
 export function renderActionGraphDecoder(action) {
-    const resultName = nameOf(action.result_model);
+    const resultName = resultTypeName(action);
+    const noResult = action.port.output.kind === 'none';
+    // Une fois par identifiant (un modèle partagé par le corps et la réponse
+    // a la même projection).
+    const models = [
+        ...new Map(
+            decodedModels(action).map((model) => [model.id, model])
+        ).values(),
+    ];
     const errorBodies = action.failures.http_responses.filter(
         (response) => response.body_model_id !== null
     );
@@ -385,7 +590,7 @@ export function renderActionGraphDecoder(action) {
     const hasFields = action.error_presentations.some(
         (entry) => entry.fields_pointer !== undefined
     );
-    const fields = action.model_graph.flatMap((model) => model.fields ?? []);
+    const fields = models.flatMap((model) => model.fields ?? []);
     const decodeErrors = action.error_presentations.map((presentation) => {
         const fields =
             presentation.fields_pointer === undefined
@@ -408,12 +613,12 @@ ${presentation.status_pointer === undefined ? '' : `                if (at(body,
             } catch { return diagnostic('invalid-response', status); }
         }`;
     });
-    const output = action.result_model.fields.map((field) =>
+    const output = (action.result_model?.fields ?? []).map((field) =>
         field.required
             ? `        [${property(field.name)}]: wire[${property(field.source_field)}],`
             : `        ...(wire[${property(field.source_field)}] === undefined ? {} : { [${property(field.name)}]: wire[${property(field.source_field)}] }),`
     );
-    const runtime = `import type { ActionRequestDiagnostic } from './models';
+    const runtime = `import type { ActionRequestDiagnostic${usesJson(models) ? ', JsonValue' : ''} } from './models';
 
 export interface Budget { nodes: number; depth: number; }
 export const newBudget = (): Budget => ({ nodes: 32768, depth: 0 });
@@ -501,7 +706,7 @@ export class ActionRequestFailure extends Error {
     const source = `export { ActionRequestFailure, diagnostic } from './response-runtime';
 ${hasFields ? `const INPUT_BINDINGS: readonly { readonly wire: string; readonly input: string }[] = ${JSON.stringify(action.request_model.fields.map((field) => ({ wire: field.name, input: field.source_field })))};` : ''}
 
-${envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, false)}
+${noResult ? '' : envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, false)}
 
 ${bodyDecoders.join('\n\n')}
 
@@ -509,7 +714,14 @@ const ERROR_BODY_DECODERS: Readonly<Record<number, (payload: unknown, budget: Bu
 ${errorBodies.map((entry) => `    [${entry.status}]: decodeHttp${entry.status}Body,`).join('\n')}
 }));
 
+${
+    noResult
+        ? `// Succès sans corps (lot 2, commit 7) : une réponse qui en porte un est invalide.
 export function decode${pascalCase(action.id)}Response(payload: unknown): ${resultName} {
+    if (payload !== null && payload !== undefined) throw new ActionRequestFailure(diagnostic('invalid-response', 0));
+    return null;
+}`
+        : `export function decode${pascalCase(action.id)}Response(payload: unknown): ${resultName} {
     try {
     const wire = decodeSuccessBody(payload, newBudget());
     return freezeRecord({
@@ -519,6 +731,7 @@ ${output.join('\n')}
         if (error instanceof response.ActionRequestFailure) throw error;
         throw new ActionRequestFailure(diagnostic('invalid-response', 0));
     }
+}`
 }
 export function decode${pascalCase(action.id)}Failure(status: number, payload: unknown): ActionRequestDiagnostic {
     if (!Number.isInteger(status) || status < 0 || status > 599) return diagnostic('invalid-response', 0);
@@ -533,7 +746,7 @@ ${decodeErrors.join('\n')}
     const localTypes = new Set([
         resultName,
         'ActionRequestDiagnostic',
-        graphName(action.transport.response_model_id),
+        ...(noResult ? [] : [graphName(action.transport.response_model_id)]),
         ...errorBodies.map((response) => graphName(response.body_model_id)),
     ]);
     const files = {
@@ -546,10 +759,9 @@ ${decodeErrors.join('\n')}
             "import * as response from './response-runtime';\n" +
             runtimeCalls(source),
     };
-    for (const model of action.model_graph)
-        Object.assign(files, modelDecoder(model).files);
+    for (const model of models) Object.assign(files, modelDecoder(model).files);
     for (const [path, content] of Object.entries(files)) {
-        const imports = action.model_graph
+        const imports = models
             .filter(
                 (model) =>
                     path !== `src/response.${model.id}.decoder.ts` &&

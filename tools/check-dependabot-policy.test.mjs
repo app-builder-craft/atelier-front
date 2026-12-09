@@ -23,6 +23,7 @@ import {
     SECURITY_OVERRIDE_MINIMUMS,
     securityResolutionPolicyErrors,
 } from './check-dependabot-policy.mjs';
+import './dependabot-lock-identities.test.mjs';
 import { fixture } from './test-support/dependabot-policy-fixture.mjs';
 
 // check:dependabot-policy conserve ce point d’entrée ; ces imports exécutent
@@ -640,6 +641,7 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/library-setup/dependency-resolution.mjs',
         'tools/library-setup/git-tree.mjs',
         'tools/generator-platform/core/atelier-signature.mjs',
+        'tools/dependabot-lock-identities.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
         'tools/dependabot-nginx-cooldown-source.mjs',

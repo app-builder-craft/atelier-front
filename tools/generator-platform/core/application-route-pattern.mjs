@@ -3,10 +3,12 @@
 // construction `//`, tout schéma, `..`, `%`, `\`, la requête et le fragment.
 import { readFileSync } from 'node:fs';
 
-let cached;
+const cached = {};
 
-export function applicationRoutePattern() {
-    if (cached) return cached;
+// Lot 2, commit 10 : `page13` porte le motif à segments `:<nom>` de la
+// conception 1.3.0 ; `page` garde le motif statique.
+export function applicationRoutePattern(definition = 'page') {
+    if (cached[definition]) return cached[definition];
     const schema = JSON.parse(
         readFileSync(
             new URL(
@@ -16,13 +18,13 @@ export function applicationRoutePattern() {
             'utf8'
         )
     );
-    const source = schema.$defs?.page?.properties?.path?.pattern;
+    const source = schema.$defs?.[definition]?.properties?.path?.pattern;
     if (
         typeof source !== 'string' ||
         !source.startsWith('^') ||
         !source.endsWith('$')
     )
         throw new Error('application route pattern is missing from the schema');
-    cached = Object.freeze({ source, regexp: new RegExp(source) });
-    return cached;
+    cached[definition] = Object.freeze({ source, regexp: new RegExp(source) });
+    return cached[definition];
 }

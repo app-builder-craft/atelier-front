@@ -1,0 +1,361 @@
+#!/usr/bin/env node
+// Lot 2, étape D, commit 14 : preuves de SORTIE du socle dans les deux piles,
+// dans un NAVIGATEUR RÉEL (v3 V3.7.7, V3.7.10 ; v4 V4.7 ; v1 § 12.14 ligne
+// 10). Pour chaque pile, un produit du banc créé et publié par les COMMANDES
+// de l'atelier (session, commandes, lecture, plans et compositions de chaque
+// page), des pages de RÉFÉRENCE écrites dans la zone libre de l'interface par
+// la seule API publique du socle ; puis, avec les outils du produit
+// (dépendances liées) : vérification de types et `lint` de l'interface,
+// construction de production de la coque (page de référence ACCEPTÉE).
+// Le build est servi par le relais nginx rendu par SA coque (image épinglée,
+// en-têtes et politique réels), qui joint le faux serveur du banc sur l'hôte.
+// Cas S1 à S13 (`proof-support/session-browser-scenarios.mjs`) : Chromium
+// pour tous ; S5, S5-b et S5 bis aussi dans Firefox et WebKit (S5-b et S5 bis
+// sont des MESURES, écrites telles quelles). Une ligne par cas et par moteur ;
+// rc 1 au moindre échec, ou si le nombre de résultats diffère du compte
+// dérivé des listes statiques.
+// Piles : Angular sur le domaine observatory, React sur equipment-hire (les
+// deux formes de la fixture). Données fictives ; aucune adresse réelle.
+// Usage : node tools/generator-platform/check-session-browser.mjs
+//           [--engines chromium,firefox,webkit] [--stacks angular-pwa,react-spa]
+import assert from 'node:assert/strict';
+import {
+    cp,
+    mkdtemp,
+    readdir,
+    readFile,
+    realpath,
+    rm,
+    writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { sessionRenderConfiguration } from './core/application-design-session.mjs';
+import { sealedProductPrefix } from './core/application-workspace-root.mjs';
+import { signatureName } from './core/atelier-signature.mjs';
+import { queryExecutionModelPath } from './core/external-publication-paths.mjs';
+import { relayEnvshPath } from './core/external-application-paths.mjs';
+import { sampleResponse } from './core/list-query-conformance.mjs';
+import { SOCLE_QUERIES_DIR, socleRoot } from './core/socle-names.mjs';
+import { stage, withRelay } from './check-nginx-relay.mjs';
+import {
+    ALL_ENGINE_CASES,
+    CHROMIUM_CASES,
+    MEASURES,
+    NOT_PLAYED,
+    capturedRecord,
+    sessionCases,
+} from './proof-support/session-browser-scenarios.mjs';
+import {
+    startBackend,
+    startOtherOrigin,
+} from './proof-support/session-browser-backend.mjs';
+import { referencePages } from './proof-support/session-browser-pages.mjs';
+import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
+import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
+import {
+    RELAY_FILES,
+    relayServiceTable,
+} from './renderers/external-relay-renderer.mjs';
+import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
+import { createReactStackProduct } from './test-support/react-stack-runtime.mjs';
+import { contractPath } from './test-support/session-client-fixture.mjs';
+
+export const STACKS = Object.freeze([
+    Object.freeze({ profile: 'angular-pwa', domain: 'observatory' }),
+    Object.freeze({ profile: 'react-spa', domain: 'equipment-hire' }),
+]);
+export const ENGINES = Object.freeze(['chromium', 'firefox', 'webkit']);
+// Entrée d'étape « renouveler » de la fixture (mêmes champs dans les deux
+// domaines).
+const ROTATE_INPUT = Object.freeze({
+    current_secret: 'ancien',
+    next_secret: 'nouveau',
+    confirmation: 'nouveau',
+});
+// Le relais (conteneur) joint le faux serveur sur l'hôte. Sous Linux (CI),
+// la passerelle de Docker joint une écoute sur toutes les interfaces ; sur le
+// Mac, Docker Desktop joint l'interface locale.
+const BACKEND_HOST = process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1';
+const RELAY_ARGS = Object.freeze([
+    '--add-host=host.docker.internal:host-gateway',
+]);
+
+// Compte attendu, DÉRIVÉ des listes statiques : par pile, les cas de
+// Chromium, puis les cas de tous les moteurs, dans chaque moteur.
+export const expectedResults = (stacks, engines) =>
+    stacks.length *
+    ((engines.includes('chromium') ? CHROMIUM_CASES.length : 0) +
+        ALL_ENGINE_CASES.length * engines.length);
+
+// Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
+// la page de référence (types, lint, construction).
+export async function prepareStack(parent, { profile, domain }) {
+    const product = await createReactStackProduct(parent, domain, profile);
+    const app = product.appName;
+    const data = await createApplicationSessionFixture({ domain });
+    try {
+        const design = JSON.parse(
+            await readFile(
+                join(
+                    product.root,
+                    `descriptions/session-${domain}/application-design.json`
+                ),
+                'utf8'
+            )
+        );
+        const config = sessionRenderConfiguration(
+            design,
+            design.experiences[0]
+        );
+        const files = referencePages({
+            profile,
+            app,
+            pages: product.pages,
+            enterInput: data.enterInput,
+            rotateInput: ROTATE_INPUT,
+        });
+        for (const [path, content] of Object.entries(files))
+            await writeFile(join(product.root, path), content);
+        await linkDependencies(product.root);
+        const native = [];
+        for (const [project, target] of [
+            [`${app}-interface`, 'lint'],
+            ...(profile === 'react-spa'
+                ? [[`${app}-interface`, 'typecheck']]
+                : []),
+            [app, 'build:production'],
+        ]) {
+            const result = await nxTarget(product.root, project, target);
+            native.push(`${project}:${target} rc=${result.code}`);
+            assert.equal(
+                result.code,
+                0,
+                `${profile} ${project}:${target} rouge :\n${result.output.slice(-3000)}`
+            );
+        }
+        const contract = JSON.parse(
+            await readFile(join(product.root, contractPath(domain)), 'utf8')
+        );
+        const [queryId] = (
+            await readdir(join(product.root, socleRoot(app), SOCLE_QUERIES_DIR))
+        ).sort();
+        const model = JSON.parse(
+            await readFile(
+                join(product.root, queryExecutionModelPath(app, queryId)),
+                'utf8'
+            )
+        );
+        const prefix = await sealedProductPrefix(product.root);
+        const table = relayServiceTable(config, prefix);
+        assert.equal(table.length, 1, 'un seul service relayé attendu');
+        const owned = (path) =>
+            readFile(join(product.root, 'apps', app, path), 'utf8');
+        return {
+            profile,
+            domain,
+            app,
+            root: product.root,
+            native,
+            config,
+            contract,
+            catalogue: sampleResponse(model.queries[0]),
+            fixture: {
+                sessionResult: data.sessionResult,
+                wireResponse: data.wireResponse,
+                commandResult: data.commandResult,
+                enterInput: data.enterInput,
+            },
+            prefix,
+            table,
+            key: tabSessionKey(prefix, app),
+            build: join(
+                product.root,
+                'dist/apps',
+                app,
+                ...(profile === 'angular-pwa' ? ['browser'] : [])
+            ),
+            relay: {
+                template: await owned(RELAY_FILES.template),
+                headers: await owned(RELAY_FILES.headers),
+                envsh: await owned(relayEnvshPath(prefix)),
+                csp: await owned(EXTERNAL_CSP_HEADER_PATH),
+            },
+        };
+    } finally {
+        await rm(data.root, { recursive: true, force: true });
+    }
+}
+
+// Borne de l'enregistrement de l'onglet, lue dans le socle RENDU du produit.
+async function renderedMaxChars(stack) {
+    const source = await readFile(
+        join(
+            stack.root,
+            socleRoot(stack.app),
+            'src/session/session.projection.ts'
+        ),
+        'utf8'
+    );
+    const found = /export const TAB_SESSION_MAX_CHARS = (\d+);/.exec(source);
+    assert.ok(found, 'borne de l’enregistrement absente du socle rendu');
+    return Number(found[1]);
+}
+
+// Joue les cas d'une pile derrière son relais ; rend { nom: issue }.
+export async function runStack(stack, engines, other) {
+    const backend = await startBackend({
+        domain: stack.domain,
+        contract: stack.contract,
+        config: stack.config,
+        fixture: stack.fixture,
+        catalogue: stack.catalogue,
+        host: BACKEND_HOST,
+    });
+    const root = await realpath(
+        await mkdtemp(join(tmpdir(), signatureName('session-browser-')))
+    );
+    const results = {};
+    try {
+        await stage(root, stack.relay, { prefix: stack.prefix });
+        await rm(join(root, 'html'), { recursive: true, force: true });
+        await cp(stack.build, join(root, 'html'), { recursive: true });
+        await withRelay(
+            root,
+            stack.table[0].variable,
+            `http://host.docker.internal:${backend.port}/`,
+            async (port) => {
+                const origin = `http://127.0.0.1:${port}`;
+                const playwright = await import('@playwright/test');
+                const cases = sessionCases({
+                    origin,
+                    key: stack.key,
+                    backend,
+                    logoutLabel: stack.config.logout_label,
+                    other: other.origin,
+                    menu: stack.config.menu,
+                    maxChars: await renderedMaxChars(stack),
+                });
+                for (const engine of engines) {
+                    const browser = await playwright[engine].launch({
+                        headless: true,
+                    });
+                    try {
+                        const context = {};
+                        const names =
+                            engine === 'chromium'
+                                ? [...CHROMIUM_CASES, ...ALL_ENGINE_CASES]
+                                : [...ALL_ENGINE_CASES];
+                        if (engine === 'chromium') {
+                            context.record = await capturedRecord(
+                                browser,
+                                { origin, key: stack.key },
+                                'un'
+                            );
+                            context.stageRecord = await capturedRecord(
+                                browser,
+                                { origin, key: stack.key },
+                                'etape'
+                            );
+                            context.stageId = stack.config.stages.find(
+                                (entry) =>
+                                    entry.completion.effect === 'acknowledge'
+                            ).id;
+                        }
+                        for (const name of names) {
+                            const label = `${stack.profile} ${engine} ${name}`;
+                            try {
+                                const outcome = await cases[name](
+                                    browser,
+                                    context
+                                );
+                                results[label] =
+                                    typeof outcome === 'string'
+                                        ? outcome
+                                        : 'PASS';
+                                if (
+                                    MEASURES.includes(name) !==
+                                    (typeof outcome === 'string')
+                                )
+                                    results[label] =
+                                        `FAIL mesure attendue de ${name}`;
+                            } catch (error) {
+                                results[label] =
+                                    `FAIL ${String(error.message).split('\n')[0]}`;
+                            }
+                        }
+                    } finally {
+                        await browser.close();
+                    }
+                }
+            },
+            { prefix: stack.prefix, relayArgs: RELAY_ARGS }
+        );
+    } finally {
+        await backend.close();
+        await rm(root, { recursive: true, force: true });
+    }
+    return results;
+}
+
+function option(name, all) {
+    const index = process.argv.indexOf(name);
+    if (index < 0) return [...all];
+    const values = (process.argv[index + 1] ?? '').split(',');
+    assert.ok(
+        values.length > 0 && values.every((value) => all.includes(value)),
+        `${name} : ${values}`
+    );
+    return values;
+}
+
+async function main() {
+    const engines = option('--engines', ENGINES);
+    const profiles = option(
+        '--stacks',
+        STACKS.map((stack) => stack.profile)
+    );
+    const stacks = STACKS.filter((stack) => profiles.includes(stack.profile));
+    const parent = await realpath(
+        await mkdtemp(join(tmpdir(), signatureName('session-products-')))
+    );
+    const other = await startOtherOrigin();
+    const results = {};
+    try {
+        for (const spec of stacks) {
+            const stack = await prepareStack(parent, spec);
+            console.log(
+                `PASS session-browser/${spec.profile} page de référence acceptée : ${stack.native.join(', ')}`
+            );
+            Object.assign(results, await runStack(stack, engines, other));
+        }
+    } finally {
+        await other.close();
+        await rm(parent, { recursive: true, force: true });
+    }
+    let failed = 0;
+    for (const [name, outcome] of Object.entries(results)) {
+        const status = outcome.startsWith('FAIL')
+            ? 'FAIL'
+            : outcome.startsWith('MESURE')
+              ? 'MESURE'
+              : 'PASS';
+        if (status === 'FAIL') failed += 1;
+        console.log(
+            `${status} session-browser/${name}${status === 'PASS' ? '' : ' ' + outcome.replace(/^(FAIL|MESURE) /, '')}`
+        );
+    }
+    for (const [name, reason] of Object.entries(NOT_PLAYED))
+        console.log(`NON JOUÉ session-browser/${name} : ${reason}`);
+    const expected = expectedResults(stacks, engines);
+    const count = Object.keys(results).length;
+    console.log(
+        `session-browser résultats=${count}/${expected} échecs=${failed}`
+    );
+    process.exitCode = failed || count !== expected ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

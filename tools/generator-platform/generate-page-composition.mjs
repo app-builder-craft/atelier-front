@@ -27,7 +27,7 @@ export function parseExternalArguments(arguments_) {
 }
 
 function usage() {
-    return `Usage (produit extérieur, Angular avec session seulement) :\n  bun run generate:page-composition --target-root <absolute> --app <app> --page <page_id> (--dry-run | --apply <plan_id>)\n`;
+    return `Usage (produit extérieur, appli Angular ou React avec session) :\n  bun run generate:page-composition --target-root <absolute> --app <app> --page <page_id> (--dry-run | --apply <plan_id>)\n`;
 }
 
 async function mainExternal(options) {

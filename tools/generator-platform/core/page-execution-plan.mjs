@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
 import { validateActionRequestV2ExecutionModel } from './action-request-v2-compiler.mjs';
-import {
-    actionAuthorizationCapabilities,
-    compileActionAuthorization,
-    validateCompiledActionAuthorization,
-} from './action-authorization.mjs';
+import { validateCompiledActionAuthorization } from './action-authorization.mjs';
 import {
     assertActionOutputBinding,
     assertQueryOutputBinding,
@@ -26,8 +22,7 @@ import {
     sessionCapabilityRequirements,
     parsePageSchema,
 } from './page-session-binding.mjs';
-
-const ACCESS_RANK = { public: 0, authenticated: 1, authorized: 2 };
+import { compileCommandNode, compileQueryNode } from './page-plan-nodes.mjs';
 
 function fail(message) {
     throw new Error(`page execution planner: ${message}`);
@@ -46,38 +41,6 @@ function exactKeys(value, expected) {
         actual.length === wanted.length &&
         actual.every((key, index) => key === wanted[index])
     );
-}
-
-function primitiveReference(artifact, model, operationId) {
-    return {
-        uri: artifact.uri,
-        sha256: artifact.sha256,
-        kind: model.kind,
-        schema_version: model.schema_version,
-        model_id: model.model_id,
-        operation_id: operationId,
-    };
-}
-
-function assertPageAccess(page, operation, nodeId) {
-    if (ACCESS_RANK[page.access.mode] < ACCESS_RANK[operation.access.mode]) {
-        fail(`${nodeId} requires stronger access than page ${page.id}`);
-    }
-    const permissions = new Set(page.access.permissions);
-    for (const permission of operation.access.permissions) {
-        if (!permissions.has(permission))
-            fail(`${nodeId} requires missing page permission ${permission}`);
-    }
-}
-
-function assertBackendReference(pageContract, model, nodeId) {
-    const reference = pageContract.backend_contracts.find(
-        (candidate) => candidate.id === model.backend_contract.id
-    );
-    if (!reference || reference.role !== 'target')
-        fail(`${nodeId} references a backend absent from the page targets`);
-    if (reference.sha256 !== model.backend_contract.sha256)
-        fail(`${nodeId} backend contract hash differs from the page contract`);
 }
 
 function collectOperations(artifacts, collectionKey) {
@@ -102,229 +65,6 @@ function resolveOperation(operations, reference, label) {
     return matches[0];
 }
 
-function queryCapabilities(query) {
-    const execution = query.controller.execution;
-    const capabilities = [
-        `query.cache.${execution.cache.mode}${execution.cache.scope ? `.${execution.cache.scope}` : ''}@1`,
-        `query.concurrency.${execution.concurrency}@1`,
-        `query.retry.${execution.retry.mode}@1`,
-        `query.stale-data.reload-${execution.stale_data.on_reload}.error-${execution.stale_data.on_error}@1`,
-    ];
-    if (execution.cancellation.on_destroy)
-        capabilities.push('query.cancellation.on-destroy@1');
-    if (execution.cancellation.on_superseded)
-        capabilities.push('query.cancellation.on-superseded@1');
-    return capabilities;
-}
-
-function actionCapabilities(action) {
-    const execution = action.controller.execution;
-    return [
-        `action.concurrency.${execution.concurrency}@1`,
-        `action.idempotency.${execution.idempotency.mode}@1`,
-        `action.invalidation.${execution.invalidation.mode}@1`,
-        `action.post-success.${execution.post_success.mode}@1`,
-        `action.retry.${execution.retry.mode}@1`,
-        ...(action.model_graph
-            ? [
-                  'action.typed-result@1',
-                  'action.declared-errors@1',
-                  ...(action.port.input.kind === 'none'
-                      ? ['action.body.none@1']
-                      : []),
-              ]
-            : []),
-    ];
-}
-
-function authenticationCapabilities(operation) {
-    const authentication = operation.request_policy.authentication;
-    if (authentication.mode === 'omit') return ['host.authentication.omit@1'];
-    return authentication.schemes.map(
-        (scheme) => `host.authentication.${scheme.kind}@1`
-    );
-}
-
-function compileQueryNode(load, resolved, page, pageContract) {
-    const { artifact, model, operation } = resolved;
-    assertBackendReference(pageContract, model, load.id);
-    assertPageAccess(page, operation, load.id);
-    const declared = new Map();
-    for (const binding of load.parameter_bindings) {
-        const key = `${binding.parameter_in}:${binding.parameter_name}`;
-        if (declared.has(key)) fail(`${load.id} duplicates parameter ${key}`);
-        declared.set(key, binding);
-    }
-    const expected = new Set(
-        operation.transport.parameters.map(
-            (parameter) => `${parameter.in}:${parameter.name}`
-        )
-    );
-    for (const key of declared.keys()) {
-        if (!expected.has(key))
-            fail(`${load.id} binds unknown parameter ${key}`);
-    }
-    const inputBindings = operation.transport.parameters.map((parameter) => {
-        const key = `${parameter.in}:${parameter.name}`;
-        const binding = declared.get(key);
-        if (parameter.required && !binding)
-            fail(`${load.id} is missing required parameter ${key}`);
-        return binding
-            ? {
-                  input_field: parameter.source_field,
-                  source: {
-                      kind: binding.source_kind,
-                      ref: binding.source_ref,
-                  },
-                  target: {
-                      kind: 'backend-parameter',
-                      in: parameter.in,
-                      name: parameter.name,
-                  },
-                  type: structuredClone(parameter.type),
-              }
-            : null;
-    });
-    return {
-        id: load.id,
-        primitive_ref: primitiveReference(artifact, model, operation.id),
-        operation_ref: structuredClone(load.operation_ref),
-        scope: 'page',
-        trigger: 'page-enter',
-        input_bindings: inputBindings.filter(Boolean),
-        state: {
-            initial: operation.controller.initial_state,
-            values: [...operation.controller.states],
-        },
-        presentation: {
-            loading_state_id: load.loading_state_id,
-            success_state_id: load.success_state_id,
-            empty_state_id: load.empty_state_id ?? null,
-            error_state_id: load.error_state_id,
-        },
-        capabilities: [
-            ...queryCapabilities(operation),
-            ...authenticationCapabilities(operation),
-        ].sort(),
-    };
-}
-
-const CONTROL_TYPES = {
-    text: new Set(['string', 'uuid']),
-    'multiline-text': new Set(['string']),
-    password: new Set(['string']),
-    number: new Set(['decimal', 'integer']),
-    date: new Set(['date', 'datetime']),
-    select: new Set(['string', 'uuid']),
-    toggle: new Set(['boolean']),
-};
-
-function assertControlType(control, field, nodeId) {
-    const primitive = field.type?.kind === 'primitive' ? field.type.name : null;
-    if (!CONTROL_TYPES[control.kind]?.has(primitive))
-        fail(
-            `${nodeId} control ${control.id} is incompatible with ${primitive ?? 'non-primitive'} input ${field.name}`
-        );
-    if (field.required && !control.required)
-        fail(`${nodeId} required input ${field.name} needs a required control`);
-}
-
-function compileCommandNode(
-    action,
-    resolved,
-    page,
-    pageContract,
-    availableQueryIds
-) {
-    const { artifact, model, operation } = resolved;
-    assertBackendReference(pageContract, model, action.id);
-    assertPageAccess(page, operation, action.id);
-    const controls = new Map(
-        page.controls.map((control) => [control.id, control])
-    );
-    const declared = new Map();
-    for (const binding of action.input_bindings) {
-        if (binding.target_kind !== 'body-field')
-            fail(
-                `${action.id} only supports body-field bindings in action-request v2`
-            );
-        if (declared.has(binding.target_name))
-            fail(`${action.id} duplicates body field ${binding.target_name}`);
-        declared.set(binding.target_name, binding);
-    }
-    const inputBindings = operation.request_model.fields.map((requestField) => {
-        const binding = declared.get(requestField.name);
-        if (requestField.required && !binding)
-            fail(
-                `${action.id} is missing required body field ${requestField.name}`
-            );
-        if (!binding) return null;
-        const control = controls.get(binding.control_id);
-        if (!control)
-            fail(
-                `${action.id} references unknown control ${binding.control_id}`
-            );
-        const inputField = operation.port.input.fields.find(
-            (field) => field.name === requestField.source_field
-        );
-        if (!inputField)
-            fail(
-                `${action.id} cannot resolve primitive input ${requestField.source_field}`
-            );
-        assertControlType(control, inputField, action.id);
-        return {
-            input_field: inputField.name,
-            source: { kind: 'control', ref: control.id },
-            target: { kind: 'body-field', name: requestField.name },
-            type: structuredClone(inputField.type),
-        };
-    });
-    for (const target of declared.keys()) {
-        if (
-            !operation.request_model.fields.some(
-                (field) => field.name === target
-            )
-        )
-            fail(`${action.id} binds unknown body field ${target}`);
-    }
-    const invalidationMode = operation.controller.execution.invalidation.mode;
-    const invalidates = [...(action.invalidates_load_ids ?? [])].sort();
-    if (invalidationMode === 'none' && invalidates.length > 0)
-        fail(
-            `${action.id} declares invalidation targets but its action-request policy is none`
-        );
-    if (invalidationMode === 'caller-declared' && invalidates.length === 0)
-        fail(`${action.id} requires at least one invalidation target`);
-    for (const targetId of invalidates) {
-        if (!availableQueryIds.has(targetId))
-            fail(`${action.id} invalidates unknown page query ${targetId}`);
-    }
-    return {
-        id: action.id,
-        primitive_ref: primitiveReference(artifact, model, operation.id),
-        operation_ref: structuredClone(action.operation_ref),
-        scope: 'page',
-        trigger: 'user',
-        input_bindings: inputBindings.filter(Boolean),
-        state: {
-            initial: operation.controller.initial_state,
-            values: [...operation.controller.states],
-        },
-        presentation: {
-            available_in_state_ids: [...action.available_in_state_ids].sort(),
-            success_state_id: action.success_state_id,
-            error_state_id: action.error_state_id,
-        },
-        authorization: compileActionAuthorization(action.authorization),
-        invalidates,
-        capabilities: [
-            ...actionCapabilities(operation),
-            ...actionAuthorizationCapabilities(action.authorization),
-            ...authenticationCapabilities(operation),
-        ].sort(),
-    };
-}
-
 function compileOutputBinding(binding, producers) {
     const identity = `${binding.operation_ref.contract_id}:${binding.operation_ref.operation_id}`;
     const matches = producers.filter(
@@ -346,7 +86,11 @@ function compileOutputBinding(binding, producers) {
                 `${binding.id} cannot select fields directly from a list response`
             );
         output = {
-            kind: 'list',
+            // Lot 2, commit 10 (L-10-5) : une fiche lie UN enregistrement.
+            kind:
+                operation.transport.result.kind === 'object'
+                    ? 'record'
+                    : 'list',
             model_id: operation.read_model.id,
             fields: operation.read_model.fields
                 .map((field) => field.name)
@@ -408,9 +152,11 @@ function validatePageContract(value, applicationDesignSchema) {
     if (value?.kind !== 'page-realization-contract')
         errors.push('$.kind: expected page-realization-contract');
     errors.push(
+        // Lot 2, commit 10 : la page de la conception 1.3.0 (paramètres de
+        // chemin) ; son schéma contient celui des versions antérieures.
         ...validateJsonSchema(
             value?.page,
-            applicationDesignSchema.$defs.page,
+            applicationDesignSchema.$defs.page13,
             applicationDesignSchema,
             '$.page'
         )
@@ -631,11 +377,15 @@ export function validatePageExecutionPlan(plan, schema) {
             errors.push(`${path}.producer_node_id: unresolved node`);
             continue;
         }
-        const expectedKind = queryIds.has(producer.id) ? 'list' : 'result';
+        const expectedKind = !queryIds.has(producer.id)
+            ? 'result'
+            : producer.read === 'record'
+              ? 'record'
+              : 'list';
         if (binding?.output?.kind !== expectedKind)
             errors.push(`${path}.output.kind: expected ${expectedKind}`);
         if (Object.hasOwn(binding, 'absent_text')) {
-            if (expectedKind !== 'list')
+            if (expectedKind === 'result')
                 errors.push(
                     `${path}.absent_text: PAGE_ABSENT_TEXT_INVALID: read bindings only`
                 );
@@ -703,6 +453,15 @@ export function compilePageExecutionPlan({
             load.id
         ),
     }));
+    // Lot 2, commit 9 : un fichier s'enregistre par la façade de sa lecture ;
+    // une page ne le charge jamais.
+    const fileLoad = queryPairs.find(
+        ({ resolved }) => resolved.operation.transport.result.kind === 'file'
+    );
+    if (fileLoad)
+        fail(
+            `PAGE_FILE_LOAD: page load ${fileLoad.source.id} reads a file; a file is saved by its read facade, never loaded by a page`
+        );
     const commandPairs = backendActions.map((action) => ({
         source: action,
         resolved: resolveOperation(

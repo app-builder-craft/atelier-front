@@ -26,8 +26,9 @@ function renderQueryParameterValidation(binding, index) {
     return lines.join('\n');
 }
 
-function renderRequestParams(query, inputName) {
+export function renderRequestParams(query, inputName, withInvalidInput = true) {
     const parameters = query.transport.parameters
+        .filter((binding) => binding.in === 'query')
         .map((binding, index) => {
             const variable = `parameter${index}`;
             const validation = renderQueryParameterValidation(binding, index);
@@ -42,11 +43,15 @@ ${validation}
     }`;
         })
         .join('\n');
-    return `function invalidInput(path: string, expected: string): never {
+    return `${
+        withInvalidInput
+            ? `function invalidInput(path: string, expected: string): never {
     throw new InvalidPayloadError(path, expected);
 }
 
-function requestParams(input: ${inputName}): HttpParams {
+`
+            : ''
+    }function requestParams(input: ${inputName}): HttpParams {
     let params = new HttpParams();
 ${parameters}
     return params;
@@ -61,9 +66,13 @@ export function renderAngularListQuerySource(query, binding, external = false) {
     const decoderName = `decode${pascalCase(query.id)}Response`;
     const readName = pascalCase(query.read_model.id);
     const isPage = query.transport.result.kind === 'page';
-    const outputName = isPage
-        ? `${pascalCase(query.id)}Page`
-        : `readonly ${readName}[]`;
+    // Lot 2, commit 8 : une fiche rend UN enregistrement lu.
+    const outputName =
+        query.transport.result.kind === 'object'
+            ? readName
+            : isPage
+              ? `${pascalCase(query.id)}Page`
+              : `readonly ${readName}[]`;
     const hasInput = query.port.input.kind === 'object';
     const hasPathInput = query.transport.parameters.some(
         (parameter) => parameter.in === 'path'
@@ -82,8 +91,12 @@ export function renderAngularListQuerySource(query, binding, external = false) {
     const path = hasPathInput
         ? 'requestPath(input)'
         : JSON.stringify(query.transport.path);
+    // Lot 2, commit 8 : chemin et requête combinés (profil extérieur), une
+    // seule fonction `invalidInput`.
     const requestPath = hasPathInput
-        ? renderListQueryV2RequestPath(query, inputName)
+        ? hasQueryInput
+            ? `${renderListQueryV2RequestPath(query, inputName, external)}\n\n${renderRequestParams(query, inputName, false)}`
+            : renderListQueryV2RequestPath(query, inputName, external)
         : hasQueryInput
           ? renderRequestParams(query, inputName)
           : '';

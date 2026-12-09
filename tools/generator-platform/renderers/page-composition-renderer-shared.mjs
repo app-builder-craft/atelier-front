@@ -24,10 +24,36 @@ export const ANGULAR_SESSION_PAGE_CAPABILITIES = Object.freeze([
     'action.typed-result@1',
     'action.declared-errors@1',
     'action.body.none@1',
-    'session.memory@1',
+    // Lot 2, commit 7 : commandes sur une entité existante (paramètres de
+    // chemin et de requête, entrée typée, succès sans corps).
+    'action.parameters@1',
+    'action.result.none@1',
+    'action.typed-input@1',
+    'session.tab@1',
     'session.decoded-producer@1',
     'session.epoch@1',
     // X5 C2 : profil extérieur d'une lecture, Angular de session seulement.
+    'query.cache.bypass@1',
+    'query.stale-data.reload-preserve.error-clear@1',
+]);
+
+// Lot 2, étape D, commit 12 : composition React extérieure, à session. Même
+// liste que la session Angular, écrite à part : chaque capacité y est tenue
+// par le rendu React frère (façades des primitives React, session de
+// l'onglet et son époque, transport du socle qui pose le Bearer et contourne
+// le cache). Une capacité que le rendu React ne tiendrait plus sort de cette
+// liste seule ; le test de la composition React compare les deux listes.
+export const REACT_SESSION_PAGE_CAPABILITIES = Object.freeze([
+    ...PAGE_COMPOSITION_CAPABILITIES,
+    'action.typed-result@1',
+    'action.declared-errors@1',
+    'action.body.none@1',
+    'action.parameters@1',
+    'action.result.none@1',
+    'action.typed-input@1',
+    'session.tab@1',
+    'session.decoded-producer@1',
+    'session.epoch@1',
     'query.cache.bypass@1',
     'query.stale-data.reload-preserve.error-clear@1',
 ]);

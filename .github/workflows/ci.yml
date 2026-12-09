@@ -168,9 +168,19 @@ jobs:
         run: bun run check:framework-purity
 
       # Moteur de l'étape B : tests node:test, puis type-check et test natif
-      # Angular des deux produits de session fictifs.
-      - name: check:generator-platform (moteur de l'étape B)
-        run: bun run check:generator-platform
+      # des produits de session fictifs, banc Angular puis banc React. Les
+      # tests node:test sont découpés en deux tranches par le mécanisme natif
+      # du lanceur (`--test-shard`) : la tranche 1 ici, la tranche 2 dans le
+      # job parallèle `generator-core-shard-2`. Mesure du 2026-12-07 : la
+      # suite entière prenait 26 min sur un runner, ≈ 2 fois plus sur un
+      # autre, au-delà du délai de ce job. `check:ci-wiring` exige les deux
+      # tranches, chacune lancée.
+      - name: check:generator-platform:core:shard-1 (moteur de l'étape B, tranche 1/2)
+        run: bun run check:generator-platform:core:shard-1
+      - name: check:generator-platform:angular (banc de pile Angular)
+        run: bun run check:generator-platform:angular
+      - name: check:generator-platform:react (banc de pile React)
+        run: bun run check:generator-platform:react
 
       # Conception sans code manuel — chaque artefact versionné doit rester
       # complet, target-neutral et traçable vers un contrat backend exact.
@@ -242,6 +252,46 @@ jobs:
 
       - name: Format check (Prettier)
         run: bun run format:check
+
+  # ─── Job 1 bis : moteur de l'étape B, tranche 2/2 ────────────────────────
+  # Seconde tranche des tests node:test du moteur (`--test-shard=2/2`), en
+  # parallèle du job 1 qui lance la première : Node place chaque fichier de
+  # test dans une seule tranche ; les deux ensemble sont la suite entière.
+  # Même préparation que le job 1.
+  generator-core-shard-2:
+    name: Moteur de l'étape B (tranche 2/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Verify node runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Verify bun runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
+          test "$(bun --version)" = "$expected"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: check:generator-platform:core:shard-2 (moteur de l'étape B, tranche 2/2)
+        run: bun run check:generator-platform:core:shard-2
 
   # ─── PLAT-5F : durabilité de publication multi-filesystem ───────────────
   # Le gate général exécute déjà les tests sur Linux. Cette matrice rend la
@@ -609,7 +659,7 @@ jobs:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
     needs: guardrails
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -652,6 +702,25 @@ jobs:
 
       - name: Install Playwright Chromium
         run: bunx playwright install chromium --with-deps
+
+      # Lot 2 (ADR 0109) : un fichier téléchargé est enregistré par l'aide du
+      # socle sous la CSP réelle de la coque extérieure, avec ce Chromium ;
+      # contre-épreuves : une CSP qui bloque fait rougir la preuve. Serveur
+      # local, sans Docker, sans réseau ni secret ; joué à chaque exécution.
+      - name: Téléchargement sous la CSP réelle (lot 2)
+        run: bun run check:download-csp-browser
+
+      # Lot 2, étape D, commit 14 : preuves de sortie du socle dans les deux
+      # piles, navigateur réel (S1 à S13 de la session gardée dans l'onglet ;
+      # S5, S5-b et S5 bis dans trois moteurs). Produits du banc créés par les
+      # commandes de l'atelier, pages de référence par l'API publique du
+      # socle, construites ; servies par le relais nginx de leur coque
+      # (Docker), faux serveur local ; aucune adresse réelle ni secret.
+      - name: Install Playwright Firefox and WebKit
+        run: bunx playwright install firefox webkit --with-deps
+
+      - name: Session et socle en navigateur réel (lot 2)
+        run: bun run check:session-browser
 
       - name: Set NX base branch
         env:
@@ -885,7 +954,9 @@ jobs:
   external-application-shells:
     name: External application shells
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Lot 2, étape D : 29 min sur 370a093a ; le commit 14 ajoute les refus du
+    # socle dans les deux piles (environ 7 min mesurées par estimation).
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:

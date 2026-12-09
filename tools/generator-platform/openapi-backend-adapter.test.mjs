@@ -92,10 +92,12 @@ function validDocument() {
                     operationId: 'createReport',
                     description: 'Create one geolocated report.',
                     security: [{ BearerAuth: ['report:create'] }],
+                    // Lot 2, commit 9 : une photo s'envoie en multipart ; un
+                    // binaire attendu en JSON est refusé (voir plus bas).
                     requestBody: {
                         required: true,
                         content: {
-                            'application/json': {
+                            'multipart/form-data': {
                                 schema: {
                                     $ref: '#/components/schemas/CreateReport',
                                 },
@@ -152,6 +154,9 @@ test('projette OpenAPI vers le contrat canonique sans fuite de format source', (
         permissions: ['report:create'],
     });
     assert.equal(contract.operations[0].request.body.model_id, 'create-report');
+    assert.deepEqual(contract.operations[0].request.body.media_types, [
+        'multipart/form-data',
+    ]);
     assert.equal(contract.operations[0].responses[0].body.model_id, 'report');
 });
 
@@ -185,6 +190,17 @@ test('refuse secrets, query et fragment dans une URL serveur', () => {
     }
 });
 
+test('refuse un binaire attendu en JSON (lot 2, commit 9)', () => {
+    const document = validDocument();
+    const body = document.paths['/reports'].post.requestBody.content;
+    body['application/json'] = body['multipart/form-data'];
+    delete body['multipart/form-data'];
+    assert.throws(
+        () => compile(document),
+        /request\.body: CONTRACT_BINARY_IN_JSON: a JSON body cannot carry a binary value/
+    );
+});
+
 test('refuse les références externes et les bodies inline', () => {
     const external = validDocument();
     external.paths['/reports'].post.responses[201].content[
@@ -194,7 +210,7 @@ test('refuse les références externes et les bodies inline', () => {
 
     const inline = validDocument();
     inline.paths['/reports'].post.requestBody.content[
-        'application/json'
+        'multipart/form-data'
     ].schema = { type: 'object' };
     assert.throws(() => compile(inline), /only local component references/);
 });

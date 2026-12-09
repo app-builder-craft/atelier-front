@@ -311,7 +311,10 @@ test('E5 : un nom lu de prototype est refusé à la compilation et à la validat
     );
 });
 
-test('O-C5-1 : une lecture extérieure à paramètre de chemin est refusée, nommée', async () => {
+// Lot 2, commit 8 (v1 § 4.4 point 3) : O-C5-1 LEVÉ. La lecture à
+// paramètre de chemin du profil interne est compilée au profil extérieur ;
+// son gabarit n'est admis que parce que `{nom}` y est lié (O-C5a-2 gardé).
+test('O-C5-1 levé : une lecture extérieure à paramètre de chemin est compilée, son gabarit lié', async () => {
     const definition = await fixture('request-action-types.v2.definition.json');
     const document = await readFile(
         new URL(
@@ -319,7 +322,6 @@ test('O-C5-1 : une lecture extérieure à paramètre de chemin est refusée, nom
             import.meta.url
         )
     );
-    // Le profil interne accepte cette lecture…
     assert.doesNotThrow(() =>
         compileListQueryV2ExecutionModel({
             definition,
@@ -327,17 +329,26 @@ test('O-C5-1 : une lecture extérieure à paramètre de chemin est refusée, nom
             backendContractUri: definition.backend_contract.uri,
         })
     );
-    // … le profil extérieur la refuse, nommée.
     definition.operations[0].execution = external();
-    assert.throws(
-        () =>
-            compileListQueryV2ExecutionModel({
-                definition,
-                backendContractDocument: document,
-                backendContractUri: definition.backend_contract.uri,
-                profile: 'external',
-            }),
-        /LIST_QUERY_EXTERNAL_PATH_PARAMETER: an external read cannot take a path parameter yet/
+    const model = compileListQueryV2ExecutionModel({
+        definition,
+        backendContractDocument: document,
+        backendContractUri: definition.backend_contract.uri,
+        profile: 'external',
+    });
+    assert.deepEqual(validateListQueryV2ExecutionModel(model), []);
+    const [binding] = model.queries[0].transport.parameters;
+    assert.equal(binding.in, 'path');
+    // Le même gabarit, paramètre non lié : refusé (O-C5a-2).
+    const unbound = structuredClone(model);
+    unbound.queries[0].transport.path =
+        unbound.queries[0].transport.path.replace(
+            `{${binding.name}}`,
+            '{other}'
+        );
+    assert.match(
+        validateListQueryV2ExecutionModel(unbound).join('\n'),
+        /LIST_QUERY_EXTERNAL_PATH_NOT_CANONICAL/
     );
 });
 
