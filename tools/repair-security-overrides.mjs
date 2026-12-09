@@ -3,8 +3,7 @@
  * Répare les vulnérabilités high/critical des dépendances transitives déjà
  * gouvernées par un override racine.
  *
- * Bun 1.3.14 n'expose pas encore `bun audit fix`. Le chemin volontairement
- * étroit est donc le même que celui du résolveur Bun de Dependabot :
+ * La réparation ciblée reprend le chemin du résolveur Bun de Dependabot :
  * `bun update <nom> --lockfile-only --ignore-scripts`, puis restauration
  * octet-par-octet de package.json. Seul bun.lock peut sortir modifié.
  *

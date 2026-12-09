@@ -21,6 +21,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { assigneePolicyErrors } from './check-dependabot-assignees.mjs';
 import { parseJsonc } from './check-library-setup-deps.mjs';
+import { lockIdentityPolicyErrors } from './dependabot-lock-identities.mjs';
 import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
 import { nginxRelayPolicyErrors } from './dependabot-nginx-relay-policy.mjs';
 
@@ -677,6 +678,7 @@ function main() {
     const errors = [
         ...dependabotPolicyErrors(config, pkg, lock),
         ...ignoredDependencyPolicyErrors(config, pkg, lock, migrationWorkflow),
+        ...lockIdentityPolicyErrors(pkg, lock),
         ...securityResolutionPolicyErrors(pkg, lock),
         ...nginxRelayPolicyErrors(config, freshnessWorkflow, configSource),
         ...assigneePolicyErrors(config),
