@@ -1,3 +1,5 @@
+import { renderThemeTailwind } from './theme-tailwind-renderer.mjs';
+import { renderThemeMaterial } from './theme-material-renderer.mjs';
 import { renderedColorErrors } from '../core/css-color-guard.mjs';
 import { posix } from 'node:path';
 import {
@@ -24,6 +26,13 @@ export function themeZone(profile, theme) {
     const react = profile === 'react-spa';
     return {
         [SOCLE_THEME_DIR + '/theme.css']: renderThemeCss(theme).css,
+        [SOCLE_THEME_DIR + '/theme.tailwind.css']: renderThemeTailwind(),
+        ...(!react
+            ? {
+                  [SOCLE_THEME_DIR + '/theme.material.scss']:
+                      renderThemeMaterial(),
+              }
+            : {}),
         [SOCLE_THEME_DIR + '/theme.ts']: renderThemeTs(theme),
         [SOCLE_THEME_DIR + '/color-scheme.ts']: react
             ? renderReactColorScheme()
@@ -95,6 +104,8 @@ export function wireShellTheme(
         const zone = themeZone(profile, theme);
         delete zone[SOCLE_THEME_DIR + '/theme.css'];
         delete zone[SOCLE_THEME_DIR + '/theme.css.d.ts'];
+        delete zone[SOCLE_THEME_DIR + '/theme.tailwind.css'];
+        delete zone[SOCLE_THEME_DIR + '/theme.material.scss'];
         Object.assign(files, zone);
     }
     if (theme.lightLogo !== undefined)

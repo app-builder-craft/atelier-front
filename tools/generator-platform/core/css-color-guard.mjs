@@ -7,6 +7,8 @@ import {
     walk,
 } from 'css-tree';
 import ts from 'typescript';
+import { materialThemeErrors } from './css-color-guard-material.mjs';
+import { tailwindThemeErrors } from '../renderers/theme-tailwind-renderer.mjs';
 
 const ordinary = new Set([
     'transparent',
@@ -165,7 +167,22 @@ export function renderedColorErrors(files, literalColors = {}) {
     for (const [path, text] of Object.entries(files)) {
         const allow = new Set((literalColors[path] ?? []).map(canonical));
         const used = new Set();
-        if (/\.(?:css|scss)$/.test(path))
+        if (path.endsWith('/theme.material.scss')) {
+            errors.push(
+                ...materialThemeErrors(text, (css, style) =>
+                    scanCss(
+                        css,
+                        path + ' ' + style,
+                        allow,
+                        used,
+                        errors,
+                        'stylesheet'
+                    )
+                )
+            );
+        } else if (path.endsWith('/theme.tailwind.css')) {
+            errors.push(...tailwindThemeErrors(text));
+        } else if (/\.(?:css|scss)$/.test(path))
             scanCss(text, path, allow, used, errors, 'stylesheet');
         if (/\.ts$/.test(path)) {
             for (const style of componentStyles(path, text, errors))

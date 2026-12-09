@@ -11,8 +11,9 @@ import { themeZone } from './renderers/shell-theme-wiring.mjs';
 import { SOCLE_THEME_DIR } from './core/socle-names.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const output = 'theme.css';
-const expected = [THEME_RESOLVER, ...Object.values(THEME_FILES), output];
+const sources = [THEME_RESOLVER, ...Object.values(THEME_FILES)];
+const outputs = ['theme.css', 'theme.tailwind.css', 'theme.material.scss'];
+const expected = [...sources, ...outputs];
 
 export async function checkReferenceTheme(
     directory = join(root, REFERENCE_THEME_DIR),
@@ -27,22 +28,25 @@ export async function checkReferenceTheme(
             .filter((name) => !expected.includes(name))
             .map((name) => 'THEME_REFERENCE_EXTRA ' + name),
     ];
-    if (expected.some((name) => name !== output && !actual.includes(name)))
-        return errors;
-    const rendered = themeZone('angular-pwa', readReferenceTheme(directory))[
-        SOCLE_THEME_DIR + '/' + output
-    ];
-    if (write) {
-        await writeFile(join(directory, output), rendered);
-        return errors.filter(
-            (error) => error !== 'THEME_REFERENCE_MISSING ' + output
-        );
+    if (sources.some((name) => !actual.includes(name))) return errors;
+    const rendered = themeZone('angular-pwa', readReferenceTheme(directory));
+    for (const output of outputs) {
+        const path = join(directory, output);
+        const content = rendered[SOCLE_THEME_DIR + '/' + output];
+        if (write) await writeFile(path, content);
+        else if (
+            actual.includes(output) &&
+            (await readFile(path, 'utf8')) !== content
+        )
+            errors.push('THEME_REFERENCE_STALE ' + output);
     }
-    if (
-        actual.includes(output) &&
-        (await readFile(join(directory, output), 'utf8')) !== rendered
-    )
-        errors.push('THEME_REFERENCE_STALE ' + output);
+    if (write)
+        return errors.filter(
+            (error) =>
+                !outputs.some(
+                    (output) => error === 'THEME_REFERENCE_MISSING ' + output
+                )
+        );
     return errors;
 }
 
