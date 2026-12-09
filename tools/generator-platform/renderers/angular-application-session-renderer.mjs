@@ -1,3 +1,4 @@
+import { wireAngularRevocation } from './session-revocation-renderer.mjs';
 import {
     angularRouterProvider,
     compareRoutes,
@@ -722,7 +723,11 @@ export async function renderAngularApplicationSession({
         'src/app/session/session-menu.ts': navigationComponent(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
-        'src/app/app.ts': sessionApp(design, layout),
+        'src/app/app.ts': wireAngularRevocation(
+            sessionApp(design, layout),
+            config.logout_operation_ref,
+            layout
+        ),
         'src/app/app.routes.ts': sessionRoutes(config, layout),
         'src/app/app.config.ts': layout
             ? `import { provideBrowserGlobalErrorListeners, type ApplicationConfig } from '@angular/core';

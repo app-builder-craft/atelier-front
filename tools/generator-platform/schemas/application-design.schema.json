@@ -831,8 +831,13 @@
       "additionalProperties": false,
       "required": ["name", "type"],
       "properties": {
-        "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-        "type": { "enum": ["string", "integer", "uuid"] }
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        },
+        "type": {
+          "enum": ["string", "integer", "uuid"]
+        }
       }
     },
     "unknown": {
@@ -1156,7 +1161,7 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/experience11"
+            "$ref": "#/$defs/experience12"
           }
         },
         "pages": {
@@ -1542,6 +1547,142 @@
         },
         "session": {
           "$ref": "#/$defs/session"
+        }
+      }
+    },
+    "session14": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol_ref",
+        "producer",
+        "stages",
+        "landing_page_id",
+        "reconnect_page_id",
+        "logout_label"
+      ],
+      "properties": {
+        "protocol_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["snapshot_uri"],
+          "properties": {
+            "snapshot_uri": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "producer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["page_id", "action_id"],
+          "properties": {
+            "page_id": {
+              "$ref": "#/$defs/pageId"
+            },
+            "action_id": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "page_id", "completion"],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "page_id": {
+                "$ref": "#/$defs/pageId"
+              },
+              "completion": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["page_id", "action_id"],
+                "properties": {
+                  "page_id": {
+                    "$ref": "#/$defs/pageId"
+                  },
+                  "action_id": {
+                    "$ref": "#/$defs/id"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "landing_page_id": {
+          "$ref": "#/$defs/pageId"
+        },
+        "reconnect_page_id": {
+          "$ref": "#/$defs/pageId"
+        },
+        "logout_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "experience12": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "channel",
+        "audience_ids",
+        "entry_page_id",
+        "page_ids",
+        "offline_policy",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "description": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "channel": {
+          "enum": ["web", "android", "ios"]
+        },
+        "audience_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "entry_page_id": {
+          "$ref": "#/$defs/pageId"
+        },
+        "page_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/pageId"
+          }
+        },
+        "offline_policy": {
+          "enum": ["none", "shell-only", "read-cache", "write-queue"]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "session": {
+          "$ref": "#/$defs/session14"
         }
       }
     }

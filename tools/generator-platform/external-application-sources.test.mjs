@@ -79,6 +79,7 @@ const BOUND = [
     ['design', `${BASE}/brief.md`],
     ['contract', `${BASE}/backend.json`],
     ['contract', `${BASE}/declared.json`],
+    ['protocol', `${BASE}/session.protocol.json`],
     ...[
         'theme.resolver.json',
         'base.tokens.json',

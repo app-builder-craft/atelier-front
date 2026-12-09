@@ -1,3 +1,4 @@
+import { composedSession } from './session-protocol.mjs';
 import { SESSION_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import {
     actionGraphTypeAtPointer,
@@ -219,7 +220,7 @@ function menuBinding(graph, rootId, session) {
 // fait qu'y ajouter l'identité du produit (`design.identity.prefix`).
 
 export function resolveApplicationSession(design, experience, contracts) {
-    const session = experience.session;
+    const session = composedSession(experience.session);
     if (
         !session ||
         !SESSION_DESIGN_VERSIONS.has(design.schema_version) ||
@@ -353,6 +354,19 @@ export function resolveApplicationSession(design, experience, contracts) {
             fail();
         covered.add(key);
     }
+    if (session.logout_operation_ref) {
+        const { contract_id, operation_id } = session.logout_operation_ref;
+        const operation = contracts
+            .get(contract_id)
+            ?.contract.operations.find(({ id }) => id === operation_id);
+        if (
+            !covered.has(contract_id + ':' + operation_id) ||
+            !['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation?.method) ||
+            operation.parameters?.length ||
+            operation.request?.body
+        )
+            throw new Error('SESSION_PROTOCOL_LOGOUT_OPERATION');
+    }
     for (const pageId of allowed) {
         const page = pages.get(pageId);
         for (const trigger of [
@@ -389,7 +403,7 @@ export function resolveApplicationSession(design, experience, contracts) {
 export function sessionRenderConfiguration(design, experience) {
     const pages = new Map(design.pages.map((page) => [page.id, page]));
     return {
-        ...structuredClone(experience.session),
+        ...structuredClone(composedSession(experience.session)),
         routes: experience.page_ids.map((id) => {
             const page = pages.get(id);
             if (!page || !sessionRoutePath(page.path)) fail();
@@ -423,7 +437,9 @@ export function validateApplicationSessions(design, schema, contracts) {
         return [];
     } catch (error) {
         return [
-            String(error?.message).startsWith('APP_SESSION_OPERATION_PATH:')
+            /^(?:APP_SESSION_OPERATION_PATH:|SESSION_PROTOCOL_)/.test(
+                String(error?.message)
+            )
                 ? error.message
                 : 'APP_SESSION_BINDING',
         ];

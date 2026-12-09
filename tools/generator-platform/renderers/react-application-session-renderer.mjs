@@ -1,3 +1,4 @@
+import { wireReactRevocation } from './session-revocation-renderer.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6, v3 V3.7 et V3.9 ligne 12 ;
 // ADR-0086 de l'atelier 1 : hooks, contexte local, `useSyncExternalStore` pour un
 // magasin externe, React Router déclaratif) : session React du socle, gardée
@@ -548,7 +549,11 @@ export * from './connectivity';
                 content,
             ])
         ),
-        'src/app/app.tsx': sessionApp(design, layout),
+        'src/app/app.tsx': wireReactRevocation(
+            sessionApp(design, layout),
+            config.logout_operation_ref,
+            layout
+        ),
         'src/app/app.routes.tsx': sessionRoutes(config, layout),
         'src/main.tsx': sessionMain(key, layout),
     };

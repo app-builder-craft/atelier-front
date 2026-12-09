@@ -311,7 +311,10 @@ export async function planApplicationShell({
         );
     const source = await readDesign(root, designPath);
     // Lot 2, commit 3 (V3.3) : banc interne, empreintes de contrat déclarées.
-    await resolveDesignDigests(source.design, { mode: 'internal' });
+    await resolveDesignDigests(source.design, {
+        mode: 'internal',
+        read: (path) => readProductFile(root, path),
+    });
     const errors = await validateApplicationDesignWithDependencies({
         design: source.design,
         applicationDesignSchema,

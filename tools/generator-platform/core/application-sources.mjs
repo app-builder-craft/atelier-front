@@ -22,6 +22,12 @@ import {
     checkThemeDesign,
 } from './application-theme.mjs';
 
+import {
+    assertProtocolSource,
+    bindSessionProtocols,
+    protocolPaths,
+} from './session-protocol.mjs';
+
 const parse = (bytes) => JSON.parse(Buffer.from(bytes).toString('utf8'));
 
 export const SOURCE_GENRES = Object.freeze([
@@ -90,6 +96,17 @@ export const SOURCE_GENRES = Object.freeze([
         schema: 'theme-resolver',
         renders: Object.freeze(['coque', 'socle']),
     }),
+    Object.freeze({
+        genre: 'protocol',
+        references: (design) =>
+            protocolPaths(design).map((path) => ({
+                field: 'session.protocol_ref.snapshot_uri',
+                path,
+            })),
+        closure: protocolPaths,
+        schema: 'session-protocol',
+        renders: Object.freeze(['socle']),
+    }),
 ]);
 
 // Fermeture COMPLÈTE d'une conception, genre par genre : `read(path)` rend
@@ -111,6 +128,7 @@ export async function applicationSources(
             if (known) continue;
             const bytes = await read(path);
             assertThemeSource(design, path, bytes);
+            assertProtocolSource(design, path, bytes);
             found.set(path, {
                 genre: entry.genre,
                 path,
@@ -214,6 +232,8 @@ export async function resolveDesignDigests(
                 externalFailure(
                     `INTERNAL_DESIGN_CONTRACT_DIGEST ${reference.snapshot_uri}`
                 );
+        if (protocolPaths(design).length)
+            await bindSessionProtocols(design, read);
         return { design, read: [] };
     }
     if (mode !== 'external') externalFailure('unknown design digest mode');
@@ -245,7 +265,10 @@ export async function resolveDesignDigests(
     const result = Object.hasOwn(design, 'backend_contracts')
         ? { ...design, backend_contracts: resolved }
         : design;
-    if (themeContent) await bindApplicationTheme(result, read);
+    if (themeContent) {
+        await bindApplicationTheme(result, read);
+        await bindSessionProtocols(result, read);
+    }
     return { design: result, read: readOnce };
 }
 

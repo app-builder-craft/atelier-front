@@ -1,3 +1,4 @@
+import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -59,7 +60,12 @@ export async function writeExternalSessionDesign(root, domain, edit) {
         };
         externalDesign(design, domain);
         const themePaths = await writeExternalTheme(root, design, domain);
+        const protocol = externalizeSession(
+            design,
+            `${base}/session.protocol.json`
+        );
         const files = [
+            [protocol.path, json(protocol.document)],
             [paths.source, sourceBytes],
             [paths.brief, briefBytes],
             [paths.contract, contractBytes],

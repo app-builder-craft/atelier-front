@@ -186,7 +186,7 @@ test('V4.5 : la fermeture du genre contract lit les chemins DANS le contrat ; un
     // Les lots 3 et 4 n'ajoutent que des entrées de table.
     assert.deepEqual(
         SOURCE_GENRES.map(({ genre }) => genre),
-        ['design', 'contract', 'theme']
+        ['design', 'contract', 'theme', 'protocol']
     );
 });
 

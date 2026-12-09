@@ -1,3 +1,4 @@
+import { composedSession } from '../core/session-protocol.mjs';
 import {
     assertShellThemeColors,
     themeExports,
@@ -407,10 +408,16 @@ const reactSocleCoque = (
 export { SessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
 ${relay ? `export { relayEndpoints } from './session/${RELAY_MODULE}';\n` : ''}`;
-function socleCoque(profile, session) {
+function socleCoque(profile, session, revocation) {
     if (!session) return 'export {};\n';
     const relay = Object.hasOwn(session, `${RELAY_MODULE}.ts`);
-    if (profile === 'react-spa') return reactSocleCoque(relay);
+    if (profile === 'react-spa')
+        return (
+            reactSocleCoque(relay) +
+            (revocation
+                ? "export { useSocle } from './session/session.context';\n"
+                : '')
+        );
     return `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
@@ -462,6 +469,7 @@ export function layoutExternalProduct({
     pages,
     coque,
     session,
+    revocation,
     client,
     theme,
     seeds,
@@ -475,7 +483,7 @@ export function layoutExternalProduct({
             Boolean(session),
             Boolean(client)
         ),
-        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session),
+        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session, revocation),
     };
     if (theme) {
         Object.assign(socleSources, themeZone(profile, theme));
@@ -632,6 +640,9 @@ export async function externalShellProduct({
         pages,
         coque,
         session: experience.session ? session : undefined,
+        revocation: Boolean(
+            composedSession(experience.session)?.logout_operation_ref
+        ),
         theme,
         client,
         seeds,
