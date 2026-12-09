@@ -16,7 +16,15 @@
 // - le manifeste porte `sources` de même forme dans les deux modes.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+    cp,
+    mkdir,
+    readdir,
+    readFile,
+    rm,
+    symlink,
+    writeFile,
+} from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -442,4 +450,38 @@ test('check-socle.mjs exécuté : usage, espace invérifiable et appli inconnue 
     );
     for (const result of [usage, own, unknown])
         assert.ok(!`${result.stdout}${result.stderr}`.includes(product.root));
+});
+
+test('les chemins de charte passent la garde commune des sources du produit', async (t) => {
+    const fixture = await shellFixture(t);
+    const designPath = join(fixture.root, fixture.shell.designPath);
+    const design = JSON.parse(await readFile(designPath, 'utf8'));
+    const resolver = design.theme.resolver_uri;
+    design.theme.resolver_uri = 'libs/theme.resolver.json';
+    await writeFile(designPath, JSON.stringify(design));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /input collides with reserved workspace namespace/
+    );
+    design.theme.resolver_uri = 'link/theme.resolver.json';
+    await symlink(
+        join(fixture.root, resolver, '..'),
+        join(fixture.root, 'link')
+    );
+    await writeFile(designPath, JSON.stringify(design));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /symbolic workspace entry/
+    );
+    await rm(join(fixture.root, 'link'));
+    design.theme.resolver_uri = resolver;
+    await writeFile(designPath, JSON.stringify(design));
+    const uri = join(fixture.root, resolver);
+    const body = JSON.parse(await readFile(uri, 'utf8'));
+    body.sets.base.sources[0].$ref = '../base.tokens.json';
+    await writeFile(uri, JSON.stringify(body));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /THEME_RESOLVER_BASE/
+    );
 });

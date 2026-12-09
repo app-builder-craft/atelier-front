@@ -39,6 +39,10 @@ import {
     APP,
     productDrifts,
     createApp,
+    editDarkTheme,
+    THEME_DARK,
+    THEME_LOGO,
+    themeLogo,
     NEW_PAGE,
     quietRun,
     recompileContract,
@@ -506,4 +510,53 @@ test('derived : un rendu injecté qui ne serait pas celui du générateur réel 
         /^Error: external application: UPDATE_NOT_DERIVED: the updated product differs from its render$/
     );
     assert.deepEqual(await tree(fixture), before);
+});
+
+test('les jetons sombres et le logo périmés sont revalidés et publiés par le même plan', async (t) => {
+    const { fixture, shell, request } = await updateProduct(t, {
+        withLogo: true,
+    });
+    const css = join(
+        fixture.root,
+        'libs',
+        APP + '-socle',
+        'src/theme/theme.css'
+    );
+    const oldCss = await readFile(css, 'utf8');
+    await editDarkTheme(fixture);
+    await assert.rejects(
+        planExternalApplicationShell({ ...shell, appName: 'other-app' }),
+        /APP_SOURCES_STALE doc-app theme descriptions\/theme\/equipment-hire\/dark.tokens.json/
+    );
+    const logo = themeLogo(' ');
+    await writeFile(join(fixture.root, THEME_LOGO), logo);
+    assert.deepEqual(
+        (await productDrifts(fixture)).sort(),
+        [
+            'SOURCES_STALE theme ' +
+                THEME_LOGO +
+                ' (modified) ; lancer update-app --target-root <racine> --dry-run',
+            'SOURCES_STALE theme ' +
+                THEME_DARK +
+                ' (modified) ; lancer update-app --target-root <racine> --dry-run',
+        ].sort()
+    );
+    await recompileContract(fixture, request);
+    const { plan, result } = await apply(fixture);
+    assert.equal(result.plan_id, plan.plan_id);
+    assert.deepEqual(
+        publicApplicationUpdatePlan(plan)
+            .apps[0].sources.filter(({ genre }) => genre === 'theme')
+            .map(({ path }) => path),
+        [THEME_LOGO, THEME_DARK].sort()
+    );
+    assert.equal(
+        await readFile(
+            join(fixture.root, 'apps', APP, 'public/logo.svg'),
+            'utf8'
+        ),
+        logo
+    );
+    assert.notEqual(await readFile(css, 'utf8'), oldCss);
+    assert.deepEqual(await productDrifts(fixture), []);
 });
