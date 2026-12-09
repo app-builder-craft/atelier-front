@@ -70,6 +70,7 @@ Ce que plus aucune machine ne refuse, accepté par le propriétaire ; un contrô
 pour ces deux cas sera revu plus tard (« on y reviendra plus tard pour un
 contrôle »). Section rendue depuis le tableau de décisions du corpus :
 
+<!-- prettier-ignore-start -->
 <!-- limites : début (rendu de LIMITS et de la classe « limite » de tools/generator-platform/test-support/page-probe-classes.mjs, vérifié par tools/generator-platform/page-probes.test.mjs) -->
 
 - **E6** : des caractères bidirectionnels invisibles dans le code (U+202E,
@@ -92,6 +93,7 @@ contrôle »). Section rendue depuis le tableau de décisions du corpus :
   `L-ts-propriete-createElement`.
 
 <!-- limites : fin -->
+<!-- prettier-ignore-end -->
 
 ## Intervalle et transferts
 

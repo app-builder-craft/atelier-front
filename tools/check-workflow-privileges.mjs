@@ -14,10 +14,13 @@
  *   1. événements : un workflow ne se déclenche que sur `REVIEWED_EVENTS`.
  *      Les règles suivantes ne valent que pour eux : sous
  *      `pull_request_target` ou `workflow_run`, `github.ref` désigne `main`
- *      alors que le code exécuté peut venir d'une PR. Sous `merge_group`, le
- *      code est celui d'une PR non fusionnée, mais `github.ref` est la ref du
- *      groupe (`refs/heads/gh-readonly-queue/main/…`), jamais `main` : rien
- *      n'y est écrit ni remis ;
+ *      alors que le code exécuté peut venir d'une PR. Seule exception,
+ *      `workflow_run` dans les fichiers de `WORKFLOW_RUN_CONTRACTS`, dont
+ *      chacun doit égaler exactement son contrat (texte relu de façon fermée
+ *      par `workflowSource`, versions d'actions lues dans ci.yml). Sous
+ *      `merge_group`, le code est celui d'une PR non fusionnée, mais
+ *      `github.ref` est la ref du groupe (`refs/heads/gh-readonly-queue/main/…`),
+ *      jamais `main` : rien n'y est écrit ni remis ;
  *   2. jeton : soit un bloc `permissions` racine sans écriture, soit un bloc
  *      `permissions` sur chaque job ;
  *   3. écritures : une permission `write` de job figure dans
@@ -59,9 +62,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parse as parseYaml } from 'yaml';
-import { AUDIT_ENTRY, workflowAuditViolations } from './audit-exceptions.mjs';
-import { runtimeAssertion } from './runtime-version-workflow.mjs';
+import { parseAllDocuments, parse as parseYaml } from 'yaml';
+import { workflowAuditViolations } from './audit-exceptions.mjs';
+import { rerunWorkflowErrors } from './macos-runner-rerun-workflow.mjs';
+import { CI_WORKFLOW } from './runtime-version-workflow.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TRUSTED_REF = "github.ref == 'refs/heads/main'";
@@ -77,10 +81,18 @@ export const REVIEWED_EVENTS = [
 ];
 
 export const NGINX_FRESHNESS_WORKFLOW = 'nginx-digest-freshness.yml';
+export const WORKFLOW_RUN_CONTRACTS = {
+    'macos-runner-rerun.yml': rerunWorkflowErrors,
+};
+export const WORKFLOW_RUN_FILES = Object.keys(WORKFLOW_RUN_CONTRACTS);
 
 // Écritures de job acceptées. Toute autre écriture échoue : l'ajouter ici est
 // une décision relue, pas un effet de bord.
 export const ALLOWED_JOB_WRITES = {
+    'macos-runner-rerun.yml': {
+        events: ['workflow_run'],
+        jobs: { rerun: ['actions'] },
+    },
     'nx-migrations.yml': {
         events: ['pull_request', 'schedule', 'workflow_dispatch'],
         jobs: {
@@ -233,7 +245,11 @@ export function eventViolations(file, workflow) {
     if (events === null || events.length === 0)
         return [`${file} : déclencheurs \`on\` absents ou illisibles.`];
     return events
-        .filter((event) => !REVIEWED_EVENTS.includes(event))
+        .filter(
+            (event) =>
+                !REVIEWED_EVENTS.includes(event) &&
+                !(event === 'workflow_run' && WORKFLOW_RUN_FILES.includes(file))
+        )
         .map(
             (event) =>
                 `${file} : événement \`${event}\` non relu ; ce garde ne vaut que pour ${REVIEWED_EVENTS.join(', ')}.`
@@ -253,12 +269,15 @@ function isTrustedRefCondition(condition) {
     );
 }
 
+// Fichiers et jobs sont lus comme clés PROPRES (`Object.hasOwn`) : un fichier
+// ou un job nommé `toString`, `constructor` ou `__proto__` n'hérite d'aucune
+// entrée d'Object.prototype.
 export function permissionViolations(file, workflow, allowed = {}) {
     const violations = [];
     const root = workflow?.permissions;
     const jobs = isMapping(workflow?.jobs) ? workflow.jobs : {};
     const rootDeclared = root !== undefined;
-    const reviewed = allowed[file];
+    const reviewed = Object.hasOwn(allowed, file) ? allowed[file] : undefined;
     const reviewedJobs = reviewed?.jobs ?? {};
 
     if (rootDeclared && !isMapping(root)) {
@@ -288,7 +307,9 @@ export function permissionViolations(file, workflow, allowed = {}) {
             );
             continue;
         }
-        const expected = [...(reviewedJobs[jobId] ?? [])].sort();
+        const expected = [
+            ...(Object.hasOwn(reviewedJobs, jobId) ? reviewedJobs[jobId] : []),
+        ].sort();
         const actual = writesOf(declared);
         const unexpected = actual.filter((scope) => !expected.includes(scope));
         const obsolete = expected.filter((scope) => !actual.includes(scope));
@@ -318,7 +339,7 @@ export function permissionViolations(file, workflow, allowed = {}) {
         }
     }
     for (const jobId of Object.keys(reviewedJobs)) {
-        if (!(jobId in jobs)) {
+        if (!Object.hasOwn(jobs, jobId)) {
             violations.push(
                 `${file} : ALLOWED_JOB_WRITES cite le job \`${jobId}\`, absent du workflow.`
             );
@@ -428,6 +449,55 @@ export function secretViolations(file, workflow, allowed = {}) {
     return violations;
 }
 
+// Lecture fermée du texte YAML, pour un workflow sous forme exacte : un seul
+// document, sans erreur, sans avertissement (étiquette inconnue comprise),
+// sans directive `%YAML`. Rend `{ workflow }` ou `{ errors }`, jamais une
+// exception.
+export function workflowSource(text) {
+    const documents = parseAllDocuments(String(text));
+    if (!Array.isArray(documents) || documents.length !== 1)
+        return {
+            errors: [
+                `un seul document YAML attendu, trouvé ${documents?.length ?? 0}`,
+            ],
+        };
+    const [document] = documents;
+    const errors = [
+        ...document.errors.map((error) => `YAML invalide (${error.code})`),
+        ...document.warnings.map(
+            (warning) => `avertissement YAML refusé (${warning.code})`
+        ),
+    ];
+    if (document.directives?.yaml?.explicit)
+        errors.push(
+            'directive %YAML refusée : la version de YAML est celle de GitHub'
+        );
+    return errors.length ? { errors } : { workflow: document.toJS() };
+}
+
+// ci.yml de la liste lue, source des versions d'actions des contrats exacts ;
+// `null` s'il manque ou ne se lit pas (le contrat est alors refusé).
+function ciWorkflowOf(workflows) {
+    const entry = workflows.find(({ file }) => file === CI_WORKFLOW);
+    try {
+        return entry ? parseYaml(entry.content) : null;
+    } catch {
+        return null;
+    }
+}
+
+// Un fichier de WORKFLOW_RUN_CONTRACTS (clé propre seulement, jamais une clé
+// héritée d'Object.prototype) est relu de façon fermée, comme le workflow
+// nginx : une étiquette YAML inconnue, un second document ou une directive
+// `%YAML` sont refusés avant la comparaison au contrat.
+function contractErrors(file, content, ci) {
+    if (!Object.hasOwn(WORKFLOW_RUN_CONTRACTS, file)) return [];
+    const source = workflowSource(content);
+    if (source.errors)
+        return source.errors.map((error) => `${file} : ${error}`);
+    return WORKFLOW_RUN_CONTRACTS[file](file, source.workflow, ci);
+}
+
 export function checkWorkflows(
     workflows,
     { writes = ALLOWED_JOB_WRITES, handovers = ALLOWED_SECRET_HANDOVERS } = {}
@@ -436,6 +506,7 @@ export function checkWorkflows(
     const cited = [
         ...new Set([...Object.keys(writes), ...Object.keys(handovers)]),
     ];
+    const ci = ciWorkflowOf(workflows);
     return [
         ...workflows.flatMap(({ file, content }) => {
             let workflow;
@@ -451,6 +522,7 @@ export function checkWorkflows(
                 ...permissionViolations(file, workflow, writes),
                 ...secretViolations(file, workflow, handovers),
                 ...workflowAuditViolations(file, workflow),
+                ...contractErrors(file, content, ci),
             ];
         }),
         ...cited
@@ -545,251 +617,7 @@ export function nxFollowupErrors(followup, condition) {
     return issueFollowupErrors(followup, condition, 'plan,assess');
 }
 
-export const QUALIFICATION_CONDITION =
-    "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'qualification'";
-
 // Le calcul « dernière version » ne tourne jamais sur une PR : la CI de l'outil
 // est hermétique (job `fixtures`, journaux réels sauvés).
 export const PLAN_CONDITION =
     "github.event_name != 'pull_request' && inputs.mode != 'qualification'";
-
-export function nxQualificationErrors(workflow) {
-    const errors = [];
-    const inputs = workflow.on?.workflow_dispatch?.inputs;
-    const job = workflow.jobs?.qualification;
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    if (
-        !same(Object.keys(workflow.jobs ?? {}).sort(), [
-            'assess',
-            'calculate',
-            'fixtures',
-            'followup',
-            'plan',
-            'publish',
-            'qualification',
-        ])
-    )
-        errors.push('qualification : job supplémentaire sans routage relu');
-    if (
-        inputs?.mode?.default !== 'migration' ||
-        inputs.mode.type !== 'choice' ||
-        !same(inputs.mode.options, ['migration', 'qualification']) ||
-        inputs?.candidate_sha?.type !== 'string'
-    )
-        errors.push('qualification : mode fermé et SHA de dispatch manquants');
-    if (
-        !same(job?.permissions, { contents: 'read' }) ||
-        job?.if !== QUALIFICATION_CONDITION ||
-        job?.needs !== undefined ||
-        job?.['runs-on'] !== '${{ matrix.os }}' ||
-        !same(job?.strategy?.matrix, { os: ['ubuntu-latest', 'macos-15'] }) ||
-        job?.strategy?.['fail-fast'] !== false ||
-        job?.['timeout-minutes'] !== 45
-    )
-        errors.push(
-            'qualification : matrice readonly ou plafond non conformes'
-        );
-    if (
-        job?.env?.SOURCE_SHA !== '${{ inputs.candidate_sha }}' ||
-        job?.env?.TARGET !== '${{ inputs.target }}' ||
-        workflow.env?.NX_CACHE_PROJECT_GRAPH !== undefined ||
-        job?.env?.NX_CACHE_PROJECT_GRAPH !== undefined ||
-        job?.env?.NX_SKIP_NX_CACHE !== 'true' ||
-        job?.defaults?.run?.shell !== 'bash'
-    )
-        errors.push(
-            'qualification : identité ou graphe frais déliés des entrées'
-        );
-    for (const name of ['publish', 'followup'])
-        if (
-            !workflow.jobs?.[name]?.if?.endsWith(
-                " && inputs.mode != 'qualification'"
-            )
-        )
-            errors.push(`qualification : ${name} atteignable`);
-    if (workflow.jobs?.plan?.if !== PLAN_CONDITION)
-        errors.push('qualification : migration atteignable');
-    // Le graphe disque est requis par les enfants à exécuteur. Seules les
-    // inspections calculent sans le publier ; le cache de résultats reste coupé.
-    const graphInspections = [
-        'NX_CACHE_PROJECT_GRAPH=false bunx nx graph --file "$RUNNER_TEMP/nx-qualification/graph.json"',
-        'NX_CACHE_PROJECT_GRAPH=false bunx nx show projects --json 2>&1 | tee "$RUNNER_TEMP/nx-qualification/projects.txt"',
-    ];
-    const steps = job?.steps ?? [];
-    const preparation = steps.find((s) => s.id === 'qualification-prepare');
-    if (
-        !graphInspections.every((command) =>
-            preparation?.run
-                ?.split('\n')
-                .some((line) => line.trim() === command)
-        )
-    )
-        errors.push('qualification : inspection du graphe sans portée locale');
-    const checkout = steps.find((s) => s.uses?.startsWith('actions/checkout@'));
-    if (
-        checkout?.with?.ref !== '${{ github.sha }}' ||
-        checkout?.with?.['fetch-depth'] !== 0 ||
-        checkout?.with?.['persist-credentials'] !== false
-    )
-        errors.push('qualification : origine et historique non épinglés');
-    const candidate = '${{ runner.temp }}/nx-qualified-candidate';
-    const bunSteps = steps.filter((s) =>
-        s.uses?.startsWith('oven-sh/setup-bun@')
-    );
-    const bunAt = steps.indexOf(bunSteps[0]);
-    const candidateAt = steps.findIndex(
-        (s) => s.id === 'qualification-checkout'
-    );
-    const prepareAt = steps.indexOf(preparation);
-    const nodeSteps = steps.filter((s) =>
-        s.uses?.startsWith('actions/setup-node@')
-    );
-    const trustedNodeAt = steps.indexOf(nodeSteps[0]);
-    const candidateNodeAt = steps.indexOf(nodeSteps[1]);
-    const inputAt = steps.findIndex((s) => s.id === 'qualification-input');
-    const nodeCheck = 'test "$(node --version)" = "v$(cat .nvmrc)"';
-    if (
-        nodeSteps.length !== 2 ||
-        trustedNodeAt <= steps.indexOf(checkout) ||
-        trustedNodeAt + 2 !== inputAt ||
-        !same(nodeSteps[0]?.with, { 'node-version-file': '.nvmrc' }) ||
-        !same(steps[trustedNodeAt + 1], runtimeAssertion('node')) ||
-        candidateAt < 0 ||
-        candidateNodeAt !== candidateAt + 1 ||
-        !same(nodeSteps[1]?.with, {
-            'node-version-file': candidate + '/.nvmrc',
-        }) ||
-        !same(steps[candidateNodeAt + 1], {
-            ...runtimeAssertion('node'),
-            'working-directory': candidate,
-        }) ||
-        bunSteps.length !== 1 ||
-        bunAt !== candidateNodeAt + 2 ||
-        bunAt + 2 !== prepareAt ||
-        !same(bunSteps[0]?.with, {
-            'bun-version-file': candidate + '/package.json',
-        }) ||
-        !same(steps[bunAt + 1], {
-            ...runtimeAssertion('bun', '', undefined, true),
-            'working-directory': candidate,
-        }) ||
-        steps[candidateAt]?.run
-            ?.split('\n')
-            .some((line) => line.trim() === nodeCheck) ||
-        steps
-            .slice(0, bunAt)
-            .some((s) => /\bbun\s+(?:install|i)\b/.test(s.run ?? ''))
-    )
-        errors.push(
-            'qualification : runtime candidat non vérifié avant installation'
-        );
-    for (const step of steps) {
-        for (const line of (step.run ?? '').split('\n').map((l) => l.trim()))
-            if (
-                !line.startsWith('#') &&
-                line.includes('NX_CACHE_PROJECT_GRAPH') &&
-                (step.id !== 'qualification-prepare' ||
-                    !graphInspections.includes(line))
-            )
-                errors.push(
-                    'qualification : cache du graphe désactivé hors inspection'
-                );
-        if (
-            step.if !== undefined &&
-            !step.uses?.startsWith('actions/upload-artifact@')
-        )
-            errors.push(
-                'qualification : étape conditionnelle, un OS pourrait être incomplet'
-            );
-        if (step['continue-on-error'] !== undefined || step.env !== undefined)
-            errors.push('qualification : erreur masquée ou identité remplacée');
-        if (
-            /\b(?:bunx\s+nx|nx)\s+migrate\b|nx-migration-plan\.mjs (?:plan|outcome|collect|assess)\b|\bgit\s+push\b|\bgh\b/.test(
-                step.run ?? ''
-            )
-        )
-            errors.push('qualification : migration ou publication interdite');
-    }
-    const required = {
-        'qualification-input': [
-            'node tools/nx-migration-qualification.mjs input "$SOURCE_SHA" "$TARGET"',
-            '"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"|"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git") ;;',
-            'git cat-file -e "$SOURCE_SHA^{commit}"',
-            'git for-each-ref --format=\'%(refname)\' --contains "$SOURCE_SHA" refs/remotes/origin/',
-            'test -n "$(printf \'%s\\n\' "$branches" | grep -v \'^refs/remotes/origin/HEAD$\')"',
-            'cp tools/nx-migration-qualification.mjs "$RUNNER_TEMP/nx-qualification-tools.mjs"',
-        ],
-        'qualification-checkout': [
-            'git clone --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$RUNNER_TEMP/nx-qualified-candidate"',
-            'git checkout --detach "$SOURCE_SHA"',
-            'test "$(git rev-parse HEAD)" = "$SOURCE_SHA"',
-            'test ! -e migrations.json',
-        ],
-        'qualification-prepare': [
-            'bun install --frozen-lockfile --ignore-scripts',
-            'node "$RUNNER_TEMP/nx-qualification-tools.mjs" installed "$TARGET"',
-            ...graphInspections,
-            'node tools/nx-migration-plan.mjs candidates "$TARGET"',
-        ],
-        'qualification-material': [
-            'bun run promote-library-compatibility --app library-qualification-angular-tailwind --library angular-material',
-        ],
-        'qualification-tailwind-angular': [
-            'bun run promote-library-compatibility --app library-qualification-angular --library tailwind',
-        ],
-        'qualification-tailwind-react': [
-            'bun run promote-library-compatibility --app library-qualification-react --library tailwind',
-        ],
-        'qualification-controls': [
-            'bun run check:bun-lock-catalog-integrity',
-            'bun run check:dependabot-policy',
-            'bun run check:library-setup',
-            AUDIT_ENTRY,
-        ],
-        'qualification-bundle': [
-            'git merge-base --is-ancestor "$SOURCE_SHA" HEAD',
-            'git diff-tree --no-commit-id -r --name-only -z "$commit"',
-            'conventions/libraries/angular/angular-material.compat.json|conventions/libraries/angular/tailwind.compat.json|conventions/libraries/react/tailwind.compat.json) ;;',
-            'git bundle create "$RUNNER_TEMP/nx-qualification/candidate.bundle" "$SOURCE_SHA..qualification/nx-$TARGET"',
-            'git bundle verify "$RUNNER_TEMP/nx-qualification/candidate.bundle"',
-            'printf \'%s\\n\' "$SOURCE_SHA" > "$RUNNER_TEMP/nx-qualification/base-sha.txt"',
-            'shasum -a 256 candidate.bundle > candidate.bundle.sha256',
-        ],
-    };
-    const ordered = steps.filter((s) => s.id).map((s) => s.id);
-    if (!same(ordered, Object.keys(required)))
-        errors.push('qualification : séquence native incomplète');
-    for (const [id, commands] of Object.entries(required)) {
-        const step = steps.find((s) => s.id === id);
-        if (
-            !commands.every((c) =>
-                step?.run?.split('\n').some((l) => l.trim().includes(c))
-            )
-        )
-            errors.push(`qualification : garde native manquante (${id})`);
-        if (
-            id !== 'qualification-input' &&
-            id !== 'qualification-checkout' &&
-            step?.['working-directory'] !==
-                '${{ runner.temp }}/nx-qualified-candidate'
-        )
-            errors.push(`qualification : mauvais arbre candidat (${id})`);
-    }
-    const upload = steps.filter((s) =>
-        s.uses?.startsWith('actions/upload-artifact@')
-    );
-    if (
-        upload.length !== 1 ||
-        upload[0].if !== 'always()' ||
-        !same(upload[0].with, {
-            name: 'nx-qualification-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}',
-            path: '${{ runner.temp }}/nx-qualification',
-            'if-no-files-found': 'error',
-            'retention-days': 7,
-        })
-    )
-        errors.push(
-            'qualification : artefact non lié au système/run/tentative'
-        );
-    return errors;
-}
