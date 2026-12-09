@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { LOGO_MAX_BYTES, themeLogoErrors } from './core/theme-logo.mjs';
+
+const svg = (content) =>
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' +
+    content +
+    '</svg>';
+const logo = readFileSync(
+    new URL('./test-support/themes/logo/logo.svg', import.meta.url)
+);
+test('logo statique admis et plafond vérifié sur les octets', () => {
+    assert.deepEqual(themeLogoErrors(logo, logo), []);
+    const empty = svg('<!-- -->');
+    const at = (size) => svg('<!-- ' + 'x'.repeat(size - empty.length) + '-->');
+    assert.deepEqual(themeLogoErrors(at(32768)), []);
+    assert.deepEqual(themeLogoErrors(at(32769)), ['THEME_LOGO_TOO_LARGE']);
+    assert.equal(LOGO_MAX_BYTES, 32768);
+});
+
+test('logo : refuse chaque forme active, distante ou malformée', () => {
+    for (const [source, expected] of [
+        [svg('<script/>'), 'ACTIVE_CONTENT'],
+        [svg('<g onload="x"/>'), 'ACTIVE_CONTENT'],
+        [svg('<foreignObject/>'), 'ACTIVE_CONTENT'],
+        [svg('<a/>'), 'ACTIVE_CONTENT'],
+        [
+            svg(
+                '<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://example.invalid/image.svg"/>'
+            ),
+            'EXTERNAL_REFERENCE',
+        ],
+        [
+            svg(
+                '<style>g{fill:url(https://example.invalid/image.svg)}</style>'
+            ),
+            'EXTERNAL_REFERENCE',
+        ],
+        [svg('<style>@import "remote.css";</style>'), 'EXTERNAL_REFERENCE'],
+        [svg('<image href="data:image/png,abc"/>'), 'EXTERNAL_REFERENCE'],
+        ['<!DOCTYPE svg [<!ENTITY a "texte">]>' + svg(''), 'DOCTYPE'],
+        ['<?paint directive?>' + svg(''), 'DOCTYPE'],
+        [
+            '<path xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
+            'NOT_SVG',
+        ],
+        [
+            svg('<style>g{fill:url(data:image/png,abc)}</style>'),
+            'EXTERNAL_REFERENCE',
+        ],
+        ['<html/>', 'NOT_SVG'],
+        ['<svg xmlns="http://www.w3.org/2000/svg"/>', 'NOT_SVG'],
+        ...['animate', 'set', 'animateMotion', 'animateTransform'].map(
+            (name) => [svg('<' + name + '/>'), 'ANIMATION']
+        ),
+    ])
+        assert.ok(
+            themeLogoErrors(source).includes('THEME_LOGO_' + expected),
+            source
+        );
+    assert.deepEqual(themeLogoErrors(undefined, logo), [
+        'THEME_LOGO_DARK_WITHOUT_LIGHT',
+    ]);
+    assert.deepEqual(
+        themeLogoErrors(svg('<path id="a"/><use href="#a"/>')),
+        []
+    );
+});
