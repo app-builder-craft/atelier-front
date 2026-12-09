@@ -71,6 +71,12 @@ const BOUND = [
     ['design', `${BASE}/brief.md`],
     ['contract', `${BASE}/backend.json`],
     ['contract', `${BASE}/declared.json`],
+    ...[
+        'theme.resolver.json',
+        'base.tokens.json',
+        'light.tokens.json',
+        'dark.tokens.json',
+    ].map((name) => ['theme', `descriptions/theme/observatory/${name}`]),
 ];
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const STALE = (genre, path, app = APP) =>
@@ -89,7 +95,7 @@ test('P-M3d (create-app, L-2) : la liaison porte la fermeture par genre ; la con
     const design = JSON.parse(
         await readFile(join(product.root, product.shell.designPath), 'utf8')
     );
-    assert.equal(design.schema_version, '1.3.0');
+    assert.equal(design.schema_version, '1.4.0');
     assert.ok(
         design.backend_contracts.every(
             (reference) => !Object.hasOwn(reference, 'sha256')
@@ -315,10 +321,9 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     );
     const shape = (manifest) => ({
         keys: Object.keys(manifest).filter((key) => key !== 'ownership'),
-        sources: manifest.sources.map((entry) => [
-            entry.genre,
-            Object.keys(entry),
-        ]),
+        sources: manifest.sources
+            .filter((entry) => entry.genre !== 'theme')
+            .map((entry) => [entry.genre, Object.keys(entry)]),
         design: manifest.sources.some(
             (entry) =>
                 entry.genre === 'design' &&
@@ -326,6 +331,14 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
                 entry.sha256 === manifest.design_ref.sha256
         ),
     });
+    assert.equal(
+        external.sources.filter((entry) => entry.genre === 'theme').length,
+        4
+    );
+    assert.equal(
+        internal.sources.some((entry) => entry.genre === 'theme'),
+        false
+    );
     assert.deepEqual(shape(external), shape(internal));
     assert.equal(shape(internal).design, true);
     // Seule l'ORIGINE de l'empreinte du contrat diffère : déclarée en interne.

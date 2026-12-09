@@ -14,6 +14,9 @@
     },
     {
       "$ref": "#/$defs/application13"
+    },
+    {
+      "$ref": "#/$defs/application14"
     }
   ],
   "$defs": {
@@ -1102,6 +1105,96 @@
             "$ref": "#/$defs/unknown"
           }
         }
+      }
+    },
+    "application14": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "design",
+        "sources",
+        "backend_contracts",
+        "audiences",
+        "experiences",
+        "pages",
+        "unknowns"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.4.0"
+        },
+        "kind": {
+          "const": "application-design"
+        },
+        "design": {
+          "$ref": "#/$defs/design12"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "backend_contracts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/backendContractReference"
+          }
+        },
+        "audiences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/audience"
+          }
+        },
+        "experiences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/experience11"
+          }
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/page13"
+          }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unknown"
+          }
+        },
+        "theme": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resolver_uri"],
+          "properties": {
+            "resolver_uri": {
+              "$ref": "#/$defs/nonEmptyString"
+            },
+            "logo": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "light_uri": {
+                  "$ref": "#/$defs/nonEmptyString"
+                },
+                "dark_uri": {
+                  "$ref": "#/$defs/nonEmptyString"
+                }
+              }
+            }
+          }
+        },
+        "texts": {}
       }
     },
     "application13": {

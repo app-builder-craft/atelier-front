@@ -15,6 +15,12 @@
 //   commande ; défaut fermé « consommateur ».
 import { externalFailure } from './external-application-paths.mjs';
 import { sha256 } from './generation-manifest.mjs';
+import {
+    applicationThemePaths,
+    assertThemeSource,
+    bindApplicationTheme,
+    checkThemeDesign,
+} from './application-theme.mjs';
 
 const parse = (bytes) => JSON.parse(Buffer.from(bytes).toString('utf8'));
 
@@ -59,6 +65,31 @@ export const SOURCE_GENRES = Object.freeze([
         schema: 'backend-contract',
         renders: Object.freeze(['coque', 'socle']),
     }),
+    Object.freeze({
+        genre: 'theme',
+        references: (design) =>
+            design.theme
+                ? [
+                      {
+                          field: 'theme.resolver_uri',
+                          path: design.theme.resolver_uri,
+                      },
+                      ...['light', 'dark'].flatMap((mode) =>
+                          design.theme.logo?.[mode + '_uri']
+                              ? [
+                                    {
+                                        field: 'theme.logo.' + mode + '_uri',
+                                        path: design.theme.logo[mode + '_uri'],
+                                    },
+                                ]
+                              : []
+                      ),
+                  ]
+                : [],
+        closure: (design) => Object.values(applicationThemePaths(design)),
+        schema: 'theme-resolver',
+        renders: Object.freeze(['coque', 'socle']),
+    }),
 ]);
 
 // Fermeture COMPLÈTE d'une conception, genre par genre : `read(path)` rend
@@ -79,6 +110,7 @@ export async function applicationSources(
                 externalFailure(`source cited by two genres: ${path}`);
             if (known) continue;
             const bytes = await read(path);
+            assertThemeSource(design, path, bytes);
             found.set(path, {
                 genre: entry.genre,
                 path,
@@ -172,8 +204,9 @@ export function assertApplicationSources(manifest) {
 // qu'il les lie à son plan.
 export async function resolveDesignDigests(
     design,
-    { mode, binding = [], read }
+    { mode, binding = [], read, themeContent = true }
 ) {
+    checkThemeDesign(design, mode);
     const contracts = design.backend_contracts ?? [];
     if (mode === 'internal') {
         for (const reference of contracts)
@@ -209,12 +242,11 @@ export async function resolveDesignDigests(
         }
         resolved.push({ ...reference, sha256: digest });
     }
-    return {
-        design: Object.hasOwn(design, 'backend_contracts')
-            ? { ...design, backend_contracts: resolved }
-            : design,
-        read: readOnce,
-    };
+    const result = Object.hasOwn(design, 'backend_contracts')
+        ? { ...design, backend_contracts: resolved }
+        : design;
+    if (themeContent) await bindApplicationTheme(result, read);
+    return { design: result, read: readOnce };
 }
 
 // Message d'une liaison périmée, commun à l'atelier et au produit.

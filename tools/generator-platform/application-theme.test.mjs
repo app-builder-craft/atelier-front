@@ -1,0 +1,275 @@
+import { resolveDesignDigests } from './core/application-sources.mjs';
+import ts from 'typescript';
+import { renderApplicationForUpdate } from './core/application-update.mjs';
+import { isInterfaceFreePath } from './core/application-ownership.mjs';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { checkThemeDesign } from './core/application-theme.mjs';
+import {
+    EXTERNAL_DESIGN_VERSIONS,
+    ROUTE_PARAMETER_DESIGN_VERSIONS,
+    SESSION_DESIGN_VERSIONS,
+} from './core/application-design-versions.mjs';
+import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mjs';
+import { renderReactSpaShell } from './renderers/react-spa-shell-renderer.mjs';
+import { renderProductShell } from './core/application-workspace.mjs';
+import {
+    shellFixture,
+    snapshotTree,
+    TOOLS_ROOT,
+} from './test-support/external-application-fixture.mjs';
+
+test('E1 vérifie la version, le mode et les fonctionnalités dérivées', async () => {
+    await assert.rejects(
+        resolveDesignDigests(
+            { schema_version: '1.3.0', backend_contracts: [{ sha256: 'x' }] },
+            { mode: 'external' }
+        ),
+        /EXTERNAL_DESIGN_VERSION 1.3.0/
+    );
+
+    assert.throws(
+        () =>
+            checkThemeDesign(
+                {
+                    schema_version: '1.3.0',
+                    backend_contracts: [{ sha256: 'x' }],
+                },
+                'external'
+            ),
+        /EXTERNAL_DESIGN_VERSION 1.3.0/
+    );
+    assert.throws(
+        () => checkThemeDesign({ schema_version: '1.4.0' }, 'external'),
+        /THEME_MISSING/
+    );
+    assert.throws(
+        () =>
+            checkThemeDesign(
+                { schema_version: '1.4.0', theme: { resolver_uri: 'x' } },
+                'internal'
+            ),
+        /INTERNAL_DESIGN_THEME x/
+    );
+    assert.throws(
+        () =>
+            checkThemeDesign(
+                { schema_version: '1.4.0', texts: {} },
+                'internal'
+            ),
+        /TEXTS_UNSUPPORTED/
+    );
+    assert.doesNotThrow(() =>
+        checkThemeDesign({ schema_version: '1.2.0' }, 'internal')
+    );
+    assert.ok(EXTERNAL_DESIGN_VERSIONS.has('1.4.0'));
+    assert.ok(SESSION_DESIGN_VERSIONS.has('1.4.0'));
+    assert.ok(ROUTE_PARAMETER_DESIGN_VERSIONS.has('1.4.0'));
+});
+
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><!--';
+const logo = (size) => svg + 'x'.repeat(size - svg.length - 9) + '--></svg>';
+
+function dryRun(fixture) {
+    const { shell } = fixture;
+    return spawnSync(
+        process.execPath,
+        [
+            join(TOOLS_ROOT, 'tools/create-app.mjs'),
+            '--target-root',
+            fixture.root,
+            '--design',
+            shell.designPath,
+            '--experience',
+            shell.experienceId,
+            '--app',
+            shell.appName,
+            '--profile',
+            shell.profile,
+            '--dry-run',
+        ],
+        { cwd: TOOLS_ROOT, encoding: 'utf8' }
+    );
+}
+
+test('create-app dry-run contrôle le plafond logo et l’opacité avant toute écriture', async (t) => {
+    const fixture = await shellFixture(t);
+    const design = fixture.input.design;
+    const path = dirname(design.theme.resolver_uri);
+    const logoPath = join(path, 'logo.svg');
+    design.theme.logo = { light_uri: logoPath };
+    await writeFile(
+        join(fixture.root, fixture.shell.designPath),
+        JSON.stringify(design)
+    );
+    await writeFile(join(fixture.root, logoPath), logo(32769));
+    let before = await snapshotTree(fixture.root, []);
+    let result = dryRun(fixture);
+    assert.equal(result.status, 1, result.stderr + result.stdout);
+    assert.match(result.stderr, /THEME_LOGO_TOO_LARGE/);
+    assert.deepEqual(await snapshotTree(fixture.root, []), before);
+    await writeFile(join(fixture.root, logoPath), logo(32768));
+    before = await snapshotTree(fixture.root, []);
+    result = dryRun(fixture);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.deepEqual(await snapshotTree(fixture.root, []), before);
+    const basePath = join(fixture.root, path, 'base.tokens.json');
+    const tokens = JSON.parse(await readFile(basePath, 'utf8'));
+    tokens.elevation.level1.$value[0].color.alpha = 1;
+    await writeFile(basePath, JSON.stringify(tokens));
+    before = await snapshotTree(fixture.root, []);
+    result = dryRun(fixture);
+    assert.equal(result.status, 1, result.stderr + result.stdout);
+    assert.match(result.stderr, /THEME_SHADOW_OPAQUE/);
+    assert.deepEqual(await snapshotTree(fixture.root, []), before);
+});
+
+test('coques extérieures Angular et React : sources scellées, API de lecture et mêmes couleurs', async (t) => {
+    const fixture = await shellFixture(t);
+    const options = {
+        ...fixture.shell,
+        productRoot: fixture.root,
+        toolsRoot: TOOLS_ROOT,
+        prefix: fixture.plan.manifest.identity.prefix,
+    };
+    const app = fixture.shell.appName;
+    const base = `libs/${app}-socle/src/`;
+    const angular = await renderProductShell(options);
+    const react = await renderProductShell({
+        ...options,
+        profile: 'react-spa',
+    });
+    assert.equal(
+        angular.files[base + 'theme/theme.css'],
+        react.files[base + 'theme/theme.css']
+    );
+    assert.equal(
+        angular.files[base + 'theme/theme.ts'],
+        react.files[base + 'theme/theme.ts']
+    );
+    assert.match(
+        react.files[base + 'index.ts'],
+        /^import '.\/theme\/theme\.css'/
+    );
+    assert.equal(react.files[base + 'theme/theme.css.d.ts'], 'export {};\n');
+    for (const shell of [angular, react]) {
+        assert.doesNotMatch(shell.files[base + 'index.ts'], /setPreference/);
+        assert.match(shell.files[base + 'coque.ts'], /setPreference/);
+        assert.equal(
+            shell.inputs.filter((input) => input.genre === 'theme').length,
+            4
+        );
+    }
+    // Programme TypeScript réel, entrée de référence du socle sur disque ;
+    // le tsconfig de l’interface ne résout pas l’alias de la coque.
+    const sourceRoot = join(fixture.root, 'frontiere-ts');
+    const entry = join(sourceRoot, base + 'index.ts');
+    for (const [path, text] of Object.entries(react.files)) {
+        if (!path.startsWith(base) || !path.endsWith('.ts')) continue;
+        const output = join(sourceRoot, path);
+        await mkdir(dirname(output), { recursive: true });
+        await writeFile(output, text);
+    }
+    const probe = join(sourceRoot, 'probe.ts');
+    await writeFile(
+        probe,
+        `import { setPreference } from '@socle/${app}';\nimport { setPreference as forbidden } from '@socle-coque/${app}';\nvoid [setPreference, forbidden];\n`
+    );
+    const program = ts.createProgram([probe], {
+        noEmit: true,
+        skipLibCheck: true,
+        noUncheckedSideEffectImports: true,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        module: ts.ModuleKind.ESNext,
+        paths: { ['@socle/' + app]: [entry] },
+    });
+    const entryDiagnostics = program.getSemanticDiagnostics(
+        program.getSourceFile(entry)
+    );
+    assert.ok(
+        !entryDiagnostics.some(({ code }) => code === 2882),
+        'TS2882 : ./theme/theme.css'
+    );
+    const diagnostics = program.getSemanticDiagnostics(
+        program.getSourceFile(probe)
+    );
+    const message = (error) =>
+        ts.flattenDiagnosticMessageText(error.messageText, '\n');
+    assert.ok(
+        diagnostics.some(
+            (error) =>
+                error.code === 2305 && message(error).includes('setPreference')
+        ),
+        diagnostics.map(message).join('\n')
+    );
+    assert.ok(
+        diagnostics.some(
+            (error) =>
+                error.code === 2307 &&
+                message(error).includes('@socle-coque/' + app)
+        ),
+        diagnostics.map(message).join('\n')
+    );
+    const project = JSON.parse(angular.files[`apps/${app}/project.json`]);
+    assert.equal(
+        project.targets.build.options.styles[0],
+        base + 'theme/theme.css'
+    );
+    assert.doesNotMatch(
+        angular.files[`apps/${app}/public/manifest.webmanifest`],
+        /background_color|theme_color/
+    );
+    assert.match(
+        angular.files[`apps/${app}/src/index.html`],
+        /name="color-scheme"/
+    );
+    const updated = await renderApplicationForUpdate(
+        { ...options, manifest: fixture.plan.manifest },
+        angular.manifest
+    );
+    for (const render of [angular, updated]) {
+        assert.deepEqual(
+            Object.keys(render.files).filter((path) =>
+                isInterfaceFreePath(app, path)
+            ),
+            [`libs/${app}-interface/src/index.ts`]
+        );
+        assert.ok(
+            Object.keys(render.seeds).every((path) =>
+                isInterfaceFreePath(app, path)
+            )
+        );
+    }
+    assert.match(react.files[`apps/${app}/index.html`], /name="theme-color"/);
+});
+
+test('le mode atelier charge la charte de référence en premier', async (t) => {
+    const fixture = await shellFixture(t);
+    const options = {
+        ...fixture.input,
+        appName: 'reference-shell',
+        prefix: fixture.plan.manifest.identity.prefix,
+        externalWorkspace: false,
+    };
+    const angular = await renderAngularPwaShell(options);
+    const react = await renderReactSpaShell(options);
+    const reference = 'conventions/presentation/reference-theme/theme.css';
+    assert.equal(
+        JSON.parse(angular.files['project.json']).targets.build.options
+            .styles[0],
+        reference
+    );
+    assert.match(
+        react.files['src/main.tsx'].split('\n')[0],
+        new RegExp(reference)
+    );
+    for (const { files } of [angular, react]) {
+        for (const [path, contents] of Object.entries(files)) {
+            if (path.endsWith('theme/color-scheme.ts')) continue;
+            assert.doesNotMatch(contents, /\blocalStorage\b/, path);
+        }
+    }
+});

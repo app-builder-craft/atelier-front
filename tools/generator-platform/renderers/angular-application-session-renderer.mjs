@@ -442,8 +442,8 @@ import type { SessionMenuItem } from './session.types';
     </ul>\`,
     styles: \`ul { list-style: none; padding-inline-start: .75rem; margin: 0; }
         a, summary { display: block; padding: .75rem; overflow-wrap: anywhere; }
-        summary { cursor: pointer; } .active { font-weight: 700; }
-        :focus-visible { outline: 3px solid #005fcc; outline-offset: 2px; }\`,
+        summary { cursor: pointer; } .active { font-weight: var(--socle-font-weight-bold); }
+        :focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }\`,
 })
 export class ApplicationSessionMenu { readonly items = input.required<readonly SessionMenuItem[]>(); }
 `;
@@ -572,19 +572,19 @@ ${imports.menu}
             <main id="app-main" tabindex="-1"><router-outlet /></main>
         </div>\`,
     styles: \`:host { display: block; min-inline-size: 0; }
-        .skip { position: absolute; inset-inline-start: .5rem; inset-block-start: -5rem; z-index: 2; background: white; padding: .75rem; }
+        .skip { position: absolute; inset-inline-start: .5rem; inset-block-start: -5rem; z-index: 2; background: var(--socle-color-surface); padding: .75rem; }
         .skip:focus { inset-block-start: .5rem; }
-        header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: 1rem; border-block-end: 1px solid #ccc; }
+        header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: 1rem; border-block-end: 1px solid var(--socle-color-outline-variant); }
         header span { flex: 1; overflow-wrap: anywhere; }
         button { min-block-size: 44px; padding: .5rem .75rem; }
         .layout { display: grid; grid-template-columns: minmax(0, 1fr); }
-        nav { display: none; padding: .5rem; border-block-end: 1px solid #ccc; overflow-wrap: anywhere; }
+        nav { display: none; padding: .5rem; border-block-end: 1px solid var(--socle-color-outline-variant); overflow-wrap: anywhere; }
         nav.is-open { display: block; }
         main { min-inline-size: 0; padding: clamp(.75rem, 2vw, 2rem); }
-        :focus-visible { outline: 3px solid #005fcc; outline-offset: 3px; }
+        :focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }
         @media (min-width: 48rem) {
             .layout.authenticated { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
-            nav { display: block; border-inline-end: 1px solid #ccc; border-block-end: 0; }
+            nav { display: block; border-inline-end: 1px solid var(--socle-color-outline-variant); border-block-end: 0; }
             #navigation-toggle { display: none; }
         }\`,
 })

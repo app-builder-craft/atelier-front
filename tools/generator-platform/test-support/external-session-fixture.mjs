@@ -8,6 +8,7 @@ import {
 } from './application-session-fixture.mjs';
 import {
     externalDesign,
+    writeExternalTheme,
     hash,
     TOOLS_ROOT,
 } from './external-application-fixture.mjs';
@@ -56,7 +57,8 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             ...design.backend_contracts[0],
             snapshot_uri: paths.contract,
         };
-        externalDesign(design);
+        externalDesign(design, domain);
+        const themePaths = await writeExternalTheme(root, design, domain);
         const files = [
             [paths.source, sourceBytes],
             [paths.brief, briefBytes],
@@ -74,7 +76,7 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             root,
             design,
             designPath: paths.design,
-            inputPaths: files.map(([path]) => path).sort(),
+            inputPaths: [...files.map(([path]) => path), ...themePaths].sort(),
             experienceId: experience.id,
             entryPage: page(experience.entry_page_id),
             landingPage: page(experience.session.landing_page_id),

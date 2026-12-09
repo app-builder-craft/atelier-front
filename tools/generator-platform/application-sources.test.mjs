@@ -186,13 +186,21 @@ test('V4.5 : la fermeture du genre contract lit les chemins DANS le contrat ; un
     // Les lots 3 et 4 n'ajoutent que des entrées de table.
     assert.deepEqual(
         SOURCE_GENRES.map(({ genre }) => genre),
-        ['design', 'contract']
+        ['design', 'contract', 'theme']
     );
 });
 
 test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M3b, P-M3c)', async () => {
     const reads = [];
+    const theme = { resolver_uri: 'theme.resolver.json' };
     const read = async (path) => {
+        if (path !== 'c.json')
+            return readFile(
+                new URL(
+                    './test-support/themes/observatory/' + path,
+                    import.meta.url
+                )
+            );
         reads.push(path);
         return Buffer.from('contrat');
     };
@@ -211,10 +219,17 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
         /INTERNAL_DESIGN_CONTRACT_DIGEST c\.json/
     );
     await assert.rejects(
-        resolveDesignDigests(internal, { mode: 'external', read }),
+        resolveDesignDigests(
+            { ...internal, schema_version: '1.4.0', theme },
+            { mode: 'external', read }
+        ),
         /EXTERNAL_DESIGN_CONTRACT_DIGEST c\.json/
     );
-    const external = { backend_contracts: [{ snapshot_uri: 'c.json' }] };
+    const external = {
+        schema_version: '1.4.0',
+        theme,
+        backend_contracts: [{ snapshot_uri: 'c.json' }],
+    };
     // Sans liaison : octets lus UNE fois, rendus à l'appelant.
     const fromBytes = await resolveDesignDigests(external, {
         mode: 'external',
