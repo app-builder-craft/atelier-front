@@ -88,7 +88,40 @@ function replaceOnce(content, search, replacement, label) {
 
 // Gabarits génériques de l'atelier : aucune application de référence n'est lue.
 // Le scan Tailwind reste borné aux sources de l'application cible (`@source './'`).
-export function angularTailwindSources(repository) {
+function themePath(repository, themeDir, sourceRoot, file) {
+    if (
+        typeof themeDir !== 'string' ||
+        !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(themeDir)
+    )
+        fail('themeDir doit désigner un dossier relatif du workspace');
+    const path = themeDir + '/' + file;
+    readRegular(repository, path);
+    const from = relative(
+        safePath(repository, sourceRoot),
+        safePath(repository, path)
+    )
+        .split(sep)
+        .join('/');
+    return from.startsWith('.') ? from : './' + from;
+}
+
+function themeImport(template, repository, themeDir, sourceRoot) {
+    const path = themePath(
+        repository,
+        themeDir,
+        sourceRoot,
+        'theme.tailwind.css'
+    );
+    const entry = "@import 'tailwindcss' source(none);";
+    return replaceOnce(
+        template,
+        entry,
+        `${entry}\n@import '${path}';`,
+        'import du thème'
+    );
+}
+
+export function angularTailwindSources(repository, themeDir, sourceRoot) {
     const postcss = readRegular(repository, ANGULAR_POSTCSS);
     const css = readRegular(repository, ANGULAR_TEMPLATE);
     if (
@@ -98,12 +131,16 @@ export function angularTailwindSources(repository) {
     ) {
         fail(`${ANGULAR_TEMPLATE}: source Angular bornée absente`);
     }
-    return { postcss, css };
+    return { postcss, css: themeImport(css, repository, themeDir, sourceRoot) };
 }
 
-function scaffoldAngular(repository, app, version) {
+function scaffoldAngular(repository, app, version, themeDir) {
     const appRoot = `apps/${app}`;
-    const sources = angularTailwindSources(repository);
+    const sources = angularTailwindSources(
+        repository,
+        themeDir,
+        appRoot + '/src'
+    );
     writeNew(repository, `${appRoot}/.postcssrc.json`, sources.postcss);
     writeNew(
         repository,
@@ -120,6 +157,11 @@ function scaffoldAngular(repository, app, version) {
     const entry = `${appRoot}/src/tailwind.css`;
     if (styles.includes(entry)) fail(`${entry} est déjà câblé`);
     styles.unshift(entry);
+    const theme = themeDir + '/theme.css';
+    if (!styles.includes(theme)) {
+        themePath(repository, themeDir, appRoot + '/src', 'theme.css');
+        styles.splice(1, 0, theme);
+    }
     replaceRegular(
         repository,
         projectPath,
@@ -132,7 +174,7 @@ function scaffoldAngular(repository, app, version) {
     ];
 }
 
-function scaffoldReact(repository, app, version) {
+function scaffoldReact(repository, app, version, themeDir) {
     const appRoot = `apps/${app}`;
     const template = readRegular(repository, REACT_TEMPLATE);
     if (
@@ -145,7 +187,7 @@ function scaffoldReact(repository, app, version) {
     writeNew(
         repository,
         cssPath,
-        `/* Adaptateur qualifié ${SIGNATURE.name}, tailwindcss@${version}. */\n${template}`
+        `/* Adaptateur qualifié ${SIGNATURE.name}, tailwindcss@${version}. */\n${themeImport(template, repository, themeDir, appRoot + '/src')}`
     );
 
     const mainPath = `${appRoot}/src/main.tsx`;
@@ -153,13 +195,21 @@ function scaffoldReact(repository, app, version) {
     if (main.includes("import './tailwind.css'")) {
         fail(`${mainPath}: Tailwind est déjà importé`);
     }
+    const baseTheme = themePath(
+        repository,
+        themeDir,
+        appRoot + '/src',
+        'theme.css'
+    );
+    const baseImport = `import '${baseTheme}';`;
     replaceRegular(
         repository,
         mainPath,
         replaceOnce(
             main,
             "import './styles.scss';",
-            "import './tailwind.css';\nimport './styles.scss';",
+            (main.includes(baseImport) ? '' : baseImport + '\n') +
+                "import './tailwind.css';\nimport './styles.scss';",
             `${mainPath}: import global SCSS`
         )
     );
@@ -190,14 +240,15 @@ export function scaffoldTailwind({
     app,
     platform,
     tailwindVersion,
+    themeDir,
 }) {
     assertApp(repository, app);
     const version = exactVersion(tailwindVersion);
     if (platform === 'angular') {
-        return scaffoldAngular(repository, app, version);
+        return scaffoldAngular(repository, app, version, themeDir);
     }
     if (platform === 'react') {
-        return scaffoldReact(repository, app, version);
+        return scaffoldReact(repository, app, version, themeDir);
     }
     fail(`plateforme non prise en charge : ${platform}`);
 }

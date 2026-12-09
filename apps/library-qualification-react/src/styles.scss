@@ -1,5 +1,4 @@
 :root {
-    color-scheme: light;
     font-family: system-ui, sans-serif;
 }
 
@@ -8,6 +7,6 @@ body {
 }
 
 :focus-visible {
-    outline: 3px solid #005fcc;
-    outline-offset: 3px;
+    outline: 3px solid var(--socle-color-focus);
+    outline-offset: 2px;
 }

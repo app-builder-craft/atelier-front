@@ -53,6 +53,7 @@ import {
 } from './tooling-fingerprint.mjs';
 import {
     applyQualifiedAdapter,
+    REFERENCE_THEME_DIR,
     qualifiedAdapterDescriptor,
 } from './qualified-adapters.mjs';
 import {
@@ -474,6 +475,7 @@ async function executeLibraryAddition({
         const adapterBefore = governedSnapshot(adapterCandidate.workspace);
         applyQualifiedAdapter({
             workspace: adapterCandidate.workspace,
+            themeDir: REFERENCE_THEME_DIR,
             app,
             platform,
             library,
