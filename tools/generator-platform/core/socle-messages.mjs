@@ -2,6 +2,14 @@ const definition = (description, source) =>
     Object.freeze({ description, source, origin: 'socle' });
 
 export const SOCLE_MESSAGES = Object.freeze({
+    'socle.access.denied.title': definition(
+        'Titre du refus d’accès',
+        'Accès refusé'
+    ),
+    'socle.access.denied.body': definition(
+        'Corps du refus d’accès',
+        'Vous ne disposez pas des droits nécessaires pour consulter cette page.'
+    ),
     'socle.error.read': definition(
         'Erreur de lecture',
         'La lecture ne peut pas être effectuée.'

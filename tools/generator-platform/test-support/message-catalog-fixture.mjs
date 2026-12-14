@@ -38,6 +38,9 @@ export function fullMessageFixture(design, domain) {
         'socle.navigation.skip': 'Skip to content',
         'socle.navigation.open': 'Navigation',
         'socle.navigation.label': 'Main navigation',
+        'socle.access.denied.title': 'Access denied',
+        'socle.access.denied.body':
+            'You do not have permission to view this page.',
         'socle.error.read': 'The request could not be read.',
         'socle.error.session': 'This session could not be used.',
         'app.logout': 'Sign out',

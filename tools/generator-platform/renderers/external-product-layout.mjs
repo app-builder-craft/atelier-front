@@ -383,16 +383,21 @@ export default ts.config(
     // `max-warnings 0` (cible `lint` de chaque projet).
     return `import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
-import baseConfig, { ${names.join(', ')} } from '${base}';
+import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
 export default [
     ...baseConfig,
+    { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
     {
         files: ['**/*.ts', '**/*.tsx'],
         plugins: reactHooks.configs.flat.recommended.plugins,
         rules: reactHooks.configs.flat.recommended.rules,
     },
     { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}
+    {
+        files: ['**/*.tsx'],
+        rules: { 'no-restricted-syntax': ['error', ${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
+    },
 ];
 `;
 }

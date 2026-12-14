@@ -98,6 +98,15 @@ function renderRoutes(pages, entryPage, layout, localized) {
               )
               .join('\n');
     // Lot 2, commit 10 (P-1, V2-P3) : chemin canonique, rang unique.
+    const policies = localized
+        ? pages
+              .filter((page) => page.access.mode !== 'public')
+              .map(
+                  (page) =>
+                      `const ACCESS_${componentName(page)} = ${JSON.stringify(page.access)} as const;`
+              )
+              .join('\n')
+        : '';
     const routes = rankedPages(pages)
         .map((page) => {
             const title = localized
@@ -109,7 +118,7 @@ function renderRoutes(pages, entryPage, layout, localized) {
             const guarded =
                 page.access.mode === 'public'
                     ? element
-                    : `<AppAccessGate policy={${JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
+                    : `<AppAccessGate policy={${localized ? 'ACCESS_' + componentName(page) : JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
             return `            <Route path=${quoted(canonicalPagePath(page.path))} element={${guarded}} />`;
         })
         .join('\n');
@@ -117,6 +126,7 @@ function renderRoutes(pages, entryPage, layout, localized) {
     return `${layout ? "import { lazy, Suspense } from 'react';\n" : ''}import { Navigate, Route, Routes } from 'react-router';
 
 ${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}${guardImport}${imports}
+${policies}
 
 export function AppRoutes() {
     return (
@@ -129,8 +139,9 @@ ${routes}
 `;
 }
 
-function accessPolicy(forms) {
+function accessPolicy(forms, layout, localized) {
     return `import type { ReactNode } from 'react';
+${localized ? `import { m } from '${layout.socle}';\n` : ''}
 
 export interface AppAccessDecisionPort {
     isAuthenticated(): boolean;
@@ -216,8 +227,8 @@ export function AppAccessGate({
 
     return (
         <main tabIndex={-1}>
-            <h1>Accès refusé</h1>
-            <p>Vous ne disposez pas des droits nécessaires pour consulter cette page.</p>
+            <h1>${localized ? "{m['socle.access.denied.title']()}" : 'Accès refusé'}</h1>
+            <p>${localized ? "{m['socle.access.denied.body']()}" : 'Vous ne disposez pas des droits nécessaires pour consulter cette page.'}</p>
         </main>
     );
 }
@@ -596,7 +607,11 @@ export function App() {
             layout,
             Boolean(boundApplicationTexts(design))
         ),
-        'src/app/access-policy.tsx': accessPolicy(forms),
+        'src/app/access-policy.tsx': accessPolicy(
+            forms,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/app/access-policy.spec.ts': accessPolicySpec(),
         'src/styles.scss': 'body { margin: 0; }\n',
     };
