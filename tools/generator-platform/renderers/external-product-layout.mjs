@@ -1,5 +1,9 @@
+import { adaptReactLocales } from './react-locale-build.mjs';
 import { angularExternalI18n } from './angular-external-i18n.mjs';
-import { angularExternalDelivery } from './angular-external-delivery.mjs';
+import {
+    angularExternalDelivery,
+    localizeRelay,
+} from './angular-external-delivery.mjs';
 import { angularTextLintGroups } from './text-lint-rules.mjs';
 import { adaptAngularExternalTexts } from './angular-external-texts.mjs';
 import {
@@ -496,6 +500,9 @@ export function layoutExternalProduct({
         [SOCLE_COQUE_ENTRY]: socleCoque(profile, session, revocation),
     };
     Object.assign(socleSources, externalProductTexts(profile, texts));
+    if (texts && profile === 'react-spa')
+        socleSources[SOCLE_ENTRY] +=
+            "export { m, LOCALE } from './i18n/messages';\n";
     if (theme) {
         Object.assign(socleSources, themeZone(profile, theme));
         const css =
@@ -651,6 +658,13 @@ export async function externalShellProduct({
         adaptAngularExternalTexts(coque, project, texts, pages);
         angularExternalI18n(project, appName, texts.catalog);
         angularExternalDelivery(coque, texts.catalog, prefix);
+    }
+    if (texts && profile === 'react-spa') {
+        adaptReactLocales(coque, project, appName, texts.catalog);
+        coque['src/main.tsx'] =
+            `import { LOCALE } from '${socleAlias(appName)}';\n` +
+            coque['src/main.tsx'];
+        localizeRelay(coque, texts.catalog, prefix);
     }
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);

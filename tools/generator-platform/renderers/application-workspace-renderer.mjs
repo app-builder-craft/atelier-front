@@ -478,6 +478,8 @@ export default [
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n',
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/document-title.mjs`]:
             documentTitleSupport(),
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/document-title.d.mts`]:
+            'export function insertDocumentTitle(html: string, titles: Record<string, string>, locale: string): string;\n',
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`]:
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:

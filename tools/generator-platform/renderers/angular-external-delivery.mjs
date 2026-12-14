@@ -20,6 +20,10 @@ export function angularExternalDelivery(files, catalog, prefix) {
             .replaceAll("'/manifest.webmanifest'", "'./manifest.webmanifest'")
             .replaceAll("'/icon.svg'", "'./icon.svg'")
             .replaceAll("'/'", "'./'");
+    localizeRelay(files, catalog, prefix);
+}
+
+export function localizeRelay(files, catalog, prefix) {
     const languages = [catalog.source_locale, ...catalog.target_locales];
     const snake = productForms(prefix).snake;
     const locations = languages

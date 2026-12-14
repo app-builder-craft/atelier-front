@@ -1,3 +1,4 @@
+import { renderReactMessages } from './react-messages-renderer.mjs';
 import { sha256 } from '../core/generation-manifest.mjs';
 import { parseIcuMessage } from '../core/icu-message.mjs';
 
@@ -89,6 +90,11 @@ export function externalProductTexts(profile, texts) {
                 ),
             });
         }
+    if (profile === 'react-spa')
+        for (const [path, content] of Object.entries(
+            renderReactMessages(catalog)
+        ))
+            files[SOCLE_TEXTS_DIR + '/' + path] = content;
     return files;
 }
 

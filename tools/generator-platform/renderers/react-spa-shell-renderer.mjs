@@ -361,13 +361,13 @@ function addExternalRelay(files, appName, design, experience, prefix) {
 // exporte `Page`, nom que lit la carte des pages (V5.1 règle 6). Étape D,
 // commit 12 : une appli à session rend sa page dans le `main` de la coque ;
 // l'amorce est alors une section (comme l'amorce Angular).
-function placeholderPage(page, layout, session = false) {
+function placeholderPage(page, layout, session = false, localized = false) {
     const element = session ? 'section' : 'main';
-    return `export function ${layout ? 'Page' : componentName(page)}() {
+    return `${localized ? `import { m } from '${layout.socle}';\n` : ''}export function ${layout ? 'Page' : componentName(page)}() {
     return (
         <${element} tabIndex={-1}>
-            <h1>${escapedMarkup(page.title)}</h1>
-            <p>Cette page doit être réalisée depuis son contrat validé.</p>
+            <h1>${localized ? `{m[${JSON.stringify(page.id + '.title')}]()}` : escapedMarkup(page.title)}</h1>
+            <p>${localized ? "{m['socle.page.pending']()}" : 'Cette page doit être réalisée depuis son contrat validé.'}</p>
         </${element}>
     );
 }
@@ -623,7 +623,8 @@ export function App() {
         files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(
             page,
             layout,
-            Boolean(experience.session)
+            Boolean(experience.session),
+            Boolean(boundApplicationTexts(design))
         );
         files[`${SIGNATURE_FILES.pages}/${page.id}.json`] = json(
             pageContract(design, experience, page, designPath, designSha256)
