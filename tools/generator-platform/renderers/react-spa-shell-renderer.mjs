@@ -1,9 +1,32 @@
+import {
+    canonicalPagePath,
+    rankedPages,
+    routeParameters,
+} from '../core/application-page-routes.mjs';
+import { applicationRoutePattern } from '../core/application-route-pattern.mjs';
 import { createHash } from 'node:crypto';
 
+import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { productForms } from '../core/product-identity.mjs';
+// Contrat de page : une donnée NEUTRE, la même pour les deux piles (lot 2,
+// étape D, commit 12 : il porte la configuration de session d'une appli à
+// session, que lit le plan de page).
+import { pageContract } from './angular-pwa-shell-renderer.mjs';
 import { adaptExternalShellFiles } from './application-workspace-renderer.mjs';
+import {
+    coqueSpecifiers,
+    externalShellProduct,
+    hasSpecs,
+    partitionShellFiles,
+} from './external-product-layout.mjs';
+import {
+    RELAY_FILES,
+    renderExternalRelayFiles,
+} from './external-relay-renderer.mjs';
+import { renderReactApplicationSession } from './react-application-session-renderer.mjs';
+import { REACT_SESSION_STYLES } from './react-session-coque.mjs';
 
 function sha256(content) {
     return createHash('sha256').update(content).digest('hex');
@@ -24,32 +47,66 @@ function escapedMarkup(value) {
     ).join('');
 }
 
+const VITE_PLUGINS = '    plugins: [react(), nxReadySignal()],';
+
+// Section `test` de la configuration Vite de la coque. Lot 2, étape D,
+// commit 12 : la cible `test` d'un projet React n'est inférée par
+// `@nx/vitest` que si cette section existe ; règle L-5, la coque ne la garde
+// que si elle garde une spec (une coque à session n'en a plus : sa garde est
+// au socle).
+const viteTestSection = (root, appName) => `    test: {
+        name: ${quoted(appName)},
+        watch: false,
+        globals: true,
+        environment: 'jsdom',
+        include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+        reporters: ['default'],
+        coverage: {
+            reportsDirectory: '../../coverage/${root}',
+            provider: 'v8' as const,
+        },
+    },
+`;
+
 function componentName(page) {
     return `Page${page.id.replace(/[^a-zA-Z0-9]/g, '')}`;
 }
 
-function renderRoutes(pages, entryPage) {
+// Lot 2 (V5.1 règle 6), mode extérieur : chaque page est chargée
+// paresseusement par la carte des pages de l'interface (`layout.pages`) ;
+// le mode interne garde ses imports statiques.
+function renderRoutes(pages, entryPage, layout) {
     const guardImport = pages.some((page) => page.access.mode !== 'public')
         ? "import { AppAccessGate } from './access-policy';\n"
         : '';
-    const imports = pages
-        .map(
-            (page) =>
-                `import { ${componentName(page)} } from './pages/${page.id}/page';`
-        )
-        .join('\n');
-    const routes = pages
+    const imports = layout
+        ? pages
+              .map(
+                  (page) =>
+                      `const ${componentName(page)} = lazy(() =>\n    import('${layout.pages}').then((module) => module.pages.${page.id}()).then((Page) => ({ default: Page }))\n);`
+              )
+              .join('\n')
+        : pages
+              .map(
+                  (page) =>
+                      `import { ${componentName(page)} } from './pages/${page.id}/page';`
+              )
+              .join('\n');
+    // Lot 2, commit 10 (P-1, V2-P3) : chemin canonique, rang unique.
+    const routes = rankedPages(pages)
         .map((page) => {
-            const element = `<${componentName(page)} />`;
+            const element = layout
+                ? `<Suspense fallback={null}><${componentName(page)} /></Suspense>`
+                : `<${componentName(page)} />`;
             const guarded =
                 page.access.mode === 'public'
                     ? element
                     : `<AppAccessGate policy={${JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
-            return `            <Route path=${quoted(page.path)} element={${guarded}} />`;
+            return `            <Route path=${quoted(canonicalPagePath(page.path))} element={${guarded}} />`;
         })
         .join('\n');
 
-    return `import { Navigate, Route, Routes } from 'react-router';
+    return `${layout ? "import { lazy, Suspense } from 'react';\n" : ''}import { Navigate, Route, Routes } from 'react-router';
 
 ${guardImport}${imports}
 
@@ -237,34 +294,76 @@ describe('createBrowserAccessDecision', () => {
 `;
 }
 
-function pageContract(design, experience, page, designPath, designSha256) {
-    return {
-        schema_version: '1.0.0',
-        kind: 'page-realization-contract',
-        design_ref: { path: designPath, sha256: designSha256 },
-        design: {
-            id: design.design.id,
-            title: design.design.title,
-            version: design.design.version,
-        },
-        experience: {
-            id: experience.id,
-            channel: experience.channel,
-            offline_policy: experience.offline_policy,
-            audience_ids: experience.audience_ids,
-        },
-        backend_contracts: design.backend_contracts,
-        page,
-    };
+// Relais de même origine (lot 2, étape D, commit 13) : fichiers possédés de
+// la coque (gabarit nginx, en-têtes, validation des amonts, README), liaisons
+// de même origine du socle (`relay-endpoints.ts`), que le point d'entrée de
+// la coque passe à `createSocle`, et proxy du serveur de développement de
+// Vite, lu au SERVICE seulement (ni construction, ni aperçu, ni inférence des
+// cibles par Nx, qui résout la configuration en `build`).
+const VITE_EXPORT = 'export default defineConfig(() => ({';
+const VITE_SERVER = `    server: {
+        port: 4200,
+        host: '127.0.0.1',
+    },`;
+const SOCLE_IMPORT = 'import { createSocle, SocleProvider } from ';
+const SOCLE_CREATION =
+    /const socle = createSocle\(\{ storageKey: ("[^"]*") \}\);/;
+function addExternalRelay(files, appName, design, experience, prefix) {
+    const relay = renderExternalRelayFiles({
+        appName,
+        config: sessionRenderConfiguration(design, experience),
+        prefix,
+        profile: 'react-spa',
+    });
+    Object.assign(files, relay.files);
+    for (const anchor of [VITE_EXPORT, VITE_SERVER])
+        if (files['vite.config.mts'].split(anchor).length !== 2)
+            throw new Error(
+                'application shell: vite.config is not the shell config'
+            );
+    const main = files['src/main.tsx'];
+    if (
+        main.split(SOCLE_IMPORT).length !== 2 ||
+        (main.match(new RegExp(SOCLE_CREATION.source, 'g')) ?? []).length !== 1
+    )
+        throw new Error('application shell: main.tsx is not the session entry');
+    files['src/main.tsx'] = main
+        .replace(
+            SOCLE_IMPORT,
+            'import { createSocle, relayEndpoints, SocleProvider } from '
+        )
+        .replace(
+            SOCLE_CREATION,
+            'const socle = createSocle({ storageKey: $1, endpoints: relayEndpoints() });'
+        );
+    files['vite.config.mts'] = files['vite.config.mts']
+        .replace(
+            VITE_EXPORT,
+            'export default defineConfig(async ({ command, isPreview }) => ({'
+        )
+        .replace(
+            VITE_SERVER,
+            `    server: {
+        port: 4200,
+        host: '127.0.0.1',
+        // Relais de développement : même table de chemins que nginx.
+        proxy: command === 'serve' && !isPreview ? (await import('./${RELAY_FILES.devProxy}')).default : undefined,
+    },`
+        );
 }
 
-function placeholderPage(page) {
-    return `export function ${componentName(page)}() {
+// Amorce de page. Lot 2, mode extérieur : le module de page de l'interface
+// exporte `Page`, nom que lit la carte des pages (V5.1 règle 6). Étape D,
+// commit 12 : une appli à session rend sa page dans le `main` de la coque ;
+// l'amorce est alors une section (comme l'amorce Angular).
+function placeholderPage(page, layout, session = false) {
+    const element = session ? 'section' : 'main';
+    return `export function ${layout ? 'Page' : componentName(page)}() {
     return (
-        <main tabIndex={-1}>
+        <${element} tabIndex={-1}>
             <h1>${escapedMarkup(page.title)}</h1>
             <p>Cette page doit être réalisée depuis son contrat validé.</p>
-        </main>
+        </${element}>
     );
 }
 `;
@@ -276,10 +375,19 @@ export async function renderReactSpaShell({
     appName,
     designPath,
     designSha256,
+    // Lot 2, commit 3 : liaison des sources de l'appli, rendue au manifeste.
+    sources = [],
     externalWorkspace = false,
     prefix,
+    // Lot 2, étape D, commit 12 : client du socle (`core/application-client.mjs`).
+    client,
 }) {
-    if (design.experiences?.find((entry) => entry.id === experienceId)?.session)
+    // Lot 2, étape D, commit 12 : la session React naît dans le socle séparé,
+    // donc en mode EXTÉRIEUR seulement ; le mode interne la refuse toujours.
+    if (
+        !externalWorkspace &&
+        design.experiences?.find((entry) => entry.id === experienceId)?.session
+    )
         throw new Error('APP_SESSION_REACT_UNSUPPORTED');
     // Formes du préfixe du produit (globale du navigateur).
     const forms = productForms(prefix);
@@ -315,6 +423,9 @@ export async function renderReactSpaShell({
         );
 
     const root = `apps/${appName}`;
+    // Lot 2 : en mode extérieur, la coque charge les pages par l'alias de
+    // l'interface ; le mode interne garde sa disposition à une racine.
+    const layout = externalWorkspace ? coqueSpecifiers(appName) : undefined;
     const escapedTitle = escapedMarkup(design.design.title);
     const files = {
         [SIGNATURE_FILES.libraries]: json({
@@ -353,19 +464,7 @@ export default defineConfig(() => ({
         reportCompressedSize: true,
         commonjsOptions: { transformMixedEsModules: true },
     },
-    test: {
-        name: ${quoted(appName)},
-        watch: false,
-        globals: true,
-        environment: 'jsdom',
-        include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
-        reporters: ['default'],
-        coverage: {
-            reportsDirectory: '../../coverage/${root}',
-            provider: 'v8' as const,
-        },
-    },
-}));
+${viteTestSection(root, appName)}}));
 `,
         'tsconfig.json': json({
             extends: '../../tsconfig.base.json',
@@ -483,7 +582,7 @@ export function App() {
     return <AppRoutes />;
 }
 `,
-        'src/app/app.routes.tsx': renderRoutes(pages, entryPage),
+        'src/app/app.routes.tsx': renderRoutes(pages, entryPage, layout),
         'src/app/access-policy.tsx': accessPolicy(forms),
         'src/app/access-policy.spec.ts': accessPolicySpec(),
         'src/styles.scss': `:root {
@@ -501,17 +600,84 @@ body {
 }
 `,
     };
+    if (experience.session) {
+        // Session gardée dans l'onglet dès la naissance du socle React
+        // (cadrage § 22, V3.7) ; la garde d'accès sans session sort, comme en
+        // Angular. P-A4 : routes selon le motif 1.3.0 si une page en porte.
+        Object.assign(
+            files,
+            await renderReactApplicationSession({
+                design,
+                experience,
+                prefix,
+                appName,
+                layout,
+                routePattern: applicationRoutePattern(
+                    pages.some((page) => routeParameters(page.path).length)
+                        ? 'page13'
+                        : 'page'
+                ).source,
+            })
+        );
+        delete files['src/app/access-policy.tsx'];
+        delete files['src/app/access-policy.spec.ts'];
+        files['src/styles.scss'] += REACT_SESSION_STYLES;
+        // Lot 2, étape D, commit 13 (v1 § 12.5) : relais de même origine
+        // (topologie A), comme la coque Angular à session ; la session React
+        // n'existe qu'en mode extérieur.
+        addExternalRelay(files, appName, design, experience, prefix);
+    }
     for (const page of pages) {
-        files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(page);
+        files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(
+            page,
+            layout,
+            Boolean(experience.session)
+        );
         files[`${SIGNATURE_FILES.pages}/${page.id}.json`] = json(
             pageContract(design, experience, page, designPath, designSha256)
         );
     }
     if (externalWorkspace) {
+        // V3.4 point 7 : la coque résout les deux alias par l'option native de
+        // Vite (le greffon `nxViteTsPaths()` est inerte à la version installée).
+        // Lot 2, étape D, commit 13 : AVANT l'adaptation extérieure, qui
+        // complète la ligne des greffons (politique de sécurité de contenu).
+        if (files['vite.config.mts'].split(VITE_PLUGINS).length !== 2)
+            throw new Error(
+                'application shell: vite.config is not the shell config'
+            );
+        files['vite.config.mts'] = files['vite.config.mts'].replace(
+            VITE_PLUGINS,
+            `${VITE_PLUGINS}\n    resolve: { tsconfigPaths: true },`
+        );
         adaptExternalShellFiles(files, {
             profile: 'react-spa',
             appName,
             prefix,
+        });
+        // L-5 : sans spec dans la coque, pas de section `test`, donc aucune
+        // cible `test` inférée pour elle.
+        if (!hasSpecs(Object.keys(partitionShellFiles(files).coque))) {
+            const section = viteTestSection(root, appName);
+            if (files['vite.config.mts'].split(section).length !== 2)
+                throw new Error(
+                    'application shell: vite.config test section is not unique'
+                );
+            files['vite.config.mts'] = files['vite.config.mts'].replace(
+                section,
+                ''
+            );
+        }
+        return externalShellProduct({
+            profile: 'react-spa',
+            files,
+            appName,
+            pages,
+            experience,
+            designPath,
+            designSha256,
+            sources,
+            client: client?.files,
         });
     }
     const canonicalFiles = await canonicalizeGeneratedFiles(
@@ -538,6 +704,7 @@ body {
         app_name: appName,
         profile: 'react-spa',
         design_ref: { path: designPath, sha256: designSha256 },
+        sources,
         experience_id: experience.id,
         generated_files: artifacts,
         tree_sha256: sha256(

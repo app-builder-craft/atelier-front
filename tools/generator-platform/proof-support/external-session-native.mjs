@@ -1,7 +1,9 @@
 // X0 (lot produit extérieur) : coque Angular avec session créée en extérieur,
 // puis compilée, construite, lintée, testée et ouverte dans le navigateur avec
 // les seuls outils installés dans chaque produit. Données entièrement fictives ;
-// aucune page métier, aucun appel backend, aucune parité React revendiquée.
+// aucune page métier, aucun appel backend. Lot 2, étape D, commit 13 : la
+// coque React à session du même produit est créée aussi, construite par ses
+// contrôles natifs ; la preuve derrière le relais la sert.
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
@@ -14,6 +16,7 @@ import {
     pathExists,
     verifyGeneratedTree,
 } from '../core/external-application-paths.mjs';
+import { coqueRoot } from '../core/socle-names.mjs';
 import { EXTERNAL_WORKSPACE_SIGNATURE as WORKSPACE } from '../renderers/application-workspace-renderer.mjs';
 import {
     hash,
@@ -29,8 +32,10 @@ import {
 import { fileMutation } from './external-application-checks.mjs';
 import {
     confinedNode,
+    nativeLabels,
     record,
     targetArguments,
+    verifyPlanTrees,
 } from './external-application-runtime.mjs';
 
 export async function publishNativeSessionShell(session, root, domain) {
@@ -47,17 +52,38 @@ export async function publishNativeSessionShell(session, root, domain) {
     );
     assert.equal(JSON.parse(preview.stdout).plan_id, plan.plan_id);
     const before = await snapshotTree(root);
-    record(
+    // Lot 2, étape D, commit 12 : la coque React à session (socle React,
+    // session gardée dans l'onglet) est planifiée, même plan en API et en
+    // CLI, sans écriture. Commit 13 : sous son propre nom d'appli, à côté de
+    // la coque Angular, puis créée après elle.
+    const react = {
+        ...sessionShellOptions(input, 'react-spa'),
+        appName: `${options.appName}-react`,
+    };
+    const reactPlan = await planExternalApplicationShell(react);
+    const reactPreview = record(
         session,
-        `X0/${domain}/react-spa-refused`,
+        `X0/${domain}/react-spa-dry-run`,
         runDocumentCli('create-app', [
-            ...createAppArguments(sessionShellOptions(input, 'react-spa')),
+            ...createAppArguments(react),
             '--dry-run',
-        ]),
-        { negative: true, diagnostic: /Création extérieure refusée/ }
+        ])
     );
+    assert.equal(JSON.parse(reactPreview.stdout).plan_id, reactPlan.plan_id);
     assert.deepEqual(await snapshotTree(root), before);
+    await publishWithNativeControls(session, root, domain, options, plan);
+    // Le produit a changé : la coque React est replanifiée, puis créée.
+    const reactCreated = await planExternalApplicationShell(react);
+    await publishWithNativeControls(session, root, domain, react, reactCreated);
+    return { input, plan, react: { plan: reactCreated } };
+}
+
+// Création sous plan relu, avec les seuls exécutables du produit ; C-B2 : lint
+// des trois projets, construction, puis le test du SOCLE.
+async function publishWithNativeControls(session, root, domain, options, plan) {
     const labels = [];
+    const tag =
+        options.profile === 'react-spa' ? `${domain}/react-spa` : domain;
     const run = (command, args, cwd) => {
         assert.equal(command, process.execPath);
         assert.equal(cwd, root);
@@ -68,7 +94,7 @@ export async function publishNativeSessionShell(session, root, domain) {
               : 'native-compiler';
         record(
             session,
-            `X0/${domain}/${label}`,
+            `X0/${tag}/${label}`,
             confinedNode(session, root, args)
         );
         labels.push(label);
@@ -78,26 +104,22 @@ export async function publishNativeSessionShell(session, root, domain) {
         { run }
     );
     assert.equal(result.recovered, false);
-    assert.deepEqual(labels, [
-        'native-compiler',
-        `${plan.app_name}:build:production`,
-        `${plan.app_name}:lint`,
-        `${plan.app_name}:test`,
-        'workspace-contract',
-    ]);
-    await verifyGeneratedTree(plan.outputAbsolute, plan.files);
+    assert.deepEqual(labels, nativeLabels(plan));
+    assert.ok(labels.includes(`${plan.app_name}-socle:test`));
+    assert.ok(!labels.includes(`${plan.app_name}:test`));
+    assert.ok(labels.includes(`${plan.app_name}:build:production`));
+    await verifyPlanTrees(plan);
     assert.doesNotMatch(
         Object.entries(plan.files)
-            .filter(([path]) => path.endsWith('.ts'))
+            .filter(([path]) => /\.tsx?$/.test(path))
             .map(([, content]) => content)
             .join('\n'),
         INTERNAL_MODULE_SPECIFIER
     );
     session.lines.push(
-        `X0/${domain} app=${plan.app_name} plan_id=${plan.plan_id} tree_sha256=${plan.tree_sha256}`
+        `X0/${tag} app=${plan.app_name} plan_id=${plan.plan_id} tree_sha256=${plan.tree_sha256}`
     );
     await session.save();
-    return { input, plan };
 }
 
 function sessionBrowserScript() {
@@ -227,7 +249,7 @@ export async function qualifySessionBrowser(session, shells, browser) {
             await fileMutation(
                 session,
                 product,
-                `${plan.output}/src/app/app.routes.ts`,
+                `${coqueRoot(plan.app_name)}/src/app/app.routes.ts`,
                 (value) =>
                     value.replace(
                         /canActivate:\s*\[applicationSessionGuard\],?/g,
@@ -244,6 +266,6 @@ export async function qualifySessionBrowser(session, shells, browser) {
             await verifyGeneratedTree(proof, files);
             await rm(proof, { recursive: true });
         }
-        await verifyGeneratedTree(plan.outputAbsolute, plan.files);
+        await verifyPlanTrees(plan);
     }
 }

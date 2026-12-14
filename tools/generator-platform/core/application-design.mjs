@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { absentTextError } from './absent-text.mjs';
+import * as pageRoutes from './application-page-routes.mjs';
 import { relative, resolve, sep } from 'node:path';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
@@ -312,6 +313,11 @@ function validateLoad(page, load, index, context, errors) {
             ['empty']
         );
     if (!operation) return;
+    // Lot 2, commit 10 (L-10-4) : liaison à un paramètre de route.
+    if (context.version === '1.3.0')
+        errors.push(
+            ...pageRoutes.routeBindingErrors(page, load, operation, path)
+        );
     const targets = new Set();
     for (const [bindingIndex, binding] of (
         load.parameter_bindings ?? []
@@ -538,9 +544,9 @@ export function validateApplicationDesign(design, schema, backendContracts) {
     ]) {
         errors.push(...duplicateErrors(entries, `$.${name}`));
     }
-    errors.push(
-        ...duplicateErrors(design.pages, '$.pages.path', (page) => page?.path)
-    );
+    // Lot 2, commit 10 (P-1, V2-P3, L-10-1 à L-10-3) : chemins comparés sous
+    // leur forme canonique (le doublon exact en est un cas).
+    errors.push(...pageRoutes.designRouteErrors(design));
     const serialized = JSON.stringify(design);
     for (const pattern of FORBIDDEN_TARGET_TOKENS) {
         if (pattern.test(serialized))
@@ -611,6 +617,7 @@ export function validateApplicationDesign(design, schema, backendContracts) {
         ...validateApplicationSessions(design, schema, backendContracts)
     );
     const context = { contracts: backendContracts, sourceIds, usedSources };
+    context.version = design.schema_version;
     for (const [index, page] of (design.pages ?? []).entries()) {
         errors.push(
             ...duplicateErrors(

@@ -8,8 +8,9 @@ import {
 import { dependentPagesNotice } from './core/external-cli.mjs';
 import { repositoryRoot } from './validate-ir.mjs';
 
-// X2 : mode extérieur, fermé. Plan relu obligatoire ; Angular seulement ; la
-// sortie et les liaisons d'hôte sont fixées par l'application du produit.
+// X2 : mode extérieur, fermé. Plan relu obligatoire ; la pile (Angular, ou
+// React depuis le lot 2, étape D, commit 12), la sortie et les liaisons
+// d'hôte sont fixées par l'application du produit.
 export function parseExternalArguments(arguments_) {
     const options = {};
     const keys = {
@@ -54,7 +55,7 @@ export function parseExternalArguments(arguments_) {
 }
 
 function usage() {
-    return `Usage (produit extérieur, version 2.1, Angular seulement) :\n  bun run generate:action-request --target-root <absolute> --app <app> --definition <product-relative.json> (--dry-run | --apply <plan_id>)\n`;
+    return `Usage (produit extérieur, version 2.1, appli Angular ou React avec session) :\n  bun run generate:action-request --target-root <absolute> --app <app> --definition <product-relative.json> (--dry-run | --apply <plan_id>)\n`;
 }
 
 async function mainExternal(options) {

@@ -80,15 +80,14 @@ d'abord un plan (`--dry-run`), puis publie exactement ce plan.
 L'atelier ne réalise plus l'interface d'une page : le bon de travail et la
 grammaire fermée sont retirés
 ([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
-grammaire héritée »).
-Jusqu'à l'arrivée de l'interface libre et de ses contrôles, la génération
-s'arrête au plan et à la composition de la page.
+grammaire héritée »). Jusqu'à l'arrivée de l'interface libre et de ses
+contrôles, la génération s'arrête au plan et à la composition de la page.
 
 ### 1.7 La vérification
 
 Chaque publication est compilée, construite, lintée et testée par les outils du
-produit. L'IA présente un bloc `PAGE TERMINÉE` et te demande : corriger,
-ajouter un cas, valider et passer à la page suivante, ou arrêter.
+produit. L'IA présente un bloc `PAGE TERMINÉE` et te demande : corriger, ajouter
+un cas, valider et passer à la page suivante, ou arrêter.
 
 ### 1.8 Le déploiement
 
@@ -97,6 +96,13 @@ nginx de même origine, politique de sécurité de contenu), mais les contrôles
 production ne sont pas encore qualifiés par l'atelier. Le déploiement se décide
 et se fait depuis le dépôt du produit. Aucun agent ne déploie, ne publie ni
 n'appelle un backend réel sans ton autorisation explicite.
+
+**La session.** F5 garde l'utilisateur connecté ; fermer l'onglet l'efface du
+navigateur, pas du serveur. Un onglet dupliqué (L1), rouvert (L2), ou l'appli
+ouverte par un autre site dans cet onglet (L3, vu sous Chromium et WebKit) peut
+revenir connecté jusqu'à l'expiration du jeton, vue au premier refus 401. Un
+déploiement qui change la session déconnecte tout le monde
+([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)).
 
 ## 2. Le réflexe `--explain` (et `--help`)
 
@@ -134,8 +140,8 @@ convention sous `descriptions/`).
 1. avec `--dry-run` : elle affiche un plan en JSON, avec un champ `plan_id` (64
    caractères hexadécimaux), et n'écrit rien ;
 2. après relecture, avec `--apply <plan_id>` (`--expect-plan <plan_id>` pour
-   `create-app` et `rename-product-prefix`) : elle publie exactement ce plan, ou
-   refuse si quelque chose a changé depuis.
+   `create-app`, `rename-product-prefix` et `update-app`) : elle publie
+   exactement ce plan, ou refuse si quelque chose a changé depuis.
 
 Une option inconnue, répétée ou manquante est refusée. Aucune option ne force
 une publication.
@@ -245,8 +251,8 @@ bun run generate:action-request --target-root <racine absolue> --app <nom-app> -
 ```
 
 Une lecture affiche des données ; une action envoie un formulaire ou déclenche
-une opération. Ces deux commandes visent une application Angular avec session.
-Le second appel doit afficher un JSON avec `"status": "published"` (ou
+une opération. Ces deux commandes visent une application avec session, Angular
+ou React. Le second appel doit afficher un JSON avec `"status": "published"` (ou
 `"already-published"`).
 
 Si une page utilise déjà cette lecture ou cette action, un avertissement
@@ -281,6 +287,18 @@ bun run rename-product-prefix --target-root <racine absolue> --to <préfixe> --e
 - Le second appel affiche `"status": "renamed"` après compilation, build, lint
   et tests de chaque application, dont l'historique gagne un enregistrement
   `rename-product-prefix` ; aucune publication n'est réécrite.
+
+### 3.9 Après un changement de source : `update-app`
+
+```sh
+bun run update-app --target-root <racine absolue> --dry-run
+bun run update-app --target-root <racine absolue> --expect-plan <plan_id>
+```
+
+Tout le produit, sans `--app`. Le second appel donne `RAPPORT_INTERFACE: VERT`
+ou `ROUGE <couche> <chemin>` : `interface`, l'IA corrige ses pages ; `coque` ou
+`socle`, faute de l'atelier, à rapporter. Seuls `create-app` et `update-app`
+rendent le client ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
 
 ## 4. Reprendre après un échec
 
@@ -319,7 +337,8 @@ application relue.
   `"status": "recovered"`, avec `"direction": "back"` (ancien préfixe) ou
   `"forward"` (renommage déjà confirmé, terminé). S'il répond
   `ambiguous interrupted prefix rename`, rien n'a été déplacé : fais rétablir le
-  fichier changé, puis relance.
+  fichier changé, puis relance. Une mise à jour interrompue bloque de même ; sa
+  reprise : `bun run recover:application-update --target-root <racine absolue>`.
 - `add-library` : avant sa publication, le dépôt est inchangé ; après, son
   commit est complet. Il n'existe pas d'état à moitié publié.
 
@@ -362,6 +381,10 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `PRODUCT_PREFIX_SEALED: change it with rename-product-prefix`                                                                                                                                                                                             | Le préfixe est scellé dans l'espace ; la commande ou la conception en déclare un autre                                      | Retirer l'autre préfixe ; pour le changer, passer par `rename-product-prefix` (§ 3.8)                                                  |
 | `--to refused: …`, `rename without change` ou `reviewed rename plan is stale`                                                                                                                                                                             | Préfixe invalide, réservé ou inchangé ; ou le produit a changé depuis le `--dry-run`                                        | Corriger `--to` (règle de `--prefix`, § 3.1) ou refaire le `--dry-run`                                                                 |
 | `interrupted prefix rename pending; …` ou `ambiguous interrupted prefix rename: …`                                                                                                                                                                        | Un renommage du préfixe a été interrompu                                                                                    | `recover:product-prefix` (§ 4)                                                                                                         |
+| `APP_SOURCES_STALE <app> <genre> <chemin> ; lancer update-app --target-root <racine> --dry-run` (ou `SOURCES_A_LIER: …`)                                                                                                                                  | Une source liée a changé (contrat, conception) ; refuse aussi `create-app` d'une autre appli                                | `update-app` (§ 3.9), puis relancer la commande                                                                                        |
+| `UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`                                                                                                                                                                                                              | L'atelier a changé un fichier d'espace depuis la création du produit                                                        | Le produit ne suit pas ; voir [atelier.md](./atelier.md), § 4.7                                                                        |
+| `UPDATE_GENERATOR_BROKEN <couche> <fichier> (app <app>)` ou `RAPPORT_INTERFACE: ROUGE coque …` (ou `socle`)                                                                                                                                               | Faute du générateur ; rien n'est adopté                                                                                     | Signaler à l'atelier, sans rien toucher                                                                                                |
+| `interrupted application update pending; …` ou `ambiguous interrupted application update: …`                                                                                                                                                              | Une mise à jour a été interrompue                                                                                           | `recover:application-update` (§ 4)                                                                                                     |
 | `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition (§ 3.7)                                                                                |
 | `PRODUCT_PREFIX_IN_PUBLICATION: …` ou `PRODUCT_PREFIX_REMAINS: …`                                                                                                                                                                                         | Une autre publication porte une forme du préfixe                                                                            | Republier ce fichier sans forme du préfixe                                                                                             |
 | `dépôt entièrement propre requis`, `… piste verified compatible`, `… a changé depuis la qualification`                                                                                                                                                    | Préconditions d'`add-library`                                                                                               | Voir le dépannage de [atelier.md](./atelier.md), § 8                                                                                   |

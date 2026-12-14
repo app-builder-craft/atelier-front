@@ -250,6 +250,7 @@ const PRODUCTION_SITES = Object.freeze([
 ]);
 const TEST_FILES = Object.freeze([
     'tools/generator-platform/list-query-collection.test.mjs',
+    'tools/generator-platform/list-query-file.test.mjs',
     'tools/generator-platform/list-query-v2-compiler.test.mjs',
 ]);
 

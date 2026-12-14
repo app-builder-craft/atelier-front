@@ -310,11 +310,6 @@ test('C3b : refus nommés de ce que l’atelier ne sait pas synthétiser', () =>
             /field item\.code has constraint pattern/,
         ],
         [
-            'json',
-            field('raw', { kind: 'primitive', name: 'json' }),
-            /field item\.raw has type json without a canonical form/,
-        ],
-        [
             'binary',
             field('blob', { kind: 'primitive', name: 'binary' }),
             /field item\.blob has type binary without a canonical form/,
@@ -359,6 +354,18 @@ test('C3b : refus nommés de ce que l’atelier ne sait pas synthétiser', () =>
             ),
             label
         );
+});
+
+// Lot 2, commit 8 (« tous les primitifs lus ») : un champ `json` se
+// synthétise à la valeur canonique 0, de type `unknown`.
+test('C3b : un champ json se synthétise (lot 2, commit 8)', () => {
+    const synthesized = synthesizeObject(
+        'item',
+        model('item', [field('raw', { kind: 'primitive', name: 'json' })]),
+        () => undefined
+    );
+    assert.deepEqual(synthesized.value, { raw: 0 });
+    assert.equal(synthesized.type, '{ readonly "raw": unknown; }');
 });
 
 test('C3b : la spec générée se type en mode strict ; une fixture incomplète ne se type pas', async () => {

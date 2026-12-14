@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
-export const CI_WORKFLOW = 'ci.yml';
+import {
+    CI_WORKFLOW,
+    VERSIONED_ACTIONS as WORKFLOW_SHAPE_ACTIONS,
+    ciActionVersions,
+} from './runtime-version-workflow.mjs';
 export const VERSIONED_ACTIONS = [
-    'actions/checkout',
-    'actions/setup-node',
+    ...WORKFLOW_SHAPE_ACTIONS,
     'actions/upload-artifact',
     'actions/download-artifact',
     'oven-sh/setup-bun',
@@ -18,24 +21,6 @@ function actionUses(workflow) {
     );
 }
 
-export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
-    const versions = {};
-    const errors = [];
-    const uses = actionUses(ci);
-    for (const action of actions) {
-        const found = [
-            ...new Set(uses.filter((ref) => ref.startsWith(action + '@'))),
-        ].sort();
-        if (found.length === 1 && found[0].length > action.length + 1)
-            versions[action] = found[0];
-        else
-            errors.push(
-                `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${JSON.stringify(found)}`
-            );
-    }
-    return { versions, errors };
-}
-
 export function readCiActionVersions(consumer) {
     const ci = parse(
         readFileSync(
@@ -43,11 +28,15 @@ export function readCiActionVersions(consumer) {
             'utf8'
         )
     );
-    return ciActionVersions(ci, consumer);
+    return ciActionVersions(ci, consumer, VERSIONED_ACTIONS);
 }
 
 function workflowActionVersionErrors(entries, ci) {
-    const { versions, errors } = ciActionVersions(ci, 'des workflows');
+    const { versions, errors } = ciActionVersions(
+        ci,
+        'des workflows',
+        VERSIONED_ACTIONS
+    );
     for (const { file, workflow } of entries) {
         for (const uses of new Set(actionUses(workflow))) {
             const action = uses.split('@')[0];

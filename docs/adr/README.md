@@ -5,6 +5,14 @@ reviennent pas. Une ADR vit à côté du code qu'elle explique et se relit avec
 lui, dans la même PR. Les numéros partent de 0104 et sont attribués au commit,
 dans l'ordre des fusions ; une conception cite une ADR par son titre.
 
-| N°   | Titre                                                                        | Statut   |
-| ---- | ---------------------------------------------------------------------------- | -------- |
-| 0104 | [Retrait de la grammaire héritée](./0104-retrait-de-la-grammaire-heritee.md) | acceptée |
+| N°   | Titre                                                                                      | Statut   |
+| ---- | ------------------------------------------------------------------------------------------ | -------- |
+| 0104 | [Retrait de la grammaire héritée](./0104-retrait-de-la-grammaire-heritee.md)               | acceptée |
+| 0105 | [Socle séparé et frontières natives](./0105-socle-separe-et-frontieres-natives.md)         | acceptée |
+| 0106 | [Session gardée dans l'onglet](./0106-session-gardee-dans-l-onglet.md)                     | acceptée |
+| 0107 | [Évolution d'une appli sous plan](./0107-evolution-d-une-appli-sous-plan.md)               | acceptée |
+| 0108 | [Jeton Bearer et chemins à paramètres](./0108-jeton-bearer-et-chemins-a-parametres.md)     | acceptée |
+| 0109 | [Fichiers en envoi et en téléchargement](./0109-fichiers-en-envoi-et-en-telechargement.md) | acceptée |
+| 0110 | [Pages paramétrées](./0110-pages-parametrees.md)                                           | acceptée |
+| 0111 | [Client sur tout le contrat, zone du socle](./0111-client-sur-tout-le-contrat.md)          | acceptée |
+| 0112 | [Socle React](./0112-socle-react.md)                                                       | acceptée |

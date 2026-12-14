@@ -209,6 +209,8 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
     for (const file of [
         'check-workflow-privileges.mjs',
         'ci-action-versions.mjs',
+        'macos-runner-rerun-workflow.mjs',
+        'macos-runner-rerun.mjs',
         'nginx-followup-policy.mjs',
         'nginx-relay-constants.mjs',
         'audit-exceptions.mjs',

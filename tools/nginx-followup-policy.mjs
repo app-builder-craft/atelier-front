@@ -22,41 +22,48 @@
 // La 3e étape de chaque job est la vérification du runtime que
 // runtime-version-workflow.mjs impose après tout `setup-node` : elle est
 // comparée à runtimeAssertion('node'), sa source unique. Les versions de
-// `actions/checkout` et `actions/setup-node` sont lues dans ci.yml (une seule
-// version par action), source unique : une montée de Dependabot, qui touche
-// tous les workflows à la fois, reste verte.
+// `actions/checkout` et `actions/setup-node` sont lues dans ci.yml par
+// ciActionVersions (runtime-version-workflow.mjs, une seule version par
+// action), source unique : une montée de Dependabot, qui touche tous les
+// workflows à la fois, reste verte.
 //
-// Le texte YAML est lu document par document : un second document, une erreur
-// (clé en double comprise), un avertissement (étiquette YAML inconnue) ou une
+// Le texte YAML est lu document par document (workflowSource,
+// check-workflow-privileges.mjs) : un second document, une erreur (clé en
+// double comprise), un avertissement (étiquette YAML inconnue) ou une
 // directive `%YAML` sont refusés par un message nommé, jamais par une
 // exception.
 //
 // check-workflow-privileges.mjs ne charge ce module que dans sa CLI (import
 // dynamique) : les copies d'outils des tests de nx-migration-plan n'en
 // dépendent pas.
-import { parse as parseYaml, parseAllDocuments } from 'yaml';
+import { parse as parseYaml } from 'yaml';
 
-import { ciActionVersions as versionsFromCi } from './ci-action-versions.mjs';
-import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
+import {
+    NGINX_FRESHNESS_WORKFLOW,
+    workflowSource,
+} from './check-workflow-privileges.mjs';
 import { NGINX_FRESHNESS_CRON } from './nginx-relay-constants.mjs';
-import { runtimeAssertion } from './runtime-version-workflow.mjs';
+import {
+    CI_WORKFLOW,
+    ciActionVersions as versionsFromCi,
+    runtimeAssertion,
+} from './runtime-version-workflow.mjs';
 
 export const NGINX_FOLLOWUP_CONDITION =
     "github.ref == 'refs/heads/main' && !cancelled()";
 export const NGINX_FOLLOWUP_RUN = 'node tools/nginx-digest-followup.mjs';
 export const NGINX_CHECK_RUN =
     'node tools/generator-platform/check-nginx-digest.mjs';
-export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
-const CI_WORKFLOW = 'ci.yml';
 const TOKEN = '${{ github.token }}';
 
 const isMapping = (value) =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 const show = (value) => JSON.stringify(value) ?? 'rien';
 
-export function ciActionVersions(ci) {
-    return versionsFromCi(ci, 'du workflow nginx', VERSIONED_ACTIONS);
-}
+// Version de chaque action dans ci.yml : `{ 'actions/checkout':
+// 'actions/checkout@v7', … }`, ou une erreur si ci.yml en emploie plusieurs
+// (ou aucune).
+export const ciActionVersions = (ci) => versionsFromCi(ci, 'du workflow nginx');
 
 // Forme exacte du workflow, construite depuis les sources uniques.
 export function nginxWorkflowShape(versions) {
@@ -182,30 +189,6 @@ export function nginxFollowupErrors(workflow, versions) {
     );
 }
 
-// Lecture fermée du texte YAML : un seul document, sans erreur, sans
-// avertissement, sans directive `%YAML`. Rend `{ workflow }` ou `{ errors }`.
-export function nginxWorkflowSource(text) {
-    const documents = parseAllDocuments(String(text));
-    if (!Array.isArray(documents) || documents.length !== 1)
-        return {
-            errors: [
-                `un seul document YAML attendu, trouvé ${documents?.length ?? 0}`,
-            ],
-        };
-    const [document] = documents;
-    const errors = [
-        ...document.errors.map((error) => `YAML invalide (${error.code})`),
-        ...document.warnings.map(
-            (warning) => `avertissement YAML refusé (${warning.code})`
-        ),
-    ];
-    if (document.directives?.yaml?.explicit)
-        errors.push(
-            'directive %YAML refusée : la version de YAML est celle de GitHub'
-        );
-    return errors.length ? { errors } : { workflow: document.toJS() };
-}
-
 // Point d'entrée de la CLI check-workflow-privileges : `workflows` est la
 // liste { file, content } qu'elle a lue (dont ci.yml, source des versions).
 export function nginxFollowupContentErrors(workflows) {
@@ -214,7 +197,7 @@ export function nginxFollowupContentErrors(workflows) {
         ({ file }) => file === NGINX_FRESHNESS_WORKFLOW
     );
     if (!entry) return [prefix('workflow absent')];
-    const source = nginxWorkflowSource(entry.content);
+    const source = workflowSource(entry.content);
     if (source.errors) return source.errors.map(prefix);
     const ci = workflows.find(({ file }) => file === CI_WORKFLOW);
     let ciWorkflow;

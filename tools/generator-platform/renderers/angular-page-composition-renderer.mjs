@@ -1,10 +1,16 @@
 import {
+    EXTERNAL_IMPORTS,
     requiredPermissions,
     sessionEffects,
 } from './page-composition-guards.mjs';
 import { camelCase, pascalCase } from './shared.mjs';
 import { ANGULAR_SESSION_PAGE_CAPABILITIES } from './page-composition-renderer-shared.mjs';
 import { externalQueryMember } from './angular-page-composition-query-members.mjs';
+import {
+    jsonReads,
+    renderRouteReads,
+    routeImportAllowances,
+} from './angular-page-composition-route.mjs';
 import { renderCompositionQuerySpec } from './angular-page-composition-query-spec.mjs';
 import {
     ABSENT_TEXT_ROOT,
@@ -302,29 +308,6 @@ ${commandProperties}
 // (G-A2) ; tout signal est un `computed` (G-A3) ; les imports sont fermés
 // (G-A4) ; la seule navigation prend la destination rendue par la session
 // (G-A6). Le profil interne ne passe jamais ici.
-const EXTERNAL_IMPORTS = Object.freeze({
-    '@angular/core': [
-        'DestroyRef',
-        'InjectionToken',
-        'Service',
-        'computed',
-        'effect',
-        'inject',
-        'signal',
-        'type Signal',
-    ],
-    '@angular/router': ['Router'],
-    rxjs: [
-        'catchError',
-        'defer',
-        'map',
-        // X5 C4 : `of` termine une commande froide de lecture.
-        'of',
-        'tap',
-        'throwError',
-        'type Observable',
-    ],
-});
 const CONNECTIVITY_TOKEN = 'ApplicationConnectivity';
 const NAVIGATION =
     'void this.router.navigateByUrl(destination, { replaceUrl: true });';
@@ -344,6 +327,8 @@ function assertExternalImports(source, descriptors, hostBindings) {
         hostBindings.connectivity.module,
         new Set([CONNECTIVITY_TOKEN])
     );
+    for (const [module, names] of routeImportAllowances(descriptors))
+        allowedModules.set(module, names);
     for (const { facadeName, facadeAlias, node, module } of descriptors)
         allowedModules.set(
             `${module}/${node.primitive_ref.operation_id}.facade`,
@@ -588,11 +573,13 @@ export class PageActionPermissionDeniedError extends Error {
     // X5 C4 (décision du pilote) : un nœud de lecture \`page-enter\` est lu une
     // fois à la construction de la composition, par sa façade (G3 : adresse
     // résolue dans le defer de la source). \`load\` et \`reload\` restent froids.
-    // L'entrée vient des liaisons du plan ; une liaison n'est pas encore
-    // supportée en extérieur (aucune valeur n'est inventée).
+    // Lot 2, commit 10 (L-10-4) : une lecture liée aux paramètres de route
+    // est lue à chaque valeur de route admise ; aucune autre liaison.
+    const route = renderRouteReads(queries);
     const initialReads = queries
         .filter(({ node }) => node.trigger === 'page-enter')
         .map(({ node, propertyName, queryInput }) => {
+            if (route.start.has(node.id)) return route.start.get(node.id).code;
             if (node.input_bindings.length > 0)
                 fail(
                     `${node.id} initial read with input bindings is not supported in the external composition`
@@ -600,8 +587,12 @@ export class PageActionPermissionDeniedError extends Error {
             return `\n        this.${propertyName}Facade.load(${queryInput ? '{}' : ''});`;
         })
         .join('');
-    const source = `import { ${coreImports.join(', ')} } from '@angular/core';
-${effects.size ? "import { Router } from '@angular/router';\n" : ''}import { ${hostBindings.session.token} } from '${hostBindings.session.module}';
+    const routerNames = [
+        ...(route.active ? ['ActivatedRoute'] : []),
+        ...(effects.size ? ['Router'] : []),
+    ];
+    const source = `import { ${[...coreImports, ...(route.active && !effects.size ? ['signal'] : [])].join(', ')} } from '@angular/core';
+${route.imports}${routerNames.length ? `import { ${routerNames.join(', ')} } from '@angular/router';\n` : ''}import { ${hostBindings.session.token} } from '${hostBindings.session.module}';
 import { ${CONNECTIVITY_TOKEN} } from '${hostBindings.connectivity.module}';
 import { ${rxjsImports.join(', ')} } from 'rxjs';
 ${descriptors
@@ -610,12 +601,12 @@ ${descriptors
             `import { ${facadeName} as ${facadeAlias} } from '${module}/${node.primitive_ref.operation_id}.facade';`
     )
     .join('\n')}
-${permissionContract}
+${permissionContract}${route.helpers}
 @Service({ autoProvided: false })
 export class PageComposition {
 ${hasAuthorization ? '    private readonly permissionPort = inject(PAGE_ACTION_PERMISSION_PORT);\n' : ''}    private readonly connectivity = inject(${CONNECTIVITY_TOKEN});
     private readonly session = inject(${hostBindings.session.token});
-${effects.size ? '    private readonly router = inject(Router);\n' : ''}${facades}
+${effects.size ? '    private readonly router = inject(Router);\n' : ''}${route.members}${facades}
 ${sessionErrors}${sessionErrors ? '\n' : ''}${authorization}
 
     constructor() {
@@ -743,7 +734,8 @@ export function renderAngularPageComposition(
         );
         files['src/page-composition.ts'] = external.source;
         files['src/page-composition.api.ts'] = renderCompositionApiAssertion(
-            external.api
+            external.api,
+            jsonReads(descriptors)
         );
         bindings['src/page-composition.api.ts'] = 'execution-controller';
         const effects = new Set(

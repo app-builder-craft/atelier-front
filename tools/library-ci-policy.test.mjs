@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
 
-import { ciActionVersions } from './ci-action-versions.mjs';
+import { readCiActionVersions } from './ci-action-versions.mjs';
 import { classifyLibraryCiImpact } from './library-ci-impact.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -179,8 +179,7 @@ describe('politique CI bibliothèque proportionnelle', () => {
 
     it('conserve les trois contextes requis tout en bornant les preuves profondes', () => {
         const ci = workflow('ci.yml');
-        const { versions, errors } = ciActionVersions(
-            ci,
+        const { versions, errors } = readCiActionVersions(
             'des preuves bibliothèque'
         );
         assert.deepEqual(errors, []);
@@ -227,8 +226,7 @@ describe('politique CI bibliothèque proportionnelle', () => {
     });
 
     it('garde une passe nightly profonde, manuelle et non conditionnelle', () => {
-        const { versions, errors } = ciActionVersions(
-            workflow('ci.yml'),
+        const { versions, errors } = readCiActionVersions(
             'de la passe nightly'
         );
         assert.deepEqual(errors, []);

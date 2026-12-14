@@ -15,6 +15,7 @@
 
 import { isPrototypeName } from './prototype-names.mjs';
 import { canonicalOperationPath } from './application-design-session.mjs';
+import { externalReadTypeError } from './list-query-entity.mjs';
 
 // X5 C5 (B-C5-1) : états d'une lecture extérieure, SOURCE UNIQUE du type
 // d'état de la façade.
@@ -96,21 +97,21 @@ export function externalQueryErrors(query, path) {
     if (execution) errors.push(`${path}.controller.execution: ${execution}`);
     const name = externalReadFieldError(query.read_model);
     if (name) errors.push(`${path}.read_model: ${name}`);
-    // X5 C5 (O-C5-1) : un chemin à gabarit ne peut pas être interdit comme
-    // littéral exact (la page pourrait le recomposer) : fermé en extérieur tant
-    // qu'aucun cas réel ne l'exige.
-    if (
-        (query.transport?.parameters ?? []).some((entry) => entry.in === 'path')
-    )
+    // Lot 2, commit 8 (v1 § 4.4 point 3) : O-C5-1 LEVÉ, un paramètre de
+    // chemin est admis ; X5 C5b (O-C5a-2) GARDÉ et étendu : le gabarit suit
+    // la grammaire de segments, un `{nom}` n'y est admis que s'il est lié
+    // par un paramètre de chemin du modèle (`canonicalOperationPath`, a′ de
+    // T-C2 : déclaré, une fois, jamais en premier segment).
+    const declared = (query.transport?.parameters ?? [])
+        .filter((entry) => entry.in === 'path')
+        .map((entry) => entry.name);
+    if (!canonicalOperationPath(query.transport?.path, declared))
         errors.push(
-            `${path}.transport: LIST_QUERY_EXTERNAL_PATH_PARAMETER: an external read cannot take a path parameter yet`
+            `${path}.transport.path: LIST_QUERY_EXTERNAL_PATH_NOT_CANONICAL: an external read path is literal segments [A-Za-z0-9_.-]+ and declared {name} segments, without . or ..`
         );
-    // X5 C5b (O-C5a-2) : un chemin écrit en gabarit (`{x}`) SANS paramètre
-    // déclaré échapperait à la règle ci-dessus. Le chemin d'une lecture
-    // extérieure suit la grammaire de segments existante.
-    else if (!canonicalOperationPath(query.transport?.path))
-        errors.push(
-            `${path}.transport.path: LIST_QUERY_EXTERNAL_PATH_NOT_CANONICAL: an external read path is literal segments [A-Za-z0-9_.-]+, without . or ..`
-        );
+    for (const field of query.wire_model?.fields ?? []) {
+        const error = externalReadTypeError(field);
+        if (error) errors.push(`${path}.wire_model: ${error}`);
+    }
     return errors;
 }

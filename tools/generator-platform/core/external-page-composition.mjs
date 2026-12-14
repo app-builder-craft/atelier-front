@@ -1,9 +1,10 @@
-// X3 : `generate:page-composition --target-root`. La composition Angular d'une
-// page est rendue depuis son plan publié, recompilé à l'identique depuis l'état
-// courant de l'application. Elle consomme les commandes publiées par
-// `generate:action-request` au lieu d'en rendre une copie, et elle est publiée
-// dans le registre scellé (ADR-0103). Le typage est fait par le compilateur du
-// produit.
+// X3 : `generate:page-composition --target-root`. La composition d'une page
+// est rendue depuis son plan publié, recompilé à l'identique depuis l'état
+// courant de l'application, par la pile de l'appli (lot 2, étape D, commit
+// 12 : Angular ou React, deux renderers frères, le même plan en entrée). Elle
+// consomme les commandes publiées par `generate:action-request` au lieu d'en
+// rendre une copie, et elle est publiée dans le registre scellé (ADR-0103). Le
+// typage est fait par le compilateur du produit.
 import { posix } from 'node:path';
 
 import {
@@ -12,22 +13,28 @@ import {
 } from '../page-composition-targets.mjs';
 import { renderAngularActionRequestV2 } from '../renderers/angular-action-request-v2-renderer.mjs';
 import { renderAngularExternalListQuery } from '../renderers/angular-external-list-query.mjs';
-import { sampleResponse } from './list-query-conformance.mjs';
+import { renderReactActionRequestV2 } from '../renderers/react-action-request-renderer.mjs';
+import { renderReactExternalListQuery } from '../renderers/react-external-list-query.mjs';
+import { sampleQueryInput, sampleResponse } from './list-query-conformance.mjs';
 import { sampleCommandInput } from '../renderers/angular-page-composition-api.mjs';
 import {
     ANGULAR_PAGE_COMPOSITION_CAPABILITIES,
     renderAngularPageComposition,
 } from '../renderers/angular-page-composition-renderer.mjs';
+import {
+    REACT_CONNECTIVITY_TOKEN,
+    REACT_PAGE_COMPOSITION_CAPABILITIES,
+    REACT_PAGE_HOST_BINDINGS_KIND,
+    REACT_SESSION_TOKEN,
+    renderReactPageComposition,
+} from '../renderers/react-page-composition-renderer.mjs';
 import { loadJson, repositoryRoot } from '../validate-ir.mjs';
 import { bindRenderedArtifacts, buildArtifactPlan } from './artifact-plan.mjs';
-import {
-    ownedProductContext,
-    sealedProductPrefix,
-} from './application-workspace-root.mjs';
+import { ownedProductContext } from './application-workspace-root.mjs';
 import {
     planApplicationPublication,
     publicApplicationPublicationPlan,
-    publishApplicationPublication,
+    publishRenderedPublication,
 } from './application-publication.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import {
@@ -36,9 +43,16 @@ import {
     sessionApplication,
 } from './external-action-request.mjs';
 import { externalFailure } from './external-application-paths.mjs';
-import { compileOwnedPagePlan } from './external-page-plan.mjs';
+import {
+    compileOwnedPagePlan,
+    publishedModelPattern,
+} from './external-page-plan.mjs';
 import {
     ACTION_REQUEST_TOOL,
+    actionOutputRoot,
+    COMPOSITION_SESSION_MODULE,
+    compositionActionModule,
+    compositionQueryModule,
     LIST_QUERY_TOOL,
     ownedAppFile,
     PAGE_COMPOSITION_TOOL,
@@ -46,30 +60,61 @@ import {
     pageCompositionRoot,
     pagePlanPath,
     publishingTool,
+    queryOutputRoot,
 } from './external-publication-paths.mjs';
 import { buildGenerationManifest } from './generation-manifest.mjs';
 import { validatePageExecutionCapabilities } from './page-execution-plan.mjs';
+import {
+    SOCLE_ACTIONS_DIR,
+    SOCLE_QUERIES_DIR,
+    socleRoot,
+} from './socle-names.mjs';
 
 export { PAGE_COMPOSITION_TOOL } from './external-publication-paths.mjs';
-const GENERATED = 'src/app/generated/';
-const ACTION_MODEL =
-    /^src\/app\/generated\/actions\/([a-z0-9][a-z0-9._-]*)\/execution-model\.json$/;
-const QUERY_MODEL =
-    /^src\/app\/generated\/queries\/([a-z0-9][a-z0-9._-]*)\/execution-model\.json$/;
-// Depuis src/app/generated/pages/<page>/composition/src/ vers src/app/session.
-const COMPOSITION_SESSION_MODULE = '../../../../../session';
-// Depuis la même source vers src/app/generated/actions/<id>/src.
-const actionModule = (actionId) => `../../../../actions/${actionId}/src`;
-const queryModule = (queryId) => `../../../../queries/${queryId}/src`;
+// Lot 2 (V5.1) : le code publié vit sous les sources du socle de l'appli ;
+// la matérialisation de la composition est relative à elles.
+const generatedRoot = (appName) => `${socleRoot(appName)}/src/`;
 
-// X5 C4 : fichiers publiés d'une primitive, comparés à l'octet au rendu.
-async function assertPublished(app, files, prefix, message) {
+// Lot 2, étape D, commit 12 : pile de l'appli → renderers des primitives et de
+// la composition, capacités offertes, liaisons d'hôte et profil du manifeste
+// de génération. Table FERMÉE : ses clés sont les profils admis par la
+// barrière (`sessionApplication`).
+const COMPOSITION_STACKS = Object.freeze({
+    'angular-pwa': Object.freeze({
+        query: renderAngularExternalListQuery,
+        command: renderAngularActionRequestV2,
+        composition: renderAngularPageComposition,
+        capabilities: ANGULAR_PAGE_COMPOSITION_CAPABILITIES,
+        host: Object.freeze({
+            kind: 'angular-page-host-bindings',
+            session: 'APPLICATION_SESSION',
+            connectivity: 'ApplicationConnectivity',
+        }),
+        profile: '../profiles/angular-nx.profile.json',
+    }),
+    'react-spa': Object.freeze({
+        query: renderReactExternalListQuery,
+        command: renderReactActionRequestV2,
+        composition: renderReactPageComposition,
+        capabilities: REACT_PAGE_COMPOSITION_CAPABILITIES,
+        host: Object.freeze({
+            kind: REACT_PAGE_HOST_BINDINGS_KIND,
+            session: REACT_SESSION_TOKEN,
+            connectivity: REACT_CONNECTIVITY_TOKEN,
+        }),
+        profile: '../profiles/react-nx.profile.json',
+    }),
+});
+
+// X5 C4 : fichiers publiés d'une primitive (sous `base`, relatif au produit),
+// comparés à l'octet au rendu.
+async function assertPublished(app, files, base, message) {
     for (const [path, content] of Object.entries(files)) {
         let published;
         try {
-            published = (
-                await ownedAppFile(app, `${GENERATED}${prefix}/${path}`)
-            ).toString('utf8');
+            published = (await ownedAppFile(app, `${base}/${path}`)).toString(
+                'utf8'
+            );
         } catch {
             published = undefined;
         }
@@ -80,8 +125,11 @@ async function assertPublished(app, files, prefix, message) {
 // X5 C4 (E7) : nœud de lecture, symétrique d'un nœud de commande. La lecture
 // publiée doit être exactement celle que la composition rendrait ; elle est
 // alors consommée telle quelle.
-async function consumedQuery(app, node, modelPath) {
-    const match = QUERY_MODEL.exec(modelPath);
+async function consumedQuery(app, node, modelPath, stack) {
+    const appName = app.manifest.app_name;
+    const match = publishedModelPattern(appName, SOCLE_QUERIES_DIR).exec(
+        modelPath
+    );
     if (!match || publishingTool(app.manifest, modelPath) !== LIST_QUERY_TOOL)
         externalFailure(`page load ${node.id} has no published read`);
     const queryId = match[1];
@@ -98,7 +146,7 @@ async function consumedQuery(app, node, modelPath) {
         serviceId,
         model.backend_contract.id
     );
-    const rendered = renderAngularExternalListQuery(model, {
+    const rendered = stack.query(model, {
         module: SESSION_MODULE,
         token,
     });
@@ -106,17 +154,20 @@ async function consumedQuery(app, node, modelPath) {
     await assertPublished(
         app,
         files,
-        `queries/${queryId}`,
+        queryOutputRoot(appName, queryId),
         `page load ${node.id} differs from its published read; republish it with generate:list-query`
     );
     return {
         queryId,
         token,
         serviceId,
+        contractId: model.backend_contract.id,
         hasInput: query.port.input.kind === 'object',
         // X5 C6 (F-C6-idle) : lecture protégée par la session de l'hôte.
         protectedRead: query.request_policy.authentication.mode === 'host',
         responseSample: sampleResponse(query),
+        // Lot 2, commit 10 : valeurs d'exemple des paramètres de chemin.
+        sampleInput: sampleQueryInput(query),
         rendered: {
             kind: 'query',
             nodeId: node.id,
@@ -132,10 +183,10 @@ async function consumedQuery(app, node, modelPath) {
     };
 }
 
-// Références du plan : seulement des fichiers possédés de cette application,
-// jamais un chemin hors du produit, d'une autre application ou non inscrit.
-export function assertPlanReferences(plan, appName, owned) {
-    const prefix = `apps/${appName}/`;
+// Références du plan (lot 2, V5.1 règle 4) : chacune est un chemin de
+// L'INVENTAIRE DE CETTE APPLI, relatif au produit ; jamais un chemin hors du
+// produit, d'une autre application ou non inscrit.
+export function assertPlanReferences(plan, owned) {
     const references = [
         plan.source?.page_contract?.uri,
         ...[...(plan.query_nodes ?? []), ...(plan.command_nodes ?? [])].map(
@@ -145,26 +196,24 @@ export function assertPlanReferences(plan, appName, owned) {
     return references.map((uri) => {
         if (
             typeof uri !== 'string' ||
-            !uri.startsWith(prefix) ||
             posix.normalize(uri) !== uri ||
-            uri.split('/').includes('..')
+            uri.split('/').includes('..') ||
+            !owned.has(uri)
         )
             externalFailure(
                 'page plan references a file outside the application'
             );
-        const path = uri.slice(prefix.length);
-        if (!owned.has(path))
-            externalFailure(
-                'page plan references a file outside the application'
-            );
-        return path;
+        return uri;
     });
 }
 
 // Nœud de commande : la commande publiée doit être exactement celle que la
 // composition rendrait pour ce nœud ; elle est alors consommée telle quelle.
-async function consumedCommand(app, node, modelPath, prefix) {
-    const match = ACTION_MODEL.exec(modelPath);
+async function consumedCommand(app, node, modelPath, stack) {
+    const appName = app.manifest.app_name;
+    const match = publishedModelPattern(appName, SOCLE_ACTIONS_DIR).exec(
+        modelPath
+    );
     if (
         !match ||
         publishingTool(app.manifest, modelPath) !== ACTION_REQUEST_TOOL
@@ -187,7 +236,7 @@ async function consumedCommand(app, node, modelPath, prefix) {
         serviceId,
         model.backend_contract.id
     );
-    const rendered = renderAngularActionRequestV2(
+    const rendered = stack.command(
         model,
         { services: { [serviceId]: { module: SESSION_MODULE, token } } },
         EXTERNAL_COMPOSITION_COMMAND_OPTIONS
@@ -196,14 +245,16 @@ async function consumedCommand(app, node, modelPath, prefix) {
     await assertPublished(
         app,
         files,
-        `actions/${actionId}`,
+        actionOutputRoot(appName, actionId),
         `page command ${node.id} differs from its published command; republish it with generate:action-request`
     );
     return {
         actionId,
         token,
         serviceId,
-        sampleInput: sampleCommandInput(model, prefix),
+        contractId: model.backend_contract.id,
+        // V5.3 : valeurs d'exemple FIXES et neutres, sans préfixe du produit.
+        sampleInput: sampleCommandInput(model),
         rendered: {
             kind: 'command',
             nodeId: node.id,
@@ -219,9 +270,9 @@ async function consumedCommand(app, node, modelPath, prefix) {
     };
 }
 
-// `internal` (renommage du préfixe seulement, jamais en ligne de commande) :
-// `prefix` rend avec ce préfixe au lieu du préfixe scellé ; `renaming` tolère
-// le journal du renommage en cours.
+// `internal.renaming` (jamais en ligne de commande) : tolère le journal d'un
+// renommage en cours. Lot 2 (V5.3) : la composition ne dépend plus du
+// préfixe ; elle n'est plus re-rendue par le renommage.
 async function renderExternalPageComposition(options, internal = {}) {
     const context = await ownedProductContext(
         {
@@ -233,12 +284,12 @@ async function renderExternalPageComposition(options, internal = {}) {
     const app = await sessionApplication(
         context.productRoot,
         options.appName,
-        'external page composition'
+        'external page composition',
+        Object.keys(COMPOSITION_STACKS)
     );
-    // Préfixe scellé de l'espace : valeurs d'exemple de la spec générée.
-    const prefix =
-        internal.prefix ?? (await sealedProductPrefix(context.productRoot));
-    const planPath = pagePlanPath(options.pageId);
+    const stack = COMPOSITION_STACKS[app.manifest.profile];
+    const GENERATED = generatedRoot(options.appName);
+    const planPath = pagePlanPath(options.appName, options.pageId);
     const owned = new Set(app.manifest.generated_files.map(({ path }) => path));
     if (
         !owned.has(planPath) ||
@@ -249,11 +300,7 @@ async function renderExternalPageComposition(options, internal = {}) {
         );
     const planDocument = await ownedAppFile(app, planPath);
     const plan = JSON.parse(planDocument.toString('utf8'));
-    const [, ...modelPaths] = assertPlanReferences(
-        plan,
-        options.appName,
-        owned
-    );
+    const [, ...modelPaths] = assertPlanReferences(plan, owned);
     // Références : lectures d'abord, puis commandes (assertPlanReferences).
     const queryPaths = modelPaths.slice(0, plan.query_nodes.length);
     const commandPaths = modelPaths.slice(plan.query_nodes.length);
@@ -274,7 +321,7 @@ async function renderExternalPageComposition(options, internal = {}) {
         );
     const unsupported = validatePageExecutionCapabilities(
         plan,
-        ANGULAR_PAGE_COMPOSITION_CAPABILITIES
+        stack.capabilities
     );
     if (unsupported.length > 0)
         externalFailure('page plan requires unsupported capabilities');
@@ -283,20 +330,27 @@ async function renderExternalPageComposition(options, internal = {}) {
     const externalNodes = {};
     const queries = [];
     for (const [index, node] of plan.query_nodes.entries()) {
-        const read = await consumedQuery(app, node, queryPaths[index]);
+        const read = await consumedQuery(app, node, queryPaths[index], stack);
         services[read.serviceId] = {
             module: SESSION_MODULE,
             token: read.token,
         };
         renderedNodes.push(read.rendered);
-        queries.push(`${GENERATED}queries/${read.queryId}`);
+        queries.push(queryOutputRoot(options.appName, read.queryId));
         externalNodes[node.id] = {
-            root: `queries/${read.queryId}/src`,
-            module: queryModule(read.queryId),
+            root: `${queryOutputRoot(options.appName, read.queryId).slice(GENERATED.length)}/src`,
+            module: compositionQueryModule(read.queryId),
             serviceToken: read.token,
             queryInput: read.hasInput,
             protectedRead: read.protectedRead,
             responseSample: read.responseSample,
+            sampleInput: read.sampleInput,
+            // Contrat et service de la primitive : les specs React rendues
+            // lient leur point d'accès factice (le résolveur juge les deux).
+            serviceContract: {
+                contract_id: read.contractId,
+                service_id: read.serviceId,
+            },
         };
     }
     for (const [index, node] of plan.command_nodes.entries()) {
@@ -304,7 +358,7 @@ async function renderExternalPageComposition(options, internal = {}) {
             app,
             node,
             commandPaths[index],
-            prefix
+            stack
         );
         services[command.serviceId] = {
             module: SESSION_MODULE,
@@ -312,36 +366,40 @@ async function renderExternalPageComposition(options, internal = {}) {
         };
         renderedNodes.push(command.rendered);
         externalNodes[node.id] = {
-            root: `actions/${command.actionId}/src`,
-            module: actionModule(command.actionId),
+            root: `${actionOutputRoot(options.appName, command.actionId).slice(GENERATED.length)}/src`,
+            module: compositionActionModule(command.actionId),
             sampleInput: command.sampleInput,
             serviceToken: command.token,
+            serviceContract: {
+                contract_id: command.contractId,
+                service_id: command.serviceId,
+            },
         };
     }
-    const rendered = renderAngularPageComposition(
+    const rendered = stack.composition(
         plan,
         renderedNodes,
         {
             schema_version: '1.1.0',
-            kind: 'angular-page-host-bindings',
+            kind: stack.host.kind,
             session: {
                 module: COMPOSITION_SESSION_MODULE,
-                token: 'APPLICATION_SESSION',
+                token: stack.host.session,
             },
             // X4-sécurité-3, G2 : verrou du profil extérieur. Seule cette
             // liaison fait rendre `online`, la table `api` et son assertion.
             connectivity: {
                 module: `${COMPOSITION_SESSION_MODULE}/connectivity`,
-                token: 'ApplicationConnectivity',
+                token: stack.host.connectivity,
             },
             services,
         },
         { externalNodes }
     );
-    // Matérialisation complète, relative à src/app/generated/ : fichiers de la
+    // Matérialisation complète, relative aux sources du socle : fichiers de la
     // composition et commandes consommées. Seuls les premiers sont publiés ; le
     // manifeste de génération lie les empreintes des secondes.
-    const base = pageCompositionRoot(options.pageId);
+    const base = pageCompositionRoot(options.appName, options.pageId);
     const local = (path) =>
         path.startsWith('src/')
             ? `${base.slice(GENERATED.length)}/${path}`
@@ -355,9 +413,7 @@ async function renderExternalPageComposition(options, internal = {}) {
     }
     const artifactPlan = buildArtifactPlan(plan, 'page-execution-plan');
     const bound = bindRenderedArtifacts(artifactPlan, files, bindings);
-    const profile = await loadJson(
-        new URL('../profiles/angular-nx.profile.json', import.meta.url)
-    );
+    const profile = await loadJson(new URL(stack.profile, import.meta.url));
     const manifest = buildGenerationManifest(
         plan,
         artifactPlan,
@@ -378,7 +434,11 @@ async function renderExternalPageComposition(options, internal = {}) {
     return {
         pageId: options.pageId,
         commands: Object.values(externalNodes)
-            .filter(({ root }) => root.startsWith('actions/'))
+            .filter(({ root }) =>
+                `${GENERATED}${root}`.startsWith(
+                    `${socleRoot(options.appName)}/${SOCLE_ACTIONS_DIR}/`
+                )
+            )
             .map(({ root }) => `${GENERATED}${root.replace(/\/src$/, '')}`),
         queries,
         publication: {
@@ -431,14 +491,10 @@ export function publicExternalPageCompositionPlan(plan) {
 }
 
 export async function publishExternalPageComposition(options, dependencies) {
-    if (!/^[a-f0-9]{64}$/.test(options.expectedPlanId ?? ''))
-        externalFailure('publication requires a reviewed plan');
-    const rendered = await renderExternalPageComposition(options);
-    return {
-        ...(await publishApplicationPublication(
-            { ...rendered.publication, expectedPlanId: options.expectedPlanId },
-            dependencies
-        )),
-        page_id: rendered.pageId,
-    };
+    const { rendered, result } = await publishRenderedPublication(
+        options,
+        (reviewed) => renderExternalPageComposition(reviewed),
+        dependencies
+    );
+    return { ...result, page_id: rendered.pageId };
 }

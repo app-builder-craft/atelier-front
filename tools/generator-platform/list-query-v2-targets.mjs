@@ -20,8 +20,10 @@ import {
     resolvePageCollection,
 } from './core/list-query-collection.mjs';
 import { conformanceFixture } from './core/list-query-conformance.mjs';
+import { resolvePointerPage } from './core/list-query-entity.mjs';
 import { renderListQueryConformanceSpec } from './renderers/angular-list-query-conformance-spec.mjs';
 import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
+import { renderReactExternalListQuery } from './renderers/react-external-list-query.mjs';
 import {
     loadJson,
     repositoryRoot,
@@ -38,6 +40,12 @@ const DEFINITION_SCHEMA = new URL(
 );
 const ANGULAR_PROFILE = new URL(
     './profiles/angular-nx.profile.json',
+    import.meta.url
+);
+// Lot 2, étape D, commit 12 : profil de génération du socle React (manifeste
+// de génération : identifiant, version, empreinte du profil).
+const REACT_PROFILE = new URL(
+    './profiles/react-nx.profile.json',
     import.meta.url
 );
 
@@ -134,21 +142,22 @@ async function computeListQueryV2Model(
 // X5 C3a : lecture d'un produit EXTÉRIEUR. Définition et contrat lus dans le
 // produit ; profil extérieur ; rendu extérieur seul. L'atelier ne type-check
 // pas cette sortie : le compilateur installé dans le produit le fait, sur le
-// candidat de publication (comme l'action-request extérieure).
-export async function computeExternalAngularListQueryTarget({
-    definitionPath,
-    definitionDocument,
-    artifactRoot,
-    hostBindings,
-}) {
+// candidat de publication (comme l'action-request extérieure). Lot 2, étape
+// D, commit 12 : même chaîne pour les deux piles ; seuls le renderer et le
+// profil de génération changent.
+async function computeExternalListQueryTarget(
+    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    render,
+    profileUrl
+) {
     const { definition, model, backendContract } =
         await computeListQueryV2Model(definitionPath, definitionDocument, {
             root: artifactRoot,
             profile: 'external',
         });
     const artifactPlan = buildArtifactPlan(model, 'list-query-execution-model');
-    const profile = await loadJson(ANGULAR_PROFILE);
-    const rendered = renderAngularExternalListQuery(model, hostBindings(model));
+    const profile = await loadJson(profileUrl);
+    const rendered = render(model, hostBindings(model));
     const files = await canonicalizeGeneratedFiles(rendered.files);
     const bound = bindRenderedArtifacts(artifactPlan, files, {
         'src/index.ts': 'public-api',
@@ -175,10 +184,53 @@ export async function computeExternalAngularListQueryTarget({
     };
 }
 
-// Élément (et page) du contrat COMPLET, par le résolveur unique (C1).
-function externalConformanceFixture(query, backendContract) {
+export function computeExternalAngularListQueryTarget(options) {
+    return computeExternalListQueryTarget(
+        options,
+        renderAngularExternalListQuery,
+        ANGULAR_PROFILE
+    );
+}
+
+// Lot 2, étape D, commit 12 : la lecture React, mêmes fichiers et mêmes rôles.
+export function computeExternalReactListQueryTarget(options) {
+    return computeExternalListQueryTarget(
+        options,
+        renderReactExternalListQuery,
+        REACT_PROFILE
+    );
+}
+
+// Élément (et page) du contrat COMPLET, par le résolveur unique (C1) ; lot 2,
+// commit 8 : fiche et page désignée.
+export function externalConformanceFixture(query, backendContract) {
     const resolveModel = contractModels(backendContract);
     const { result } = query.transport;
+    // Lot 2, commit 9 : un fichier n'a pas d'élément à synthétiser.
+    if (result.kind === 'file') return null;
+    if (result.kind === 'object')
+        return conformanceFixture({
+            item: resolveModel(queryBindingModelId(query)),
+            resolveModel,
+        });
+    if (result.kind === 'page' && result.items_pointer !== undefined) {
+        const page = resolveModel(result.page_model_id);
+        const { item } = resolvePointerPage(resolveModel, page, {
+            items_pointer: result.items_pointer,
+            page_pointers: Object.fromEntries(
+                Object.entries(result.page_pointers).map(([name, field]) => [
+                    name,
+                    field.pointer,
+                ])
+            ),
+        });
+        return conformanceFixture({
+            item,
+            page,
+            itemsPointer: result.items_pointer,
+            resolveModel,
+        });
+    }
     if (result.kind === 'page') {
         const page = resolveModel(result.page_model_id);
         const { item } = resolvePageCollection(
