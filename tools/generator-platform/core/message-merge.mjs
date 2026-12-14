@@ -25,6 +25,10 @@ export function designMessages(design, experience) {
     for (const page of design.pages) {
         if (!experience.page_ids.includes(page.id)) continue;
         messages[page.id + '.title'] = definition('Titre de page', page.title);
+        messages[page.id + '.route-title'] = definition(
+            'Titre de la route',
+            page.title
+        );
         for (const binding of page.data_bindings ?? [])
             if (binding.absent_text !== undefined)
                 messages[page.id + '.absent.' + binding.id] = definition(

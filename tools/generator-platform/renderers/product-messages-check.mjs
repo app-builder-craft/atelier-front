@@ -10,7 +10,8 @@ function messageDrifts(arb, catalog) {
         if (!expected) issues.push('MESSAGE_CODE_MISSING ' + id);
         else if (
             typeof raw !== 'string' ||
-            raw.replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}') !== expected.source
+            raw.trim().replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}') !==
+                expected.source
         )
             issues.push('MESSAGE_CODE_STALE ' + id);
     }

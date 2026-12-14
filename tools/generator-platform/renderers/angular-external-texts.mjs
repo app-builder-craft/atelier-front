@@ -54,8 +54,8 @@ export function adaptAngularExternalTexts(files, project, texts, pages) {
             return byId.has(id)
                 ? 'title: ' +
                       templateMessage(
-                          id + '.title',
-                          'Titre de page',
+                          id + '.route-title',
+                          'Titre de la route',
                           byId.get(id)
                       ) +
                       ', ' +
