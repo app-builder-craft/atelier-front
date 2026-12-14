@@ -30,6 +30,11 @@ export const SOCLE_MESSAGES = Object.freeze({
         'État de réalisation',
         'Cette page doit être réalisée depuis son contrat validé.'
     ),
+    'socle.language.label': definition('Choix de la langue', 'Langue'),
+    'socle.color-scheme.label': definition('Choix du schéma', 'Apparence'),
+    'socle.color-scheme.system': definition('Schéma du système', 'Système'),
+    'socle.color-scheme.light': definition('Schéma clair', 'Clair'),
+    'socle.color-scheme.dark': definition('Schéma sombre', 'Sombre'),
     'socle.navigation.skip': definition('Lien d’évitement', 'Aller au contenu'),
     'socle.navigation.open': definition(
         'Bouton du menu de navigation',

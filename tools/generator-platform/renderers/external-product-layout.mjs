@@ -1,3 +1,5 @@
+import { wireAngularHeader } from './angular-shell-header.mjs';
+import { wireReactHeader } from './react-shell-header.mjs';
 import { adaptReactLocales } from './react-locale-build.mjs';
 import { angularExternalI18n } from './angular-external-i18n.mjs';
 import {
@@ -665,6 +667,11 @@ export async function externalShellProduct({
             `import { LOCALE } from '${socleAlias(appName)}';\n` +
             coque['src/main.tsx'];
         localizeRelay(coque, texts.catalog, prefix);
+    }
+    if (texts && theme) {
+        const wireHeader =
+            profile === 'angular-pwa' ? wireAngularHeader : wireReactHeader;
+        wireHeader(coque, appName, texts.catalog, Boolean(experience.session));
     }
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);

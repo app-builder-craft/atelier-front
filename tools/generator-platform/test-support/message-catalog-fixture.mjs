@@ -30,6 +30,11 @@ export function fullMessageFixture(design, domain) {
         'socle.boot.failed': 'The application could not start.',
         'socle.page.pending':
             'This page must be built from its approved contract.',
+        'socle.language.label': 'Language',
+        'socle.color-scheme.label': 'Appearance',
+        'socle.color-scheme.system': 'System',
+        'socle.color-scheme.light': 'Light',
+        'socle.color-scheme.dark': 'Dark',
         'socle.navigation.skip': 'Skip to content',
         'socle.navigation.open': 'Navigation',
         'socle.navigation.label': 'Main navigation',
