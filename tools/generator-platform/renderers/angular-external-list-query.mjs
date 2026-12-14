@@ -37,7 +37,8 @@ function renderExternalRecordFacade(query, binding) {
     const record = pascalCase(query.read_model.id);
     const protectedQuery = query.request_policy.authentication.mode === 'host';
     const connected = protectedQuery ? '!this.session.connected() || ' : '';
-    return `import { Service, computed, effect, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { Service, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, defer, map, throwError } from 'rxjs';
@@ -104,7 +105,8 @@ export function renderExternalQueryFacade(query, binding) {
         : `readonly ${pascalCase(query.read_model.id)}[]`;
     const protectedQuery = query.request_policy.authentication.mode === 'host';
     const connected = protectedQuery ? '!this.session.connected() || ' : '';
-    return `import { Service, computed, effect, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { Service, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, defer, map, throwError } from 'rxjs';
