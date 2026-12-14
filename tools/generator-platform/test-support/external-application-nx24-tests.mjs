@@ -185,6 +185,19 @@ async function lot3ThemeDelta(profile, options, original) {
         ''
     );
     wireShellTheme(files, { ...options, profile, externalWorkspace: false });
+    if (profile === 'react-spa') {
+        const anchor = '        reportCompressedSize: true,\n';
+        const vite = files['vite.config.mts'];
+        assert.equal(vite.split(anchor).length, 2);
+        // Delta du lot 3 : garder light-dark() sous le contrôle de color-scheme,
+        // sans l’abaissement vers la seule préférence système par Lightning CSS.
+        files['vite.config.mts'] = vite.replace(
+            anchor,
+            anchor +
+                '        // Le navigateur doit résoudre light-dark() selon le schéma du socle.\n' +
+                '        cssTarget: false,\n'
+        );
+    }
     const changed = Object.fromEntries(
         Object.entries(files).filter(
             ([path, content]) => original[path] !== content
@@ -198,7 +211,7 @@ async function lot3ThemeDelta(profile, options, original) {
                   'src/app/app.config.ts',
                   'src/index.html',
               ]
-            : ['index.html', 'src/main.tsx'];
+            : ['index.html', 'src/main.tsx', 'vite.config.mts'];
     assert.deepEqual(
         Object.keys(changed).sort(),
         [
