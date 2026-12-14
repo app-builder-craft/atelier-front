@@ -226,6 +226,7 @@ async function renderExternalActionRequest(options) {
         definitionPath: resolve(root, definitionPath),
         definitionDocument: document,
         artifactRoot: root,
+        localized: app.manifest.sources?.some(({ genre }) => genre === 'texts'),
         hostBindings: (model) => {
             const serviceId = model.actions[0].transport.service_id;
             return {

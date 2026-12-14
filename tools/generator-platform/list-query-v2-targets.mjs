@@ -1,6 +1,7 @@
 import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
 import { withContractReads } from './core/contract-read-cache.mjs';
 import { lstat, realpath } from 'node:fs/promises';
+import { renderSocleErrorTexts } from './renderers/socle-error-texts.mjs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -152,7 +153,13 @@ async function readModel(
 // D, commit 12 : même chaîne pour les deux piles ; seuls le renderer et le
 // profil de génération changent.
 async function computeExternalListQueryTarget(
-    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    {
+        definitionPath,
+        definitionDocument,
+        artifactRoot,
+        hostBindings,
+        localized,
+    },
     render,
     profileUrl
 ) {
@@ -164,7 +171,15 @@ async function computeExternalListQueryTarget(
     const artifactPlan = buildArtifactPlan(model, 'list-query-execution-model');
     const profile = await loadJson(profileUrl);
     const rendered = render(model, hostBindings(model));
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const emitted =
+        localized && render === renderReactExternalListQuery
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.read'],
+                  '../../../i18n/messages'
+              )
+            : rendered.files;
+    const files = await canonicalizeGeneratedFiles(emitted);
     const bound = bindRenderedArtifacts(artifactPlan, files, {
         'src/index.ts': 'public-api',
         [`src/${rendered.queryId}.decoder.ts`]: 'response-decoder',

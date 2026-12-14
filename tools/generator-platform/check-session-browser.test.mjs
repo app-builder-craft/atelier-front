@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
+import ts from 'typescript';
 
 import {
     expectedResults,
@@ -138,6 +139,44 @@ test('pages de référence : API publique du socle seulement, une par rôle, deu
             }),
         /profil sans pages de référence/
     );
+});
+
+test('les entrées restent des données dans la page TSX de connexion', () => {
+    const value = '\'"}</section>';
+    const files = referencePages({
+        profile: 'react-spa',
+        app: 'app',
+        pages: { enter: PAGES.enter },
+        enterInput: { identity: value },
+    });
+    const [source] = Object.values(files);
+    const page = ts.createSourceFile(
+        'page.tsx',
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX
+    );
+    assert.deepEqual(page.parseDiagnostics, []);
+    const users = page.statements
+        .flatMap((statement) =>
+            ts.isVariableStatement(statement)
+                ? [...statement.declarationList.declarations]
+                : []
+        )
+        .find((declaration) => declaration.name.getText() === 'USERS');
+    assert.deepEqual(
+        JSON.parse(users.initializer.expression.getText()),
+        userInputs({ identity: value })
+    );
+    const handlers = [];
+    function visit(node) {
+        if (ts.isJsxAttribute(node) && node.name.getText() === 'onClick')
+            handlers.push(node.initializer.expression.getText());
+        ts.forEachChild(node, visit);
+    }
+    visit(page);
+    assert.deepEqual(handlers, ['() => login(user)']);
 });
 
 test('entrées de connexion : trois utilisateurs, seul le premier champ texte change', () => {

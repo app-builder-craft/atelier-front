@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     assertPlainDocumentTitle,
+    designMessages,
     mergeMessages,
     messagesFromArb,
 } from './core/message-merge.mjs';
@@ -71,5 +72,21 @@ test('un texte Angular extrait conserve son origine déclarée', () => {
                 },
             ]),
         /MESSAGE_CONFLICT/
+    );
+});
+
+test('le catalogue refuse une traduction de titre blanche et conserve l’origine du titre déclaré', () => {
+    const catalog = messageFixture('observatory');
+    catalog.messages['socle.document.title'].translations.en.message = '  ';
+    assert.throws(
+        () => assertPlainDocumentTitle(catalog),
+        /TEXTS_DOCUMENT_TITLE_BLANK en/
+    );
+    assert.equal(
+        designMessages(
+            { design: { title: 'Produit' }, pages: [] },
+            { page_ids: [] }
+        )['socle.document.title'].origin,
+        'conception'
     );
 });

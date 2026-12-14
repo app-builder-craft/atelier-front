@@ -6,6 +6,7 @@
 // sous une adresse fictive, le proxy de développement de Vite. La preuve en
 // navigateur (build de production servi par le relais) tourne en CI
 // (`check:nginx-relay-browser`).
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -82,7 +83,7 @@ const policy = (style, trusted) =>
 const META = {
     'angular-pwa': policy(
         "'self' 'unsafe-inline'",
-        `angular angular#bundler ${FIXTURE_PREFIX}-sw`
+        `angular angular#bundler ${SERVICE_WORKER_POLICY}`
     ),
     'react-spa': policy("'self'", "'none'"),
 };

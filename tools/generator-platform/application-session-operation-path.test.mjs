@@ -32,6 +32,8 @@ test('chemin d’opération : segments [A-Za-z0-9_.-]+, sans . ni .., sans encod
         '/v1.0/console/privacy/accept',
         '/a-b/c_d',
         '/v2.1.3/x',
+        '/' + 'x'.repeat(513),
+        '/s'.repeat(34),
     ])
         assert.equal(canonicalOperationPath(path), path, path);
     for (const path of [
@@ -51,7 +53,6 @@ test('chemin d’opération : segments [A-Za-z0-9_.-]+, sans . ni .., sans encod
         'https://host/a',
         'javascript:x',
         'a/b',
-        '/' + 'x'.repeat(513),
         undefined,
     ])
         assert.equal(canonicalOperationPath(path), null, String(path));

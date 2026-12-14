@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { outputLocales } from './proof-support/output-paths.mjs';
 import { localizeRelay } from './renderers/angular-external-delivery.mjs';
-// X4-config, preuves 8 et 10, et politique `<p>-sw` : la coque construite par
+// X4-config, preuves 8 et 10, et politique `socle-sw` : la coque construite par
 // la preuve native, servie par le relais nginx, ouverte par son Chromium.
 //   10 : Trusted Types et politique exacte en en-tête, meta présente, aucune
 //        violation au chargement ;
@@ -9,7 +9,7 @@ import { localizeRelay } from './renderers/angular-external-delivery.mjs';
 //        nouveau document au rechargement ; cache conforme à la variante
 //        déclarée par la conception de la coque (table fermée) ; hors ligne,
 //        serveur réellement arrêté, document servi par le service worker ;
-//   <p>-sw : seconde création refusée, nom hors liste refusé ; innerHTML et
+//   socle-sw : seconde création refusée, nom hors liste refusé ; innerHTML et
 //        new Worker par chaîne toujours bloqués.
 //   form-action : une soumission native de même origine est bloquée et
 //        signalée par chaque politique livrée qui porte `form-action 'none'`,
@@ -49,6 +49,7 @@ import {
     signatureName,
 } from './core/atelier-signature.mjs';
 import { sealedProductPrefix } from './core/application-workspace-root.mjs';
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import { productForms } from './core/product-identity.mjs';
 import {
     externalCspHeader,
@@ -238,7 +239,7 @@ export async function runShellBrowserChecks(
                 );
                 assert.deepEqual(await violations(), []);
             });
-            await check(`${forms.kebab}sw-policy-closed`, async () => {
+            await check(`${SERVICE_WORKER_POLICY}-policy-closed`, async () => {
                 const outcome = await page.evaluate(
                     (names) => {
                         const attempt = (name) => {
@@ -255,7 +256,7 @@ export async function runShellBrowserChecks(
                         };
                     },
                     {
-                        duplicate: `${forms.kebab}sw`,
+                        duplicate: `${SERVICE_WORKER_POLICY}`,
                         unlisted: `${forms.kebab}other`,
                     }
                 );

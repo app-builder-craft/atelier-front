@@ -106,7 +106,11 @@ export async function proveBrowserTheme(browser, origin) {
             });
             assert.deepEqual(result.evidence.violations, []);
             assert.equal(result.background, result.expectedBackground);
-            assert.equal(result.meta, result.expectedMeta);
+            assert.equal(
+                result.meta,
+                result.expectedMeta,
+                `theme-color (${preference}) : ${result.meta}, surface attendue ${result.expectedMeta}`
+            );
             assert.equal(result.focused, true);
             assert.equal(result.outline, result.focusColor);
             assert.ok(parseFloat(result.width) >= 3, result.width);

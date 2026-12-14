@@ -341,7 +341,9 @@ export function projectEslint({ profile, layer, appName, root }) {
         `            ${layerRule([])},`,
         ...(interfaceLayer
             ? [
-                  "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
+                  profile === 'angular-pwa'
+                      ? "            'no-restricted-imports': ['error', { ...SOCLE_COQUE_RESTRICTION, paths: TEXT_RULES.angularCompilerImports }],"
+                      : "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
                   // Revue de l'étape A, B-3 : formes de Vite hors de la règle
                   // de Nx, fermées par deux règles standard.
                   "            'no-restricted-syntax': ['error', ...INTERFACE_RESTRICTED_SYNTAX],",
@@ -598,6 +600,7 @@ export function layoutExternalProduct({
             layer: 'interface',
             root: ui,
             specs: false,
+            localized: Boolean(texts),
         }),
         ...libraryTsconfigs({ profile, specs: false, root: ui }),
         'eslint.config.mjs': projectEslint({

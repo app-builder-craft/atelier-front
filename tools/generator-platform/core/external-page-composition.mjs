@@ -1,4 +1,8 @@
 import { parseInputJson } from './input-limits.mjs';
+import {
+    COMMAND_ERROR_IDS,
+    renderSocleErrorTexts,
+} from '../renderers/socle-error-texts.mjs';
 // X3 : `generate:page-composition --target-root`. La composition d'une page
 // est rendue depuis son plan publié, recompilé à l'identique depuis l'état
 // courant de l'application, par la pile de l'appli (lot 2, étape D, commit
@@ -152,7 +156,18 @@ async function consumedQuery(app, node, modelPath, stack) {
         module: SESSION_MODULE,
         token,
     });
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const files = await canonicalizeGeneratedFiles(
+        localized && stack.query === renderReactExternalListQuery
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.read'],
+                  '../../../i18n/messages'
+              )
+            : rendered.files
+    );
     await assertPublished(
         app,
         files,
@@ -244,7 +259,20 @@ async function consumedCommand(app, node, modelPath, stack) {
         { services: { [serviceId]: { module: SESSION_MODULE, token } } },
         EXTERNAL_COMPOSITION_COMMAND_OPTIONS
     );
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const files = await canonicalizeGeneratedFiles(
+        localized
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  COMMAND_ERROR_IDS,
+                  stack.command === renderReactActionRequestV2
+                      ? '../../../i18n/messages'
+                      : undefined
+              )
+            : rendered.files
+    );
     await assertPublished(
         app,
         files,

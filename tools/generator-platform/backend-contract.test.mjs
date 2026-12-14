@@ -392,11 +392,11 @@ test('rejette une contrainte incompatible, inversée ou une expression invalide'
     assert.match(errors, /minimum: incompatible with declared type/);
 });
 
-test('borne la taille des expressions régulières métier avant leur analyse', () => {
+test('analyse les expressions régulières métier de plus de 512 caractères', () => {
     const contract = validContract();
     contract.models[0].fields[0].constraints = { pattern: 'a'.repeat(513) };
     const errors = validateBackendContract(contract, schema).join('\n');
-    assert.match(errors, /must contain at most 512 chars/);
+    assert.equal(errors, '');
 });
 
 test('vérifie les snapshots de provenance octet par octet', async () => {

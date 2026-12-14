@@ -137,7 +137,8 @@ function renderFacade(query, binding) {
     const base = pascalCase(query.id);
     const input = query.port.input.kind === 'object';
     const protectedQuery = query.request_policy.authentication.mode === 'host';
-    return `import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Subscription } from 'rxjs';
 import { APPLICATION_SESSION } from ${text(binding.module)};

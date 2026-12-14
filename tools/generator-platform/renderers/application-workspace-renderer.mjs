@@ -7,7 +7,6 @@ import { TEXT_RULES } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { stableStringify } from '../core/generation-manifest.mjs';
-import { productForms } from '../core/product-identity.mjs';
 import {
     ALIAS_SCOPES,
     APPS_ROOT,
@@ -16,6 +15,7 @@ import {
     LIBS_ROOT,
     LAYER_CONSTRAINTS,
     ROOT_PATH_ALIASES,
+    SERVICE_WORKER_POLICY,
     socleCoqueAlias,
     socleLibraryName,
 } from '../core/socle-names.mjs';
@@ -511,9 +511,7 @@ bootstrapApplication(App, appConfig)
     .catch((error: unknown) => console.error(error));
 `;
 
-function externalMain(workshop, prefix) {
-    // Politique Trusted Types du service worker, au préfixe du produit.
-    const forms = productForms(prefix);
+function externalMain(workshop) {
     if (workshop !== WORKSHOP_MAIN)
         throw new Error('application shell: main.ts is not the shell main');
     return `import { bootstrapApplication } from '@angular/platform-browser';
@@ -522,7 +520,7 @@ import { App } from './app/app';
 import { appConfig } from './app/app.config';
 
 // Politique Trusted Types du service worker (politique de la coque) :
-// \`register\` est un puits TrustedScriptURL. \`${forms.kebab}sw\` est créée avant tout
+// \`register\` est un puits TrustedScriptURL. \`${SERVICE_WORKER_POLICY}\` est créée avant tout
 // autre code, n'accepte que l'URL exacte du service worker et reste locale à ce
 // module. Si Trusted Types existe et que la création échoue, l'erreur remonte :
 // aucun repli. Sans Trusted Types dans le navigateur, il n'y a pas de puits :
@@ -539,10 +537,10 @@ interface TrustedTypesFactory {
 const SERVICE_WORKER_URL = '/sw.js';
 const serviceWorkerPolicy = (
     globalThis as { trustedTypes?: TrustedTypesFactory }
-).trustedTypes?.createPolicy('${forms.kebab}sw', {
+).trustedTypes?.createPolicy('${SERVICE_WORKER_POLICY}', {
     createScriptURL: (input) => {
         if (input !== SERVICE_WORKER_URL)
-            throw new TypeError('${forms.kebab}sw: service worker URL refused');
+            throw new TypeError('${SERVICE_WORKER_POLICY}: service worker URL refused');
         return input;
     },
 });
@@ -684,7 +682,7 @@ export function adaptExternalShellFiles(files, { profile, appName, prefix }) {
             styles: { minify: true, inlineCritical: false },
             fonts: false,
         };
-        files['src/main.ts'] = externalMain(files['src/main.ts'], prefix);
+        files['src/main.ts'] = externalMain(files['src/main.ts']);
         files['public/sw.js'] = externalWorker(files['public/sw.js']);
     } else {
         project.targets.build = {

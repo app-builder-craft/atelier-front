@@ -18,6 +18,13 @@ const letters = '[A-Za-zÀ-ÖØ-öø-ÿŒœŸ]';
 
 const restriction = (selector, message) => ({ selector, message });
 
+const angularRuntimeCompilers = [
+    '@angular/compiler',
+    '@angular/platform-browser-dynamic',
+];
+const compilerMessage =
+    'La compilation dynamique est interdite dans l’interface Angular.';
+
 export const TEXT_RULES = Object.freeze({
     angularTemplate: {
         checkText: true,
@@ -44,7 +51,17 @@ export const TEXT_RULES = Object.freeze({
             'Écrire les ICU dans le gabarit Angular.'
         ),
     ],
+    angularCompilerImports: angularRuntimeCompilers.map((name) => ({
+        name,
+        message: compilerMessage,
+    })),
     angularInterface: [
+        ...angularRuntimeCompilers.map((name) =>
+            restriction(
+                'ImportExpression[source.value=' + JSON.stringify(name) + ']',
+                compilerMessage
+            )
+        ),
         restriction(
             'Decorator ObjectExpression > Property:matches([key.name="template"], [key.value="template"])',
             'Utiliser un fichier HTML voisin pour le gabarit Angular.'

@@ -28,6 +28,10 @@ test('le démarrage reste dans la racine et utilise une feuille externe dédiée
         files['src/boot-screen.css'],
         /prefers-reduced-motion: reduce/
     );
+    assert.doesNotMatch(
+        files['src/boot-screen.css'],
+        /(?:^|[}\n])\s*(?:html|body)\s*\{/
+    );
     assert.deepEqual(
         renderedColorErrors({ [css]: files['src/boot-screen.css'] }, colors),
         []

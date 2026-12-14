@@ -31,6 +31,10 @@ export function angularExternalI18n(project, app, catalog) {
         configurations: { production: {}, development: {} },
         options: { command, forwardAllArgs: false },
     };
+    if (test?.executor === '@angular/build:unit-test') {
+        test.options ??= {};
+        test.options.buildTarget ??= `${app}:bundle:development`;
+    }
     for (const target of [serve, test, extract]) {
         if (!target) continue;
         for (const options of [

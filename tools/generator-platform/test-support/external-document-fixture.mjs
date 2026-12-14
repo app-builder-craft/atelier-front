@@ -1,7 +1,7 @@
 import { writeExternalTexts } from './message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 
@@ -400,8 +400,22 @@ export async function compileDocumentFixture(fixture) {
 // Opt-in native cell only, on an existing owned and actually installed product.
 // No prepare/install, metadata-only fixture or backend API call.
 // CI supplies only its real confined runner; the standalone CLI remains available.
+export function nativeDocumentRunLabels(plan, replay = false) {
+    const labels = nativeRunLabels(plan);
+    return replay
+        ? labels.filter((label) => label !== 'native-compiler')
+        : labels;
+}
+
 export async function proveNativeDocumentCell(root, cell, prepared = {}) {
     assert.ok(NATIVE_CELLS.includes(cell));
+    const replay = prepared.replay === true;
+    if (replay)
+        assert.equal(
+            typeof prepared.run,
+            'function',
+            'Le rejeu exige un runner natif explicite.'
+        );
     const [kind, profile] = cell.split('/');
     const fixture =
         prepared.fixture ??
@@ -421,6 +435,20 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
         backendContractSchema: fixture.backendContractSchema,
     };
     const plan = await planExternalApplicationShell(options);
+    const present = await stat(plan.outputAbsolute).then(
+        (info) => info.isDirectory(),
+        (error) => {
+            if (error.code === 'ENOENT') return false;
+            throw error;
+        }
+    );
+    assert.equal(
+        present,
+        replay,
+        replay
+            ? 'Rejeu sans coque publiée.'
+            : 'Création fraîche : coque déjà publiée.'
+    );
     // CI #48 : la cellule nomme son appel natif en échec dans la liste du plan.
     prepared.onPlan?.(plan);
     const args = [
@@ -445,8 +473,11 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
             { ...options, expectedPlanId: plan.plan_id },
             { run: prepared.run }
         );
-        assert.equal(publication.recovered, false);
-        result = { status: 'created', plan_id: publication.plan.plan_id };
+        assert.equal(publication.recovered, replay);
+        result = {
+            status: replay ? 'replayed' : 'created',
+            plan_id: publication.plan.plan_id,
+        };
         applied = { mode: 'native-confined-publication', status: 0 };
     } else {
         applied = runDocumentCli(
@@ -491,6 +522,6 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
             routes,
         },
         // C-B2 : appels du runner attendus de cette création.
-        native_labels: nativeRunLabels(plan),
+        native_labels: nativeDocumentRunLabels(plan, replay),
     };
 }

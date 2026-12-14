@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { angularExternalDelivery } from './renderers/angular-external-delivery.mjs';
 import { renderProductShell } from './core/application-workspace.mjs';
 import {
     shellFixture,
@@ -32,6 +33,29 @@ test('les cibles Angular extérieures séparent bundle, localisation et titre', 
     assert.equal(project.targets.build.cache, false);
     assert.equal(project.targets.build.options.forwardAllArgs, false);
     assert.ok(project.targets.build.dependsOn.includes('bundle'));
+    assert.match(project.targets.build.options.command, /document-title\.mjs/);
+    const lintConfig =
+        rendered.files[`libs/${app}-interface/eslint.config.mjs`];
+    assert.match(lintConfig, /noInlineConfig: true/);
+    assert.match(lintConfig, /TEXT_RULES\.angularInterface/);
+    assert.equal(
+        project.targets.test.options.buildTarget,
+        app + ':bundle:development'
+    );
+    const ui = JSON.parse(rendered.files[`libs/${app}-interface/project.json`]);
+    const socle = JSON.parse(rendered.files[`libs/${app}-socle/project.json`]);
+    assert.ok(
+        ui.targets.lint.dependsOn.some(
+            ({ target, projects }) =>
+                target === 'check-messages' && projects.includes(app + '-socle')
+        ),
+        'K9B_INTERFACE_LINT'
+    );
+    assert.match(
+        socle.targets['check-messages'].options.command,
+        /check-messages\.mjs/
+    );
+
     assert.match(
         project.targets['extract-i18n'].options.buildTarget,
         /:bundle$/
@@ -67,5 +91,46 @@ test('le support de titre refuse un emplacement imprévu et échappe le titre', 
     assert.throws(
         () => emitted.insertDocumentTitle(source, titles, 'en'),
         /DOCUMENT_TITLE_LOCALE_MISSING/
+    );
+});
+
+test('la livraison localisée isole le worker et expose chaque langue au relais', () => {
+    const relay = 'default.conf.template';
+    const files = {
+        'src/index.html': '<title>Source</title>',
+        'src/main.ts': "const SERVICE_WORKER_URL = '/sw.js';",
+        'public/sw.js': "const CACHE = 'cache';",
+        [relay]: String.raw`map $uri $cache {
+    default "no-cache";
+    "~*\.js$" "public, immutable";
+}
+server {
+    add_header Cache-Control $cache;
+    location / {
+        try_files $uri /index.html;
+    }
+}`,
+    };
+    angularExternalDelivery(
+        files,
+        { source_locale: 'fr', target_locales: ['en', 'de'] },
+        'ns'
+    );
+    assert.match(
+        files['src/main.ts'],
+        /new URL\('sw\.js', document\.baseURI\)/
+    );
+    assert.match(
+        files['public/sw.js'],
+        /const CACHE = 'cache' \+ self\.registration\.scope/
+    );
+    assert.match(
+        files[relay],
+        /location \/de\/ \{ try_files \$uri \/de\/index\.html;/
+    );
+    assert.match(files[relay], /add_header Vary \$ns_vary_language always;/);
+    assert.match(
+        files[relay],
+        /sw\\\.js[^\n]*"no-cache";[\s\S]*"public, immutable";/
     );
 });
