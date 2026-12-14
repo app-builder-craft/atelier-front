@@ -9,6 +9,7 @@ import {
     renderApplicationWorkspace,
 } from '../renderers/application-workspace-renderer.mjs';
 import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
+import { compileLibraryCandidates as compileCandidates } from './application-candidate-compiler.mjs';
 import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
@@ -587,29 +588,8 @@ export async function planExternalApplicationShell(options, internal = {}) {
     };
 }
 
-// Lot 2 (L-14) : avant tout échange, chaque candidat de BIBLIOTHÈQUE est
-// compilé seul par son propre `tsconfig.lib.json`, sans émettre (ngc en
-// Angular, `strictTemplates` ; tsc en React). La coque, dont les alias visent
-// les racines définitives, est compilée après l'échange par sa construction.
-export async function compileLibraryCandidates(plan, trees, run) {
-    const angular = plan.profile === 'angular-pwa';
-    for (const tree of trees) {
-        if (!tree.root.startsWith(`${LIBS_ROOT}/`)) continue;
-        await run(
-            process.execPath,
-            [
-                installedBin(
-                    plan,
-                    angular ? '@angular/compiler-cli' : 'typescript',
-                    angular ? 'ngc' : 'tsc'
-                ),
-                '-p',
-                resolve(tree.parent, tree.candidate, 'tsconfig.lib.json'),
-                '--noEmit',
-            ],
-            plan.root
-        );
-    }
+export function compileLibraryCandidates(plan, trees, run) {
+    return compileCandidates(plan, trees, run, installedBin);
 }
 
 // Arbres d'une transaction égaux à l'octet à leur contenu attendu, à leur
