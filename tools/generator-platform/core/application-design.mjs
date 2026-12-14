@@ -731,7 +731,7 @@ export async function loadApplicationDesignDependencies(
             // Lecture bornée du contrat (CI #389, X5).
             let contract;
             try {
-                contract = parseContractGraph(content);
+                contract = parseContractGraph(content, root);
             } catch (error) {
                 throw new Error(
                     `${path}: backend contract is not readable within limits (${error.message})`,

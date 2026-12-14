@@ -1,4 +1,8 @@
-import { validateVersionFeatures } from './backend-contract-version.mjs';
+import { memoizeContractValidation } from './contract-read-cache.mjs';
+import {
+    STATUS_RANK,
+    validateVersionFeatures,
+} from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -21,13 +25,6 @@ const MODEL_KEYS = {
     array: ['description', 'evidence', 'id', 'items', 'kind', 'status'],
     scalar: ['description', 'evidence', 'id', 'kind', 'status', 'type'],
 };
-
-const STATUS_RANK = new Map([
-    ['reference', 0],
-    ['planned', 1],
-    ['implemented', 2],
-    ['verified-live', 3],
-]);
 
 const REGEXP_PARSER = new RegExpParser({ ecmaVersion: 2024 });
 
@@ -528,7 +525,9 @@ function validateOperation(
     }
 }
 
-export function validateBackendContract(contract, schema) {
+export const validateBackendContract =
+    memoizeContractValidation(validateUncached);
+function validateUncached(contract, schema) {
     const errors = [...validateJsonSchema(contract, schema)];
     if (!contract || typeof contract !== 'object' || Array.isArray(contract))
         return errors;

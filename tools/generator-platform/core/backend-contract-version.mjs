@@ -1,3 +1,10 @@
+export const STATUS_RANK = new Map([
+    ['reference', 0],
+    ['planned', 1],
+    ['implemented', 2],
+    ['verified-live', 3],
+]);
+
 function modernFeature(value) {
     return (
         Object.hasOwn(value, 'format') ||

@@ -1,3 +1,4 @@
+import { withContractReads } from './contract-read-cache.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -168,13 +169,11 @@ export function workspacePlanId({
 }
 
 export async function planApplicationWorkspace(options, internal = {}) {
-    return planWorkspace(options, false, internal);
+    return withContractReads(() => planWorkspace(options, false, internal));
 }
 
-// Compilation only: neighbours may be sources without becoming dependencies.
-// `options.command` : la commande AUTRICE (lot 2, commit 3, V3.2).
 export async function planCompilationWorkspace(options) {
-    return planWorkspace(options, true);
+    return withContractReads(() => planWorkspace(options, true));
 }
 
 async function planWorkspace(options, documentSources, internal = {}) {
@@ -505,9 +504,10 @@ export async function renamedWorkspaceManifest(manifest, prefix) {
     return { manifest: next, text };
 }
 
-// `internal.transaction` : la création elle-même, sous verrou, qui relit son
-// plan pendant sa transaction (lot 2, V5.2).
 export async function planExternalApplicationShell(options, internal = {}) {
+    return withContractReads(() => planShell(options, internal));
+}
+async function planShell(options, internal) {
     const workspace = await readOwnedWorkspace(options, internal);
     const profile = options.profile ?? 'angular-pwa';
     if (!workspace.profiles.includes(profile))

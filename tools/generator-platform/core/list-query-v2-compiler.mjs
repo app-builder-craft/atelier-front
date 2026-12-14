@@ -690,6 +690,7 @@ export function validateListQueryV2ExecutionModel(model) {
 export function compileListQueryV2ExecutionModel({
     definition,
     backendContractDocument,
+    root = process.cwd(),
     backendContractUri,
     profile = 'internal',
 }) {
@@ -708,7 +709,7 @@ export function compileListQueryV2ExecutionModel({
     let backendContract;
     try {
         // Lecture bornée du contrat (CI #389, X5).
-        backendContract = parseContractGraph(backendContractDocument);
+        backendContract = parseContractGraph(backendContractDocument, root);
     } catch (error) {
         fail(
             `backend contract is not readable within limits (${error.message})`

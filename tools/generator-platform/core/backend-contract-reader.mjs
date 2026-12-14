@@ -5,6 +5,7 @@
 // potentiellement hostiles. Mesure : un contrat réel adopté comptait 4570
 // jetons et 52 Ko, refusé à 4096. Ces valeurs sont celles que le compilateur
 // action-request 2.1 appliquait déjà ; ACTION_RESULT_GRAPH_LIMITS en dérive.
+import { cachedContract } from './contract-read-cache.mjs';
 import { observationInputPrimitives as io } from './runtime-observation-evidence.mjs';
 
 export const CONTRACT_GRAPH_LIMITS = Object.freeze({
@@ -22,8 +23,14 @@ function fail(code) {
     throw error;
 }
 
-export function parseContractGraph(document) {
-    if (Buffer.byteLength(document) > CONTRACT_GRAPH_LIMITS.documentBytes)
+export function parseContractGraph(
+    document,
+    root = process.cwd(),
+    limits = CONTRACT_GRAPH_LIMITS
+) {
+    if (Buffer.byteLength(document) > limits.documentBytes)
         fail('AR_GRAPH_LIMIT');
-    return io.parse(Buffer.from(document), CONTRACT_GRAPH_LIMITS);
+    return cachedContract(document, root, limits, () =>
+        io.parse(Buffer.from(document), limits)
+    );
 }

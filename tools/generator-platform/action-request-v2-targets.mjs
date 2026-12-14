@@ -1,3 +1,4 @@
+import { withContractReads } from './core/contract-read-cache.mjs';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -99,7 +100,10 @@ async function readBackendDocument(
         : readFile(canonicalPath);
 }
 
-async function computeModel(
+function computeModel(...args) {
+    return withContractReads(() => readModel(...args));
+}
+async function readModel(
     definitionPath,
     definitionDocument,
     artifactRoot = repositoryRoot
@@ -130,7 +134,7 @@ async function computeModel(
         artifactRoot
     );
     const backendContract = graphMode
-        ? parseContractGraph(backendDocument)
+        ? parseContractGraph(backendDocument, artifactRoot)
         : JSON.parse(backendDocument.toString('utf8'));
     const backendErrors = validateBackendContract(
         backendContract,
@@ -156,6 +160,7 @@ async function computeModel(
     const model = compileActionRequestV2ExecutionModel({
         definition,
         backendContractDocument: backendDocument,
+        root: artifactRoot,
         backendContractUri: definition.backend_contract.uri,
     });
     return { definition, model };

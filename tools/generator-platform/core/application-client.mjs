@@ -24,6 +24,9 @@ import {
     sessionEndpointToken,
     sessionServices,
 } from '../renderers/angular-application-session-renderer.mjs';
+import { parseContractGraph } from './backend-contract-reader.mjs';
+import { verifyBackendContractSnapshots } from './backend-contract.mjs';
+import { withContractReads } from './contract-read-cache.mjs';
 import { MULTIPART } from './backend-contract-files.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import { readProductFile } from './external-application-paths.mjs';
@@ -411,14 +414,24 @@ async function targetContracts(productRoot, design) {
     for (const entry of design.backend_contracts ?? []) {
         if (entry.role !== 'target') continue;
         const bytes = await readProductFile(productRoot, entry.snapshot_uri);
-        const contract = JSON.parse(bytes.toString('utf8'));
+        const digest = sha256(bytes);
+        if (Object.hasOwn(entry, 'sha256') && entry.sha256 !== digest)
+            throw new Error(
+                `backend contract digest mismatch: ${entry.snapshot_uri}`
+            );
+        const contract = parseContractGraph(bytes, productRoot);
+        const errors = await verifyBackendContractSnapshots(
+            contract,
+            productRoot
+        );
+        if (errors.length) throw new Error(errors.join('\n'));
         backends.push({
             contract,
             reference: {
                 uri: entry.snapshot_uri,
                 id: contract.contract.id,
                 version: contract.contract.version,
-                sha256: sha256(bytes),
+                sha256: digest,
             },
         });
     }
@@ -433,7 +446,10 @@ const byId = (left, right) => (left.id < right.id ? -1 : 1);
 // l'étape D, commit 12) ; sans session, aucun point d'accès lié.
 // Rend `{ files, report }`, chemins relatifs au dossier du client, ou
 // `undefined`.
-export async function renderApplicationClient({
+export async function renderApplicationClient(options) {
+    return withContractReads(() => renderClient(options));
+}
+async function renderClient({
     productRoot,
     appName,
     design,
