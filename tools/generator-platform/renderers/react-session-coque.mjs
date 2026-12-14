@@ -13,7 +13,7 @@ import {
 // session, classées par rang (littéral avant paramètre), pages paresseuses de
 // l'interface ; toute autre adresse : la reconnexion.
 const componentName = (pageId) => `Page${pageId.replace(/[^a-zA-Z0-9]/g, '')}`;
-export function sessionRoutes(config, layout) {
+export function sessionRoutes(config, layout, localized) {
     const routes = [...config.routes].sort((left, right) =>
         compareRoutes(left.path, right.path)
     );
@@ -23,7 +23,7 @@ export function sessionRoutes(config, layout) {
     return `import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SessionGuard } from '${layout.coque}';
-
+${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}
 ${routes
     .map(
         (route) =>
@@ -37,7 +37,7 @@ export function AppRoutes() {
 ${routes
     .map(
         (route) =>
-            `            <Route path=${JSON.stringify(canonicalPagePath(route.path))} element={<SessionGuard pageId=${JSON.stringify(route.page_id)}><Suspense fallback={null}><${componentName(route.page_id)} /></Suspense></SessionGuard>} />`
+            `            <Route path=${JSON.stringify(canonicalPagePath(route.path))} element={<SessionGuard pageId=${JSON.stringify(route.page_id)}><Suspense fallback={null}>${localized ? `<RouteTitle value={m[${JSON.stringify(route.page_id + '.route-title')}]()} />` : ''}<${componentName(route.page_id)} /></Suspense></SessionGuard>} />`
     )
     .join('\n')}
             <Route path="*" element={<Navigate replace to=${JSON.stringify(reconnect)} />} />

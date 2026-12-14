@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { wireReactRevocation } from './session-revocation-renderer.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6, v3 V3.7 et V3.9 ligne 12 ;
 // ADR-0086 de l'atelier 1 : hooks, contexte local, `useSyncExternalStore` pour un
@@ -554,7 +555,11 @@ export * from './connectivity';
             config.logout_operation_ref,
             layout
         ),
-        'src/app/app.routes.tsx': sessionRoutes(config, layout),
+        'src/app/app.routes.tsx': sessionRoutes(
+            config,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/main.tsx': sessionMain(key, layout),
     };
 }

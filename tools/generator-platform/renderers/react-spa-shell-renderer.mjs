@@ -80,7 +80,7 @@ function componentName(page) {
 // Lot 2 (V5.1 règle 6), mode extérieur : chaque page est chargée
 // paresseusement par la carte des pages de l'interface (`layout.pages`) ;
 // le mode interne garde ses imports statiques.
-function renderRoutes(pages, entryPage, layout) {
+function renderRoutes(pages, entryPage, layout, localized) {
     const guardImport = pages.some((page) => page.access.mode !== 'public')
         ? "import { AppAccessGate } from './access-policy';\n"
         : '';
@@ -100,8 +100,11 @@ function renderRoutes(pages, entryPage, layout) {
     // Lot 2, commit 10 (P-1, V2-P3) : chemin canonique, rang unique.
     const routes = rankedPages(pages)
         .map((page) => {
+            const title = localized
+                ? `<RouteTitle value={m[${quoted(page.id + '.route-title')}]()} />`
+                : '';
             const element = layout
-                ? `<Suspense fallback={null}><${componentName(page)} /></Suspense>`
+                ? `<Suspense fallback={null}>${title}<${componentName(page)} /></Suspense>`
                 : `<${componentName(page)} />`;
             const guarded =
                 page.access.mode === 'public'
@@ -113,7 +116,7 @@ function renderRoutes(pages, entryPage, layout) {
 
     return `${layout ? "import { lazy, Suspense } from 'react';\n" : ''}import { Navigate, Route, Routes } from 'react-router';
 
-${guardImport}${imports}
+${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}${guardImport}${imports}
 
 export function AppRoutes() {
     return (
@@ -587,7 +590,12 @@ export function App() {
     return <AppRoutes />;
 }
 `,
-        'src/app/app.routes.tsx': renderRoutes(pages, entryPage, layout),
+        'src/app/app.routes.tsx': renderRoutes(
+            pages,
+            entryPage,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/app/access-policy.tsx': accessPolicy(forms),
         'src/app/access-policy.spec.ts': accessPolicySpec(),
         'src/styles.scss': 'body { margin: 0; }\n',
