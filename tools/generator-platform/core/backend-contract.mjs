@@ -1,3 +1,4 @@
+import { validateVersionFeatures } from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -551,32 +552,7 @@ export function validateBackendContract(contract, schema) {
         ).map((error) => `${error} endpoint`),
         ...contractOperationErrors(contract)
     );
-    const modern = contract.schema_version === '1.1.0';
-    const pending = [contract];
-    while (pending.length) {
-        const value = pending.pop();
-        if (!value || typeof value !== 'object') continue;
-        if (
-            !modern &&
-            (Object.hasOwn(value, 'format') ||
-                Object.hasOwn(value, 'additional_properties') ||
-                Object.hasOwn(value, 'runtime_binding') ||
-                (value.kind === 'primitive' && value.name === 'null'))
-        )
-            errors.push('new features require backend-contract 1.1.0');
-        if (
-            Object.hasOwn(value, 'format') &&
-            (value.type?.kind !== 'primitive' || value.type.name !== 'string')
-        )
-            errors.push('email format requires a string field');
-        if (
-            value.type?.name === 'null' &&
-            value.nullable !== true &&
-            Object.hasOwn(value, 'nullable')
-        )
-            errors.push('null-only field must be nullable');
-        pending.push(...Object.values(value));
-    }
+    validateVersionFeatures(contract, errors);
     for (const service of contract.services ?? []) {
         if (
             Object.hasOwn(service, 'runtime_binding') ===

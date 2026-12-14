@@ -94,6 +94,7 @@ async function readDefinition(root, path) {
 }
 
 function compileSource({
+    diagnostics,
     adapter,
     content,
     snapshotUri,
@@ -117,6 +118,7 @@ function compileSource({
     if (adapter === 'openapi') {
         document = parseStructuredSource(content, 'OpenAPI source');
         return compileOpenApiBackendContract({
+            diagnostics,
             document,
             snapshotUri,
             snapshotSha256,
@@ -202,7 +204,9 @@ export async function planStructuredBackendPublication({
     const definition = await readDefinition(root, definitionPath);
     const output = await resolveOutput(root, outputPath);
     const sourceSha256 = structuredDefinitionSha256(definition.content);
+    const diagnostics = [];
     const contract = compileSource({
+        diagnostics,
         adapter,
         content: definition.content,
         snapshotUri: definition.relative,
@@ -237,6 +241,7 @@ export async function planStructuredBackendPublication({
     );
     return {
         ...identity,
+        ...(diagnostics.length ? { diagnostics } : {}),
         ...(compilationContext
             ? { compilation_context: compilationContext }
             : {}),
@@ -274,6 +279,7 @@ export async function publishStructuredBackendContract(options) {
 export function publicBackendPublicationPlan(plan) {
     return {
         ...publicCompilationContext(plan),
+        ...(plan.diagnostics ? { diagnostics: plan.diagnostics } : {}),
         plan_id: plan.plan_id,
         adapter: plan.adapter,
         ...(plan.adopt_reference ? { adopt_reference: true } : {}),

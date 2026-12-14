@@ -132,6 +132,8 @@ export async function main(argv = process.argv.slice(2)) {
         ...common,
         planId: options.planId,
     });
+    for (const diagnostic of result.plan.diagnostics ?? [])
+        console.error(`${diagnostic.code} ${diagnostic.path}`);
     console.log(
         `${result.already_published ? 'Déjà publié' : 'Publié'} : ${result.plan.output} ` +
             `(sha256 ${result.plan.output_sha256})`
