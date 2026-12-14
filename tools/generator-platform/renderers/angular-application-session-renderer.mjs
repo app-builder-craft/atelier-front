@@ -1,4 +1,7 @@
-import { wireAngularRevocation } from './session-revocation-renderer.mjs';
+import {
+    sessionStoreConfiguration,
+    wireAngularRevocation,
+} from './session-revocation-renderer.mjs';
 import {
     angularRouterProvider,
     compareRoutes,
@@ -218,7 +221,7 @@ import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, ty
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
-export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(config)};
+export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
 export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(sha256(stableStringify(config)))};
