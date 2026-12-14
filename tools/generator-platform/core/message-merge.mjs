@@ -50,7 +50,7 @@ export function messagesFromArb(arb) {
             throw new Error('MESSAGE_MARKUP ' + id);
         if (/\{\$ICU(?:_\d+)?\}/.test(raw))
             throw new Error('MESSAGE_ICU_EMBEDDED ' + id);
-        const source = raw.replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}');
+        const source = raw.trim().replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}');
         parseIcuMessage(source);
         result[id] = {
             description: arb['@' + id]?.description,
@@ -66,13 +66,13 @@ export function mergeMessages(catalog, messageSets) {
     for (const set of messageSets)
         for (const [id, message] of Object.entries(set)) {
             const known = merged.get(id);
-            if (
-                known &&
-                (known.source !== message.source ||
-                    known.origin !== message.origin)
-            )
+            if (known && known.source !== message.source)
                 throw new Error('MESSAGE_CONFLICT ' + id);
-            merged.set(id, known ?? message);
+            if (
+                !known ||
+                (known.origin === 'code' && message.origin !== 'code')
+            )
+                merged.set(id, message);
         }
     for (const [id, message] of Object.entries(catalog.messages))
         if (message.origin === 'catalogue' && !merged.has(id))

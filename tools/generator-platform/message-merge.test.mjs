@@ -48,3 +48,28 @@ test('le titre suit la conception et conserve la base de traduction', () => {
         /TEXTS_DOCUMENT_TITLE_NOT_PLAIN/
     );
 });
+
+test('un texte Angular extrait conserve son origine déclarée', () => {
+    const catalog = messageFixture('observatory');
+    const id = 'socle.document.title';
+    const message = catalog.messages[id];
+    const extracted = messagesFromArb({
+        [id]: ' ' + message.source + ' ',
+        ['@' + id]: { description: message.description },
+    });
+    for (const sets of [
+        [{ [id]: message }, extracted],
+        [extracted, { [id]: message }],
+    ])
+        assert.deepEqual(mergeMessages(catalog, sets).messages[id], message);
+    assert.throws(
+        () =>
+            mergeMessages(catalog, [
+                { [id]: message },
+                {
+                    [id]: { ...extracted[id], source: 'Autre texte' },
+                },
+            ]),
+        /MESSAGE_CONFLICT/
+    );
+});

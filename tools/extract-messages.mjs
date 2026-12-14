@@ -110,14 +110,24 @@ async function plan(options) {
         command: 'extract:messages',
     });
     const apps = [];
+    const installed = new Set(await ownedAppNames(root));
     if (options.designPath) {
         apps.push({
             design_ref: { path: options.designPath },
             experience_id: options.experienceId,
             app_name: options.appName,
+            profile:
+                options.profile ??
+                (installed.has(options.appName)
+                    ? JSON.parse(
+                          await readAppManifest(
+                              join(root, 'apps', options.appName)
+                          )
+                      ).profile
+                    : undefined),
         });
     } else {
-        for (const name of await ownedAppNames(root))
+        for (const name of installed)
             apps.push(
                 JSON.parse(await readAppManifest(join(root, 'apps', name)))
             );
@@ -145,7 +155,7 @@ async function plan(options) {
         catalogUri = output;
         sets.push(designMessages(design, experience));
         sources.push([uri, sha256(bytes)]);
-        if (app.profile === 'angular-pwa')
+        if (app.profile === 'angular-pwa' && installed.has(app.app_name))
             sets.push(await nativeMessages(root, toolsRoot, app.app_name));
     }
     if (!catalogUri) throw new Error('EXTRACT_NO_APPLICATION');
