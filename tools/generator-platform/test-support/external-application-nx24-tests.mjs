@@ -108,24 +108,47 @@ test('T13 : configurations strictes et compilation/test/lint natifs locaux des d
                 testMode: 'run',
             });
             assert.ok(Object.hasOwn(plugins, '@nx/vite/plugin'));
-            assert.equal(project.targets.build.executor, undefined);
-            assert.equal(project.targets.build.command, 'vite build');
-            assert.deepEqual(project.targets.build.dependsOn, [
-                '^build',
-                'typecheck',
-                '^typecheck',
-            ]);
-            assert.equal(
-                project.targets.build.defaultConfiguration,
-                'production'
+            // Le catalogue de la fixture fixe les langues attendues, indépendamment
+            // des cibles rendues. Chaque bundle doit conserver la commande Vite.
+            const catalog = JSON.parse(
+                await readFile(
+                    join(fixture.root, fixture.input.design.texts.catalog_uri),
+                    'utf8'
+                )
             );
-            assert.deepEqual(project.targets.build.options, {
-                cwd: `apps/${plan.app_name}`,
-                config: 'vite.config.mts',
+            const locales = [catalog.source_locale, ...catalog.target_locales];
+            const bundles = locales.map((locale) => `bundle-${locale}`);
+            const production = {
+                defaultConfiguration: 'production',
+                configurations: { production: { mode: 'production' } },
+            };
+            assert.deepEqual(project.targets.build, {
+                executor: 'nx:run-commands',
+                cache: false,
+                ...production,
+                dependsOn: ['^build', 'typecheck', '^typecheck', ...bundles],
+                options: { command: 'node -e "void 0"', forwardAllArgs: false },
             });
-            assert.deepEqual(project.targets.build.configurations, {
-                production: { mode: 'production' },
-            });
+            assert.deepEqual(
+                Object.keys(project.targets)
+                    .filter((name) => name.startsWith('bundle-'))
+                    .sort(),
+                [...bundles].sort()
+            );
+            for (const locale of locales) {
+                assert.deepEqual(project.targets[`bundle-${locale}`], {
+                    executor: 'nx:run-commands',
+                    cache: false,
+                    ...production,
+                    options: {
+                        cwd: `apps/${plan.app_name}`,
+                        config: 'vite.config.mts',
+                        command: 'vite build',
+                        env: { VITE_LOCALE: locale },
+                        forwardAllArgs: false,
+                    },
+                });
+            }
             assert.deepEqual(project.targets.test, {
                 options: { config: 'vite.config.mts', watch: false },
             });
