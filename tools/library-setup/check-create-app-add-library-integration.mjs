@@ -9,6 +9,7 @@ import {
     mkdirSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,6 +26,7 @@ import {
 import { selectSandboxBackend, runConfined } from './sandbox.mjs';
 import { provisionBrowser } from './browser-provisioning.mjs';
 import { loadResolutionPolicy } from './resolution-policy.mjs';
+import { projectOutputPath } from './runtime-oracles/support.mjs';
 import { proveMaterialTailwindBrowser } from './runtime-oracles/material-tailwind-browser.mjs';
 
 const SOURCE = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
@@ -334,6 +336,19 @@ async function main() {
         const home = join(temporaryRoot, 'home');
         for (const directory of [cache, home])
             mkdirSync(directory, { mode: 0o700 });
+        // create-app a déjà construit la coque dans ce clone jetable.
+        // La sonde doit construire à neuf, avec sa source Tailwind dédiée.
+        const output = projectOutputPath(repository, APP);
+        if (output !== join(repository, 'dist', 'apps', APP))
+            fail('chemin de sortie de la coque inattendu');
+        if (existsSync(output)) {
+            if (
+                realpathSync(output) !== output ||
+                !lstatSync(output).isDirectory()
+            )
+                fail('sortie de publication de la coque non régulière');
+            renameSync(output, join(temporaryRoot, 'publication-build'));
+        }
         proveMaterialTailwindBrowser({
             workspace: repository,
             repository: SOURCE,
