@@ -481,6 +481,8 @@ export default defineConfig(() => ({
         outDir: '../../dist/${root}',
         emptyOutDir: true,
         reportCompressedSize: true,
+        // Le navigateur doit résoudre light-dark() selon le schéma du socle.
+        cssTarget: false,
         commonjsOptions: { transformMixedEsModules: true },
     },
 ${viteTestSection(root, appName)}}));

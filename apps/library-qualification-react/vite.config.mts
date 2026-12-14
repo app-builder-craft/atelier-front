@@ -19,6 +19,8 @@ export default defineConfig(() => ({
         outDir: '../../dist/apps/library-qualification-react',
         emptyOutDir: true,
         reportCompressedSize: true,
+        // Le navigateur doit résoudre light-dark() selon le schéma du socle.
+        cssTarget: false,
         commonjsOptions: { transformMixedEsModules: true },
     },
     test: {
