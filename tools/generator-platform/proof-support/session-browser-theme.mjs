@@ -99,6 +99,7 @@ export async function proveBrowserTheme(browser, origin) {
                     expectedMeta: resolveColor('var(--socle-color-surface)'),
                     focused: target.matches(':focus-visible'),
                     outline: style.outlineColor,
+                    outlineStyle: style.outlineStyle,
                     width: style.outlineWidth,
                     offset: style.outlineOffset,
                     focusColor: resolveColor('var(--socle-color-focus)'),
@@ -112,6 +113,7 @@ export async function proveBrowserTheme(browser, origin) {
                 `theme-color (${preference}) : ${result.meta}, surface attendue ${result.expectedMeta}`
             );
             assert.equal(result.focused, true);
+            assert.equal(result.outlineStyle, 'solid');
             assert.equal(result.outline, result.focusColor);
             assert.ok(parseFloat(result.width) >= 3, result.width);
             assert.equal(result.offset, '2px');

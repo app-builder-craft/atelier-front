@@ -76,6 +76,30 @@ test('valide la charte, le rôle shadow opaque et ses couches translucides', () 
 test('refuse chaque forme de jeton fautive', () => {
     for (const [code, mutate] of [
         [
+            'THEME_COLOR_ALPHA',
+            (x) => {
+                x.light.color.primary.$value.alpha = null;
+            },
+        ],
+        [
+            'THEME_DIMENSION',
+            (x) => {
+                x.base.spacing.base.$value.value = -1;
+            },
+        ],
+        [
+            'THEME_DIMENSION',
+            (x) => {
+                x.base.typography['body-medium'].$value.fontSize.value = -1;
+            },
+        ],
+        [
+            'THEME_LINE_HEIGHT',
+            (x) => {
+                x.base.typography['body-medium'].$value.lineHeight = -0.1;
+            },
+        ],
+        [
             'THEME_INCOMPLETE',
             (x) => {
                 delete x.dark.color.primary;
@@ -188,5 +212,15 @@ test('refuse chaque forme de jeton fautive', () => {
             `${code}: ${errors.join('\n')}`
         );
         assert.equal(theme, null);
+    }
+});
+
+test('dimensions et interligne acceptent zéro et les grandes valeurs finies', () => {
+    for (const value of [0, Number.MAX_VALUE]) {
+        const tokens = input();
+        tokens.base.spacing.base.$value.value = value;
+        tokens.base.typography['body-medium'].$value.lineHeight = value;
+        delete tokens.light.color.primary.$value.alpha;
+        assert.deepEqual(readDesignTokens(serialize(tokens)).errors, []);
     }
 });
