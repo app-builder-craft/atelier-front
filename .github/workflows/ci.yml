@@ -77,6 +77,36 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
+      - name: Impact des mesures des contrats publics
+        id: public_impact
+        env:
+          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
+        # HEAD, et HEAD doit être le groupe annoncé (merge_group.head_sha).
+        # Sur un push : le parent, ou l'arbre vide pour un commit sans parent.
+        # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
+        # un parent présent mais introuvable fait échouer l'étape.
+        run: |
+          base="$LIBRARY_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          if [ -z "$base" ]; then
+            if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
+          fi
+          node tools/public-contracts/impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
+
+      - name: Cache des contrats publics épinglés
+        if: steps.public_impact.outputs.run == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/public-contracts
+          key: public-contracts-v1-${{ hashFiles('tools/public-contracts/**') }}
+
+      - name: Vérifier les contrats publics, leurs licences et les projections
+        if: steps.public_impact.outputs.run == 'true'
+        run: node tools/public-contracts/fetch.mjs --lock tools/public-contracts/lock.json --cache "$RUNNER_TEMP/public-contracts"
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
