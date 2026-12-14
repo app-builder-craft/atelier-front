@@ -4,7 +4,6 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-import { nativeRunLabels } from '../core/application-native-controls.mjs';
 import { planExternalApplicationShell } from '../core/application-workspace.mjs';
 import { toolEnv } from '../core/atelier-signature.mjs';
 import { isWithin } from '../core/external-application-paths.mjs';
@@ -20,6 +19,7 @@ import {
 } from '../test-support/external-application-fixture.mjs';
 import {
     NATIVE_CELLS,
+    nativeDocumentRunLabels,
     proveNativeDocumentCell,
     writeDocumentInputs,
 } from '../test-support/external-document-fixture.mjs';
@@ -183,6 +183,7 @@ export async function proveCellCalls({
     execute,
     report,
     onFailure,
+    replay = false,
 }) {
     const labels = [];
     let expected = [];
@@ -206,8 +207,9 @@ export async function proveCellCalls({
         const receipt = await proveNativeDocumentCell(root, cell, {
             fixture,
             run,
+            replay,
             onPlan: (plan) => {
-                expected = nativeRunLabels(plan);
+                expected = nativeDocumentRunLabels(plan, replay);
             },
         });
         return { labels, receipt };
@@ -257,7 +259,7 @@ export async function provePreparedDocumentCell(root, cell, contextPath) {
 // coordinateur ; jamais un nombre écrit à la main (CI #48, 1b : la création
 // fait 8 appels, le contrôle en attendait 5).
 export function assertNativeCellLabels(receipt, plan) {
-    const expected = nativeRunLabels(plan);
+    const expected = nativeDocumentRunLabels(plan, replay);
     assert.deepEqual(receipt.native.labels, expected, 'native cell labels');
     assert.deepEqual(
         receipt.native_labels,

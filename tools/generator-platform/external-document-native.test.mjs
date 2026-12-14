@@ -283,5 +283,24 @@ test('EXT03a/CI B : plans des coques relus après toutes les cellules ; reprise 
             run: () => undefined,
         });
         assert.equal(result.recovered, true, shell.appName);
+        const cell = 'B/' + plan.profile;
+        await assert.rejects(
+            proveNativeDocumentCell(prepared.root, cell, {
+                fixture,
+                run: () =>
+                    assert.fail('Compilation d’une création déjà publiée'),
+            }),
+            /Création fraîche : coque déjà publiée/
+        );
+        const replay = await proveNativeDocumentCell(prepared.root, cell, {
+            fixture,
+            replay: true,
+            run: () => undefined,
+        });
+        assert.equal(replay.shell.result.status, 'replayed');
+        assert.deepEqual(
+            replay.native_labels,
+            receipt.native_labels.filter((label) => label !== 'native-compiler')
+        );
     }
 });
