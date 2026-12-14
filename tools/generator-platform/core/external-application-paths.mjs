@@ -1,5 +1,5 @@
+import { readInputBytes } from './input-limits.mjs';
 import { execFileSync } from 'node:child_process';
-import { constants } from 'node:fs';
 import {
     lstat,
     mkdir,
@@ -231,20 +231,10 @@ export async function readProductFile(root, path) {
     await assertPhysicalPath(absolute);
     if (!(await lstat(absolute)).isFile())
         externalFailure('regular file required');
-    const handle = await open(
-        absolute,
-        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-        if (!(await handle.stat()).isFile())
-            externalFailure('regular file required');
-        const content = await handle.readFile();
-        if ((await realpath(absolute)) !== absolute)
-            externalFailure('file changed its physical path');
-        return content;
-    } finally {
-        await handle.close();
-    }
+    const bytes = await readInputBytes(absolute);
+    if ((await realpath(absolute)) !== absolute)
+        externalFailure('file changed its physical path');
+    return bytes;
 }
 
 export async function treeInventory(root) {

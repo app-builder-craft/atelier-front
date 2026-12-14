@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { checkSize } from './input-limits.mjs';
 // Lecture bornée d'un contrat backend (CI #389, X5) : un seul budget pour tout
 // lecteur de contrat, en mode graphe 2.1 (action-request), en list-query v2 et
 // à la validation de conception. Un contrat adopté n'est pas une observation
@@ -9,27 +11,27 @@ import { cachedContract } from './contract-read-cache.mjs';
 import { observationInputPrimitives as io } from './runtime-observation-evidence.mjs';
 
 export const CONTRACT_GRAPH_LIMITS = Object.freeze({
-    documentBytes: 1048576,
-    depth: 32,
+    get documentBytes() {
+        return inputBudget().bytes;
+    },
+    get depth() {
+        return inputBudget().depth;
+    },
     nodes: 32768,
     stringLength: 8192,
     width: 2048,
 });
-
-function fail(code) {
-    const error = new Error(code);
-    error.name = 'ActionResultGraphError';
-    error.stack = code;
-    throw error;
-}
 
 export function parseContractGraph(
     document,
     root = process.cwd(),
     limits = CONTRACT_GRAPH_LIMITS
 ) {
-    if (Buffer.byteLength(document) > limits.documentBytes)
-        fail('AR_GRAPH_LIMIT');
+    checkSize(
+        Buffer.byteLength(document),
+        'backend contract',
+        limits.documentBytes
+    );
     return cachedContract(document, root, limits, () =>
         io.parse(Buffer.from(document), limits)
     );

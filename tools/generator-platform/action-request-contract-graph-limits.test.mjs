@@ -115,9 +115,12 @@ test('budgets : contrat dérivé du graphe, observation inchangée', () => {
         }
     );
     assert.equal(OBSERVATION_LIMITS.nodes, 4096);
-    assert.equal(OBSERVATION_LIMITS.depth, 24);
+    assert.equal(OBSERVATION_LIMITS.depth, CONTRACT_GRAPH_LIMITS.depth);
     assert.equal(OBSERVATION_LIMITS.stringLength, 1024);
-    assert.equal(OBSERVATION_LIMITS.documentBytes, 65536);
+    assert.equal(
+        OBSERVATION_LIMITS.documentBytes,
+        CONTRACT_GRAPH_LIMITS.documentBytes
+    );
     // Une observation de plus de 4570 nœuds reste refusée ; le même document
     // passe comme contrat (largeur ≤ 2048, budget inchangé).
     const document = Buffer.from(
@@ -131,9 +134,10 @@ test('budgets : contrat dérivé du graphe, observation inchangée', () => {
     assert.equal(parseContractGraph(document).groups.flat().length, 4600);
     assert.throws(
         () =>
-            parseContractGraph(
-                Buffer.alloc(CONTRACT_GRAPH_LIMITS.documentBytes + 1, ' ')
-            ),
-        /AR_GRAPH_LIMIT/
+            parseContractGraph(Buffer.alloc(17), process.cwd(), {
+                ...CONTRACT_GRAPH_LIMITS,
+                documentBytes: 16,
+            }),
+        /INPUT_TOO_LARGE/
     );
 });

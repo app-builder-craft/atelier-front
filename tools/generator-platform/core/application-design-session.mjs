@@ -1,3 +1,4 @@
+import { inputBudget } from './input-budget-options.mjs';
 import { composedSession } from './session-protocol.mjs';
 import { SESSION_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import {
@@ -192,7 +193,7 @@ function menuBinding(graph, rootId, session) {
     while (id) {
         if (
             seen.has(id) ||
-            seen.size >= 32 ||
+            seen.size >= inputBudget().depth ||
             models.get(id)?.kind !== 'object'
         )
             fail();

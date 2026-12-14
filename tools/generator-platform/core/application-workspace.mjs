@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { parseInputJson } from './input-limits.mjs';
 import { withContractReads } from './contract-read-cache.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -371,7 +373,7 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // fermeture (ses empreintes sont lues au rendu, après la garde : une
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
-            JSON.parse((await read(options.designPath)).toString('utf8')),
+            parseInputJson(await read(options.designPath), 'design'),
             { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
@@ -411,7 +413,7 @@ export async function renderProductShell(options) {
     // V3.3 : empreintes de contrat résolues UNE fois, à l'entrée (extérieur :
     // aucune dans la conception ; liaison de l'appli existante, sinon octets).
     const { design } = await resolveDesignDigests(
-        JSON.parse(designBytes.toString('utf8')),
+        parseInputJson(designBytes, 'design'),
         {
             mode: 'external',
             binding: options.binding ?? [],
@@ -554,7 +556,9 @@ async function planShell(options, internal) {
         design: options.designPath,
         profile,
     };
-    const planId = sha256(stableStringify(binding));
+    const planId = sha256(
+        stableStringify({ ...binding, input_budget: inputBudget() })
+    );
     return {
         plan_id: planId,
         app_name: options.appName,

@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { checkSize, checkDepth, InputLimitError } from './input-limits.mjs';
 import { isMultipart, multipartBodyError } from './action-request-files.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync, statSync } from 'node:fs';
@@ -13,7 +15,9 @@ import { observationInputPrimitives as io } from './runtime-observation-evidence
 export const ACTION_RESULT_GRAPH_LIMITS = Object.freeze({
     models: 32,
     fields: 32,
-    depth: CONTRACT_GRAPH_LIMITS.depth,
+    get depth() {
+        return inputBudget().depth;
+    },
     pointer: 256,
     runtimeNodes: CONTRACT_GRAPH_LIMITS.nodes,
     runtimeArray: CONTRACT_GRAPH_LIMITS.width,
@@ -70,15 +74,21 @@ function schema(name) {
 export async function readActionRequestDefinition(path, suppliedDocument) {
     let document = suppliedDocument;
     try {
-        document ??= await io.boundedFile(dirname(path), basename(path), 65536);
-    } catch {
+        document ??= await io.boundedFile(
+            dirname(path),
+            basename(path),
+            inputBudget().bytes
+        );
+    } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail('AR_GRAPH_FILE');
     }
-    if (!Buffer.isBuffer(document) || document.length > 65536)
-        fail('AR_GRAPH_LIMIT');
+    if (!Buffer.isBuffer(document)) fail('AR_GRAPH_LIMIT');
+    checkSize(document.length, 'action definition');
     try {
         return { document, definition: io.parse(document) };
-    } catch {
+    } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail('AR_GRAPH_PARSE');
     }
 }
@@ -91,7 +101,7 @@ export function actionGraphSnapshotReader(contract, root) {
         const bytes = await io.boundedFile(
             root,
             relative(root, absolute),
-            65536
+            inputBudget().bytes
         );
         total += bytes.length;
         if (total > 2097152) fail('AR_GRAPH_LIMIT');
@@ -248,7 +258,7 @@ export function projectActionResultGraph(
     const result = new Map();
     const pending = new Set();
     function visitType(type, depth) {
-        if (depth > 32) fail('AR_GRAPH_LIMIT');
+        checkDepth(depth, 'action graph');
         if (!plain(type)) fail('AR_GRAPH_SCHEMA');
         if (type.kind === 'primitive') {
             if (!exact(type, ['kind', 'name']) || !primitives.has(type.name))
@@ -263,7 +273,7 @@ export function projectActionResultGraph(
         } else fail('AR_GRAPH_UNSUPPORTED');
     }
     function visitModel(modelId, depth) {
-        if (depth > 32) fail('AR_GRAPH_LIMIT');
+        checkDepth(depth, 'action graph');
         if (pending.has(modelId)) fail('AR_GRAPH_CYCLE');
         if (result.has(modelId)) return;
         if (result.size + pending.size >= 32) fail('AR_GRAPH_LIMIT');
@@ -338,8 +348,12 @@ export function actionGraphTypeAtPointer(graph, rootId, pointer) {
     };
     let steps = 0;
     const expand = () => {
+        const visited = new Set();
         while (current.type.kind === 'model') {
-            if (++steps > 64) fail('AR_GRAPH_LIMIT');
+            if (visited.has(current.type.model_id)) fail('AR_GRAPH_CYCLE');
+            visited.add(current.type.model_id);
+            if (++steps > inputBudget().depth)
+                fail('AR_GRAPH_RESOLUTION_LIMIT');
             const model = models.get(current.type.model_id);
             if (!model) fail('AR_GRAPH_REFERENCE');
             if (model.kind === 'object') return model;

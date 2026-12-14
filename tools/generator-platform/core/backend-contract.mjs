@@ -1,10 +1,11 @@
+import { readBoundedDocument } from './input-limits.mjs';
 import { memoizeContractValidation } from './contract-read-cache.mjs';
 import {
     STATUS_RANK,
     validateVersionFeatures,
 } from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 
 import { RegExpParser } from '@eslint-community/regexpp';
@@ -733,7 +734,7 @@ function validateUncached(contract, schema) {
 export async function verifyBackendContractSnapshots(
     contract,
     workspaceRoot,
-    readSnapshot = readFile
+    readSnapshot
 ) {
     const errors = [];
     const root = await realpath(resolve(workspaceRoot));
@@ -758,9 +759,11 @@ export async function verifyBackendContractSnapshots(
                 errors.push(`${path}: canonical snapshot escapes workspace`);
                 continue;
             }
-            const actual = createHash('sha256')
-                .update(await readSnapshot(canonical))
-                .digest('hex');
+            const actual = readSnapshot
+                ? createHash('sha256')
+                      .update(await readSnapshot(canonical))
+                      .digest('hex')
+                : (await readBoundedDocument(canonical)).sha256;
             if (actual !== source.sha256)
                 errors.push(`${path}: sha256 mismatch`);
         } catch (error) {

@@ -1,5 +1,10 @@
-import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { inputBudget } from './input-budget-options.mjs';
+import {
+    checkDepth,
+    readBoundedDocument,
+    InputLimitError,
+} from './input-limits.mjs';
+import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, TextDecoder } from 'node:util';
 
@@ -15,11 +20,15 @@ import { sha256, stableStringify } from './generation-manifest.mjs';
 import { parseStructuredSource } from './source-document.mjs';
 
 export const OBSERVATION_LIMITS = Object.freeze({
-    documentBytes: 65536,
+    get documentBytes() {
+        return inputBudget().bytes;
+    },
     markerBytes: 524288,
     ownedFileBytes: 1048576,
     ownedTotalBytes: 8388608,
-    depth: 24,
+    get depth() {
+        return inputBudget().depth;
+    },
     nodes: 4096,
     stringLength: 1024,
     sources: 8,
@@ -69,10 +78,28 @@ class ObservationError extends Error {
 }
 
 function fail(code) {
+    if (
+        typeof code === 'string' &&
+        /^INPUT_TOO_(?:LARGE|DEEP) [0-9]+ > [0-9]+; --max-input-(?:bytes|depth)$/.test(
+            code
+        )
+    ) {
+        const error = new Error(code);
+        error.name = 'InputDiagnostic';
+        throw error;
+    }
     throw new ObservationError(code);
 }
 
 export function observationDiagnostic(error) {
+    if (error instanceof InputLimitError) return error.publicDiagnostic;
+    if (
+        error?.name === 'InputDiagnostic' &&
+        /^INPUT_TOO_(?:LARGE|DEEP) [0-9]+ > [0-9]+; --max-input-(?:bytes|depth)$/.test(
+            error.message
+        )
+    )
+        return error.message;
     return error instanceof ObservationError && CODES.has(error.code)
         ? error.code
         : 'OBS_INTERNAL';
@@ -88,11 +115,7 @@ async function identityChain(path) {
     }
 }
 
-// readProductFile uses handle.readFile() without a cap. This local reader
-// composes its physical-path guards with a capped descriptor read instead;
-// it never calls the unbounded reader on a product-controlled file.
 async function boundedFile(root, path, limit) {
-    let handle;
     try {
         if (typeof path !== 'string' || path.length > 256) fail('OBS_FILE');
         const absolute = resolve(root, safeRelativePath(path));
@@ -100,33 +123,13 @@ async function boundedFile(root, path, limit) {
         const chain = await identityChain(absolute);
         const before = await lstat(absolute);
         if (!before.isFile()) fail('OBS_FILE');
-        if (before.size > limit) fail('OBS_LIMIT');
-        handle = await open(
+        const { bytes: buffer } = await readBoundedDocument(
             absolute,
-            constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+            Math.min(limit, inputBudget().bytes)
         );
-        const opened = await handle.stat();
-        if (
-            !opened.isFile() ||
-            opened.dev !== before.dev ||
-            opened.ino !== before.ino
-        )
-            fail('OBS_FILE');
-        if (opened.size > limit) fail('OBS_LIMIT');
-        const buffer = Buffer.alloc(limit + 1);
-        let length = 0;
-        while (length < buffer.length) {
-            const { bytesRead } = await handle.read(
-                buffer,
-                length,
-                Math.min(65536, buffer.length - length),
-                length
-            );
-            if (!bytesRead) break;
-            length += bytesRead;
-        }
-        if (length > limit) fail('OBS_LIMIT');
-        const after = await handle.stat();
+        const length = buffer.length;
+        const opened = before;
+        const after = await lstat(absolute);
         if (
             length !== opened.size ||
             after.size !== opened.size ||
@@ -135,12 +138,14 @@ async function boundedFile(root, path, limit) {
             !isDeepStrictEqual(chain, await identityChain(absolute))
         )
             fail('OBS_FILE');
-        return buffer.subarray(0, length);
+        return buffer;
     } catch (error) {
-        if (error instanceof ObservationError) throw error;
+        if (
+            error instanceof ObservationError ||
+            error instanceof InputLimitError
+        )
+            throw error;
         fail('OBS_FILE');
-    } finally {
-        if (handle) await handle.close().catch(() => fail('OBS_FILE'));
     }
 }
 
@@ -169,7 +174,7 @@ function preflight(text, limits = OBSERVATION_LIMITS) {
         } else if (char === '{' || char === '[') {
             depth += 1;
             tokens += 1;
-            if (depth > limits.depth) fail('OBS_LIMIT');
+            checkDepth(depth, 'document', limits.depth);
         } else if (char === '}' || char === ']') {
             depth -= 1;
             if (depth < 0) fail('OBS_PARSE');
@@ -208,7 +213,11 @@ function parse(bytes, limits = OBSERVATION_LIMITS) {
         boundValue(value, limits);
         return value;
     } catch (error) {
-        if (error instanceof ObservationError) throw error;
+        if (
+            error instanceof ObservationError ||
+            error instanceof InputLimitError
+        )
+            throw error;
         // prettyErrors can contain source text: never propagate its Error.
         fail('OBS_PARSE');
     }
@@ -324,7 +333,11 @@ async function context(targetRoot) {
         }
         return { toolsRoot, marker, markerHash: sha256(bytes) };
     } catch (error) {
-        if (error instanceof ObservationError) throw error;
+        if (
+            error instanceof ObservationError ||
+            error instanceof InputLimitError
+        )
+            throw error;
         fail('OBS_ROOT');
     }
 }
@@ -546,7 +559,11 @@ export async function inspectRuntimeObservations(options) {
             fail('OBS_ROOT');
         return inventory;
     } catch (error) {
-        if (error instanceof ObservationError) throw error;
+        if (
+            error instanceof ObservationError ||
+            error instanceof InputLimitError
+        )
+            throw error;
         fail('OBS_INTERNAL');
     }
 }
@@ -658,7 +675,11 @@ export async function loadObservationModelInputs(options) {
             mappingHash: sha256(bytes),
         };
     } catch (error) {
-        if (error instanceof ObservationError) throw error;
+        if (
+            error instanceof ObservationError ||
+            error instanceof InputLimitError
+        )
+            throw error;
         fail('OBS_INTERNAL');
     }
 }

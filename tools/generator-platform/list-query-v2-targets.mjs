@@ -1,5 +1,6 @@
+import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
 import { withContractReads } from './core/contract-read-cache.mjs';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -91,7 +92,7 @@ async function readBackendDocument(uri, root = repositoryRoot) {
     ) {
         throw new Error('backend contract must resolve inside the workspace');
     }
-    return readFile(canonicalPath);
+    return readInputBytes(canonicalPath);
 }
 
 function computeListQueryV2Model(...args) {
@@ -102,8 +103,8 @@ async function readModel(
     definitionDocument,
     { root = repositoryRoot, profile = 'internal' } = {}
 ) {
-    definitionDocument ??= await readFile(definitionPath);
-    const definition = JSON.parse(definitionDocument.toString('utf8'));
+    definitionDocument ??= await readInputBytes(definitionPath);
+    const definition = parseInputJson(definitionDocument, 'definition');
     const [backendSchema, definitionSchema] = await Promise.all([
         loadJson(BACKEND_SCHEMA),
         loadJson(DEFINITION_SCHEMA),

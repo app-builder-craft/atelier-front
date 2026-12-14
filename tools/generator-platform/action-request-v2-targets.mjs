@@ -1,5 +1,6 @@
+import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
 import { withContractReads } from './core/contract-read-cache.mjs';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -97,7 +98,7 @@ async function readBackendDocument(
               canonicalRelative,
               CONTRACT_GRAPH_LIMITS.documentBytes
           )
-        : readFile(canonicalPath);
+        : readInputBytes(canonicalPath);
 }
 
 function computeModel(...args) {
@@ -135,7 +136,7 @@ async function readModel(
     );
     const backendContract = graphMode
         ? parseContractGraph(backendDocument, artifactRoot)
-        : JSON.parse(backendDocument.toString('utf8'));
+        : parseInputJson(backendDocument, 'backend contract');
     const backendErrors = validateBackendContract(
         backendContract,
         backendSchema

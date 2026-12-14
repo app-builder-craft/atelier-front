@@ -1,3 +1,4 @@
+import { readInputBytes, parseInputJson } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
 import { compileRuntimeObservationBackend } from '../adapters/runtime-observation-backend-adapter.mjs';
 import { loadObservedBackendInputs } from './runtime-observation-backend-inputs.mjs';
@@ -6,7 +7,7 @@ import {
     observationDiagnostic,
     rejectObservation,
 } from './runtime-observation-evidence.mjs';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { compileOpenApiBackendContract } from '../adapters/openapi-adapter.mjs';
@@ -85,7 +86,7 @@ async function readDefinition(root, path) {
     }
     const canonical = await realpath(absolute);
     assertInside(root, canonical, 'canonical definition');
-    const content = await readFile(canonical);
+    const content = await readInputBytes(canonical);
     return {
         absolute,
         content,
@@ -104,7 +105,7 @@ function compileSource({
     let document;
     if (adapter === 'structured') {
         try {
-            document = JSON.parse(content.toString('utf8'));
+            document = parseInputJson(content, 'definition');
         } catch (error) {
             fail(`definition is not valid JSON (${error.message})`);
         }

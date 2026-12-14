@@ -25,7 +25,7 @@ test('sépare racines, budgets et octets, déduplique les lectures équivalentes
             const refuse = () =>
                 assert.throws(
                     () => parseContractGraph(bytes, root, low),
-                    /LIMIT/
+                    /INPUT_TOO_DEEP/
                 );
             if (reverse) refuse();
             const tree = read();

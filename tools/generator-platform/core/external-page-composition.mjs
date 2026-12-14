@@ -1,3 +1,4 @@
+import { parseInputJson } from './input-limits.mjs';
 // X3 : `generate:page-composition --target-root`. La composition d'une page
 // est rendue depuis son plan publié, recompilé à l'identique depuis l'état
 // courant de l'application, par la pile de l'appli (lot 2, étape D, commit
@@ -133,8 +134,9 @@ async function consumedQuery(app, node, modelPath, stack) {
     if (!match || publishingTool(app.manifest, modelPath) !== LIST_QUERY_TOOL)
         externalFailure(`page load ${node.id} has no published read`);
     const queryId = match[1];
-    const model = JSON.parse(
-        (await ownedAppFile(app, modelPath)).toString('utf8')
+    const model = parseInputJson(
+        await ownedAppFile(app, modelPath),
+        'page model'
     );
     const query = model.queries.find(
         (candidate) => candidate.id === node.primitive_ref.operation_id
@@ -220,8 +222,9 @@ async function consumedCommand(app, node, modelPath, stack) {
     )
         externalFailure(`page command ${node.id} has no published command`);
     const actionId = match[1];
-    const model = JSON.parse(
-        (await ownedAppFile(app, modelPath)).toString('utf8')
+    const model = parseInputJson(
+        await ownedAppFile(app, modelPath),
+        'page model'
     );
     const operation = model.actions.find(
         (candidate) => candidate.id === node.primitive_ref.operation_id
@@ -299,7 +302,7 @@ async function renderExternalPageComposition(options, internal = {}) {
             'page execution plan is not published; run compile:page-execution-plan'
         );
     const planDocument = await ownedAppFile(app, planPath);
-    const plan = JSON.parse(planDocument.toString('utf8'));
+    const plan = parseInputJson(planDocument, 'page plan');
     const [, ...modelPaths] = assertPlanReferences(plan, owned);
     // Références : lectures d'abord, puis commandes (assertPlanReferences).
     const queryPaths = modelPaths.slice(0, plan.query_nodes.length);

@@ -1,3 +1,4 @@
+import { parseInputJson } from './input-limits.mjs';
 import { readFileSync } from 'node:fs';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
@@ -93,8 +94,9 @@ export async function bindSessionProtocols(design, read) {
         const bytes = await read(path);
         let protocol;
         try {
-            protocol = JSON.parse(Buffer.from(bytes).toString('utf8'));
-        } catch {
+            protocol = parseInputJson(Buffer.from(bytes), 'session');
+        } catch (error) {
+            if (/^INPUT_TOO_/.test(error.message)) throw error;
             fail('SESSION_PROTOCOL_JSON');
         }
         if (validateJsonSchema(protocol, schema).length)

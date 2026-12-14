@@ -1,6 +1,7 @@
+import { readInputBytes } from './input-limits.mjs';
 import { ROUTE_PARAMETER_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { absentTextError } from './absent-text.mjs';
 import * as pageRoutes from './application-page-routes.mjs';
 import { relative, resolve, sep } from 'node:path';
@@ -691,7 +692,7 @@ async function safeSnapshot(root, uri, expectedHash, path) {
     }
     const metadata = await lstat(absolute);
     if (!metadata.isFile()) throw new Error(`${path}: expected regular file`);
-    const content = await readFile(absolute);
+    const content = await readInputBytes(absolute);
     const actual = createHash('sha256').update(content).digest('hex');
     if (actual !== expectedHash) throw new Error(`${path}: sha256 mismatch`);
     return content;
