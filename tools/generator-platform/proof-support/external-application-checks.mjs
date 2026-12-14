@@ -1,6 +1,7 @@
+import { appOutputPath, outputLocales } from './output-paths.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import { EXTERNAL_WORKSPACE_SIGNATURE as WORKSPACE } from '../renderers/application-workspace-renderer.mjs';
 import { signatureName } from '../core/atelier-signature.mjs';
@@ -339,25 +340,29 @@ export async function qualifyBrowser(session, product, plans, browser) {
                     targetArguments(plan, 'build:production')
                 )
             );
+        const output = appOutputPath(product, plan.app_name, plan.profile);
+        let locale;
         const smoke = () =>
             confinedNode(
                 session,
                 product,
                 [
                     `${WORKSPACE.support}/browser-smoke.mjs`,
-                    resolve(
-                        product,
-                        'dist',
-                        plan.output,
-                        ...(angular ? ['browser'] : [])
-                    ),
+                    join(output, locale ?? ''),
                     `{{readonly:0}}/${browserRelative}`,
                     fixturePath,
                 ],
                 { browser, timeoutMs: 120_000 }
             );
         build();
-        record(session, `T18/browser/${plan.profile}`, smoke());
+        const locales = await outputLocales(output);
+        for (locale of locales)
+            record(
+                session,
+                `T18/browser/${plan.profile}/${locale ?? 'default'}`,
+                smoke()
+            );
+        locale = locales.includes('fr') ? 'fr' : locales[0];
         const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
         assert.ok(
             typeof fixture.publicTitle === 'string' &&

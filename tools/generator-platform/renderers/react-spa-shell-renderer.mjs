@@ -671,6 +671,7 @@ export function App() {
             profile: 'react-spa',
             files,
             appName,
+            prefix,
             pages,
             experience,
             designPath,

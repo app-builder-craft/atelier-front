@@ -10,9 +10,12 @@ assert.ok(buildPath && browserPath && fixturePath, 'Arguments de preuve requis')
 const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
 const root = resolve(buildPath);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const base = /<base href="([/][^"]*)"/.exec(await readFile(resolve(root, 'index.html'), 'utf8'))?.[1] ?? '/';
 const server = createServer(async (request, response) => {
     try {
-        const path = resolve(root, '.' + new URL(request.url ?? '/', 'http://localhost').pathname);
+        const requested = new URL(request.url ?? '/', 'http://localhost').pathname;
+        if (!requested.startsWith(base)) { response.writeHead(404); response.end(); return; }
+        const path = resolve(root, '.' + '/' + requested.slice(base.length));
         assert.ok(path === root || path.startsWith(root + '/'));
         let bytes;
         let extension = extname(path);
@@ -44,16 +47,16 @@ try {
         return route.continue();
     });
     const page = await context.newPage();
-    await page.goto(origin + fixture.publicPath);
+    await page.goto(origin + base.slice(0, -1) + fixture.publicPath);
     await page.getByRole('heading', { name: fixture.publicTitle, exact: true }).waitFor();
     assert.equal(await page.title(), fixture.title);
-    await page.goto(origin + fixture.protectedPath);
+    await page.goto(origin + base.slice(0, -1) + fixture.protectedPath);
     // Here the fixture has no API or polling. Wait for lazy route chunks
     // and rendering before the negative assertion; a guard-removal mutant
     // must not pass merely because its component is still downloading.
     await page.waitForLoadState('networkidle');
     assert.equal(await page.getByRole('heading', { name: fixture.protectedTitle, exact: true }).count(), 0, 'La garde doit refuser');
-    await page.goto(origin + fixture.publicPath);
+    await page.goto(origin + base.slice(0, -1) + fixture.publicPath);
     await page.getByRole('heading', { name: fixture.publicTitle, exact: true }).waitFor();
     assert.deepEqual(external, [], 'Requête extérieure interdite');
     process.stdout.write('Navigateur : titre, route publique et garde vérifiés.\\n');

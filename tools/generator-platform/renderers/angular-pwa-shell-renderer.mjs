@@ -706,6 +706,7 @@ self.addEventListener('fetch', (event) => {
             profile: 'angular-pwa',
             files,
             appName,
+            prefix,
             pages,
             experience,
             designPath,

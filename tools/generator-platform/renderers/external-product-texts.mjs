@@ -56,6 +56,17 @@ export function externalProductTexts(profile, texts) {
             )
         ),
     };
+    const title = catalog.messages['socle.document.title'];
+    if (title)
+        files[SOCLE_TEXTS_DIR + '/document-title.json'] = json({
+            [catalog.source_locale]: title.source,
+            ...Object.fromEntries(
+                catalog.target_locales.map((locale) => [
+                    locale,
+                    title.translations[locale].message,
+                ])
+            ),
+        });
     if (profile === 'angular-pwa')
         for (const locale of catalog.target_locales) {
             files[`${SOCLE_TEXTS_DIR}/messages.${locale}.json`] = json({

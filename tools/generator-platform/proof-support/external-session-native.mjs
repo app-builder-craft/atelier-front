@@ -238,7 +238,7 @@ export async function qualifySessionBrowser(session, shells, browser) {
                     product,
                     [
                         `${WORKSPACE.proof}/session-browser.mjs`,
-                        resolve(product, 'dist', plan.output, 'browser'),
+                        resolve(product, 'dist', plan.output, 'browser', 'fr'),
                         `{{readonly:0}}/${browserRelative}`,
                         resolve(proof, 'session-browser.fixture.json'),
                     ],

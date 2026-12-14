@@ -1,3 +1,4 @@
+import { designMessages } from '../core/message-merge.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -22,9 +23,46 @@ export function messageFixture(domain) {
     };
 }
 
+export function fullMessageFixture(design, domain) {
+    const catalog = messageFixture(domain);
+    const english = {
+        'socle.noscript': 'JavaScript is required to use this application.',
+        'socle.boot.failed': 'The application could not start.',
+        'socle.page.pending':
+            'This page must be built from its approved contract.',
+        'socle.navigation.skip': 'Skip to content',
+        'socle.navigation.open': 'Navigation',
+        'socle.navigation.label': 'Main navigation',
+        'socle.error.read': 'The request could not be read.',
+        'socle.error.session': 'This session could not be used.',
+        'app.logout': 'Sign out',
+    };
+    for (const experience of design.experiences)
+        for (const [id, message] of Object.entries(
+            designMessages(design, experience)
+        )) {
+            const target =
+                english[id] ??
+                (id === 'socle.document.title' || id === 'app.title'
+                    ? catalog.messages['socle.document.title']?.translations.en
+                          .message
+                    : message.source);
+            catalog.messages[id] = {
+                ...message,
+                translations: {
+                    en: {
+                        message: target ?? message.source,
+                        based_on: message.source,
+                    },
+                },
+            };
+        }
+    return catalog;
+}
+
 export async function writeExternalTexts(root, design, domain) {
     const files = [
-        [design.texts.catalog_uri, messageFixture(domain)],
+        [design.texts.catalog_uri, fullMessageFixture(design, domain)],
         [
             design.texts.glossary_uri,
             {

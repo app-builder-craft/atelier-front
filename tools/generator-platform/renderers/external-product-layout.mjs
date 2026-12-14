@@ -1,3 +1,5 @@
+import { angularExternalI18n } from './angular-external-i18n.mjs';
+import { angularExternalDelivery } from './angular-external-delivery.mjs';
 import { angularTextLintGroups } from './text-lint-rules.mjs';
 import { adaptAngularExternalTexts } from './angular-external-texts.mjs';
 import {
@@ -105,7 +107,7 @@ export const checkSocleDependency = (appName) => ({
 // la racine du projet comme la cible inférée qu'elle remplace ; React : la
 // cible est inférée par `@nx/js/typescript` (`tsc -p tsconfig.lib.json
 // --noEmit`). Cible `test` selon L-5.
-function libraryProject({ profile, appName, layer, root, specs }) {
+function libraryProject({ profile, appName, layer, root, specs, localized }) {
     const angular = profile === 'angular-pwa';
     const up = posix.relative(root, '.');
     const targets = {
@@ -138,7 +140,7 @@ function libraryProject({ profile, appName, layer, root, specs }) {
             targets.test = {
                 executor: '@angular/build:unit-test',
                 options: {
-                    buildTarget: `${appName}:build:development`,
+                    buildTarget: `${appName}:${localized ? 'bundle' : 'build'}:development`,
                     tsConfig: `${root}/tsconfig.spec.json`,
                     runnerConfig: `${SIGNATURE_FILES.support}/angular-unit-test.config.mjs`,
                     watch: false,
@@ -522,6 +524,7 @@ export function layoutExternalProduct({
             layer: 'socle',
             root: socle,
             specs: socleSpecs,
+            localized: Boolean(texts),
         }),
         ...libraryTsconfigs({ profile, specs: socleSpecs, root: socle }),
         'eslint.config.mjs': projectEslint({
@@ -600,6 +603,7 @@ export async function externalShellProduct({
     profile,
     files,
     appName,
+    prefix,
     pages,
     experience,
     designPath,
@@ -645,6 +649,8 @@ export async function externalShellProduct({
     if (texts && profile === 'angular-pwa') {
         project.targets['extract-i18n'] = angularExtractionTarget(appName);
         adaptAngularExternalTexts(coque, project, texts, pages);
+        angularExternalI18n(project, appName, texts.catalog);
+        angularExternalDelivery(coque, texts.catalog, prefix);
     }
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
