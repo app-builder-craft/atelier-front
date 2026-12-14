@@ -68,6 +68,17 @@ export function assertShellRouteDeclarations(text, profile, pages) {
         angular ? ts.ScriptKind.TS : ts.ScriptKind.TSX
     );
     assert.equal(source.parseDiagnostics.length, 0);
+    const constants = new Map();
+    for (const statement of source.statements) {
+        if (
+            !ts.isVariableStatement(statement) ||
+            !(statement.declarationList.flags & ts.NodeFlags.Const)
+        )
+            continue;
+        for (const entry of statement.declarationList.declarations)
+            if (ts.isIdentifier(entry.name))
+                constants.set(entry.name.text, entry.initializer);
+    }
     const routes = [];
     const attribute = (node, name) =>
         node.attributes.properties.find(
@@ -114,7 +125,12 @@ export function assertShellRouteDeclarations(text, profile, pages) {
                 if (guarded) {
                     const policy = attribute(content.openingElement, 'policy');
                     assert.ok(policy && ts.isJsxExpression(policy));
-                    access = accessPolicy(policy.expression);
+                    let value = policy.expression;
+                    if (value && ts.isIdentifier(value))
+                        value = constants.get(value.text);
+                    if (value && ts.isAsExpression(value))
+                        value = value.expression;
+                    access = accessPolicy(value);
                 }
                 routes.push({ path, access, guarded });
             }
