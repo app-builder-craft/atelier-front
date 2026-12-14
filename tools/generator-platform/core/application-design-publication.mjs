@@ -130,6 +130,7 @@ export async function planApplicationDesignPublication({
     // par la mise à jour).
     const { design: resolved } = await resolveDesignDigests(source.design, {
         mode: context ? 'external' : 'internal',
+        textsContent: false,
         read: async (path) => {
             await assertSourcePath(root, path, { label: 'document' });
             return readProductFile(root, path);

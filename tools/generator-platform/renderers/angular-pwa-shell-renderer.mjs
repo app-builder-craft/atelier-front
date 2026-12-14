@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
     wireShellTheme,
@@ -708,6 +709,7 @@ self.addEventListener('fetch', (event) => {
             sources,
             client: client?.files,
             theme,
+            texts: boundApplicationTexts(design),
         });
     if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(

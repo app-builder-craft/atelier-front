@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
     wireShellTheme,
@@ -677,6 +678,7 @@ export function App() {
             sources,
             client: client?.files,
             theme,
+            texts: boundApplicationTexts(design),
         });
     }
     if (theme) assertShellThemeColors(files, theme);

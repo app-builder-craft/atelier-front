@@ -1,3 +1,7 @@
+import {
+    angularExtractionTarget,
+    externalProductTexts,
+} from './external-product-texts.mjs';
 import { composedSession } from '../core/session-protocol.mjs';
 import {
     assertShellThemeColors,
@@ -472,6 +476,7 @@ export function layoutExternalProduct({
     revocation,
     client,
     theme,
+    texts,
     seeds,
 }) {
     const socle = socleRoot(appName);
@@ -485,6 +490,7 @@ export function layoutExternalProduct({
         ),
         [SOCLE_COQUE_ENTRY]: socleCoque(profile, session, revocation),
     };
+    Object.assign(socleSources, externalProductTexts(profile, texts));
     if (theme) {
         Object.assign(socleSources, themeZone(profile, theme));
         const css =
@@ -597,6 +603,7 @@ export async function externalShellProduct({
     designSha256,
     sources,
     theme,
+    texts,
     client,
 }) {
     const { coque, session, seeds } = partitionShellFiles(files);
@@ -632,6 +639,8 @@ export async function externalShellProduct({
             config.compilerOptions.rootDir = productRootDir(coqueRoot(appName));
             coque[name] = json(config);
         }
+    if (texts && profile === 'angular-pwa')
+        project.targets['extract-i18n'] = angularExtractionTarget(appName);
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
     const { owned, seeds: interfaceSeeds } = layoutExternalProduct({
@@ -644,6 +653,7 @@ export async function externalShellProduct({
             composedSession(experience.session)?.logout_operation_ref
         ),
         theme,
+        texts,
         client,
         seeds,
     });

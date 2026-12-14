@@ -1,0 +1,106 @@
+import { parseIcuMessage } from './icu-message.mjs';
+import { messageCatalogErrors } from './message-catalog.mjs';
+import { SOCLE_MESSAGES } from './socle-messages.mjs';
+
+const definition = (description, source) => ({
+    description,
+    source,
+    origin: 'conception',
+});
+
+export function designMessages(design, experience) {
+    const messages = {
+        ...SOCLE_MESSAGES,
+        'socle.document.title': definition(
+            'Titre du document',
+            design.design.title
+        ),
+        'app.title': definition('Nom visible du produit', design.design.title),
+    };
+    if (experience.session)
+        messages['app.logout'] = definition(
+            'Bouton de déconnexion',
+            experience.session.logout_label
+        );
+    for (const page of design.pages) {
+        if (!experience.page_ids.includes(page.id)) continue;
+        messages[page.id + '.title'] = definition('Titre de page', page.title);
+        for (const binding of page.data_bindings ?? [])
+            if (binding.absent_text !== undefined)
+                messages[page.id + '.absent.' + binding.id] = definition(
+                    'Texte sans données',
+                    binding.absent_text
+                );
+    }
+    return messages;
+}
+
+export function messagesFromArb(arb) {
+    const result = {};
+    for (const [id, raw] of Object.entries(arb)) {
+        if (id.startsWith('@')) continue;
+        if (typeof raw !== 'string') throw new Error('MESSAGE_ARB ' + id);
+        if (/\{\$INTERPOLATION(?:_\d+)?\}/.test(raw))
+            throw new Error('MESSAGE_PLACEHOLDER_UNNAMED ' + id);
+        if (/\{\$(?:(?:START|CLOSE)_|TAG_)/.test(raw))
+            throw new Error('MESSAGE_MARKUP ' + id);
+        if (/\{\$ICU(?:_\d+)?\}/.test(raw))
+            throw new Error('MESSAGE_ICU_EMBEDDED ' + id);
+        const source = raw.replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}');
+        parseIcuMessage(source);
+        result[id] = {
+            description: arb['@' + id]?.description,
+            source,
+            origin: 'code',
+        };
+    }
+    return result;
+}
+
+export function mergeMessages(catalog, messageSets) {
+    const merged = new Map();
+    for (const set of messageSets)
+        for (const [id, message] of Object.entries(set)) {
+            const known = merged.get(id);
+            if (
+                known &&
+                (known.source !== message.source ||
+                    known.origin !== message.origin)
+            )
+                throw new Error('MESSAGE_CONFLICT ' + id);
+            merged.set(id, known ?? message);
+        }
+    for (const [id, message] of Object.entries(catalog.messages))
+        if (message.origin === 'catalogue' && !merged.has(id))
+            merged.set(id, message);
+    const messages = Object.fromEntries(
+        [...merged.keys()].sort().map((id) => [
+            id,
+            {
+                ...merged.get(id),
+                translations: catalog.messages[id]?.translations ?? {},
+            },
+        ])
+    );
+    const next = { ...catalog, messages };
+    const errors = messageCatalogErrors(next);
+    if (errors.length) throw new Error(errors.join('\n'));
+    return next;
+}
+
+export function assertPlainDocumentTitle(catalog) {
+    const title = catalog.messages['socle.document.title'];
+    if (!title) return;
+    for (const [locale, text] of [
+        [catalog.source_locale, title.source],
+        ...Object.entries(title.translations).map(([lang, entry]) => [
+            lang,
+            entry.message,
+        ]),
+    ]) {
+        if (!text.trim())
+            throw new Error('TEXTS_DOCUMENT_TITLE_BLANK ' + locale);
+        if (parseIcuMessage(text).some(({ type }) => type !== 'text'))
+            throw new Error('TEXTS_DOCUMENT_TITLE_NOT_PLAIN ' + locale);
+    }
+}

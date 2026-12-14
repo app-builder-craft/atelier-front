@@ -1,3 +1,5 @@
+import { checkMessages } from './message-checks.mjs';
+import { assertPlainDocumentTitle } from './message-merge.mjs';
 import {
     externalFailure,
     safeRelativePath,
@@ -41,6 +43,9 @@ export async function bindApplicationTexts(design, read) {
             ? undefined
             : await document(design.texts.glossary_uri, 'GLOSSARY')
     );
+    assertPlainDocumentTitle(catalog);
+    const checks = checkMessages(catalog, { glossary });
+    if (checks.errors.length) externalFailure(checks.errors.join('\n'));
     boundTexts.set(design, { catalog, glossary });
 }
 

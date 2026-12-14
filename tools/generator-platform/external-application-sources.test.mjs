@@ -80,6 +80,8 @@ const BOUND = [
     ['contract', `${BASE}/backend.json`],
     ['contract', `${BASE}/declared.json`],
     ['protocol', `${BASE}/session.protocol.json`],
+    ['texts', 'descriptions/texts/observatory/catalog.json'],
+    ['texts', 'descriptions/texts/observatory/glossary.json'],
     ...[
         'theme.resolver.json',
         'base.tokens.json',
