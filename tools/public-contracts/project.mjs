@@ -324,10 +324,6 @@ export function projectContract(input, ID) {
         }
         if (['string', 'integer', 'number', 'boolean'].includes(type)) {
             const r = { ...s };
-            if (typeof r.pattern === 'string' && r.pattern.length > 512) {
-                delete r.pattern;
-                count('motif (pattern) de plus de 512 caractères retiré');
-            }
             if (typeof r.pattern === 'string' && r.pattern.length === 0)
                 delete r.pattern;
             return r;

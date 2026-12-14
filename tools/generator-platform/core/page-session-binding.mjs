@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { checkSize, InputLimitError } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
 import {
     closeSync,
@@ -28,7 +30,7 @@ export function readBoundedPageFile(path) {
         const before = lstatSync(path);
         if (!before.isFile() || before.isSymbolicLink())
             fail('PAGE_ARTIFACT_FILE');
-        if (before.size > 1048576) fail('PAGE_ARTIFACT_LIMIT');
+        checkSize(before.size, 'page artifact');
         handle = openSync(
             path,
             constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -37,26 +39,24 @@ export function readBoundedPageFile(path) {
         if (
             !opened.isFile() ||
             opened.dev !== before.dev ||
-            opened.ino !== before.ino ||
-            opened.size > 1048576
+            opened.ino !== before.ino
         )
             fail('PAGE_ARTIFACT_FILE');
-        const bytes = Buffer.alloc(1048577);
+        const chunks = [];
         let length = 0;
-        while (length < bytes.length) {
-            const count = readSync(
-                handle,
-                bytes,
-                length,
-                Math.min(65536, bytes.length - length),
-                length
+        const limit = inputBudget().bytes;
+        while (true) {
+            const bytes = Buffer.allocUnsafe(
+                Math.min(65536, limit - length + 1)
             );
+            const count = readSync(handle, bytes, 0, bytes.length, length);
             if (!count) break;
             length += count;
+            checkSize(length, 'page artifact', limit);
+            chunks.push(bytes.subarray(0, count));
         }
         const after = fstatSync(handle),
             named = lstatSync(path);
-        if (length > 1048576) fail('PAGE_ARTIFACT_LIMIT');
         if (
             length !== opened.size ||
             after.size !== opened.size ||
@@ -67,8 +67,9 @@ export function readBoundedPageFile(path) {
             named.isSymbolicLink()
         )
             fail('PAGE_ARTIFACT_FILE');
-        return bytes.subarray(0, length);
+        return Buffer.concat(chunks, length);
     } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail(
             error?.message?.endsWith('PAGE_ARTIFACT_LIMIT')
                 ? 'PAGE_ARTIFACT_LIMIT'
@@ -80,11 +81,12 @@ export function readBoundedPageFile(path) {
 }
 
 export function parsePageDocument(content) {
-    if (!Buffer.isBuffer(content) || content.length > 1048576)
-        fail('PAGE_ARTIFACT_LIMIT');
+    if (!Buffer.isBuffer(content)) fail('PAGE_ARTIFACT_LIMIT');
     try {
+        checkSize(content.length, 'page document');
         return io.parse(content);
-    } catch {
+    } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail('PAGE_ARTIFACT_JSON');
     }
 }
@@ -119,7 +121,8 @@ export function parsePageArtifact(artifact, label, validate) {
         : typeof artifact.document === 'string'
           ? Buffer.from(artifact.document)
           : null;
-    if (!document || document.length > 1048576) fail('PAGE_ARTIFACT_LIMIT');
+    if (document) checkSize(document.length, 'page artifact');
+    if (!document) fail('PAGE_ARTIFACT_LIMIT');
     if (sha(document) !== artifact.sha256)
         fail(`${label} sha256 does not match its document`);
     let value;
@@ -143,7 +146,6 @@ function projectedPointer(operation, pointer) {
     if (pointer === '') return;
     if (
         typeof pointer !== 'string' ||
-        pointer.length > 256 ||
         !pointer.startsWith('/') ||
         /~(?:[^01]|$)/.test(pointer)
     )
@@ -168,9 +170,7 @@ export function compilePageSessionBinding(pageContract, commandPairs) {
         !session ||
         session.storage !== 'tab' ||
         !Array.isArray(session.stages) ||
-        session.stages.length > 4 ||
-        !Array.isArray(session.routes) ||
-        session.routes.length > 64
+        !Array.isArray(session.routes)
     )
         fail();
     if (
@@ -252,7 +252,6 @@ export function validatePageSessionBinding(plan) {
             !plan.session ||
             !/^[a-f0-9]{64}$/.test(plan.session.configuration_sha256) ||
             !Array.isArray(plan.session.effects) ||
-            plan.session.effects.length > 5 ||
             plan.query_nodes.length + plan.command_nodes.length === 0
         )
             fail();
@@ -281,7 +280,6 @@ export function validatePageSessionBinding(plan) {
                 ) ||
                 effect.producer.page_id !== plan.page.id ||
                 !Array.isArray(effect.canonical_fields) ||
-                effect.canonical_fields.length > 32 ||
                 (effect.kind === 'establish'
                     ? effect.stage_id !== null
                     : typeof effect.stage_id !== 'string')

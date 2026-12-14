@@ -234,7 +234,7 @@ test('R2: source hors plafond refusée avant parsing, sentinelle absente de la C
     );
     const result = observedBackendCli(fixture);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /OBS_LIMIT/);
+    assert.match(result.stderr, /INPUT_TOO_LARGE/);
     assert.equal((result.stdout + result.stderr).includes(sentinel), false);
     await writeFile(
         join(fixture.privateRoot, 'openapi.json'),

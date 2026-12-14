@@ -1,3 +1,4 @@
+import { inputBudget } from './input-budget-options.mjs';
 import { readInputBytes, parseInputJson } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
 import { compileRuntimeObservationBackend } from '../adapters/runtime-observation-backend-adapter.mjs';
@@ -318,7 +319,8 @@ async function planAdoptedBackendPublication(options) {
                 (sum, size) => sum + size,
                 0
             );
-            const remaining = 2097152 - total + (sizes.get(path) ?? 0);
+            const remaining =
+                inputBudget().bytes - total + (sizes.get(path) ?? 0);
             const content = await observationIO.boundedFile(
                 root,
                 path,
@@ -327,7 +329,7 @@ async function planAdoptedBackendPublication(options) {
             sizes.set(path, content.length);
             return content;
         }
-        await register(options.definitionPath, 65536);
+        await register(options.definitionPath, inputBudget().bytes);
         const definitionBytes = await reader(root, options.definitionPath);
         const definition = observationIO.parse(definitionBytes);
         assertReferenceAdoptionDefinition(definition);
@@ -339,8 +341,8 @@ async function planAdoptedBackendPublication(options) {
             ]).size !== 3
         )
             rejectObservation('OBS_BINDING');
-        await register(definition.basis.snapshot_uri, 1048576);
-        await register(definition.decision.snapshot_uri, 65536);
+        await register(definition.basis.snapshot_uri, inputBudget().bytes);
+        await register(definition.decision.snapshot_uri, inputBudget().bytes);
         const basisBytes = await reader(root, definition.basis.snapshot_uri);
         const basis = observationIO.parse(basisBytes);
         const decisionBytes = await reader(
@@ -361,7 +363,7 @@ async function planAdoptedBackendPublication(options) {
             await observationIO.boundedFile(
                 guarded.toolsRoot,
                 'tools/generator-platform/schemas/backend-contract.schema.json',
-                1048576
+                inputBudget().bytes
             )
         );
         if (
@@ -378,9 +380,8 @@ async function planAdoptedBackendPublication(options) {
             snapshotSha256: sourceSha256,
             backendContractSchema: schema,
         });
-        if (basis.sources.length > 16) rejectObservation('OBS_LIMIT');
         for (const source of basis.sources)
-            await register(source.snapshot_uri, 65536);
+            await register(source.snapshot_uri, inputBudget().bytes);
         let readError;
         const errors = await verifyBackendContractSnapshots(
             contract,
@@ -496,7 +497,7 @@ async function planObservedBackendPublication(options) {
                 const bytes = await observationIO.boundedFile(
                     root,
                     other.path,
-                    65536
+                    inputBudget().bytes
                 );
                 if (sha256(bytes) !== other.sha256)
                     rejectObservation('OBS_HASH');
@@ -514,7 +515,7 @@ async function planObservedBackendPublication(options) {
                     observationIO.boundedFile(
                         root,
                         relative(root, absolute).split(sep).join('/'),
-                        65536
+                        inputBudget().bytes
                     )
             );
             if (errors.length) rejectObservation('OBS_HASH');
@@ -528,7 +529,11 @@ async function planObservedBackendPublication(options) {
             document,
             schemas: { 'backend-contract': options.backendContractSchema },
             inputReader: (sourceRoot, path) =>
-                observationIO.boundedFile(sourceRoot, path, 65536),
+                observationIO.boundedFile(
+                    sourceRoot,
+                    path,
+                    inputBudget().bytes
+                ),
             privateDigest: input.privateDigest,
         });
         const outputSha256 = sha256(content);

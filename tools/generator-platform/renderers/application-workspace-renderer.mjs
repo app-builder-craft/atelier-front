@@ -1,3 +1,4 @@
+import { productSourceWeight } from './product-source-weight.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
@@ -218,21 +219,7 @@ async function exactApplication(app) {
     return roots;
 }
 
-async function sources(directory, found) {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-        const path = resolve(directory, entry.name);
-        assert.equal(entry.isSymbolicLink(), false, 'Lien dans les sources');
-        if (entry.isDirectory()) {
-            if (!ignored.has(entry.name)) await sources(path, found);
-        } else if (entry.isFile() && /\\.(?:[cm]?[jt]s|jsx|tsx|html|css|scss)$/.test(entry.name)) {
-            const content = await readFile(path, 'utf8');
-            const lines = content.split('\\n').length - (content.endsWith('\\n') ? 1 : 0);
-            assert.ok(lines <= 800 && Buffer.byteLength(content) <= 1048576, 'Poids source');
-            found.push([path, content]);
-        }
-    }
-}
-
+${productSourceWeight()}
 export async function checkWorkspace() {
     const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
     const manifest = JSON.parse(await readFile(resolve(root, '${EXTERNAL_WORKSPACE_SIGNATURE.manifest}'), 'utf8'));
@@ -255,7 +242,16 @@ export async function checkWorkspace() {
     assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
     assert.equal(base.extends, undefined);
     const found = [];
-    await sources(root, found);
+    const expected=new Map();
+    for(const entry of await readdir(resolve(root,APPS),{withFileTypes:true})){
+        if(!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        const app=JSON.parse(await readFile(resolve(root,APPS,entry.name,APP_MANIFEST),'utf8'));
+        assert.equal(app.app_name,entry.name,'Nom du manifeste');
+        await exactApplication(app);
+        const prefix=LIBS+'/'+entry.name+SUFFIXES[0]+'/';
+        for(const file of app.generated_files) if(file.path.startsWith(prefix)) expected.set(resolve(root,file.path),file.sha256);
+    }
+    await sources(root,found,expected);
     const nx = JSON.parse(await readFile(resolve(root, 'nx.json'), 'utf8'));
     const consumers = workspacePluginConsumers(nx.plugins, declared);
     for (const [path, content] of found) {

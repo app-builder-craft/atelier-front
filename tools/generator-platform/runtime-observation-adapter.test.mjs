@@ -1,3 +1,7 @@
+import {
+    withInputBudget,
+    resolveInputBudget,
+} from './core/input-budget-options.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -239,7 +243,11 @@ test('R1 exact snapshots, physical paths and byte limits precede parsing', async
         join(fixture.root, fixture.mappingPath),
         JSON.stringify(fixture.documents.mapping)
     );
-    await rejected(fixture, 'OBS_LIMIT');
+    await withInputBudget(resolveInputBudget({ bytes: 65536 }), () =>
+        assert.rejects(compile(fixture), (e) =>
+            observationDiagnostic(e).startsWith('INPUT_TOO_LARGE')
+        )
+    );
 });
 
 test('R1 all native parser errors stay bounded and absent from stdout/stderr', async (t) => {

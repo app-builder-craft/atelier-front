@@ -1,3 +1,4 @@
+import { checkPlannedSourceWeight } from './generated-source-ownership.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { parseInputJson } from './input-limits.mjs';
 import { withContractReads } from './contract-read-cache.mjs';
@@ -24,7 +25,6 @@ import {
 import {
     assertPhysicalPath,
     assertSourcePath,
-    assertSourceWeight,
     externalApplicationContext,
     externalFailure,
     fileArtifacts,
@@ -716,7 +716,7 @@ export async function publishExternalApplicationShell(
                 ],
                 plan.root
             );
-            await assertSourceWeight(plan.root);
+            await checkPlannedSourceWeight(plan);
             await recheck();
             await verifyTransactionTrees(trees);
         };

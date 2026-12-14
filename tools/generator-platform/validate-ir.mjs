@@ -1,4 +1,5 @@
 // Validateur JSON Schema minimal du moteur et racine de l'atelier.
+import { inspectSchemaKeywords } from './core/schema-keywords.mjs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,13 @@ function resolveLocalReference(reference, rootSchema) {
         .slice(2)
         .split('/')
         .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'))
-        .reduce((current, token) => current?.[token], rootSchema);
+        .reduce(
+            (current, token) =>
+                current && Object.hasOwn(current, token)
+                    ? current[token]
+                    : undefined,
+            rootSchema
+        );
 }
 
 export function validateJsonSchema(
@@ -42,14 +49,41 @@ export function validateJsonSchema(
     rootSchema = schema,
     path = '$'
 ) {
+    const issues = inspectSchemaKeywords(rootSchema);
+    if (issues.length) return issues;
+    return validate(value, schema, rootSchema, path);
+}
+
+function validate(value, schema, rootSchema, path) {
+    if (typeof schema === 'boolean')
+        return schema ? [] : [`${path}: forbidden by schema`];
     const errors = [];
     let currentSchema = schema;
 
     if (currentSchema.$ref) {
-        currentSchema = resolveLocalReference(currentSchema.$ref, rootSchema);
-        if (!currentSchema) {
+        const referenced = resolveLocalReference(
+            currentSchema.$ref,
+            rootSchema
+        );
+        if (referenced === undefined)
             return [`${path}: unresolved schema reference ${schema.$ref}`];
+        if (
+            Object.keys(currentSchema).every((key) =>
+                [
+                    '$ref',
+                    '$defs',
+                    '$schema',
+                    '$id',
+                    'title',
+                    'description',
+                ].includes(key)
+            )
+        ) {
+            return validate(value, referenced, rootSchema, path);
         }
+        const { $ref: ignored, ...siblings } = currentSchema;
+        errors.push(...validate(value, referenced, rootSchema, path));
+        currentSchema = siblings;
     }
 
     if (
@@ -90,9 +124,7 @@ export function validateJsonSchema(
     // erreurs, sans early-return pour ne pas masquer les branches suivantes.
     if (Array.isArray(currentSchema.allOf)) {
         for (const subschema of currentSchema.allOf) {
-            errors.push(
-                ...validateJsonSchema(value, subschema, rootSchema, path)
-            );
+            errors.push(...validate(value, subschema, rootSchema, path));
         }
     }
 
@@ -105,8 +137,7 @@ export function validateJsonSchema(
     if (Array.isArray(currentSchema.oneOf)) {
         const matched = currentSchema.oneOf.filter(
             (subschema) =>
-                validateJsonSchema(value, subschema, rootSchema, path)
-                    .length === 0
+                validate(value, subschema, rootSchema, path).length === 0
         ).length;
         if (matched !== 1) {
             errors.push(
@@ -125,8 +156,7 @@ export function validateJsonSchema(
     if (Array.isArray(currentSchema.anyOf)) {
         const matched = currentSchema.anyOf.some(
             (subschema) =>
-                validateJsonSchema(value, subschema, rootSchema, path)
-                    .length === 0
+                validate(value, subschema, rootSchema, path).length === 0
         );
         if (!matched) {
             errors.push(`${path}: must match at least one subschema of anyOf`);
@@ -174,6 +204,10 @@ export function validateJsonSchema(
     }
 
     if (Array.isArray(value)) {
+        if (value.length > currentSchema.maxItems)
+            errors.push(
+                `${path}: must contain at most ${currentSchema.maxItems} items`
+            );
         if (
             currentSchema.minItems !== undefined &&
             value.length < currentSchema.minItems
@@ -191,7 +225,7 @@ export function validateJsonSchema(
         if (currentSchema.items) {
             value.forEach((item, index) => {
                 errors.push(
-                    ...validateJsonSchema(
+                    ...validate(
                         item,
                         currentSchema.items,
                         rootSchema,
@@ -203,29 +237,47 @@ export function validateJsonSchema(
     }
 
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        if (Object.keys(value).length < currentSchema.minProperties)
+            errors.push(`${path}: too few properties`);
         for (const key of currentSchema.required ?? []) {
             if (!Object.hasOwn(value, key))
                 errors.push(`${path}.${key}: is required`);
         }
 
         for (const [key, child] of Object.entries(value)) {
-            const propertySchema = currentSchema.properties?.[key];
-            if (!propertySchema) {
-                if (currentSchema.additionalProperties === false) {
-                    errors.push(
-                        `${path}.${key}: additional property is not allowed`
-                    );
-                }
-                continue;
+            if (currentSchema.propertyNames !== undefined)
+                errors.push(
+                    ...validate(
+                        key,
+                        currentSchema.propertyNames,
+                        rootSchema,
+                        `${path}.${key}`
+                    )
+                );
+            const schemas = [];
+            if (Object.hasOwn(currentSchema.properties ?? {}, key))
+                schemas.push(currentSchema.properties[key]);
+            for (const [pattern, sub] of Object.entries(
+                currentSchema.patternProperties ?? {}
+            )) {
+                if (new RegExp(pattern).test(key)) schemas.push(sub);
             }
-            errors.push(
-                ...validateJsonSchema(
-                    child,
-                    propertySchema,
-                    rootSchema,
-                    `${path}.${key}`
-                )
-            );
+            if (
+                !schemas.length &&
+                currentSchema.additionalProperties === false
+            ) {
+                errors.push(
+                    `${path}.${key}: additional property is not allowed`
+                );
+            } else if (
+                !schemas.length &&
+                currentSchema.additionalProperties !== undefined
+            )
+                schemas.push(currentSchema.additionalProperties);
+            for (const sub of schemas)
+                errors.push(
+                    ...validate(child, sub, rootSchema, `${path}.${key}`)
+                );
         }
     }
 

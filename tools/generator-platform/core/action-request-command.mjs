@@ -38,7 +38,7 @@ function fail(code) {
 // Cible d'un champ d'entrée de la définition : exactement une des trois.
 export function inputTarget(field) {
     const targets = TARGETS.filter((key) => Object.hasOwn(field ?? {}, key));
-    if (targets.length !== 1) fail('AR_GRAPH_SCHEMA');
+    if (targets.length !== 1) fail('AR_GRAPH_INPUTTARGET');
     return { kind: targets[0], name: field[targets[0]] };
 }
 
@@ -137,7 +137,18 @@ function requestBodyShape(contract, inputModel) {
         assertRequestShape(inputModel);
         return requestBodyGraph(contract, inputModel);
     } catch (error) {
-        if (error.message === 'AR_GRAPH_UNSUPPORTED') fail('AR_GRAPH_BODY');
+        if (
+            [
+                'AR_GRAPH_CONSTRAINTKIND',
+                'AR_GRAPH_CONSTRAINTTYPE',
+                'AR_GRAPH_FORMATKIND',
+                'AR_GRAPH_ENUMVALUE',
+                'AR_GRAPH_PRIMITIVETYPE',
+                'AR_GRAPH_TYPEKIND',
+                'AR_GRAPH_MODELKIND',
+            ].includes(error.message)
+        )
+            fail('AR_GRAPH_BODY');
         throw error;
     }
 }
@@ -149,7 +160,18 @@ function multipartBodyShape(inputModel) {
     try {
         for (const field of inputModel.fields) projectActionGraphField(field);
     } catch (error) {
-        if (error.message === 'AR_GRAPH_UNSUPPORTED') fail('AR_GRAPH_BODY');
+        if (
+            [
+                'AR_GRAPH_CONSTRAINTKIND',
+                'AR_GRAPH_CONSTRAINTTYPE',
+                'AR_GRAPH_FORMATKIND',
+                'AR_GRAPH_ENUMVALUE',
+                'AR_GRAPH_PRIMITIVETYPE',
+                'AR_GRAPH_TYPEKIND',
+                'AR_GRAPH_MODELKIND',
+            ].includes(error.message)
+        )
+            fail('AR_GRAPH_BODY');
         throw error;
     }
     return [];
@@ -222,7 +244,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
         !['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.method) ||
         !['planned', 'implemented', 'verified-live'].includes(operation.status)
     )
-        fail('AR_GRAPH_UNSUPPORTED');
+        fail('AR_GRAPH_METHODORSTATUS');
     const parameters = resolveParameters(operation, action);
     if (Boolean(body) !== (action.request_body !== 'none'))
         fail('AR_GRAPH_BINDING');
@@ -239,7 +261,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
         fail(
             multipart || body.media_types.includes(MULTIPART)
                 ? 'AR_GRAPH_BODY'
-                : 'AR_GRAPH_UNSUPPORTED'
+                : 'AR_GRAPH_REQUESTMEDIA'
         );
     // L-7-5 : un corps déclaré facultatif par le contrat reste refusé.
     if (body && body.required !== true) fail('AR_GRAPH_BODY');
@@ -250,7 +272,6 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
     // nommé du corps) ; le budget de ses champs est celui de 2.1.0.
     if (inputModel?.kind !== 'object' || inputModel.additional_properties)
         fail('AR_GRAPH_BODY');
-    if (inputModel.fields.length > 32) fail('AR_GRAPH_UNSUPPORTED');
     const requestGraph = multipart
         ? multipartBodyShape(inputModel)
         : requestBodyShape(contract, inputModel);
@@ -263,7 +284,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
             )
         )
     )
-        fail('AR_GRAPH_UNSUPPORTED');
+        fail('AR_GRAPH_INPUTRULE');
     for (const field of action.input.fields) {
         const target = inputTarget(field);
         if (target.kind !== 'body_field') continue;
@@ -286,7 +307,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
         execution.post_success.mode !== 'none' ||
         !['none', 'caller-declared'].includes(execution.invalidation.mode)
     )
-        fail('AR_GRAPH_UNSUPPORTED');
+        fail('AR_GRAPH_EXECUTIONPOLICY');
     const access = operation.access;
     if (
         !['public', 'authenticated'].includes(access.mode) ||
@@ -316,7 +337,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
             (model) => model.id === response.body.model_id
         );
         if (resultModel?.kind !== 'object' || resultModel.additional_properties)
-            fail('AR_GRAPH_UNSUPPORTED');
+            fail('AR_GRAPH_RESULTMODEL');
     }
     const roots = resultModel ? [resultModel.id] : [];
     for (const error of operation.responses.filter(
@@ -324,7 +345,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
     )) {
         if (error.body) {
             if (error.body.media_type !== 'application/json')
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_ERRORMEDIA');
             roots.push(error.body.model_id);
         }
     }

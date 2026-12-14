@@ -1,3 +1,7 @@
+import {
+    withInputBudget,
+    resolveInputBudget,
+} from './core/input-budget-options.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
@@ -607,17 +611,20 @@ test('adoption : bornes de volume et de structure avant projection', async (t) =
             join(data.root, path),
             '{"PRIVATE_SENTINEL":' + ' '.repeat(limit)
         );
-        const result = adoptionCli(data);
+        const result = adoptionCli(data, ['--max-input-bytes', String(limit)]);
         assert.equal(result.status, 1);
         assert.equal(result.stdout, '');
-        assert.equal(result.stderr, 'OBS_LIMIT\n');
+        assert.match(result.stderr, /^INPUT_TOO_LARGE/);
         await writeFile(join(data.root, path), original);
     }
     await writeFile(
         join(data.root, data.adoptionOptions.definitionPath),
         '{"x":'.repeat(40) + '0' + '}'.repeat(40)
     );
-    assert.equal(adoptionCli(data).stderr, 'OBS_LIMIT\n');
+    assert.match(
+        adoptionCli(data, ['--max-input-depth', '32']).stderr,
+        /^INPUT_TOO_DEEP/
+    );
 });
 
 test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules', async (t) => {
@@ -679,8 +686,11 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
         };
         await data.writeAdoption();
         await assert.rejects(
-            () => planStructuredBackendPublication(data.adoptionOptions),
-            /OBS_LIMIT/
+            () =>
+                withInputBudget(resolveInputBudget({ bytes: 2097152 }), () =>
+                    planStructuredBackendPublication(data.adoptionOptions)
+                ),
+            count === 17 ? /OBS_FILE/ : /INPUT_TOO_LARGE/
         );
         await assert.rejects(
             () => readFile(join(data.root, data.adoptionOptions.outputPath)),

@@ -10,6 +10,7 @@ const COMMON_QUALIFICATION_SOURCES = [
     'tools/check-library-setup.mjs',
     'tools/generator-platform/core/atelier-signature.mjs',
     'tools/generator-platform/validate-ir.mjs',
+    'tools/generator-platform/core/schema-keywords.mjs',
     'tools/library-setup/add-library-core.mjs',
     'tools/library-setup/candidate-lease.mjs',
     'tools/library-setup/compatibility-promotion-runner.mjs',

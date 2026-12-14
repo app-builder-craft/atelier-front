@@ -79,50 +79,22 @@ async function paddedTarget(t, passes) {
     };
 }
 
-test('contrat adopté au-delà du budget d’une observation : accepté par la cible extérieure', async (t) => {
-    const padded = await paddedTarget(t, 1);
-    assert.ok(padded.tokens > OBSERVATION_LIMITS.nodes, String(padded.tokens));
-    assert.ok(
-        padded.tokens < CONTRACT_GRAPH_LIMITS.nodes,
-        String(padded.tokens)
-    );
-    const target = await padded.compute();
-    assert.equal(typeof target.files['src/index.ts'], 'string');
+test('les deux cardinalités historiques traversent la cible extérieure', async (t) => {
+    for (const [factor, former] of [
+        [1, 4096],
+        [4, 32768],
+    ]) {
+        const padded = await paddedTarget(t, factor);
+        assert.ok(padded.tokens > former);
+        assert.equal(
+            typeof (await padded.compute()).files['src/index.ts'],
+            'string'
+        );
+    }
 });
-
-test('contrat au-delà du budget de contrat : refusé', async (t) => {
-    const padded = await paddedTarget(t, 4);
-    assert.ok(
-        padded.tokens > CONTRACT_GRAPH_LIMITS.nodes,
-        String(padded.tokens)
-    );
-    await assert.rejects(padded.compute(), /OBS_LIMIT|AR_GRAPH_LIMIT/);
-});
-
-test('budgets : contrat dérivé du graphe, observation inchangée', () => {
-    assert.deepEqual(
-        {
-            depth: CONTRACT_GRAPH_LIMITS.depth,
-            nodes: CONTRACT_GRAPH_LIMITS.nodes,
-            stringLength: CONTRACT_GRAPH_LIMITS.stringLength,
-            width: CONTRACT_GRAPH_LIMITS.width,
-        },
-        {
-            depth: ACTION_RESULT_GRAPH_LIMITS.depth,
-            nodes: ACTION_RESULT_GRAPH_LIMITS.runtimeNodes,
-            stringLength: ACTION_RESULT_GRAPH_LIMITS.runtimeString,
-            width: ACTION_RESULT_GRAPH_LIMITS.runtimeArray,
-        }
-    );
-    assert.equal(OBSERVATION_LIMITS.nodes, 4096);
+test('observation et contrat partagent le budget de profondeur', () => {
     assert.equal(OBSERVATION_LIMITS.depth, CONTRACT_GRAPH_LIMITS.depth);
-    assert.equal(OBSERVATION_LIMITS.stringLength, 1024);
-    assert.equal(
-        OBSERVATION_LIMITS.documentBytes,
-        CONTRACT_GRAPH_LIMITS.documentBytes
-    );
-    // Une observation de plus de 4570 nœuds reste refusée ; le même document
-    // passe comme contrat (largeur ≤ 2048, budget inchangé).
+    assert.equal(ACTION_RESULT_GRAPH_LIMITS.depth, CONTRACT_GRAPH_LIMITS.depth);
     const document = Buffer.from(
         JSON.stringify({
             groups: Array.from({ length: 50 }, () =>
@@ -130,7 +102,7 @@ test('budgets : contrat dérivé du graphe, observation inchangée', () => {
             ),
         })
     );
-    assert.throws(() => io.parse(document), /OBS_LIMIT/);
+    assert.equal(io.parse(document).groups.flat().length, 4600);
     assert.equal(parseContractGraph(document).groups.flat().length, 4600);
     assert.throws(
         () =>

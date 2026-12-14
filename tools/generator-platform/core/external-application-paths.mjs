@@ -398,7 +398,7 @@ export async function stageGeneratedTree(
     await verifyGeneratedTree(root, files, { directories });
 }
 
-export async function assertSourceWeight(root) {
+export async function assertSourceWeight(root, expected = new Map()) {
     const excluded = new Set([
         '.git',
         'node_modules',
@@ -423,6 +423,12 @@ export async function assertSourceWeight(root) {
                 const lines =
                     content.toString('utf8').split('\n').length -
                     (content.at(-1) === 10 ? 1 : 0);
+                const name = relative(root, absolute);
+                if (expected.has(name)) {
+                    if (sha256(content) !== expected.get(name))
+                        externalFailure(`generated source drift: ${name}`);
+                    continue;
+                }
                 if (content.length > 1024 * 1024 || lines > 800)
                     externalFailure(
                         `source weight: ${relative(root, absolute)}`

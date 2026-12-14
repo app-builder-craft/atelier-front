@@ -1,6 +1,7 @@
 import { inputBudget } from './input-budget-options.mjs';
 import {
     checkDepth,
+    checkSize,
     readBoundedDocument,
     InputLimitError,
 } from './input-limits.mjs';
@@ -23,20 +24,18 @@ export const OBSERVATION_LIMITS = Object.freeze({
     get documentBytes() {
         return inputBudget().bytes;
     },
-    markerBytes: 524288,
-    ownedFileBytes: 1048576,
-    ownedTotalBytes: 8388608,
+    get markerBytes() {
+        return inputBudget().bytes;
+    },
+    get ownedFileBytes() {
+        return inputBudget().bytes;
+    },
+    get ownedTotalBytes() {
+        return inputBudget().bytes;
+    },
     get depth() {
         return inputBudget().depth;
     },
-    nodes: 4096,
-    stringLength: 1024,
-    sources: 8,
-    facts: 64,
-    operations: 8,
-    cases: 16,
-    shapeDepth: 8,
-    shapeWidth: 32,
 });
 
 const MARKER = SIGNATURE_FILES.workspaceManifest;
@@ -117,7 +116,7 @@ async function identityChain(path) {
 
 async function boundedFile(root, path, limit) {
     try {
-        if (typeof path !== 'string' || path.length > 256) fail('OBS_FILE');
+        if (typeof path !== 'string') fail('OBS_FILE');
         const absolute = resolve(root, safeRelativePath(path));
         if (!isWithin(root, absolute) || absolute === root) fail('OBS_FILE');
         const chain = await identityChain(absolute);
@@ -156,31 +155,24 @@ function preflight(text, limits = OBSERVATION_LIMITS) {
     let quoted = false;
     let escaped = false;
     let depth = 0;
-    let tokens = 0;
-    let length = 0;
     for (const char of text) {
         if (quoted) {
             if (!escaped && char === '"') {
                 quoted = false;
                 continue;
             }
-            if (++length > limits.stringLength) fail('OBS_LIMIT');
             if (escaped) escaped = false;
             else if (char === '\\') escaped = true;
         } else if (char === '"') {
             quoted = true;
-            length = 0;
-            tokens += 1;
         } else if (char === '{' || char === '[') {
             depth += 1;
-            tokens += 1;
             checkDepth(depth, 'document', limits.depth);
         } else if (char === '}' || char === ']') {
             depth -= 1;
             if (depth < 0) fail('OBS_PARSE');
-        } else if (char === ',' || char === ':') tokens += 1;
-        else if (!/[ \t\r\n0-9.eE+\-truefalsn]/.test(char)) fail('OBS_PARSE');
-        if (tokens > (limits.tokens ?? limits.nodes)) fail('OBS_LIMIT');
+        } else if (!/[ \t\r\n,:0-9.eE+\-truefalsn]/.test(char))
+            fail('OBS_PARSE');
     }
     if (quoted || depth !== 0 || !text.trimStart().startsWith('{'))
         fail('OBS_PARSE');
@@ -188,17 +180,13 @@ function preflight(text, limits = OBSERVATION_LIMITS) {
 
 function boundValue(value, limits = OBSERVATION_LIMITS) {
     const pending = [[value, 0]];
-    let count = 0;
     while (pending.length) {
         const [current, depth] = pending.pop();
-        if (++count > limits.nodes || depth > limits.depth) fail('OBS_LIMIT');
-        if (typeof current === 'string' && current.length > limits.stringLength)
-            fail('OBS_LIMIT');
+        checkDepth(depth, 'document', limits.depth);
         if (typeof current === 'number' && !Number.isFinite(current))
             fail('OBS_SCHEMA');
         if (!current || typeof current !== 'object') continue;
         const children = Object.values(current);
-        if (children.length > (limits.width ?? 256)) fail('OBS_LIMIT');
         for (const child of children) {
             pending.push([child, depth + 1]);
         }
@@ -207,6 +195,7 @@ function boundValue(value, limits = OBSERVATION_LIMITS) {
 
 function parse(bytes, limits = OBSERVATION_LIMITS) {
     try {
+        checkSize(bytes.byteLength, 'document');
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
         preflight(text, limits);
         const value = parseStructuredSource(text, 'observation');
@@ -224,7 +213,7 @@ function parse(bytes, limits = OBSERVATION_LIMITS) {
 }
 
 function parseSchema(bytes) {
-    const schema = parse(bytes, { ...OBSERVATION_LIMITS, nodes: 32768 });
+    const schema = parse(bytes);
     // parse() has already bounded this tree. The native validator performs
     // properties?.[key]: make every schema property table own-only, including
     // tables under $defs, items and combinators. This changes lookup, not the
@@ -257,8 +246,7 @@ function schemaCheck(value, schema, definition) {
     }
 }
 
-function unique(entries, key, limit) {
-    if (entries.length > limit) fail('OBS_LIMIT');
+function unique(entries, key) {
     if (new Set(entries.map((entry) => entry[key])).size !== entries.length)
         fail('OBS_IDENTITY');
 }
@@ -267,7 +255,6 @@ async function context(targetRoot) {
     try {
         if (
             typeof targetRoot !== 'string' ||
-            targetRoot.length > 1024 ||
             !isAbsolute(targetRoot) ||
             resolve(targetRoot) !== targetRoot ||
             targetRoot === sep
@@ -308,7 +295,7 @@ async function context(targetRoot) {
         if (validateJsonSchema(marker, schema).length) fail('OBS_ROOT');
         const { workspace_id: id, ...identity } = marker;
         if (sha256(stableStringify(identity)) !== id) fail('OBS_ROOT');
-        unique(marker.files, 'path', 128);
+        unique(marker.files, 'path');
         let total = 0;
         for (const file of marker.files) {
             if (file.path === MARKER) fail('OBS_ROOT');
@@ -347,7 +334,7 @@ async function context(targetRoot) {
 // les fichiers possédés de l'espace. Tout refus est `OBS_FILE`.
 async function inputPath(root, path, marker) {
     try {
-        if (typeof path !== 'string' || path.length > 256) fail('OBS_FILE');
+        if (typeof path !== 'string') fail('OBS_FILE');
         await assertSourcePath(root, path, { missing: true });
         if (
             path === 'bun.lock' ||
@@ -363,7 +350,6 @@ async function inputPath(root, path, marker) {
 function pointerTokens(pointer) {
     if (
         typeof pointer !== 'string' ||
-        pointer.length > 512 ||
         (pointer !== '' && !pointer.startsWith('/')) ||
         /~(?![01])/.test(pointer)
     )
@@ -394,13 +380,11 @@ export function resolveObservationPointer(document, pointer) {
 }
 
 function shapeCheck(shape, depth = 0) {
-    if (depth > OBSERVATION_LIMITS.shapeDepth) fail('OBS_LIMIT');
+    checkDepth(depth, 'observed shape');
     if (shape.kind === 'object') {
-        unique(shape.fields, 'name', OBSERVATION_LIMITS.shapeWidth);
+        unique(shape.fields, 'name');
         for (const field of shape.fields) shapeCheck(field.shape, depth + 1);
     } else if (shape.kind === 'array') {
-        if (shape.items.length > OBSERVATION_LIMITS.shapeWidth)
-            fail('OBS_LIMIT');
         if (shape.length !== shape.items.length) fail('OBS_SCHEMA');
         for (const item of shape.items) {
             if (item.kind === 'absent') fail('OBS_SCHEMA');
@@ -410,7 +394,7 @@ function shapeCheck(shape, depth = 0) {
 }
 
 function projectionCheck(projection) {
-    unique(projection.operations, 'id', OBSERVATION_LIMITS.operations);
+    unique(projection.operations, 'id');
     const date = new Date(projection.captured_at);
     if (
         !Number.isFinite(date.getTime()) ||
@@ -418,7 +402,7 @@ function projectionCheck(projection) {
     )
         fail('OBS_SCHEMA');
     for (const operation of projection.operations) {
-        unique(operation.cases, 'id', OBSERVATION_LIMITS.cases);
+        unique(operation.cases, 'id');
         for (const entry of operation.cases) shapeCheck(entry.shape);
     }
 }
@@ -505,9 +489,9 @@ export async function inspectRuntimeObservations(options) {
         );
         const selection = parse(selectionBytes);
         schemaCheck(selection, schema, 'selection');
-        unique(selection.sources, 'id', OBSERVATION_LIMITS.sources);
-        unique(selection.sources, 'path', OBSERVATION_LIMITS.sources);
-        unique(selection.facts, 'id', OBSERVATION_LIMITS.facts);
+        unique(selection.sources, 'id');
+        unique(selection.sources, 'path');
+        unique(selection.facts, 'id');
         const documents = new Map();
         const sources = [];
         for (const source of selection.sources) {
@@ -599,7 +583,7 @@ export async function loadObservationModelInputs(options) {
         );
         const selection = parse(bytes);
         schemaCheck(selection, schema, 'modelSelection');
-        unique(selection.bindings, 'fact_id', OBSERVATION_LIMITS.facts);
+        unique(selection.bindings, 'fact_id');
         const inputs = [
             selection.observations,
             selection.openapi,
@@ -638,7 +622,6 @@ export async function loadObservationModelInputs(options) {
             .split('\n');
         if (
             fragment.last_line < fragment.first_line ||
-            fragment.last_line - fragment.first_line >= 120 ||
             fragment.last_line > lines.length
         )
             fail('OBS_COMPLEMENT');
