@@ -327,35 +327,40 @@ test(
     async (t) => {
         for (const profile of ['angular-pwa', 'react-spa']) {
             const { root, files } = await nativeProduct(t, profile);
-            const dependencies = async (project) => {
-                const { stdout } = await run(
-                    process.execPath,
-                    [
-                        join(root, 'node_modules/nx/dist/bin/nx.js'),
-                        'run',
-                        `${project}:lint`,
-                        '--graph=stdout',
-                    ],
-                    {
-                        cwd: root,
-                        env: nativeEnv(root),
-                        maxBuffer: 64 * 1024 * 1024,
-                    }
-                );
-                const { tasks } = JSON.parse(stdout.slice(stdout.indexOf('{')));
-                return tasks.dependencies[`${project}:lint`]
+            const { stdout } = await run(
+                process.execPath,
+                [
+                    join(root, 'node_modules/nx/dist/bin/nx.js'),
+                    'run-many',
+                    '--target=lint',
+                    '--projects=app,app-interface,app-socle,other,other-interface,other-socle',
+                    '--graph=stdout',
+                ],
+                {
+                    cwd: root,
+                    env: nativeEnv(root),
+                    maxBuffer: 64 * 1024 * 1024,
+                }
+            );
+            const { tasks } = JSON.parse(stdout.slice(stdout.indexOf('{')));
+            const dependencies = (project) =>
+                tasks.dependencies[`${project}:lint`]
                     .map(({ id }) => id)
                     .sort();
-            };
             for (const app of ['app', 'other']) {
-                for (const project of [app, `${app}-interface`])
-                    assert.deepEqual(
-                        await dependencies(project),
-                        [`${app}-socle:check-socle`],
-                        `${profile} ${project}`
-                    );
+                const ownSocle = `${app}-socle:check-socle`;
+                assert.deepEqual(dependencies(app), [ownSocle]);
+                const interfaceLint =
+                    profile === 'angular-pwa'
+                        ? [`${app}-socle:check-messages`, ownSocle]
+                        : [ownSocle];
                 assert.deepEqual(
-                    await dependencies(`${app}-socle`),
+                    dependencies(`${app}-interface`),
+                    interfaceLint,
+                    `Dépendances de ${app}-interface:lint (${profile})`
+                );
+                assert.deepEqual(
+                    dependencies(`${app}-socle`),
                     [],
                     `${profile} ${app}-socle`
                 );
