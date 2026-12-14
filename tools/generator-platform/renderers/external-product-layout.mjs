@@ -335,8 +335,10 @@ export function projectEslint({ profile, layer, appName, root }) {
             ? ['INTERFACE_RESTRICTED_SYNTAX', 'SOCLE_COQUE_RESTRICTION']
             : []),
     ];
+    const layerRule = (allow) =>
+        `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
     const rules = [
-        `            '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }],`,
+        `            ${layerRule([])},`,
         ...(interfaceLayer
             ? [
                   "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
@@ -381,6 +383,16 @@ export default ts.config(
     // Q5) : accessibilité BLOQUANTE en React dès la naissance du socle, par la
     // configuration RECOMMANDÉE de jsx-a11y (point 7 C) au niveau erreur, sous
     // `max-warnings 0` (cible `lint` de chaque projet).
+    const viteSupport =
+        layer === 'coque'
+            ? `
+    {
+        files: ['vite.config.mts'],
+        rules: {
+            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/document-title.mjs')])},
+        },
+    },`
+            : '';
     return `import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
@@ -393,7 +405,7 @@ export default [
         plugins: reactHooks.configs.flat.recommended.plugins,
         rules: reactHooks.configs.flat.recommended.rules,
     },
-    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}
+    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
         rules: { 'no-restricted-syntax': ['error', ${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
