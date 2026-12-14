@@ -47,7 +47,7 @@ function workspaceModuleResolution(repositoryRoot) {
     };
 }
 
-export function typecheckGenerated(files, targetId, repositoryRoot) {
+export function typecheckGenerated(files, targetId, repositoryRoot, types) {
     const base = resolve(
         repositoryRoot,
         'tools/generator-platform/.virtual',
@@ -60,6 +60,7 @@ export function typecheckGenerated(files, targetId, repositoryRoot) {
     );
     const options = {
         ...workspaceModuleResolution(repositoryRoot),
+        types,
         strict: true,
         noEmit: true,
         skipLibCheck: true,

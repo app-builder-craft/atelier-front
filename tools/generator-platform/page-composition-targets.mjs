@@ -400,7 +400,8 @@ export async function computeAngularPageCompositionTarget({
     typecheckGenerated(
         { ...bound.files, ...hostFiles },
         'angular-page-composition',
-        repositoryRoot
+        repositoryRoot,
+        ['@angular/localize']
     );
     return {
         plan,
