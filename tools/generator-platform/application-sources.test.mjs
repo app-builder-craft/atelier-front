@@ -55,6 +55,17 @@ test('staleSources : genre inventé contrôlé sans code ; écarts complets, mod
     );
 });
 
+test('K9a : une modification du catalogue est signalée sous le genre texts', async () => {
+    const path = 'descriptions/texts/messages.json';
+    assert.deepEqual(
+        await staleSources(
+            [{ genre: 'texts', path, ...digestOf('avant') }],
+            async () => digestOf('après')
+        ),
+        [{ genre: 'texts', path, kind: 'modified' }]
+    );
+});
+
 // Un script `package.json` lance l'outil : jeton `node` suivi du chemin
 // EXACT de l'outil, comparés comme chaînes (aucune expression construite, donc
 // aucun échappement à faire ; CI #48, CodeQL `js/incomplete-sanitization`).

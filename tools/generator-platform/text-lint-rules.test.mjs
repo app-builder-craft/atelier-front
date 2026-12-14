@@ -39,4 +39,15 @@ test('le parseur Angular mesure les refus des textes nus et des liaisons littér
             ),
             JSON.stringify(messages(template))
         );
+    for (const [attribute, id] of [
+        ['Titre', 'i18nCustomIdOnElement'],
+        ['@@page.title', 'i18nMissingDescription'],
+    ]) {
+        assert.ok(
+            messages(`<h1 i18n="${attribute}">Bonjour</h1>`).some(
+                ({ messageId }) => messageId === id
+            ),
+            id
+        );
+    }
 });
