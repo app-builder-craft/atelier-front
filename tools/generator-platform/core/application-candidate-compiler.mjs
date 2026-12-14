@@ -10,6 +10,14 @@ import {
     socleRoot,
 } from './socle-names.mjs';
 
+async function removeEmptyDirectory(path) {
+    try {
+        await rmdir(path);
+    } catch (error) {
+        if (!['ENOENT', 'ENOTEMPTY'].includes(error?.code)) throw error;
+    }
+}
+
 // Before publication the interface can already import the public socle API.
 // Point that one alias at the staged socle without changing either sealed tree.
 export async function compileLibraryCandidates(plan, trees, run, installedBin) {
@@ -66,14 +74,7 @@ export async function compileLibraryCandidates(plan, trees, run, installedBin) {
             await compile(config);
         } finally {
             await rm(scratch, { recursive: true, force: true });
-            if (created) {
-                try {
-                    await rmdir(temporaryRoot);
-                } catch (error) {
-                    if (!['ENOENT', 'ENOTEMPTY'].includes(error?.code))
-                        throw error;
-                }
-            }
+            if (created) await removeEmptyDirectory(temporaryRoot);
         }
     }
 }
