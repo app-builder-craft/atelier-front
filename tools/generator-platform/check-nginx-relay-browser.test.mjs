@@ -5,6 +5,7 @@
 // variantes et coques trouvées dans une racine de preuve (lot 2, étape D,
 // commit 13 : la coque React à session). La preuve dans Chromium derrière
 // nginx tourne en CI (`check:nginx-relay-browser --mutations`).
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import assert from 'node:assert/strict';
 import {
     mkdir,
@@ -25,7 +26,6 @@ import {
     runShellBrowserChecks,
 } from './check-nginx-relay-browser.mjs';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
-import { productForms } from './core/product-identity.mjs';
 import { EXTERNAL_WORKSPACE_SIGNATURE } from './renderers/application-workspace-renderer.mjs';
 import {
     externalCspHeader,
@@ -66,7 +66,7 @@ test('listes statiques : une par profil, figées, noms uniques, gabarit <kebab> 
     }
     assert.ok(
         relayBrowserCheckNames(PREFIX, 'angular-pwa').includes(
-            `${productForms(PREFIX).kebab}sw-policy-closed`
+            `${SERVICE_WORKER_POLICY}-policy-closed`
         )
     );
     // React : ni service worker ni cache ; aucune politique Trusted Types ;

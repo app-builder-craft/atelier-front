@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import { productForms } from './core/product-identity.mjs';
 
 export const READY_TIMEOUT_MS = 15_000;
@@ -23,7 +24,7 @@ export const RELAY_BROWSER_CHECKS = Object.freeze({
         '10-trusted-types-on-nginx',
         '8-service-worker-registered',
         '8-reload-new-document',
-        '<kebab>sw-policy-closed',
+        `${SERVICE_WORKER_POLICY}-policy-closed`,
         'sinks-still-blocked',
         'cache-security',
         '8-offline-document',

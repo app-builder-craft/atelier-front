@@ -19,12 +19,14 @@ import {
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import { applicationDesign } from './test-support/application-design-fixture.mjs';
-import { coqueRoot } from './core/socle-names.mjs';
+import {
+    coqueRoot,
+    SERVICE_WORKER_POLICY as SW_POLICY,
+} from './core/socle-names.mjs';
 import { hash } from './test-support/external-application-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
 
 // Politique Trusted Types du service worker, au préfixe du produit fictif.
-const SW_POLICY = `${FIXTURE_PREFIX}-sw`;
 const EXTERNAL_CSP_META = externalCspMeta(FIXTURE_PREFIX, 'angular-pwa');
 const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX, 'angular-pwa');
 
