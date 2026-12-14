@@ -62,6 +62,7 @@ import {
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
 import { createReactStackProduct } from './test-support/react-stack-runtime.mjs';
+import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { contractPath } from './test-support/session-client-fixture.mjs';
 
 export const STACKS = Object.freeze([
@@ -106,6 +107,9 @@ export async function prepareStack(parent, { profile, domain }) {
                 ),
                 'utf8'
             )
+        );
+        await bindSessionProtocols(design, (path) =>
+            readFile(join(product.root, path))
         );
         const config = sessionRenderConfiguration(
             design,
