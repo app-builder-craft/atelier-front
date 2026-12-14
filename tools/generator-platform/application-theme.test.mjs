@@ -273,3 +273,40 @@ test('le mode atelier charge la charte de référence en premier', async (t) => 
         }
     }
 });
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`la CLI ${profile} refuse une charte incomplète et le contraste warning`, async (t) => {
+        const fixture = await shellFixture(t, profile);
+        const path = join(
+            fixture.root,
+            dirname(fixture.input.design.theme.resolver_uri),
+            'light.tokens.json'
+        );
+        const original = await readFile(path, 'utf8');
+        const incomplete = JSON.parse(original);
+        delete incomplete.color.warning;
+        await writeFile(path, JSON.stringify(incomplete));
+        let before = await snapshotTree(fixture.root, []);
+        let result = dryRun(fixture);
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /THEME_.*warning/);
+        assert.deepEqual(await snapshotTree(fixture.root, []), before);
+
+        const contrast = JSON.parse(original);
+        contrast.color.warning = contrast.color['surface-container-low'];
+        await writeFile(path, JSON.stringify(contrast));
+        before = await snapshotTree(fixture.root, []);
+        result = dryRun(fixture);
+        assert.equal(result.status, 1, result.stdout);
+        const line = result.stderr
+            .split('\n')
+            .find((entry) =>
+                entry.includes(
+                    'THEME_CONTRAST warning sur surface-container-low (light)'
+                )
+            );
+        assert.ok(line, result.stderr);
+        t.diagnostic(line.trim());
+        assert.deepEqual(await snapshotTree(fixture.root, []), before);
+    });
+}

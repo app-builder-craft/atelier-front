@@ -8,6 +8,14 @@ useDefault = true
 
 [allowlist]
 description = "Faux positifs documentés — ne jamais y coller de vrais secrets"
+# Empreintes sha256 des jetons de charte (fichiers W3C « *.tokens.json ») dans les
+# matrices de compatibilité : le mot « tokens » est un NOM DE FICHIER, la valeur une
+# empreinte publique. La ligne entière doit avoir cette forme exacte, sous
+# conventions/presentation/ ; tout autre « token » à valeur haute entropie reste refusé.
+regexTarget = "line"
+regexes = [
+  '''^\s*"conventions/presentation/[a-z0-9/_-]+\.tokens\.json": "[0-9a-f]{64}",?$''',
+]
 paths = [
   # Identifiants de test (mock e2e) de fichiers retirés de l'arbre, présents dans
   # l'historique Git, que la CI scanne en entier : conservés pour ce seul scan.
