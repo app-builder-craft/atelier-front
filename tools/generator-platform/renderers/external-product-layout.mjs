@@ -598,6 +598,7 @@ export function layoutExternalProduct({
             layer: 'interface',
             root: ui,
             specs: false,
+            localized: Boolean(texts),
         }),
         ...libraryTsconfigs({ profile, specs: false, root: ui }),
         'eslint.config.mjs': projectEslint({

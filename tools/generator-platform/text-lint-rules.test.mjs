@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import angular from 'angular-eslint';
 import { Linter } from 'eslint';
+import ts from 'typescript-eslint';
 import { TEXT_RULES } from './renderers/text-lint-rules.mjs';
 
 test('le parseur Angular mesure les refus des textes nus et des liaisons littérales', () => {
@@ -50,4 +51,42 @@ test('le parseur Angular mesure les refus des textes nus et des liaisons littér
             id
         );
     }
+});
+
+test('les décorateurs Angular exigent un gabarit HTML voisin pour toutes les formes de clé', () => {
+    const lint = new Linter();
+    const verify = (source) =>
+        lint.verify(
+            source,
+            [
+                {
+                    files: ['**/*.ts'],
+                    languageOptions: { parser: ts.parser },
+                    rules: {
+                        'no-restricted-syntax': [
+                            'error',
+                            ...TEXT_RULES.angularInterface,
+                        ],
+                    },
+                },
+            ],
+            { filename: 'probe.ts' }
+        );
+
+    assert.deepEqual(
+        verify("@Alias({templateUrl: './page.component.html'}) class Page {}"),
+        []
+    );
+    for (const invalid of [
+        "@Component({template: '<h1>Titre</h1>'}) class Page {}",
+        "@Alias({'template': '<h1>Titre</h1>'}) class Page {}",
+        "@Alias({'templateUrl': '../../x.html'}) class Page {}",
+        "@Alias({templateUrl: '../../x.html'}) class Page {}",
+    ])
+        assert.ok(
+            verify(invalid).some(
+                ({ ruleId }) => ruleId === 'no-restricted-syntax'
+            ),
+            invalid
+        );
 });

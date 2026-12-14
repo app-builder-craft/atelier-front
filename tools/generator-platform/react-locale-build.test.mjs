@@ -25,6 +25,14 @@ test('une cible Vite par langue reçoit la langue sans changer le mode de build'
         /transformIndexHtml/
     );
     assert.match(
+        rendered.files[root + 'vite.config.mts'],
+        /plugins:\s*\[\s*documentTitle,/
+    );
+    assert.match(
+        rendered.files[root + 'src/app/app.routes.tsx'],
+        /<RouteTitle\s+value=/
+    );
+    assert.match(
         rendered.files[root + 'src/main.tsx'],
         /basename=\{[^}]*LOCALE/
     );
