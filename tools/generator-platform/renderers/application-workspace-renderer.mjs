@@ -1,3 +1,4 @@
+import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
 import { TEXT_RULES } from './text-lint-rules.mjs';
@@ -488,6 +489,8 @@ export default [
             browserSmoke(),
     };
     if (profiles.includes('angular-pwa')) {
+        files[`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-messages.mjs`] =
+            messagesCheck();
         files[
             `${EXTERNAL_WORKSPACE_SIGNATURE.support}/angular-unit-test.config.mjs`
         ] = "export default { server: { host: '127.0.0.1' } };\n";

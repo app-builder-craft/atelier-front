@@ -103,6 +103,7 @@ const LAYER = { socle: SOCLE_TAG, interface: INTERFACE_TAG };
 // (v1 § 12.6, v2 R2.4 point 4), en NOMMANT le projet socle de l'appli : la
 // forme `^check-socle` suit les arêtes du graphe, et une appli sans session
 // n'en a aucune vers son socle (v3 M4 ; mesuré au commit 2, ADR 0105).
+const CHECK_MESSAGES = 'check-messages';
 const CHECK_SOCLE = 'check-socle';
 export const checkSocleDependency = (appName) => ({
     target: CHECK_SOCLE,
@@ -120,7 +121,19 @@ function libraryProject({ profile, appName, layer, root, specs, localized }) {
     const targets = {
         lint: {
             ...(layer === 'interface'
-                ? { dependsOn: [checkSocleDependency(appName)] }
+                ? {
+                      dependsOn: [
+                          checkSocleDependency(appName),
+                          ...(angular && localized
+                              ? [
+                                    {
+                                        target: CHECK_MESSAGES,
+                                        projects: [socleLibraryName(appName)],
+                                    },
+                                ]
+                              : []),
+                      ],
+                  }
                 : {}),
             options: { config: 'eslint.config.mjs', 'max-warnings': 0 },
         },
@@ -131,6 +144,14 @@ function libraryProject({ profile, appName, layer, root, specs, localized }) {
             options: {
                 // Commit 3 (v2 R2.4 point 4) : le script PAR APPLI.
                 command: `node ${SIGNATURE_FILES.support}/check-socle.mjs --app ${appName}`,
+            },
+        };
+    if (angular && localized && layer === 'socle')
+        targets[CHECK_MESSAGES] = {
+            executor: 'nx:run-commands',
+            cache: false,
+            options: {
+                command: `node ${SIGNATURE_FILES.support}/check-messages.mjs --app ${appName}`,
             },
         };
     if (angular) {
