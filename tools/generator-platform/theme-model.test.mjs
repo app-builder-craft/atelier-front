@@ -93,6 +93,7 @@ test('les usages couvrent le modèle et dédupliquent au seuil le plus fort', ()
 
 test('les couleurs insuffisantes sont toutes signalées, dans les deux modes', () => {
     const cases = [
+        ['on-primary-fixed', 'primary-fixed-dim', 'dark', 'U2'],
         ['primary', 'background', 'light', 'U4'],
         ['success', 'surface', 'dark', 'U4'],
         ['warning', 'surface-container-low', 'light', 'U4'],
@@ -104,20 +105,33 @@ test('les couleurs insuffisantes sont toutes signalées, dans les deux modes', (
         ['inverse-primary', 'inverse-surface', 'dark', 'U5'],
         ['focus', 'surface', 'dark', 'U7'],
     ];
-    const colors = { light: {}, dark: {} };
     for (const [foreground, background, mode, rule] of cases) {
-        colors[mode][foreground] = { hex: '#ffffff' };
+        const colors = { light: {}, dark: {} };
+        const [below, above] = ['U6', 'U7'].includes(rule)
+            ? ['#b178ff', '#ff28ff']
+            : ['#d33980', '#ec0640'];
         colors[mode][background] = { hex: '#ffffff' };
-        const error = themeContrastErrors(colors).find((line) =>
-            line.includes(`${foreground} sur ${background} (${mode})`)
+        colors[mode][foreground] = { hex: below, components: [0, 0, 0] };
+        const message = `${rule} ${foreground} sur ${background} (${mode})`;
+        const errors = themeContrastErrors(colors);
+        assert.equal(errors.length, 1, message);
+        assert.ok(
+            errors[0].includes(`${foreground} sur ${background} (${mode})`),
+            message
         );
-        assert.match(error ?? '', new RegExp(rule));
+        assert.match(errors[0], new RegExp(rule), message);
+        colors[mode][foreground] = { hex: above };
+        assert.deepEqual(themeContrastErrors(colors), [], message);
     }
-    assert.ok(themeContrastErrors(colors).length >= cases.length);
-    colors.light.primary = { hex: '#d33980', components: [0, 0, 0] };
-    assert.ok(
-        themeContrastErrors(colors).some((error) =>
-            error.includes('primary sur background (light)')
-        )
+    const colors = {
+        light: {},
+        dark: {
+            focus: { hex: '#005fcc' },
+            surface: { hex: '#1e1e1e' },
+        },
+    };
+    assert.match(
+        themeContrastErrors(colors).join('\n'),
+        /focus sur surface .*U7/
     );
 });
