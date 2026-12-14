@@ -90,3 +90,44 @@ test('les décorateurs Angular exigent un gabarit HTML voisin pour toutes les fo
             invalid
         );
 });
+
+test('les imports statiques et dynamiques des compilateurs sont refusés dans une interface Angular', () => {
+    const lint = new Linter();
+    const options = [
+        {
+            files: ['**/*.ts'],
+            languageOptions: { parser: ts.parser },
+            rules: {
+                'no-restricted-imports': [
+                    'error',
+                    { paths: TEXT_RULES.angularCompilerImports },
+                ],
+                'no-restricted-syntax': [
+                    'error',
+                    ...TEXT_RULES.angularInterface,
+                ],
+            },
+        },
+    ];
+    for (const name of [
+        '@angular/compiler',
+        '@angular/platform-browser-dynamic',
+    ]) {
+        for (const [source, rule] of [
+            [`import '${name}';`, 'no-restricted-imports'],
+            [`import('${name}');`, 'no-restricted-syntax'],
+        ])
+            assert.deepEqual(
+                lint
+                    .verify(source, options, { filename: 'probe.ts' })
+                    .map((m) => m.ruleId),
+                [rule]
+            );
+    }
+    assert.deepEqual(
+        lint.verify("import '@angular/core';", options, {
+            filename: 'probe.ts',
+        }),
+        []
+    );
+});

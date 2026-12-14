@@ -38,6 +38,10 @@ test('les cibles Angular extérieures séparent bundle, localisation et titre', 
         rendered.files[`libs/${app}-interface/eslint.config.mjs`];
     assert.match(lintConfig, /noInlineConfig: true/);
     assert.match(lintConfig, /TEXT_RULES\.angularInterface/);
+    assert.equal(
+        project.targets.test.options.buildTarget,
+        app + ':bundle:development'
+    );
     const ui = JSON.parse(rendered.files[`libs/${app}-interface/project.json`]);
     const socle = JSON.parse(rendered.files[`libs/${app}-socle/project.json`]);
     assert.ok(
