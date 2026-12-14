@@ -33,7 +33,7 @@ function pinnedUrl(source, file) {
     );
 }
 
-async function verify(stream, file, output) {
+async function verify(stream, file, failureCode, output) {
     const hash = createHash('sha256');
     let count = 0;
     for await (const part of stream) {
@@ -43,11 +43,12 @@ async function verify(stream, file, output) {
         if (output) await output.writeFile(part);
     }
     if (count !== file.bytes) throw new Error('PUBLIC_CONTRACT_BYTES');
-    if (hash.digest('hex') !== file.sha256)
-        throw new Error('PUBLIC_CONTRACT_SHA');
+    if (hash.digest('hex') !== file.sha256) throw new Error(failureCode);
 }
 
 async function fetchBlob(cache, source, file, request) {
+    const failureCode =
+        file === source.license ? 'PUBLIC_LICENSE_SHA' : 'PUBLIC_CONTRACT_SHA';
     const url = pinnedUrl(source, file);
     const target = join(cache, file.sha256);
     let handle;
@@ -58,7 +59,11 @@ async function fetchBlob(cache, source, file, request) {
     }
     if (handle) {
         try {
-            await verify(handle.createReadStream({ autoClose: false }), file);
+            await verify(
+                handle.createReadStream({ autoClose: false }),
+                file,
+                failureCode
+            );
         } finally {
             await handle.close();
         }
@@ -71,7 +76,7 @@ async function fetchBlob(cache, source, file, request) {
     const output = await open(temporary, 'wx', 0o600);
     try {
         try {
-            await verify(response.body, file, output);
+            await verify(response.body, file, failureCode, output);
         } finally {
             await output.close();
         }

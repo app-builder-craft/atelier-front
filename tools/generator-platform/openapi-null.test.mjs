@@ -142,3 +142,17 @@ test('le rapport public porte le diagnostic et conserve les empreintes propres a
         await rm(root, { recursive: true, force: true });
     }
 });
+
+test('oneOf refuse précisément deux branches utiles avec leur description', () => {
+    const branch = { type: 'string', description: 'État.' };
+    assert.throws(
+        () =>
+            compile({
+                oneOf: [branch, { type: 'integer', description: 'Compteur.' }],
+            }),
+        {
+            message:
+                'OpenAPI #/components/schemas/Report/properties/status: oneOf is not representable without loss',
+        }
+    );
+});

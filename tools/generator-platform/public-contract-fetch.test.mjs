@@ -76,14 +76,22 @@ test('cache froid puis chaud : les mêmes octets et les deux empreintes', async 
 
 test('licence substituée : même intitulé MIT, empreinte distincte', async (t) => {
     const f = await fixture(t);
+    const calls = [];
     await assert.rejects(
-        fetchContracts(
-            f.lock,
-            f.cache,
-            () => new Response(f.notice.replace('fictive', 'mutante'))
-        ),
-        /PUBLIC_CONTRACT_SHA/
+        fetchContracts(f.lock, f.cache, (url, options) => {
+            calls.push(url.pathname);
+            if (url.pathname.endsWith('/' + f.license.path))
+                return new Response(f.notice.replace('fictive', 'mutante'));
+            return f.serve(url, options);
+        }),
+        { message: 'PUBLIC_LICENSE_SHA' }
     );
+    assert.equal(
+        calls.length,
+        1,
+        'la licence est refusée avant le téléchargement du contrat'
+    );
+
     assert.deepEqual(await readdir(f.cache), []);
 });
 
