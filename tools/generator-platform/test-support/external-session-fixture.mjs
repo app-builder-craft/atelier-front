@@ -61,6 +61,10 @@ export async function writeExternalSessionDesign(root, domain, edit) {
         };
         externalDesign(design, domain);
         await writeExternalTexts(root, design, domain);
+        const textPaths = [
+            design.texts.catalog_uri,
+            design.texts.glossary_uri,
+        ].filter(Boolean);
         const themePaths = await writeExternalTheme(root, design, domain);
         const protocol = externalizeSession(
             design,
@@ -84,7 +88,11 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             root,
             design,
             designPath: paths.design,
-            inputPaths: [...files.map(([path]) => path), ...themePaths].sort(),
+            inputPaths: [
+                ...files.map(([path]) => path),
+                ...textPaths,
+                ...themePaths,
+            ].sort(),
             experienceId: experience.id,
             entryPage: page(experience.entry_page_id),
             landingPage: page(experience.session.landing_page_id),
