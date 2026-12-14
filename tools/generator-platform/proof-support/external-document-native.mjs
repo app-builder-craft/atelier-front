@@ -258,7 +258,7 @@ export async function provePreparedDocumentCell(root, cell, contextPath) {
 // dérive du plan de la création (`nativeRunLabels`), RECALCULÉ ici par le
 // coordinateur ; jamais un nombre écrit à la main (CI #48, 1b : la création
 // fait 8 appels, le contrôle en attendait 5).
-export function assertNativeCellLabels(receipt, plan) {
+export function assertNativeCellLabels(receipt, plan, { replay = false } = {}) {
     const expected = nativeDocumentRunLabels(plan, replay);
     assert.deepEqual(receipt.native.labels, expected, 'native cell labels');
     assert.deepEqual(
