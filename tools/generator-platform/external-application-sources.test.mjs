@@ -333,7 +333,7 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     const shape = (manifest) => ({
         keys: Object.keys(manifest).filter((key) => key !== 'ownership'),
         sources: manifest.sources
-            .filter((entry) => entry.genre !== 'theme')
+            .filter((entry) => !['theme', 'texts'].includes(entry.genre))
             .map((entry) => [entry.genre, Object.keys(entry)]),
         design: manifest.sources.some(
             (entry) =>
@@ -348,6 +348,26 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     );
     assert.equal(
         internal.sources.some((entry) => entry.genre === 'theme'),
+        false
+    );
+    const textSources = external.sources.filter(
+        ({ genre }) => genre === 'texts'
+    );
+    assert.deepEqual(
+        textSources.map(({ path }) => path).sort(),
+        Object.values(fixture.input.design.texts).sort()
+    );
+    for (const entry of textSources) {
+        const bytes = await readFile(join(fixture.root, entry.path));
+        assert.deepEqual(entry, {
+            genre: 'texts',
+            path: entry.path,
+            sha256: sha256(bytes),
+            bytes: bytes.length,
+        });
+    }
+    assert.equal(
+        internal.sources.some(({ genre }) => genre === 'texts'),
         false
     );
     assert.deepEqual(shape(external), shape(internal));

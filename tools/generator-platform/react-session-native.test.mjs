@@ -90,26 +90,38 @@ for (const domain of SESSION_FIXTURE_DOMAINS)
             }
             // Commit 13 : politique du document CONSTRUIT, une fois, exacte ;
             // aucun fichier inliné en `data:` dans les styles construits.
-            const built = join(root, 'dist/apps/app');
-            const document = await readFile(join(built, 'index.html'), 'utf8');
-            const metas = [
-                ...document.matchAll(
-                    /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/g
-                ),
-            ].map((match) => match[1]);
-            assert.deepEqual(
-                metas,
-                [externalCspMeta(FIXTURE_PREFIX, 'react-spa')],
-                'index.html construit : politique React absente ou fausse'
-            );
-            const assets = await readdir(join(built, 'assets'));
-            assert.ok(assets.some((name) => name.endsWith('.js')));
-            for (const name of assets.filter((entry) => entry.endsWith('.css')))
-                assert.doesNotMatch(
-                    await readFile(join(built, 'assets', name), 'utf8'),
-                    /url\(\s*["']?data:/,
-                    `styles construits : fichier inliné en data: (${name})`
+            const catalog = JSON.parse(files['descriptions/texts/app.json']);
+            for (const locale of [
+                catalog.source_locale,
+                ...catalog.target_locales,
+            ]) {
+                const built = join(root, 'dist/apps/app', locale);
+                const document = await readFile(
+                    join(built, 'index.html'),
+                    'utf8'
                 );
+                assert.ok(document.includes(`<html lang="${locale}">`), locale);
+                const metas = [
+                    ...document.matchAll(
+                        /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/g
+                    ),
+                ].map((match) => match[1]);
+                assert.deepEqual(
+                    metas,
+                    [externalCspMeta(FIXTURE_PREFIX, 'react-spa')],
+                    'index.html construit : politique React absente ou fausse'
+                );
+                const assets = await readdir(join(built, 'assets'));
+                assert.ok(assets.some((name) => name.endsWith('.js')));
+                for (const name of assets.filter((entry) =>
+                    entry.endsWith('.css')
+                ))
+                    assert.doesNotMatch(
+                        await readFile(join(built, 'assets', name), 'utf8'),
+                        /url\(\s*["']?data:/,
+                        `styles construits : fichier inliné en data: (${name})`
+                    );
+            }
             // Accessibilité bloquante : une amorce de l'interface rendue
             // fautive (image sans alternative, élément statique cliquable).
             const [page] = Object.keys(files).filter((path) => PAGE.test(path));

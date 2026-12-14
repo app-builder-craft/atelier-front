@@ -215,8 +215,9 @@ test('coques extérieures Angular et React : sources scellées, API de lecture e
         diagnostics.map(message).join('\n')
     );
     const project = JSON.parse(angular.files[`apps/${app}/project.json`]);
+    assert.ok(project.targets.build.dependsOn.includes('bundle'));
     assert.equal(
-        project.targets.build.options.styles[0],
+        project.targets.bundle.options.styles[0],
         base + 'theme/theme.css'
     );
     assert.doesNotMatch(

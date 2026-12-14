@@ -4,12 +4,15 @@ import {
     extractMessages,
     parseExtractArguments,
 } from '../extract-messages.mjs';
-import { readFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { shellFixture } from './test-support/external-application-fixture.mjs';
 
 test('extraction sous plan relu du catalogue déclaré pour une application neuve', async (t) => {
     const fixture = await shellFixture(t);
+    // Une première extraction part sans catalogue prérempli par shellFixture.
+    const path = join(fixture.root, fixture.input.design.texts.catalog_uri);
+    await rename(path, path + '.fixture');
     const options = {
         targetRoot: fixture.root,
         designPath: fixture.shell.designPath,
@@ -18,12 +21,17 @@ test('extraction sous plan relu du catalogue déclaré pour une application neuv
     };
     const reviewed = await extractMessages({ ...options, dryRun: true });
     assert.ok(reviewed.added.includes('app.title'));
+    await assert.rejects(readFile(path), { code: 'ENOENT' });
     assert.deepEqual(
         await extractMessages({ ...options, expectedPlanId: reviewed.plan_id }),
         reviewed
     );
     const catalog = JSON.parse(
         await readFile(join(fixture.root, reviewed.catalog_uri))
+    );
+    assert.equal(
+        catalog.messages['app.title'].source,
+        fixture.input.design.design.title
     );
     assert.equal(catalog.messages['socle.document.title'].origin, 'conception');
     assert.throws(

@@ -167,7 +167,7 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             t.diagnostic(
                 `${profile} amorce fautive : ${faulty.output.trim().split('\n').slice(0, 3).join(' | ')}`
             );
-            // Un avertissement seul (directive inutile) suffit à refuser.
+            // Un avertissement seul (directive désactivée par noInlineConfig) suffit à refuser.
             await writeFile(
                 witnessSeed,
                 `${original}\n// eslint-disable-next-line no-console\nexport const quiet = 1;\n`
@@ -178,7 +178,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 0,
                 `avertissement seul refusé\n${warned.output}`
             );
-            assert.match(warned.output, /Unused eslint-disable directive/);
+            assert.match(
+                warned.output,
+                /eslint-disable-next-line no-console' has no effect because you have 'noInlineConfig'/
+            );
             assert.match(warned.output, /0 errors, 1 warning/);
             assert.deepEqual(
                 failureLocation(APP, warned.output, root, fallback),

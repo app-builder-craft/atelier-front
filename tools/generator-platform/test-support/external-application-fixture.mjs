@@ -247,6 +247,10 @@ export async function writeExternalDesign(root, sharedSource) {
         'descriptions'
     );
     const design = externalDesign(fixture.design);
+    // Les coques sans session ne doivent pas écraser le catalogue de session
+    // du domaine observatory dans un produit à plusieurs applications.
+    design.texts.catalog_uri = 'descriptions/texts/shells/catalog.json';
+    design.texts.glossary_uri = 'descriptions/texts/shells/glossary.json';
     await writeExternalTheme(root, design);
     await writeExternalTexts(root, design, 'observatory');
     design.design.title = 'Laboratoire des shells natifs';

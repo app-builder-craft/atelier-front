@@ -279,27 +279,62 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 'env',
             ])
                 assert.match(cited[`${ui}/probe-meta-${name}.ts`][0][2], META);
-            // Le socle ne dépend ni de l'interface, ni d'un autre socle.
-            const socleCited = await refused(
-                root,
-                'app-socle',
-                {
-                    'libs/app-socle/src/probe-interface.ts': {
-                        source: "export * from '@interface/app';\n",
-                        refusals: [ONLY_TAGS],
-                    },
-                    'libs/app-socle/src/probe-autre-socle.ts': {
-                        source: "export * from '@socle/other';\n",
-                        refusals: [ONLY_TAGS],
-                    },
-                },
-                cite
+            // En React, les pages traduites importent le socle. Nx diagnostique
+            // d'abord le cycle. Vérifier aussi la contrainte de couche seule
+            // sur les mêmes pages privées temporairement de cette arête.
+            const probe = 'libs/app-socle/src/probe-interface.ts';
+            const reverse = "export * from '@interface/app';\n";
+            const pages = Object.keys(files).filter(
+                (path) =>
+                    path.startsWith(ui + '/pages/') &&
+                    path.endsWith('/page.tsx')
             );
-            t.diagnostic(`socle ${JSON.stringify(socleCited)}`);
-            assert.match(
-                socleCited['libs/app-socle/src/probe-interface.ts'][0][2],
-                /^A project tagged with "layer:socle" can only depend on libs tagged with "layer:socle"$/
-            );
+            if (profile === 'react-spa') {
+                assert.ok(pages.length > 0);
+                const cycle = await refused(
+                    root,
+                    'app-socle',
+                    {
+                        [probe]: {
+                            source: reverse,
+                            refusals: [[BOUNDARIES, 'noCircularDependencies']],
+                        },
+                    },
+                    cite
+                );
+                assert.match(
+                    cycle[probe][0][2],
+                    /app-socle -> app-interface -> app-socle/
+                );
+            }
+            try {
+                for (const page of pages)
+                    await writeFile(join(root, page), 'export {};\n');
+                // Le socle ne dépend ni de l'interface, ni d'un autre socle.
+                const socleCited = await refused(
+                    root,
+                    'app-socle',
+                    {
+                        [probe]: {
+                            source: reverse,
+                            refusals: [ONLY_TAGS],
+                        },
+                        'libs/app-socle/src/probe-autre-socle.ts': {
+                            source: "export * from '@socle/other';\n",
+                            refusals: [ONLY_TAGS],
+                        },
+                    },
+                    cite
+                );
+                t.diagnostic(`socle ${JSON.stringify(socleCited)}`);
+                assert.match(
+                    socleCited[probe][0][2],
+                    /^A project tagged with "layer:socle" can only depend on libs tagged with "layer:socle"$/
+                );
+            } finally {
+                for (const page of pages)
+                    await writeFile(join(root, page), files[page]);
+            }
             // La coque : ni le socle d'une autre appli, ni un chemin relatif.
             const coqueCited = await refused(
                 root,
@@ -421,11 +456,18 @@ test(
             /^libs\/app-interface\/src\/pages\/[^/]+\/page\.tsx$/.test(path)
         );
         assert.ok(page);
-        const before = await nxTarget(root, 'app', 'build:production');
+        // Viser directement Vite pour que le typecheck ne masque pas son refus.
+        const { targets } = JSON.parse(files['apps/app/project.json']);
+        const bundle = targets.build.dependsOn.find((name) =>
+            name.startsWith('bundle-')
+        );
+        assert.ok(bundle);
+        assert.equal(targets[bundle].options.command, 'vite build');
+        const before = await nxTarget(root, 'app', bundle);
         assert.equal(before.code, 0, before.output);
         const original = await readFile(join(root, page), 'utf8');
         await writeFile(join(root, page), COQUE_ALIAS_IMPORT(original));
-        const build = await nxTarget(root, 'app', 'build:production');
+        const build = await nxTarget(root, 'app', bundle);
         const typecheck = await nxTarget(root, 'app-interface', 'typecheck');
         await writeFile(join(root, page), original);
         assert.notEqual(build.code, 0, build.output);

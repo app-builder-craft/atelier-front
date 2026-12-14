@@ -93,12 +93,9 @@ test(
     '^typecheck : la construction de la coque dépend de la vérification de types de ses bibliothèques (graphe des tâches Nx)',
     { timeout: 240_000 },
     async (t) => {
-        // Angular à session : la coque importe le socle et l'interface ;
-        // React sans session : l'interface seule (aucune arête vers le socle).
-        for (const [profile, libraries] of [
-            ['angular-pwa', ['app-interface', 'app-socle']],
-            ['react-spa', ['app-interface']],
-        ]) {
+        // Même sans session, la coque React importe m et LOCALE du socle.
+        const libraries = ['app-interface', 'app-socle'];
+        for (const profile of ['angular-pwa', 'react-spa']) {
             const { root } = await nativeProduct(t, profile);
             const { stdout } = await run(
                 process.execPath,
