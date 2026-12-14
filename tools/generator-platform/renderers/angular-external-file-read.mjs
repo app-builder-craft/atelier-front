@@ -1,3 +1,4 @@
+import { angularSocleMessage } from './angular-external-texts.mjs';
 // Lot 2, étape C, commit 9 (conception v1 § 4.4 point 5, § 12.7 ; remise de
 // l'étape C, L-9-3) : rendu Angular d'une lecture de FICHIER au profil
 // extérieur. Mêmes cinq fichiers qu'une lecture (modèles, décodeur, source,
@@ -145,7 +146,7 @@ import type { ${base}File${input ? `, ${base}Input` : ''} } from './models';
 
 class SessionQueryFailure extends Error {
     readonly code = 'QUERY_FAILURE';
-    constructor(readonly statusCode: number, readonly epoch: number) { super('La lecture ne peut pas être effectuée.'); this.name = 'SessionQueryFailure'; }
+    constructor(readonly statusCode: number, readonly epoch: number) { super(${angularSocleMessage('socle.error.read')}); this.name = 'SessionQueryFailure'; }
 }
 export type ${base}State = ${EXTERNAL_FILE_STATES.map((state) => `'${state}'`).join(' | ')};
 interface ${base}Status { readonly epoch: number; readonly state: ${base}State; readonly failure: SessionQueryFailure | undefined }

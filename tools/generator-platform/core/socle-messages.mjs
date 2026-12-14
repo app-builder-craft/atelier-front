@@ -2,6 +2,34 @@ const definition = (description, source) =>
     Object.freeze({ description, source, origin: 'socle' });
 
 export const SOCLE_MESSAGES = Object.freeze({
+    'socle.error.read': definition(
+        'Erreur de lecture',
+        'La lecture ne peut pas être effectuée.'
+    ),
+    'socle.error.session': definition(
+        'Erreur de session',
+        'La session ne peut pas être utilisée.'
+    ),
+    'socle.error.pending': definition(
+        'Commande déjà en cours',
+        'Une requête est déjà en cours.'
+    ),
+    'socle.error.request': definition(
+        'Erreur de commande',
+        'La requête ne peut pas être traitée.'
+    ),
+    'socle.noscript': definition(
+        'Avertissement JavaScript indisponible',
+        'JavaScript est nécessaire pour utiliser cette application.'
+    ),
+    'socle.boot.failed': definition(
+        'Erreur de démarrage',
+        'L’application n’a pas pu démarrer.'
+    ),
+    'socle.page.pending': definition(
+        'État de réalisation',
+        'Cette page doit être réalisée depuis son contrat validé.'
+    ),
     'socle.navigation.skip': definition('Lien d’évitement', 'Aller au contenu'),
     'socle.navigation.open': definition(
         'Bouton du menu de navigation',

@@ -1,0 +1,79 @@
+import angular from 'angular-eslint';
+import axe from 'axe-core';
+
+const aria = Object.entries(axe.utils.getStandards().ariaAttrs)
+    .filter(([, { type }]) => type !== 'string')
+    .map(([name]) => name);
+const ignoredAttributes = [
+    ...new Set([
+        ...angular.templatePlugin.rules.i18n.meta.defaultOptions[0]
+            .ignoreAttributes,
+        ...aria,
+        // RouterLinkActive supplies the same enum as aria-current.
+        'ariaCurrentWhenActive',
+    ]),
+].sort();
+
+const letters = '[A-Za-zÀ-ÖØ-öø-ÿŒœŸ]';
+
+const restriction = (selector, message) => ({ selector, message });
+
+export const TEXT_RULES = Object.freeze({
+    angularTemplate: {
+        checkText: true,
+        checkAttributes: true,
+        checkId: true,
+        requireDescription: true,
+        allowMarkupInContent: true,
+        checkDuplicateId: false,
+        ignoreAttributes: ignoredAttributes,
+    },
+    angularHtml: [
+        restriction(
+            `BoundText LiteralPrimitive[value=/${letters}/]`,
+            'Traduire le texte littéral interpolé.'
+        ),
+        restriction(
+            `BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/] LiteralPrimitive[value=/${letters}/]`,
+            'Traduire le libellé littéral lié.'
+        ),
+    ],
+    angularCode: [
+        restriction(
+            'TaggedTemplateExpression[tag.name="$localize"] TemplateElement[value.raw=/,\\s*(?:plural|select)\\s*,/]',
+            'Écrire les ICU dans le gabarit Angular.'
+        ),
+    ],
+    angularInterface: [
+        restriction(
+            'Decorator ObjectExpression > Property:matches([key.name="template"], [key.value="template"])',
+            'Utiliser un fichier HTML voisin pour le gabarit Angular.'
+        ),
+        restriction(
+            'Decorator ObjectExpression > Property:matches([key.name="templateUrl"], [key.value="templateUrl"]):not([value.type="Literal"][value.value=/^\\.\\/[\\w-]+(?:\\.[\\w-]+)*\\.html$/])',
+            'Indiquer un chemin HTML littéral à la racine du composant.'
+        ),
+    ],
+});
+
+export function angularTextLintGroups(interfaceLayer) {
+    return `
+    {
+        files: ['**/*.html'],
+        ignores: ['**/src/index.html'],
+        rules: {
+            '@angular-eslint/template/i18n': ['error', TEXT_RULES.angularTemplate],
+            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml],
+        },
+    },
+    {
+        files: ['**/*.ts'],
+        rules: {
+            'no-restricted-syntax': ['error', ${
+                interfaceLayer
+                    ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
+                    : ''
+            }...TEXT_RULES.angularCode],
+        },
+    },`;
+}

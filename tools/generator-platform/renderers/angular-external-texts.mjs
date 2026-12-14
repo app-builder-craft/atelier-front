@@ -1,0 +1,118 @@
+import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+
+const html = (text) =>
+    [...text]
+        .map((char) =>
+            /[&<>"']/u.test(char) ? `&#${char.codePointAt(0)};` : char
+        )
+        .join('');
+const templateMessage = (id, description, value) => {
+    const content = value.replace(/[\\`$]/g, '\\$&');
+    return '$localize`:' + description + '@@' + id + ':' + content + '`';
+};
+
+export function adaptAngularExternalTexts(files, project, texts, pages) {
+    const catalog = texts.catalog;
+    const language = catalog.source_locale;
+    const noScript = SOCLE_MESSAGES['socle.noscript'];
+    const translations = catalog.messages['socle.noscript']?.translations ?? {};
+    const entries = [
+        [language, noScript.source],
+        ...catalog.target_locales.flatMap((locale) =>
+            translations[locale] ? [[locale, translations[locale].message]] : []
+        ),
+    ];
+    files['src/index.html'] = files['src/index.html']
+        .replace(/<html lang="[^"]+">/, `<html lang="${language}">`)
+        .replace(
+            /<noscript>.*?<\/noscript>/s,
+            '<noscript>' +
+                entries
+                    .map(
+                        ([locale, text]) =>
+                            `<p lang="${locale}">${html(text)}</p>`
+                    )
+                    .join('') +
+                '</noscript>'
+        );
+    const boot = SOCLE_MESSAGES['socle.boot.failed'];
+    files['src/main.ts'] = files['src/main.ts'].replace(
+        JSON.stringify(boot.source).replace(/^"|"$/g, "'"),
+        templateMessage('socle.boot.failed', boot.description, boot.source)
+    );
+    if (files['public/icon.svg'])
+        files['public/icon.svg'] = files['public/icon.svg'].replace(
+            / aria-label="[^"]*"/,
+            ''
+        );
+    const routes = files['src/app/app.routes.ts'];
+    const byId = new Map(pages.map((page) => [page.id, page.title]));
+    files['src/app/app.routes.ts'] = routes.replace(
+        /loadComponent: [^\n]*?page_[a-f0-9]{16}[^\n]*/g,
+        (line) => {
+            const id = /page_[a-f0-9]{16}/.exec(line)[0];
+            return byId.has(id)
+                ? 'title: ' +
+                      templateMessage(
+                          id + '.title',
+                          'Titre de page',
+                          byId.get(id)
+                      ) +
+                      ', ' +
+                      line
+                : line;
+        }
+    );
+    project.i18n = { ...project.i18n, sourceLocale: language };
+}
+
+export function markAngularSessionApp(source, title, logout) {
+    const entries = [
+        ['Aller au contenu', 'socle.navigation.skip'],
+        ['Navigation', 'socle.navigation.open'],
+    ];
+    for (const [text, id] of entries)
+        source = source.replace(
+            '>' + text + '</',
+            ` i18n="${SOCLE_MESSAGES[id].description}@@${id}">${text}</`
+        );
+    return source
+        .replace(/^import \{ SESSION_CONFIGURATION \} from .+;\n/m, '')
+        .replace(
+            'aria-label="Navigation principale"',
+            'i18n-aria-label="Nom de la navigation@@socle.navigation.label" aria-label="Navigation principale"'
+        )
+        .replace(
+            'readonly title = ' + JSON.stringify(title),
+            'readonly title = ' +
+                templateMessage('app.title', 'Nom visible du produit', title)
+        )
+        .replace(
+            'readonly logoutLabel = SESSION_CONFIGURATION.logout_label',
+            'readonly logoutLabel = ' +
+                templateMessage('app.logout', 'Bouton de déconnexion', logout)
+        );
+}
+
+export function externalAngularSeed(source) {
+    const match = / {4}template: `([\s\S]*?)`,/.exec(source);
+    if (!match) throw new Error('ANGULAR_PAGE_TEMPLATE_MISSING');
+    return {
+        'page.component.ts': source.replace(
+            match[0],
+            "    templateUrl: './page.component.html',"
+        ),
+        'page.component.html':
+            match[1]
+                .trim()
+                .replace(
+                    /@@page_[a-f0-9]{16}\.pending/,
+                    '@@socle.page.pending'
+                ) + '\n',
+    };
+}
+
+export function angularSocleMessage(id) {
+    const { description, source } = SOCLE_MESSAGES[id];
+    return templateMessage(id, description, source);
+}

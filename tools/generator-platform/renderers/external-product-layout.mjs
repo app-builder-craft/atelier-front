@@ -1,3 +1,5 @@
+import { angularTextLintGroups } from './text-lint-rules.mjs';
+import { adaptAngularExternalTexts } from './angular-external-texts.mjs';
 import {
     angularExtractionTarget,
     externalProductTexts,
@@ -325,10 +327,11 @@ ${rules.join('\n')}
     if (profile === 'angular-pwa')
         return `import angular from 'angular-eslint';
 import ts from 'typescript-eslint';
-import base, { ${names.join(', ')} } from '${base}';
+import base, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
 export default ts.config(
     ...base,
+    { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
     {
         files: ['**/*.ts'],
         extends: [angular.configs.tsRecommended],
@@ -341,7 +344,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}
+    },${frontiers}${angularTextLintGroups(interfaceLayer)}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -639,8 +642,10 @@ export async function externalShellProduct({
             config.compilerOptions.rootDir = productRootDir(coqueRoot(appName));
             coque[name] = json(config);
         }
-    if (texts && profile === 'angular-pwa')
+    if (texts && profile === 'angular-pwa') {
         project.targets['extract-i18n'] = angularExtractionTarget(appName);
+        adaptAngularExternalTexts(coque, project, texts, pages);
+    }
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
     const { owned, seeds: interfaceSeeds } = layoutExternalProduct({

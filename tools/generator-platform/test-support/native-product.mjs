@@ -1,3 +1,5 @@
+import { bindApplicationTexts } from '../core/application-texts.mjs';
+import { messageFixture } from './message-catalog-fixture.mjs';
 import { bindApplicationTheme } from '../core/application-theme.mjs';
 // Produits fictifs écrits sur disque pour les preuves natives LÉGÈRES des
 // frontières (lot 2) : l'espace rendu, deux applis d'un profil, leurs
@@ -94,6 +96,20 @@ export async function nativeProduct(
         await bindApplicationTheme(design, (path) =>
             readFile(
                 new URL(`./themes/${domain}/${basename(path)}`, import.meta.url)
+            )
+        );
+        await bindApplicationTexts(design, async (path) =>
+            Buffer.from(
+                JSON.stringify(
+                    path === design.texts.catalog_uri
+                        ? messageFixture(domain)
+                        : {
+                              schema_version: '1.0.0',
+                              kind: 'glossary',
+                              tone: {},
+                              terms: [],
+                          }
+                )
             )
         );
         const output = await render({
