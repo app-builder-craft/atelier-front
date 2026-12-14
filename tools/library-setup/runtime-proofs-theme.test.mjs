@@ -19,7 +19,7 @@ const mode = (name) => ({
 
 test('la sonde juge le focus de la coque et la famille inverse dans les deux schémas', () => {
     const modes = { light: mode('light'), dark: mode('dark') };
-    assert.doesNotThrow(() => assertBrowserTheme(modes));
+    assert.doesNotThrow(() => assertBrowserTheme(modes, { shellFocus: true }));
     for (const delta of [
         { snackFocus: modes.dark.focus },
         { matches: false },
@@ -28,10 +28,31 @@ test('la sonde juge le focus de la coque et la famille inverse dans les deux sch
         { material: modes.light.material },
     ])
         assert.throws(() =>
-            assertBrowserTheme({ ...modes, dark: { ...modes.dark, ...delta } })
+            assertBrowserTheme(
+                { ...modes, dark: { ...modes.dark, ...delta } },
+                { shellFocus: true }
+            )
         );
     assert.throws(
         () => assertBrowserTheme({ ...modes, dark: modes.light }),
         /ne change pas/
+    );
+});
+
+test('la qualification Material juge son propre anneau sans exiger le contour de la coque fraîche', () => {
+    const light = { ...mode('light'), matches: false, outlineStyle: 'none' };
+    const modes = { light, dark: mode('dark') };
+    assert.doesNotThrow(() => assertBrowserTheme(modes));
+    assert.throws(
+        () => assertBrowserTheme(modes, { shellFocus: true }),
+        /contour du focus/
+    );
+    assert.throws(
+        () =>
+            assertBrowserTheme({
+                ...modes,
+                light: { ...light, snackFocus: light.focus },
+            }),
+        /indicateur de focus/
     );
 });

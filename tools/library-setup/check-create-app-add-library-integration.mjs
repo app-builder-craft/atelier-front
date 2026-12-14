@@ -338,6 +338,7 @@ async function main() {
             workspace: repository,
             repository: SOURCE,
             app: APP,
+            shellFocus: true,
             policy,
             backend,
             cache,

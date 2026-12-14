@@ -62,7 +62,7 @@ const resolve = (element, property) => {
     probe.remove();
     return color;
 };
-focus.focus();
+focus.focus({ focusVisible: true });
 const modes = Object.fromEntries(['light', 'dark'].map((mode) => {
     root.style.colorScheme = mode;
     const style = getComputedStyle(focus);
@@ -125,7 +125,7 @@ export function assertBrowserCoexistence(raw) {
     return observed;
 }
 
-export function assertBrowserTheme(modes) {
+export function assertBrowserTheme(modes, { shellFocus = false } = {}) {
     for (const mode of ['light', 'dark']) {
         const item = modes?.[mode];
         if (
@@ -144,13 +144,16 @@ export function assertBrowserTheme(modes) {
                 `indicateur de focus Material ou snack-bar incorrect en ${mode}`
             );
         if (
-            !item.matches ||
-            item.outlineStyle !== 'solid' ||
-            !(parseFloat(item.outlineWidth) >= 3) ||
-            item.outlineOffset !== '2px' ||
-            item.outlineColor !== item.focus
+            shellFocus &&
+            (!item.matches ||
+                item.outlineStyle !== 'solid' ||
+                !(parseFloat(item.outlineWidth) >= 3) ||
+                item.outlineOffset !== '2px' ||
+                item.outlineColor !== item.focus)
         )
-            fail(`contour du focus de coque incorrect en ${mode}`);
+            fail(
+                `contour du focus de coque incorrect en ${mode} : ${JSON.stringify(item)}`
+            );
     }
     for (const token of ['primary', 'focus', 'inverse'])
         if (modes.light[token] === modes.dark[token])
@@ -212,7 +215,7 @@ export function proveMaterialTailwindBrowser(context) {
             );
         }
         const observed = assertBrowserCoexistence(result.stdout);
-        assertBrowserTheme(observed.modes);
+        assertBrowserTheme(observed.modes, { shellFocus: context.shellFocus });
         return observed;
     } finally {
         if (existsSync(sourceProbe)) unlinkSync(sourceProbe);
