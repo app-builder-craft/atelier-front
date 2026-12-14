@@ -14,7 +14,11 @@ import { request } from 'node:http';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
-import { expectedResults, STACKS } from './check-session-browser.mjs';
+import {
+    expectedResults,
+    LANGUAGE_CASES,
+    STACKS,
+} from './check-session-browser.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import {
     loginResponse,
@@ -59,7 +63,10 @@ test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa ra
         assert.ok(ALL_ENGINE_CASES.includes(name), `${name} hors des moteurs`);
     assert.equal(
         expectedResults(STACKS, ['chromium', 'firefox', 'webkit']),
-        2 * (CHROMIUM_CASES.length + 3 * ALL_ENGINE_CASES.length),
+        2 *
+            (CHROMIUM_CASES.length +
+                LANGUAGE_CASES.length +
+                3 * ALL_ENGINE_CASES.length),
         'compte des résultats'
     );
     assert.equal(

@@ -89,9 +89,17 @@ const RELAY_ARGS = Object.freeze([
 
 // Compte attendu, DÉRIVÉ des listes statiques : par pile, les cas de
 // Chromium, puis les cas de tous les moteurs, dans chaque moteur.
+export const LANGUAGE_CASES = Object.freeze([
+    'boot-fr',
+    'boot-en',
+    'login-language-and-scheme',
+]);
+
 export const expectedResults = (stacks, engines) =>
     stacks.length *
-    ((engines.includes('chromium') ? CHROMIUM_CASES.length + 3 : 0) +
+    ((engines.includes('chromium')
+        ? CHROMIUM_CASES.length + LANGUAGE_CASES.length
+        : 0) +
         ALL_ENGINE_CASES.length * engines.length);
 
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
@@ -296,7 +304,7 @@ export async function runStack(stack, engines, other) {
                                 ? [
                                       ...CHROMIUM_CASES,
                                       ...ALL_ENGINE_CASES,
-                                      ...Object.keys(languageCases),
+                                      ...LANGUAGE_CASES,
                                   ]
                                 : [...ALL_ENGINE_CASES];
                         if (engine === 'chromium') {
