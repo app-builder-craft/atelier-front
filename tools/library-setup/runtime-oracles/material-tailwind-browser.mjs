@@ -44,49 +44,52 @@ export function browserProbeHtml(compiledCss) {
 <div class="mat-mdc-snack-bar-container" id="snack">M</div>
 <pre id="${RESULT_ID}"></pre>
 <script>
-const html = getComputedStyle(document.documentElement);
-const button = getComputedStyle(document.getElementById('unlayered'));
-const utility = getComputedStyle(document.getElementById('utility'));
-const tokens = Array.from(document.styleSheets)
-    .flatMap((sheet) => { try { return Array.from(sheet.cssRules); } catch { return []; } })
-    .flatMap((rule) => (rule.style ? Array.from(rule.style) : []))
-    .filter((property) => property.startsWith('--mat-'));
-const root = document.documentElement;
-const focus = document.getElementById('shell-focus');
-const snack = document.getElementById('snack');
-const resolve = (element, property) => {
-    const probe = document.createElement('span');
-    probe.style.color = 'var(' + property + ')';
-    element.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-};
-focus.focus({ focusVisible: true });
-const modes = Object.fromEntries(['light', 'dark'].map((mode) => {
-    root.style.colorScheme = mode;
-    const style = getComputedStyle(focus);
-    return [mode, {
-        primary: resolve(root, '--socle-color-primary'),
-        material: resolve(root, '--mat-sys-primary'),
-        tailwind: getComputedStyle(document.getElementById('theme-utility')).color,
-        focus: resolve(root, '--socle-color-focus'),
-        inverse: resolve(root, '--socle-color-inverse-primary'),
-        materialFocus: resolve(root, '--mat-focus-indicator-border-color'),
-        snackFocus: resolve(snack, '--mat-focus-indicator-border-color'),
-        matches: focus.matches(':focus-visible'),
-        outlineColor: style.outlineColor,
-        outlineStyle: style.outlineStyle,
-        outlineWidth: style.outlineWidth,
-        outlineOffset: style.outlineOffset,
-    }];
-}));
-document.getElementById('${RESULT_ID}').textContent = JSON.stringify({
-    tokenCount: new Set(tokens).size,
-    tokenResolved: html.getPropertyValue(tokens[0] || '--absent').trim(),
-    unlayeredBorderWidth: button.borderTopWidth,
-    utilityColor: utility.color,
-    modes,
+// En mode --dump-dom, le script inline peut précéder l’activation du document.
+window.addEventListener('load', () => {
+    const html = getComputedStyle(document.documentElement);
+    const button = getComputedStyle(document.getElementById('unlayered'));
+    const utility = getComputedStyle(document.getElementById('utility'));
+    const tokens = Array.from(document.styleSheets)
+        .flatMap((sheet) => { try { return Array.from(sheet.cssRules); } catch { return []; } })
+        .flatMap((rule) => (rule.style ? Array.from(rule.style) : []))
+        .filter((property) => property.startsWith('--mat-'));
+    const root = document.documentElement;
+    const focus = document.getElementById('shell-focus');
+    const snack = document.getElementById('snack');
+    const resolve = (element, property) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(' + property + ')';
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+    };
+    focus.focus({ focusVisible: true });
+    const modes = Object.fromEntries(['light', 'dark'].map((mode) => {
+        root.style.colorScheme = mode;
+        const style = getComputedStyle(focus);
+        return [mode, {
+            primary: resolve(root, '--socle-color-primary'),
+            material: resolve(root, '--mat-sys-primary'),
+            tailwind: getComputedStyle(document.getElementById('theme-utility')).color,
+            focus: resolve(root, '--socle-color-focus'),
+            inverse: resolve(root, '--socle-color-inverse-primary'),
+            materialFocus: resolve(root, '--mat-focus-indicator-border-color'),
+            snackFocus: resolve(snack, '--mat-focus-indicator-border-color'),
+            matches: focus.matches(':focus-visible'),
+            outlineColor: style.outlineColor,
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineOffset: style.outlineOffset,
+        }];
+    }));
+    document.getElementById('${RESULT_ID}').textContent = JSON.stringify({
+        tokenCount: new Set(tokens).size,
+        tokenResolved: html.getPropertyValue(tokens[0] || '--absent').trim(),
+        unlayeredBorderWidth: button.borderTopWidth,
+        utilityColor: utility.color,
+        modes,
+    });
 });
 </script></body></html>`;
 }

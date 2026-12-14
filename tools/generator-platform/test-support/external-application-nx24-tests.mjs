@@ -108,32 +108,24 @@ test('T13 : configurations strictes et compilation/test/lint natifs locaux des d
                 testMode: 'run',
             });
             assert.ok(Object.hasOwn(plugins, '@nx/vite/plugin'));
-            assert.equal(project.targets.build.executor, 'nx:run-commands');
+            assert.equal(project.targets.build.executor, undefined);
+            assert.equal(project.targets.build.command, 'vite build');
             assert.deepEqual(project.targets.build.dependsOn, [
                 '^build',
                 'typecheck',
                 '^typecheck',
-                'bundle-fr',
-                'bundle-en',
             ]);
             assert.equal(
                 project.targets.build.defaultConfiguration,
                 'production'
             );
-            for (const locale of ['fr', 'en']) {
-                const bundle = project.targets['bundle-' + locale];
-                assert.equal(bundle.executor, 'nx:run-commands');
-                assert.deepEqual(bundle.options, {
-                    cwd: `apps/${plan.app_name}`,
-                    config: 'vite.config.mts',
-                    command: 'vite build',
-                    env: { VITE_LOCALE: locale },
-                    forwardAllArgs: false,
-                });
-                assert.deepEqual(bundle.configurations, {
-                    production: { mode: 'production' },
-                });
-            }
+            assert.deepEqual(project.targets.build.options, {
+                cwd: `apps/${plan.app_name}`,
+                config: 'vite.config.mts',
+            });
+            assert.deepEqual(project.targets.build.configurations, {
+                production: { mode: 'production' },
+            });
             assert.deepEqual(project.targets.test, {
                 options: { config: 'vite.config.mts', watch: false },
             });
@@ -194,11 +186,16 @@ async function lot3ThemeDelta(profile, options, original) {
     );
     wireShellTheme(files, { ...options, profile, externalWorkspace: false });
     if (profile === 'react-spa') {
-        files['vite.config.mts'] = files['vite.config.mts'].replace(
-            '        reportCompressedSize: true,',
-            '        reportCompressedSize: true,\n' +
+        const anchor = '        reportCompressedSize: true,\n';
+        const vite = files['vite.config.mts'];
+        assert.equal(vite.split(anchor).length, 2);
+        // Delta du lot 3 : garder light-dark() sous le contrôle de color-scheme,
+        // sans l’abaissement vers la seule préférence système par Lightning CSS.
+        files['vite.config.mts'] = vite.replace(
+            anchor,
+            anchor +
                 '        // Le navigateur doit résoudre light-dark() selon le schéma du socle.\n' +
-                '        cssTarget: false,'
+                '        cssTarget: false,\n'
         );
     }
     const changed = Object.fromEntries(
