@@ -125,7 +125,7 @@ describe('impact CI des preuves bibliothèque', () => {
 });
 
 // Détection de la base d'un push, lue telle quelle dans `ci.yml` (une seule
-// forme, aux quatre endroits), puis exécutée par `/bin/sh -e`.
+// forme, aux cinq endroits), puis exécutée par `/bin/sh -e`.
 const PARENT_FORM = (() => {
     const lines = readFileSync(
         new URL('../.github/workflows/ci.yml', import.meta.url),
@@ -134,8 +134,8 @@ const PARENT_FORM = (() => {
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.startsWith('if git cat-file -p HEAD'));
-    // Deux sélecteurs d'impact bibliothèque et deux `NX_BASE`.
-    assert.equal(lines.length, 4, 'détection du parent aux quatre endroits');
+    // Trois sélecteurs d’impact (deux bibliothèque et un contrats publics) et deux `NX_BASE`.
+    assert.equal(lines.length, 5, 'détection du parent aux cinq endroits');
     assert.equal(new Set(lines).size, 1, 'une seule forme de détection');
     return lines[0];
 })();
@@ -290,7 +290,9 @@ const BASE_STEPS = (() => {
         steps.map((step) => ({ job, step }))
     );
     const producers = all.filter(({ step }) =>
-        /NX_BASE=|library-ci-impact\.mjs --base/.test(step.run ?? '')
+        /NX_BASE=|(?:library-ci-impact|public-contracts\/impact)\.mjs --base/.test(
+            step.run ?? ''
+        )
     );
     const steps = all.filter(({ step }) =>
         step.run?.split('\n').some((l) => l.trim() === PARENT_FORM)
@@ -358,11 +360,13 @@ function queuedRepository(t) {
     git('commit', '-q', '-m', 'entrée pr1');
     const first = git('rev-parse', 'HEAD');
     git('cherry-pick', 'main..pr2');
-    mkdirSync(join(root, 'tools'));
-    writeFileSync(
-        join(root, 'tools/library-ci-impact.mjs'),
-        "const a = process.argv.slice(2);\nconsole.log('base=' + a[a.indexOf('--base') + 1]);\n"
-    );
+    mkdirSync(join(root, 'tools/public-contracts'), { recursive: true });
+    for (const selector of ['library-ci-impact', 'public-contracts/impact']) {
+        writeFileSync(
+            join(root, `tools/${selector}.mjs`),
+            "const a = process.argv.slice(2);\nconsole.log('base=' + a[a.indexOf('--base') + 1]);\n"
+        );
+    }
     const head = git('rev-parse', 'HEAD');
     assert.notEqual(git('rev-parse', 'HEAD~1'), first);
     return { ...repo, first, head };
@@ -460,7 +464,7 @@ describe('base du diff dans la file de fusion', () => {
             }
     });
 
-    it('pull_request et push : comportement inchangé', (t) => {
+    it('pull_request, push et workflow_dispatch : base selon l’événement', (t) => {
         const { root, git } = queuedRepository(t);
         const pullRequest = {
             event_name: 'pull_request',
@@ -474,10 +478,12 @@ describe('base du diff dans la file de fusion', () => {
                 runBaseStep(t, entry, root, pullRequest),
                 'origin/main'
             );
-            assert.equal(
-                runBaseStep(t, entry, root, push),
-                git('rev-parse', 'HEAD~1')
-            );
+            for (const event_name of ['push', 'workflow_dispatch']) {
+                assert.equal(
+                    runBaseStep(t, entry, root, { ...push, event_name }),
+                    git('rev-parse', 'HEAD~1')
+                );
+            }
         }
     });
 });
