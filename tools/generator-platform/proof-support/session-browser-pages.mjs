@@ -104,6 +104,7 @@ function reactPage(role, page, app, inputs, rotateInput) {
             return `import { useState } from 'react';
 ${head}
 const USERS = ${text(inputs)} as const;
+const BUTTONS = ${text(USERS.map((user) => ({ user, label: 'reference.enter.' + user })))} as const;
 
 export function Page() {
     const { enter } = ${ns}.usePageComposition();
@@ -115,7 +116,9 @@ export function Page() {
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
-${USERS.map((user) => `            <button type="button" onClick={() => login(${text(user)})}>{m['reference.enter.${user}']()}</button>`).join('\n')}
+            {BUTTONS.map(({ user, label }) => (
+                <button key={user} type="button" onClick={() => login(user)}>{m[label]()}</button>
+            ))}
             {failure ? <p role="alert">{failure}</p> : null}
         </section>
     );
@@ -179,10 +182,11 @@ ${composed ? `    providers: [...${ns}.PAGE_COMPOSITION_PROVIDERS],\n` : ''}    
             return `${imports}
 const USERS = ${text(inputs)} as const;
 
-${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user) => `<button type="button" (click)="login(${text(user).replaceAll('"', "'")})" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}${failure}</section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}${failure}</section>`)}
 export class PageComponent {
     private readonly page = inject(${ns}.PageComposition);
     protected readonly failure = signal<string | null>(null);
+    protected readonly userIds = ${text(USERS)} as const;
     protected login(user: keyof typeof USERS): void {
         this.failure.set(null);
         this.page.enter.submit(USERS[user]).subscribe({ error: () => this.failure.set($localize\`:Alerte de connexion@@reference.enter.failure:Connexion refusée.\`) });
