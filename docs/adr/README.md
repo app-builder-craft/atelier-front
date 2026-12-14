@@ -18,3 +18,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0112 | [Socle React](./0112-socle-react.md)                                                       | acceptée |
 | 0113 | [Charte du client](./0113-charte-du-client.md)                                             | acceptée |
 | 0114 | [Langues du produit](./0114-langues-du-produit.md) | acceptée |
+| 0115 | [Écran de démarrage](./0115-ecran-de-demarrage.md) | acceptée |

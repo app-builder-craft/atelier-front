@@ -1,3 +1,4 @@
+import { wireBootScreen } from './boot-screen-renderer.mjs';
 import { wireAngularHeader } from './angular-shell-header.mjs';
 import { wireReactHeader } from './react-shell-header.mjs';
 import { adaptReactLocales } from './react-locale-build.mjs';
@@ -673,6 +674,10 @@ export async function externalShellProduct({
             profile === 'angular-pwa' ? wireAngularHeader : wireReactHeader;
         wireHeader(coque, appName, texts.catalog, Boolean(experience.session));
     }
+    const bootColors =
+        texts && theme
+            ? wireBootScreen(coque, profile, project, coqueRoot(appName))
+            : {};
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
     const { owned, seeds: interfaceSeeds } = layoutExternalProduct({
@@ -695,7 +700,8 @@ export async function externalShellProduct({
         assertShellThemeColors(
             { ...owned, ...interfaceSeeds },
             theme,
-            `${socleRoot(appName)}/${SOCLE_THEME_DIR}/theme.css`
+            `${socleRoot(appName)}/${SOCLE_THEME_DIR}/theme.css`,
+            bootColors
         );
     const clientBase = `${socleRoot(appName)}/${SOCLE_CLIENT_DIR}/`;
     const canonical = {

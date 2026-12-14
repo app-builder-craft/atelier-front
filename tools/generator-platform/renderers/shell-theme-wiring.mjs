@@ -115,10 +115,15 @@ export function wireShellTheme(
     return theme;
 }
 
-export function assertShellThemeColors(files, theme, cssPath) {
-    const errors = renderedColorErrors(
-        files,
-        cssPath ? { [cssPath]: renderThemeCss(theme).literalColors } : {}
-    );
+export function assertShellThemeColors(
+    files,
+    theme,
+    cssPath,
+    declaredColors = {}
+) {
+    const errors = renderedColorErrors(files, {
+        ...declaredColors,
+        ...(cssPath ? { [cssPath]: renderThemeCss(theme).literalColors } : {}),
+    });
     if (errors.length) throw new Error(errors.join('\n'));
 }

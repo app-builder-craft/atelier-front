@@ -1,3 +1,4 @@
+import { BOOT_SCREEN } from './boot-screen.mjs';
 // Noms FIXES que l'atelier émet dans un produit (lot 2, conception v4, §V4.1
 // et §V4.2) : SOURCE UNIQUE. Aucun n'est une forme du préfixe du produit :
 // `rename-product-prefix` réécrit le contenu par familles et ne renomme aucun
@@ -147,6 +148,7 @@ export const FIXED_NAMES = Object.freeze([
     SOCLE_THEME_DIR,
     SOCLE_COLOR_SCHEME_KEY,
     THEME_CSS_PREFIX,
+    ...Object.values(BOOT_SCREEN),
     THEME_LOGO_LIGHT,
     THEME_LOGO_DARK,
     SOCLE_ACTIONS_DIR,
