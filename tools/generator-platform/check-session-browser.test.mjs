@@ -89,13 +89,16 @@ test('pages de référence : API publique du socle seulement, une par rôle, deu
                 confirmation: 'b',
             },
         });
-        assert.equal(Object.keys(files).length, Object.keys(PAGES).length);
+        assert.equal(
+            Object.keys(files).length,
+            Object.keys(PAGES).length * (profile === 'angular-pwa' ? 2 : 1)
+        );
         for (const [path, content] of Object.entries(files)) {
             assert.match(
                 path,
                 profile === 'react-spa'
                     ? /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.tsx$/
-                    : /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.component\.ts$/,
+                    : /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.component\.(?:ts|html)$/,
                 'module de page hors de la carte'
             );
             for (const forbidden of [

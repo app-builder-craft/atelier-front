@@ -54,7 +54,10 @@ import {
 } from './proof-support/session-browser-backend.mjs';
 import { assertBootBeforeApplication } from './proof-support/session-browser-boot.mjs';
 import { assertLoginLanguageAndScheme } from './proof-support/session-browser-languages.mjs';
-import { referencePages } from './proof-support/session-browser-pages.mjs';
+import {
+    referenceMessages,
+    referencePages,
+} from './proof-support/session-browser-pages.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
 import {
@@ -105,7 +108,12 @@ export const expectedResults = (stacks, engines) =>
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
 // la page de référence (types, lint, construction).
 export async function prepareStack(parent, { profile, domain }) {
-    const product = await createReactStackProduct(parent, domain, profile);
+    const product = await createReactStackProduct(
+        parent,
+        domain,
+        profile,
+        referenceMessages()
+    );
     const app = product.appName;
     const data = await createApplicationSessionFixture({ domain });
     try {

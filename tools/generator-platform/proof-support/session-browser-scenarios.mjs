@@ -115,7 +115,7 @@ export function sessionCases({
                 await expectPage(page, 'catalogue');
                 assert.equal(
                     new URL(page.url()).pathname + new URL(page.url()).search,
-                    '/catalogue?q=1',
+                    '/fr/catalogue?q=1',
                     'adresse changée au F5'
                 );
                 assert.ok(

@@ -287,6 +287,36 @@ async function proofRoot(t, apps) {
     return root;
 }
 
+test('racine de preuve : chaque sortie localisée est découverte dans les deux piles', async (t) => {
+    const root = await proofRoot(t, [
+        ['a-session', 'angular-pwa', true, 'none', false],
+        ['b-shell', 'angular-pwa', false, 'none', false],
+        ['c-react', 'react-spa', true, 'none', false],
+    ]);
+    for (const [app, marker] of [
+        ['a-session', 'sw.js'],
+        ['b-shell', 'sw.js'],
+        ['c-react', 'index.html'],
+    ]) {
+        for (const locale of ['fr', 'en']) {
+            const path = join(
+                root,
+                'product-a/dist/apps',
+                app,
+                marker === 'sw.js' ? 'browser' : '',
+                locale
+            );
+            await mkdir(path, { recursive: true });
+            await writeFile(join(path, marker), '');
+        }
+    }
+    const { shells } = await fromProofRoot(root);
+    assert.deepEqual(
+        shells.map(({ locale }) => locale),
+        ['en', 'fr', 'en', 'fr', 'en', 'fr']
+    );
+});
+
 test('racine de preuve : coques Angular et coque React à session trouvées, React sans session écartée', async (t) => {
     const root = await proofRoot(t, [
         ['a-session', 'angular-pwa', true, 'none', true],

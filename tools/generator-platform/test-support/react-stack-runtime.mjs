@@ -161,7 +161,8 @@ async function fixtureData(domain, product) {
 export async function createReactStackProduct(
     parent,
     domain,
-    profile = 'react-spa'
+    profile = 'react-spa',
+    messages
 ) {
     const root = join(parent, domain);
     const workspace = workspaceOptions(root, [profile]);
@@ -173,6 +174,12 @@ export async function createReactStackProduct(
     const input = await writeExternalSessionDesign(root, domain, (context) =>
         addAllOperations(context, domain)
     );
+    if (messages) {
+        const catalogPath = join(root, input.design.texts.catalog_uri);
+        const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
+        Object.assign(catalog.messages, messages);
+        await writeFile(catalogPath, JSON.stringify(catalog) + '\n');
+    }
     await installMetadataOnly(plan);
     const shell = sessionShellOptions(input, profile);
     const created = await planExternalApplicationShell(shell);
