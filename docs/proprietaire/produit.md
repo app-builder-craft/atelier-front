@@ -389,6 +389,14 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `PRODUCT_PREFIX_IN_PUBLICATION: …` ou `PRODUCT_PREFIX_REMAINS: …`                                                                                                                                                                                         | Une autre publication porte une forme du préfixe                                                                            | Republier ce fichier sans forme du préfixe                                                                                             |
 | `dépôt entièrement propre requis`, `… piste verified compatible`, `… a changé depuis la qualification`                                                                                                                                                    | Préconditions d'`add-library`                                                                                               | Voir le dépannage de [atelier.md](./atelier.md), § 8                                                                                   |
 
+## Langues et apparence au démarrage
+
+Fournir le catalogue et ses traductions, puis valider le ton et les termes du
+glossaire. Un changement du texte source appelle une revue des traductions.
+L’écran de démarrage suit le schéma du système jusqu’à l’application de la
+préférence mémorisée. Il utilise le logo de la charte lorsqu’il est fourni.
+[Langues du produit](../etape-b/langues-du-produit.md).
+
 ## 6. Exemples
 
 - Un produit fictif complet côté documents (fiche de projet, source de

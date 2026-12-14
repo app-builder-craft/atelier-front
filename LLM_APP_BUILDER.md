@@ -152,6 +152,14 @@ grammaire fermée et les preuves de réalisation sont retirés
 grammaire héritée »). Jusqu’à l’arrivée de l’interface libre et de ses
 contrôles, la chaîne s’arrête au plan et à la composition de la page.
 
+### 7. Textes de la page
+
+Prépare le catalogue de la page lorsque son interface est disponible. Extrais
+les messages Angular avec `extract:messages`. Pour React, pars du catalogue
+et appelle les fonctions typées du socle. Fais valider les traductions et
+applique le plan `update-app` avant de commencer les textes de la page
+suivante. [Langues du produit](./docs/etape-b/langues-du-produit.md).
+
 Le fonctionnement de cette chaîne est prouvé par des produits fictifs dans le
 job CI requis External application shells. Il ne valide jamais les champs ou
 endpoints de ton projet.

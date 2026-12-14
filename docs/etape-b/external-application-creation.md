@@ -36,6 +36,12 @@ sections plus bas :
   socle couvre tout le contrat
   ([ADR 0111](../adr/0111-client-sur-tout-le-contrat.md)).
 
+
+Le catalogue de textes fait partie des sources de la conception extérieure.
+`create-app` et `update-app` vérifient sa présence et ses traductions. Les
+diagnostics `TEXTS_*`, `MESSAGE_*` et `DOCUMENT_TITLE_*` orientent la correction
+vers la conception, le message ou le titre concerné. [Langues du produit](./langues-du-produit.md).
+
 ## Deux racines
 
 L'atelier possède les outils, schémas et versions qualifiées. Le produit possède
