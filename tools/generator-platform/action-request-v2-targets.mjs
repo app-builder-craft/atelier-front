@@ -1,3 +1,7 @@
+import {
+    COMMAND_ERROR_IDS,
+    renderSocleErrorTexts,
+} from './renderers/socle-error-texts.mjs';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -169,6 +173,7 @@ async function materializeTarget(
     hostBindings,
     {
         typecheck = true,
+        localized = false,
         renderOptions,
         render = renderAngularActionRequestV2,
         profileUrl = ANGULAR_PROFILE,
@@ -176,7 +181,16 @@ async function materializeTarget(
 ) {
     const profile = await loadJson(profileUrl);
     const rendered = render(model, hostBindings, renderOptions);
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const emitted = localized
+        ? renderSocleErrorTexts(
+              rendered.files,
+              COMMAND_ERROR_IDS,
+              render === renderReactActionRequestV2
+                  ? '../../../i18n/messages'
+                  : undefined
+          )
+        : rendered.files;
+    const files = await canonicalizeGeneratedFiles(emitted);
     const bindings = {
         'src/index.ts': 'public-api',
         [`src/${rendered.actionId}.decoder.ts`]: 'response-decoder',
@@ -216,7 +230,13 @@ async function materializeTarget(
 // produit sur son candidat de publication, jamais par celui de l'atelier.
 // Étape D, commit 12 : `target` choisit le renderer frère (Angular, React).
 async function computeExternalActionRequestTarget(
-    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    {
+        definitionPath,
+        definitionDocument,
+        artifactRoot,
+        hostBindings,
+        localized,
+    },
     target
 ) {
     const { definition, model } = await computeModel(
@@ -241,6 +261,7 @@ async function computeExternalActionRequestTarget(
             // X4-sécurité-3, G3 : même option que la composition extérieure.
             {
                 typecheck: false,
+                localized,
                 renderOptions: { deferServiceAddress: true },
                 ...target,
             }

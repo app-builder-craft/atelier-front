@@ -1,3 +1,4 @@
+import { renderSocleErrorTexts } from './socle-error-texts.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { wireReactRevocation } from './session-revocation-renderer.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6, v3 V3.7 et V3.9 ligne 12 ;
@@ -543,9 +544,16 @@ export * from './service-endpoints';
 export * from './connectivity';
 `,
     };
+    const sources = boundApplicationTexts(design)
+        ? renderSocleErrorTexts(
+              session,
+              ['socle.error.session'],
+              '../i18n/messages'
+          )
+        : session;
     return {
         ...Object.fromEntries(
-            Object.entries(session).map(([path, content]) => [
+            Object.entries(sources).map(([path, content]) => [
                 'src/app/session/' + path,
                 content,
             ])
