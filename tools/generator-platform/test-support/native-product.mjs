@@ -93,6 +93,11 @@ export async function nativeProduct(
         ['other', plain],
     ]) {
         const design = externalDesign(structuredClone(unbound), domain);
+        design.texts.catalog_uri = `descriptions/texts/${appName}.json`;
+        const catalog = fullMessageFixture(design, domain);
+        const designPath = `descriptions/${appName}.json`;
+        files[designPath] = JSON.stringify(design);
+        files[design.texts.catalog_uri] = JSON.stringify(catalog);
         await bindApplicationTheme(design, (path) =>
             readFile(
                 new URL(`./themes/${domain}/${basename(path)}`, import.meta.url)
@@ -102,7 +107,7 @@ export async function nativeProduct(
             Buffer.from(
                 JSON.stringify(
                     path === design.texts.catalog_uri
-                        ? fullMessageFixture(design, domain)
+                        ? catalog
                         : {
                               schema_version: '1.0.0',
                               kind: 'glossary',
@@ -116,7 +121,7 @@ export async function nativeProduct(
             design,
             experienceId: design.experiences[0].id,
             appName,
-            designPath: `descriptions/${appName}.json`,
+            designPath,
             designSha256: 'c'.repeat(64),
             externalWorkspace: true,
             prefix: FIXTURE_PREFIX,

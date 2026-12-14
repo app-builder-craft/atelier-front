@@ -52,6 +52,8 @@ import {
     startBackend,
     startOtherOrigin,
 } from './proof-support/session-browser-backend.mjs';
+import { assertBootBeforeApplication } from './proof-support/session-browser-boot.mjs';
+import { assertLoginLanguageAndScheme } from './proof-support/session-browser-languages.mjs';
 import { referencePages } from './proof-support/session-browser-pages.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
@@ -89,7 +91,7 @@ const RELAY_ARGS = Object.freeze([
 // Chromium, puis les cas de tous les moteurs, dans chaque moteur.
 export const expectedResults = (stacks, engines) =>
     stacks.length *
-    ((engines.includes('chromium') ? CHROMIUM_CASES.length : 0) +
+    ((engines.includes('chromium') ? CHROMIUM_CASES.length + 3 : 0) +
         ALL_ENGINE_CASES.length * engines.length);
 
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
@@ -108,6 +110,13 @@ export async function prepareStack(parent, { profile, domain }) {
                 'utf8'
             )
         );
+        const catalog = JSON.parse(
+            await readFile(join(product.root, design.texts.catalog_uri), 'utf8')
+        );
+        const title = catalog.messages['socle.document.title'];
+        const localizedTitles = { [catalog.source_locale]: title.source };
+        for (const locale of catalog.target_locales)
+            localizedTitles[locale] = title.translations[locale].message;
         await bindSessionProtocols(design, (path) =>
             readFile(join(product.root, path))
         );
@@ -133,7 +142,14 @@ export async function prepareStack(parent, { profile, domain }) {
                 : []),
             [app, 'build:production'],
         ]) {
-            const result = await nxTarget(product.root, project, target);
+            const result = await nxTarget(
+                product.root,
+                project,
+                target,
+                target === 'build:production'
+                    ? ['--exclude-task-dependencies=false']
+                    : []
+            );
             native.push(`${project}:${target} rc=${result.code}`);
             assert.equal(
                 result.code,
@@ -161,6 +177,7 @@ export async function prepareStack(parent, { profile, domain }) {
         return {
             profile,
             domain,
+            localizedTitles,
             app,
             root: product.root,
             native,
@@ -243,6 +260,31 @@ export async function runStack(stack, engines, other) {
                     menu: stack.config.menu,
                     maxChars: await renderedMaxChars(stack),
                 });
+                const reconnectPath = stack.config.routes.find(
+                    (route) => route.page_id === stack.config.reconnect_page_id
+                ).path;
+                const languageCases = {
+                    'boot-fr': (browser) =>
+                        assertBootBeforeApplication(
+                            browser,
+                            origin,
+                            'fr',
+                            stack.localizedTitles.fr
+                        ),
+                    'boot-en': (browser) =>
+                        assertBootBeforeApplication(
+                            browser,
+                            origin,
+                            'en',
+                            stack.localizedTitles.en
+                        ),
+                    'login-language-and-scheme': (browser) =>
+                        assertLoginLanguageAndScheme(
+                            browser,
+                            origin,
+                            reconnectPath
+                        ),
+                };
                 for (const engine of engines) {
                     const browser = await playwright[engine].launch({
                         headless: true,
@@ -251,7 +293,11 @@ export async function runStack(stack, engines, other) {
                         const context = {};
                         const names =
                             engine === 'chromium'
-                                ? [...CHROMIUM_CASES, ...ALL_ENGINE_CASES]
+                                ? [
+                                      ...CHROMIUM_CASES,
+                                      ...ALL_ENGINE_CASES,
+                                      ...Object.keys(languageCases),
+                                  ]
                                 : [...ALL_ENGINE_CASES];
                         if (engine === 'chromium') {
                             context.record = await capturedRecord(
@@ -272,10 +318,9 @@ export async function runStack(stack, engines, other) {
                         for (const name of names) {
                             const label = `${stack.profile} ${engine} ${name}`;
                             try {
-                                const outcome = await cases[name](
-                                    browser,
-                                    context
-                                );
+                                const outcome = await (
+                                    cases[name] ?? languageCases[name]
+                                )(browser, context);
                                 results[label] =
                                     typeof outcome === 'string'
                                         ? outcome
