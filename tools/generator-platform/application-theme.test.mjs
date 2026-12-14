@@ -1,3 +1,4 @@
+import { checkTextsDesign } from './core/application-texts.mjs';
 import { resolveDesignDigests } from './core/application-sources.mjs';
 import ts from 'typescript';
 import { renderApplicationForUpdate } from './core/application-update.mjs';
@@ -56,7 +57,7 @@ test('E1 vérifie la version, le mode et les fonctionnalités dérivées', async
     );
     assert.throws(
         () =>
-            checkThemeDesign(
+            checkTextsDesign(
                 { schema_version: '1.4.0', texts: {} },
                 'internal'
             ),

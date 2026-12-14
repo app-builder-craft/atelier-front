@@ -1,3 +1,4 @@
+import { writeExternalTexts } from './message-catalog-fixture.mjs';
 import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -59,6 +60,7 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             snapshot_uri: paths.contract,
         };
         externalDesign(design, domain);
+        await writeExternalTexts(root, design, domain);
         const themePaths = await writeExternalTheme(root, design, domain);
         const protocol = externalizeSession(
             design,

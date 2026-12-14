@@ -1199,7 +1199,15 @@
             }
           }
         },
-        "texts": {}
+        "texts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["catalog_uri"],
+          "properties": {
+            "catalog_uri": { "$ref": "#/$defs/nonEmptyString" },
+            "glossary_uri": { "$ref": "#/$defs/nonEmptyString" }
+          }
+        }
       }
     },
     "application13": {

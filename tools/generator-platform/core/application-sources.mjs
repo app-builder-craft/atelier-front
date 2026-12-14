@@ -1,3 +1,7 @@
+import {
+    checkTextsDesign,
+    bindApplicationTexts,
+} from './application-texts.mjs';
 // Lot 2, commit 3 : sources d'une appli, liaison et fraîcheur générique
 // (conception du lot 2 : v2 R2.2 à R2.4, v3 V3.2, V3.3 et V3.5 b et f, v4
 // V4.5).
@@ -225,6 +229,7 @@ export async function resolveDesignDigests(
     { mode, binding = [], read, themeContent = true }
 ) {
     checkThemeDesign(design, mode);
+    checkTextsDesign(design, mode);
     const contracts = design.backend_contracts ?? [];
     if (mode === 'internal') {
         for (const reference of contracts)
@@ -267,6 +272,7 @@ export async function resolveDesignDigests(
         : design;
     if (themeContent) {
         await bindApplicationTheme(result, read);
+        await bindApplicationTexts(result, read);
         await bindSessionProtocols(result, read);
     }
     return { design: result, read: readOnce };

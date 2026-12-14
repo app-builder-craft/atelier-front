@@ -1,3 +1,4 @@
+import { messageFixture } from './test-support/message-catalog-fixture.mjs';
 // Lot 2, commit 3 (v2 R2.4 points 1 et 6 ; v3 V3.2 et V3.3 ; v4 V4.5) : le
 // module des sources, unitairement. Oracles écrits ici :
 // - `staleSources` rend la liste COMPLÈTE des écarts, sans connaître les
@@ -194,6 +195,8 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     const reads = [];
     const theme = { resolver_uri: 'theme.resolver.json' };
     const read = async (path) => {
+        if (path === 'catalog.json')
+            return Buffer.from(JSON.stringify(messageFixture('observatory')));
         if (path !== 'c.json')
             return readFile(
                 new URL(
@@ -220,7 +223,12 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     );
     await assert.rejects(
         resolveDesignDigests(
-            { ...internal, schema_version: '1.4.0', theme },
+            {
+                ...internal,
+                schema_version: '1.4.0',
+                theme,
+                texts: { catalog_uri: 'catalog.json' },
+            },
             { mode: 'external', read }
         ),
         /EXTERNAL_DESIGN_CONTRACT_DIGEST c\.json/
@@ -228,6 +236,7 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     const external = {
         schema_version: '1.4.0',
         theme,
+        texts: { catalog_uri: 'catalog.json' },
         backend_contracts: [{ snapshot_uri: 'c.json' }],
     };
     // Sans liaison : octets lus UNE fois, rendus à l'appelant.

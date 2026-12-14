@@ -486,3 +486,26 @@ test('les chemins de charte passent la garde commune des sources du produit', as
         /THEME_RESOLVER_BASE/
     );
 });
+
+test('la création extérieure exige texts et refuse un catalogue sous libs', async (t) => {
+    const fixture = await shellFixture(t);
+    const path = join(fixture.root, fixture.shell.designPath);
+    const design = JSON.parse(await readFile(path, 'utf8'));
+    const texts = design.texts;
+    delete design.texts;
+    await writeFile(path, JSON.stringify(design));
+    const before = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /TEXTS_MISSING/
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), before);
+    design.texts = { ...texts, catalog_uri: 'libs/app-socle/c.json' };
+    await writeFile(path, JSON.stringify(design));
+    const reserved = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /input collides with reserved workspace namespace/
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), reserved);
+});

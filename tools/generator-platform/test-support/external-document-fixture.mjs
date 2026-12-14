@@ -1,3 +1,4 @@
+import { writeExternalTexts } from './message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -240,6 +241,11 @@ export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
     // aucune empreinte de contrat) ; ce n'est pas une variante de fixture.
     externalDesign(design, kind === 'B' ? 'equipment-hire' : 'observatory');
     await writeExternalTheme(
+        root,
+        design,
+        kind === 'B' ? 'equipment-hire' : 'observatory'
+    );
+    await writeExternalTexts(
         root,
         design,
         kind === 'B' ? 'equipment-hire' : 'observatory'
