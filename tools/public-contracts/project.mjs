@@ -596,10 +596,9 @@ export function projectContract(input, ID) {
                 op.operationId = `${method}-${route}`;
                 count('operationId absent (dérivé)');
             }
-            let cid = canon(op.operationId);
+            const cid = canon(op.operationId);
             if (!ID_RE.test(cid)) {
                 op.operationId = `op-${op.operationId}`;
-                cid = canon(op.operationId);
                 count('operationId sans identifiant dérivable, préfixé');
             }
             let k = 2;

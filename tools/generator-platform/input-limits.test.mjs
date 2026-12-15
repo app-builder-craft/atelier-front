@@ -57,7 +57,7 @@ test('profondeur 500, 501 et 2000 en flux JSON, flux YAML et bloc YAML', () => {
                 /INPUT_TOO_DEEP.*--max-input-depth/
             );
     }
-    checkJsonDepth('{"x":"[[[\\\"{{{"}', 'strings', 1);
+    checkJsonDepth('{"x":"[[[\\"{{{"}', 'strings', 1);
     assert.deepEqual(parseStructuredSource('x: |\n  [[{[[\n  texte\n# [{'), {
         x: '[[{[[\ntexte\n',
     });

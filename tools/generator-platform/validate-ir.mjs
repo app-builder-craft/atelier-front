@@ -81,7 +81,7 @@ function validate(value, schema, rootSchema, path) {
         ) {
             return validate(value, referenced, rootSchema, path);
         }
-        const { $ref: ignored, ...siblings } = currentSchema;
+        const { $ref: _ignored, ...siblings } = currentSchema;
         errors.push(...validate(value, referenced, rootSchema, path));
         currentSchema = siblings;
     }

@@ -23,7 +23,7 @@ function onlyNull(schema) {
     );
 }
 
-export function normalizeNullSchema(schema, path, report = () => {}) {
+export function normalizeNullSchema(schema, path, report = () => undefined) {
     if (!schema || typeof schema !== 'object') return schema;
     if (onlyNull(schema)) {
         if (schema.type === 'null') report(path);
