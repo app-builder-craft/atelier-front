@@ -191,6 +191,15 @@ for (const profile of ['angular-pwa', 'react-spa'])
                         "export const load=()=>import(\x60../../../app-${'socle'}/src/session/operation-access.ts\x60);",
                         /Import calculé interdit/
                     );
+                    if (
+                        name === 'app-interface' &&
+                        ['cts', 'mjs', 'jsx'].includes(extension)
+                    )
+                        await add(
+                            'relative',
+                            "export * from '../../app-socle/src/index';",
+                            /Import relatif inter-projets/
+                        );
                     if (name === 'app-interface')
                         await add(
                             'glob',
@@ -231,7 +240,13 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 assert.equal(code, 1);
                 for (const [file] of cases)
                     assert.ok(
-                        errors.get(file)?.includes('no-restricted-syntax'),
+                        errors
+                            .get(file)
+                            ?.includes(
+                                file.includes('/relative.')
+                                    ? '@nx/enforce-module-boundaries'
+                                    : 'no-restricted-syntax'
+                            ),
                         file + ' ' + JSON.stringify(errors.get(file))
                     );
                 for (const i of probes.keys())

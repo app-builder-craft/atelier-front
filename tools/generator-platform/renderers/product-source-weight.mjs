@@ -10,6 +10,13 @@ const extensions = Object.freeze([
     'cts',
 ]);
 export const sourceGlob = '**/*.{' + extensions.join(',') + '}';
+export const projectSources = '**/src/' + sourceGlob;
+const stylesAndTemplates = ['html', 'css', 'scss'];
+export const sourcePattern = [
+    ...extensions,
+    ...stylesAndTemplates,
+    'json',
+].join('|');
 export const scriptPattern = extensions.join('|');
 
 export const productSourceWeight =
@@ -19,7 +26,7 @@ export const productSourceWeight =
         assert.equal(entry.isSymbolicLink(), false, 'Lien dans les sources');
         if (entry.isDirectory()) {
             if (directory!==root || !ignored.has(entry.name)) await sources(path, found, expected);
-        } else if (entry.isFile() && /\\.(?:${scriptPattern}|html|css|scss)$/.test(entry.name)) {
+        } else if (entry.isFile() && /\\.(?:${scriptPattern}|${stylesAndTemplates.join('|')})$/.test(entry.name)) {
             const content = await readFile(path, 'utf8');
             const lines = content.split('\\n').length - (content.endsWith('\\n') ? 1 : 0);
             if (expected.has(path)) assert.equal(hash(content),expected.get(path),'Octets du socle');

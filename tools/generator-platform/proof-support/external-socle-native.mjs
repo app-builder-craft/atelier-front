@@ -25,6 +25,7 @@ import { posix, resolve } from 'node:path';
 import { pathExists } from '../core/external-application-paths.mjs';
 import {
     SOCLE_ENTRY,
+    interfaceRoot,
     socleAlias,
     socleCoqueAlias,
     socleRoot,
@@ -79,6 +80,8 @@ export function pageMutations(app, profile, page) {
                 'coque'
             ),
             diagnostic: SOCLE_REFUSALS.relative,
+            workspaceDiagnostic:
+                /Échec du contrat workspace : Import relatif inter-projets/,
         },
         {
             oracle: 'interface-lint',
@@ -87,6 +90,8 @@ export function pageMutations(app, profile, page) {
                 'interne du socle'
             ),
             diagnostic: SOCLE_REFUSALS.relative,
+            workspaceDiagnostic:
+                /Échec du contrat workspace : Import relatif inter-projets/,
         },
         { oracle: 'compile', transform: deep, diagnostic: SOCLE_REFUSALS.deep },
         {
@@ -105,6 +110,8 @@ export function pageMutations(app, profile, page) {
             oracle: 'interface-lint',
             transform: preference(socleCoqueAlias(app)),
             diagnostic: /no-restricted-imports/,
+            workspaceDiagnostic:
+                /Échec du contrat workspace : Alias hors projet/,
         },
         ...(angular
             ? []
@@ -186,15 +193,28 @@ export async function qualifySocleRefusals(session, product, plan) {
         coqueLint,
         SOCLE_REFUSALS.added
     );
+    // Contrairement au banc léger lié, ce lint inclut check-socle. Exiger
+    // le diagnostic du contrat lui-même, avant la validation ESLint.
+    await addedFile(
+        session,
+        product,
+        interfaceRoot(app) + '/src/forge.js',
+        "export const modules=import.meta.glob('../../" +
+            app +
+            "-socle/src/session/operation-access.ts',{eager:true});\n",
+        oracles['interface-lint'],
+        /Échec du contrat workspace : import.meta interdit dans une interface/
+    );
     const page = interfacePage(plan);
     assert.ok(page, `${app} : amorce de page absente`);
     const main = coqueMain(app, plan.profile);
     assert.ok(await pathExists(resolve(product, main)), main);
-    for (const { oracle, transform, diagnostic } of pageMutations(
-        app,
-        plan.profile,
-        page
-    )) {
+    for (const {
+        oracle,
+        transform,
+        diagnostic,
+        workspaceDiagnostic,
+    } of pageMutations(app, plan.profile, page)) {
         assert.ok(Object.hasOwn(oracles, oracle), `oracle inconnu : ${oracle}`);
         await fileMutation(
             session,
@@ -202,7 +222,7 @@ export async function qualifySocleRefusals(session, product, plan) {
             page,
             transform,
             oracles[oracle],
-            diagnostic
+            workspaceDiagnostic ?? diagnostic
         );
     }
     // L'amorce est rétablie à l'octet (fileMutation le vérifie) ; le socle aussi.

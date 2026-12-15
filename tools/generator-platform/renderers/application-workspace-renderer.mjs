@@ -1,7 +1,13 @@
+import {
+    importRestrictions,
+    inspectedImports,
+} from './product-import-policy.mjs';
 import { localPaths } from './client-bundle-config.mjs';
 import {
     productSourceWeight,
     sourceGlob,
+    sourcePattern,
+    projectSources,
     scriptPattern,
 } from './product-source-weight.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
@@ -50,16 +56,7 @@ export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
         message:
             "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
     }),
-    // AUCUN `import.meta` dans l'interface (rattrapage des étapes A à C,
-    // défaut D-1, mesuré : `new URL('<relatif>', import.meta.url)` hors d'un
-    // worker fait publier par Vite la source brute du fichier visé, socle ou
-    // `.env` du produit). Le nœud `import.meta` lui-même : l'accès calculé,
-    // l'alias et la déstructuration sont refusés aussi.
-    Object.freeze({
-        selector: "MetaProperty[meta.name='import'][property.name='meta']",
-        message:
-            "`import.meta` n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
+    ...importRestrictions('interface', 'meta'),
 ]);
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
@@ -195,11 +192,11 @@ function localImport(path,name) {
     if (!origin) return;
     const {app,project,ui,shell}=origin;
     if (name.startsWith('.')) {
-        assert.ok(resolve(dirname(path),name).startsWith(resolve(root,project)+'/'),'Import relatif inter-projets');
+        if (!resolve(dirname(path),name).startsWith(resolve(root,project)+'/')) drift('Import relatif inter-projets');
     } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
         const prefix='@socle-client/'+app+'/';
         const client=ui && name.startsWith(prefix) && name.slice(prefix.length).split('/').every(part=>/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
-        assert.ok(client || (ui && name==='@socle/'+app) || (shell && (name==='@interface/'+app || name==='@socle-coque/'+app)), 'Alias hors projet');
+        if (!(client || (ui && name==='@socle/'+app) || (shell && (name==='@interface/'+app || name==='@socle-coque/'+app)))) drift('Alias hors projet');
     }
 }
 const ALIAS_SCOPES = ${JSON.stringify(ALIAS_SCOPES)};
@@ -253,7 +250,10 @@ async function exactApplication(app) {
     for (const [index, prefix] of roots.entries()) {
         for (const path of await treeFiles(resolve(root, prefix), prefix + '/', [])) {
             if (owned.has(path) || path === roots[0] + '/' + APP_MANIFEST) continue;
-            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) continue;
+            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) {
+                if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
+                continue;
+            }
             drift('Fichier ajouté hors du générateur : ' + path);
         }
     }
@@ -269,8 +269,7 @@ function inspectSources(found,declared,consumers){
         function inspect(node) {
             let name;
             if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) name = node.moduleSpecifier.text;
-            if (origin?.ui && ts.isMetaProperty(node) && node.keywordToken===ts.SyntaxKind.ImportKeyword) drift('import.meta interdit dans une interface');
-            if (origin && ts.isCallExpression(node) && node.expression.kind===ts.SyntaxKind.ImportKeyword && (!node.arguments[0] || !ts.isStringLiteralLike(node.arguments[0]))) drift('Import calculé interdit');
+            ${inspectedImports()}
             if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) name=node.argument.literal.text;
             if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
             if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
@@ -509,7 +508,8 @@ export default [
     { ...js.configs.recommended, files: ['**/*.mjs', '**/*.js'], languageOptions: { globals: { process: 'readonly', Buffer: 'readonly', URL: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly' } } },
     ...ts.configs.recommended,
     { files: ['${sourceGlob}'], rules: { 'no-console': 'error', 'no-debugger': 'error', '@typescript-eslint/no-explicit-any': 'error' } },
-    { files: ['${sourceGlob}'], plugins: { '@nx': nx }, rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
+    { files: ['${sourceGlob}'], plugins: { '@nx': nx } },
+    { files: ['${projectSources}'], rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
 ];
 `,
         '.prettierrc.json': json({

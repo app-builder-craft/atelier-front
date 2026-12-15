@@ -1,3 +1,4 @@
+import { importRestrictions } from './product-import-policy.mjs';
 import { posix } from 'node:path';
 import {
     ROOT_PATH_ALIASES,
@@ -77,11 +78,13 @@ export function importSyntax(layer, appName) {
         'ImportExpression > TemplateLiteral > TemplateElement[value.cooked=/' +
             dynamic +
             '/]',
-        'ImportExpression:not([source.type="Literal"]):not([source.type="TemplateLiteral"])',
-        'ImportExpression > TemplateLiteral[expressions.length>0]',
     ].map((selector) => ({
         selector,
         message: 'Importer le module public autorisé pour ce projet.',
     }));
-    return '...' + JSON.stringify(rules) + ', ';
+    return (
+        '...' +
+        JSON.stringify([...rules, ...importRestrictions(layer, 'dynamic')]) +
+        ', '
+    );
 }

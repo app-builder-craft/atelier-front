@@ -31,6 +31,7 @@ import {
     LIST_QUERY_TOOL,
 } from './core/external-list-query.mjs';
 import { assertRetainedOperations } from './core/published-session.mjs';
+import { computeOwnershipSeal } from './core/application-ownership.mjs';
 import { planApplicationUpdate } from './core/application-update.mjs';
 
 test('update-app refuse le retrait après publication autonome avant toute mutation', async (t) => {
@@ -67,6 +68,43 @@ test('update-app refuse le retrait après publication autonome avant toute mutat
         JSON.stringify(definition, null, 2) + '\n'
     );
     const options = { ...product.base, definitionPath };
+    const queryOptions = {
+        ...product.base,
+        definitionPath: await writeExternalQueryDefinition(
+            product.root,
+            domain
+        ),
+    };
+    // Simuler un produit ancien dont le protocole scellé n'accorde aucune
+    // des deux opérations. Conserver inchangés le contrat et ses empreintes.
+    const manifest = await readManifest(product);
+    const protocol = manifest.sources.find(
+        (source) => source.genre === 'protocol'
+    );
+    const manifestPath = join(product.root, product.manifestPath);
+    const protocolPath = join(product.root, protocol.path);
+    const prior = await readFile(manifestPath);
+    const bytes = await readFile(protocolPath);
+    const value = JSON.parse(bytes);
+    value.protected_operations = value.protected_operations.filter(
+        (op) => ![id, domain + '-catalogue'].includes(op.operation_id)
+    );
+    const next = Buffer.from(JSON.stringify(value));
+    protocol.bytes = next.length;
+    protocol.sha256 = hash(next);
+    manifest.ownership.seal_sha256 = computeOwnershipSeal(manifest);
+    await writeFile(protocolPath, next);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await assert.rejects(
+        planExternalActionRequest(options),
+        /SESSION_OPERATION_UNDECLARED/
+    );
+    await assert.rejects(
+        planExternalListQuery(queryOptions),
+        /SESSION_OPERATION_UNDECLARED/
+    );
+    await writeFile(protocolPath, bytes);
+    await writeFile(manifestPath, prior);
     const plan = await planExternalActionRequest(options);
     const source = Object.keys(plan.files).find(
         (k) => k.endsWith('.ts') && plan.files[k].includes('declareOperation(')
@@ -81,13 +119,7 @@ test('update-app refuse le retrait après publication autonome avant toute mutat
         manifest: await readManifest(product),
         productRoot: product.root,
     };
-    const query = await planExternalListQuery({
-        ...product.base,
-        definitionPath: await writeExternalQueryDefinition(
-            product.root,
-            domain
-        ),
-    });
+    const query = await planExternalListQuery(queryOptions);
     const path = queryExecutionModelPath(
         product.shell.appName,
         domain + '-catalogue'

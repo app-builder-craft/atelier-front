@@ -42,15 +42,33 @@ for (const profile of ['angular-pwa', 'react-spa'])
                     [
                         '@interface/*',
                         '@socle/*',
-                        project === ui
-                            ? '@socle-client/app/*'
-                            : '@socle-coque/app',
+                        '@socle-client/app/*',
+                        ...(project === shell ? ['@socle-coque/app'] : []),
                     ].sort()
                 );
             }
             const dir = join(root, 'libs/app-socle/src/client/books');
             await mkdir(dir, { recursive: true });
             await writeFile(join(dir, 'read.ts'), 'export const read = 1;\n');
+            // Avant tout import réel : la seule dépendance implicite doit
+            // suffire à inclure les deux consommateurs, et aucune autre appli.
+            const { stdout } = await run(
+                process.execPath,
+                [
+                    join(root, 'node_modules/nx/dist/bin/nx.js'),
+                    'show',
+                    'projects',
+                    '--affected',
+                    '--files=libs/app-socle/src/client/books/read.ts',
+                    '--json',
+                ],
+                { cwd: root, env: nativeEnv(root) }
+            );
+            assert.deepEqual(JSON.parse(stdout).sort(), [
+                'app',
+                'app-interface',
+                'app-socle',
+            ]);
             const source = join(root, ui, 'src/client-test.ts');
             await writeFile(
                 source,
