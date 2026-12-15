@@ -176,13 +176,6 @@ const mutations = [
         /OBS_BINDING/,
     ],
     [
-        'le profil supérieur au plafond du schéma est refusé',
-        (f) => {
-            f.definition.openapi.profile.bytes = 2097152;
-        },
-        /^OBS_SCHEMA$/,
-    ],
-    [
         'propriété supplémentaire portant un nom hérité refusée',
         (f) => {
             f.documents.annotations.toString = 'CANARY';
@@ -393,6 +386,14 @@ test('R2: description conservé comme nom de champ de requête légitime', async
 
 // La forme/plage du profil appartient au schéma ; l'adéquation au volume
 // déclaré est une limite sémantique, contrôlée avant toute lecture de source.
+test('R2/budget : un profil de deux Mio sous le budget commun est admis', async (t) => {
+    const fixture = await observedBackendFixture(t);
+    fixture.definition.openapi.profile.bytes = 2097152;
+    await fixture.write();
+    const input = await compile(fixture);
+    assert.equal(input.contract.operations.length, 1);
+});
+
 test('R2/budget : le volume mesuré exact est accepté sans augmentation du plafond', async (t) => {
     const fixture = await observedBackendFixture(t);
     fixture.definition.openapi.profile.bytes = fixture.definition.openapi.bytes;
