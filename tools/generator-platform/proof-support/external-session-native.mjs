@@ -135,10 +135,14 @@ const [buildPath, browserPath, fixturePath] = process.argv.slice(2);
 assert.ok(buildPath && browserPath && fixturePath, 'Arguments de preuve requis');
 const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
 const root = resolve(buildPath);
+const base = /<base href="([/][^"]*)"/.exec(await readFile(resolve(root, 'index.html'), 'utf8'))?.[1];
+assert.equal(base, '/fr/', 'Base du bundle Angular français');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (request, response) => {
     try {
-        const path = resolve(root, '.' + new URL(request.url ?? '/', 'http://localhost').pathname);
+        const requested = new URL(request.url ?? '/', 'http://localhost').pathname;
+        if (!requested.startsWith(base)) { response.writeHead(404); response.end(); return; }
+        const path = resolve(root, './' + requested.slice(base.length));
         assert.ok(path === root || path.startsWith(root + '/'));
         let bytes;
         let extension = extname(path);
@@ -169,21 +173,22 @@ try {
     });
     const page = await context.newPage();
     const heading = (name) => page.getByRole('heading', { name, exact: true });
-    await page.goto(origin + fixture.entryPath);
+    const localized = origin + base.slice(0, -1);
+    await page.goto(localized + fixture.entryPath);
     await heading(fixture.entryTitle).waitFor();
     assert.equal(await page.title(), fixture.title);
     for(const [path, expected] of fixture.logos) {
-        const response = await context.request.get(origin + path, {maxRedirects:0});
+        const response = await context.request.get(localized + path, {maxRedirects:0});
         assert.equal(response.status(),200);
-        assert.equal(response.url(),origin + path);
+        assert.equal(response.url(),localized + path);
         assert.deepEqual(await response.body(),Buffer.from(expected,'base64'));
     }
     for (const path of [fixture.landingPath, fixture.unknownPath]) {
-        await page.goto(origin + path);
+        await page.goto(localized + path);
         await page.waitForLoadState('networkidle');
         assert.equal(await heading(fixture.landingTitle).count(), 0, 'La garde doit refuser');
         await heading(fixture.entryTitle).waitFor();
-        assert.equal(new URL(page.url()).pathname, fixture.entryPath, 'Redirection attendue vers la connexion');
+        assert.equal(new URL(page.url()).pathname, base.slice(0, -1) + fixture.entryPath, 'Redirection attendue vers la connexion');
     }
     assert.deepEqual(external, [], 'Requête extérieure interdite');
     process.stdout.write('Navigateur : session absente, garde et redirection vérifiées.\\n');
@@ -225,7 +230,7 @@ export async function qualifySessionBrowser(session, shells, browser) {
                       ])
                   )
                 : [],
-            title: input.design.design.title,
+            title: input.entryPage.title,
             entryPath: input.entryPage.path,
             entryTitle: input.entryPage.title,
             landingPath: input.landingPage.path,
