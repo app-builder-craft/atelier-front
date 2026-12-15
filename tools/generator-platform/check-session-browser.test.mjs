@@ -36,6 +36,7 @@ import {
 import {
     ALL_ENGINE_CASES,
     CHROMIUM_CASES,
+    capturedRecord,
     MEASURES,
     NOT_PLAYED,
 } from './proof-support/session-browser-scenarios.mjs';
@@ -495,4 +496,62 @@ test('THÈME : logo déjà chargé, contrôle HTTP sans redirection et décodage
     status = 302;
     await assert.rejects(checkThemeLogo(page, origin, path, bytes), /HTTP 302/);
     assert.deepEqual(decoded, [path]);
+});
+
+test('capturedRecord : échec de démarrage décrit sans rejeu ni contenu des réponses', async () => {
+    const handlers = {};
+    const cause = new Error('titre absent');
+    let navigations = 0;
+    let closed = false;
+    const page = {
+        on(name, fn) {
+            handlers[name] = fn;
+        },
+        async goto() {
+            navigations++;
+            handlers.response({
+                request: () => ({ resourceType: () => 'document' }),
+                status: () => 200,
+            });
+            handlers.response({
+                request: () => ({ resourceType: () => 'script' }),
+                status: () => 404,
+            });
+            handlers.pageerror(new Error('contenu privé'));
+            handlers.requestfailed();
+        },
+        locator: () => ({
+            first: () => ({
+                waitFor: async () => {
+                    throw cause;
+                },
+            }),
+        }),
+        evaluate: async () => ({ boot: true }),
+    };
+    const browser = {
+        newContext: async () => ({
+            newPage: async () => page,
+            close: async () => {
+                closed = true;
+            },
+        }),
+    };
+    await assert.rejects(
+        capturedRecord(
+            browser,
+            { origin: 'https://example.test', key: 'privé' },
+            'etape'
+        ),
+        (error) => {
+            assert.equal(error.cause, cause);
+            assert.equal(
+                error.message,
+                'capturedRecord/etape HTTP=200 HTTPerrors=1 network=1 pageerrors=1 état={"boot":true}'
+            );
+            return true;
+        }
+    );
+    assert.equal(navigations, 1);
+    assert.ok(closed);
 });

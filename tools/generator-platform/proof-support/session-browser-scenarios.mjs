@@ -701,8 +701,37 @@ export async function capturedRecord(browser, { origin, key }, user) {
     const context = await browser.newContext();
     try {
         const page = await context.newPage();
-        await login(page, origin, user);
-        await expectPage(page, user === 'etape' ? 'agree' : 'dashboard');
+        // Si la préparation s’arrête avant le premier scénario, conserver
+        // des compteurs fermés, jamais le contenu des réponses ni le jeton.
+        let status = 0;
+        let failed = 0;
+        let errors = 0;
+        let httpErrors = 0;
+        page.on('response', (response) => {
+            if (response.request().resourceType() === 'document')
+                status = response.status();
+            if (response.status() >= 400) httpErrors++;
+        });
+        page.on('requestfailed', () => failed++);
+        page.on('pageerror', () => errors++);
+        try {
+            await login(page, origin, user);
+            await expectPage(page, user === 'etape' ? 'agree' : 'dashboard');
+        } catch (cause) {
+            const state = await page
+                .evaluate(() => ({
+                    ready: document.readyState,
+                    french: document.documentElement.lang === 'fr',
+                    boot: Boolean(document.querySelector('.socle-boot')),
+                    headings: document.querySelectorAll('section h1').length,
+                    controlled: Boolean(navigator.serviceWorker?.controller),
+                }))
+                .catch(() => null);
+            throw new Error(
+                `capturedRecord/${user} HTTP=${status} HTTPerrors=${httpErrors} network=${failed} pageerrors=${errors} état=${JSON.stringify(state)}`,
+                { cause }
+            );
+        }
         const record = await storage(page, key);
         assert.ok(
             record && record !== 'INACCESSIBLE',
