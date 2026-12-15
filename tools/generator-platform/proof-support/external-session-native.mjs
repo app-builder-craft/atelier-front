@@ -5,7 +5,7 @@
 // coque React à session du même produit est créée aussi, construite par ses
 // contrôles natifs ; la preuve derrière le relais la sert.
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
 import {
@@ -39,7 +39,9 @@ import {
 } from './external-application-runtime.mjs';
 
 export async function publishNativeSessionShell(session, root, domain) {
-    const input = await writeExternalSessionDesign(root, domain);
+    const input = await writeExternalSessionDesign(root, domain, undefined, {
+        logos: domain === 'observatory',
+    });
     const options = sessionShellOptions(input);
     const plan = await planExternalApplicationShell(options);
     const preview = record(
@@ -170,6 +172,12 @@ try {
     await page.goto(origin + fixture.entryPath);
     await heading(fixture.entryTitle).waitFor();
     assert.equal(await page.title(), fixture.title);
+    for(const [path, expected] of fixture.logos) {
+        const response = await context.request.get(origin + path, {maxRedirects:0});
+        assert.equal(response.status(),200);
+        assert.equal(response.url(),origin + path);
+        assert.deepEqual(await response.body(),Buffer.from(expected,'base64'));
+    }
     for (const path of [fixture.landingPath, fixture.unknownPath]) {
         await page.goto(origin + path);
         await page.waitForLoadState('networkidle');
@@ -202,6 +210,21 @@ export async function qualifySessionBrowser(session, shells, browser) {
         const proof = resolve(product, WORKSPACE.proof);
         assert.equal(await pathExists(proof), false);
         const fixture = {
+            logos: input.design.theme.logo
+                ? await Promise.all(
+                      ['light', 'dark'].map(async (mode) => [
+                          mode === 'light' ? '/logo.svg' : '/logo-dark.svg',
+                          (
+                              await readFile(
+                                  resolve(
+                                      product,
+                                      input.design.theme.logo[mode + '_uri']
+                                  )
+                              )
+                          ).toString('base64'),
+                      ])
+                  )
+                : [],
             title: input.design.design.title,
             entryPath: input.entryPage.path,
             entryTitle: input.entryPage.title,

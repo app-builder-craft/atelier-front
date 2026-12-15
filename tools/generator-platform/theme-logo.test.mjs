@@ -67,3 +67,19 @@ test('logo : refuse chaque forme active, distante ou malformée', () => {
         []
     );
 });
+
+test('logo statique : aucune feuille de style ni attribut style', () => {
+    for (const content of [
+        '<style/>',
+        '<style>@\\69mport "https://example.invalid/t.css";</style>',
+        '<style>rect{background:image-set("https://example.invalid/t.png" 1x)}</style>',
+        '<style>@keyframes k{to{opacity:0}}</style>',
+        '<rect style="opacity:1"/>',
+        `<rect style="background:image-set('https://example.invalid/t.png' 1x)"/>`,
+    ])
+        assert.ok(
+            themeLogoErrors(svg(content)).includes('THEME_LOGO_ACTIVE_CONTENT'),
+            content
+        );
+    assert.deepEqual(themeLogoErrors(svg('<rect fill="url(#gradient)"/>')), []);
+});

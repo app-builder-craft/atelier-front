@@ -58,6 +58,7 @@ import {
     referenceMessages,
     referencePages,
 } from './proof-support/session-browser-pages.mjs';
+import { REVOCATION_CASES } from './proof-support/session-browser-revocation.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
 import {
@@ -101,18 +102,25 @@ export const LANGUAGE_CASES = Object.freeze([
 export const expectedResults = (stacks, engines) =>
     stacks.length *
     ((engines.includes('chromium')
-        ? CHROMIUM_CASES.length + LANGUAGE_CASES.length
+        ? CHROMIUM_CASES.length +
+          LANGUAGE_CASES.length +
+          REVOCATION_CASES.length
         : 0) +
         ALL_ENGINE_CASES.length * engines.length);
 
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
 // la page de référence (types, lint, construction).
-export async function prepareStack(parent, { profile, domain }) {
+export async function prepareStack(
+    parent,
+    { profile, domain },
+    revoke = false
+) {
     const product = await createReactStackProduct(
         parent,
         domain,
         profile,
-        referenceMessages()
+        referenceMessages(),
+        revoke
     );
     const app = product.appName;
     const data = await createApplicationSessionFixture({ domain });
@@ -140,6 +148,7 @@ export async function prepareStack(parent, { profile, domain }) {
             design,
             design.experiences[0]
         );
+        assert.equal(Boolean(config.logout_operation_ref), revoke);
         const files = referencePages({
             profile,
             app,
@@ -197,6 +206,14 @@ export async function prepareStack(parent, { profile, domain }) {
             app,
             root: product.root,
             native,
+            logos: await Promise.all(
+                ['light', 'dark'].map(async (mode) => [
+                    mode === 'light' ? '/logo.svg' : '/logo-dark.svg',
+                    await readFile(
+                        join(product.root, design.theme.logo[mode + '_uri'])
+                    ),
+                ])
+            ),
             config,
             contract,
             catalogue: sampleResponse(model.queries[0]),
@@ -269,6 +286,8 @@ export async function runStack(stack, engines, other) {
                 const playwright = await import('@playwright/test');
                 const cases = sessionCases({
                     origin,
+                    profile: stack.profile,
+                    logos: stack.logos,
                     key: stack.key,
                     backend,
                     logoutLabel: stack.config.logout_label,
@@ -307,15 +326,19 @@ export async function runStack(stack, engines, other) {
                     });
                     try {
                         const context = {};
-                        const names =
-                            engine === 'chromium'
-                                ? [
-                                      ...CHROMIUM_CASES,
-                                      ...ALL_ENGINE_CASES,
-                                      ...LANGUAGE_CASES,
-                                  ]
-                                : [...ALL_ENGINE_CASES];
-                        if (engine === 'chromium') {
+                        const names = stack.config.logout_operation_ref
+                            ? REVOCATION_CASES
+                            : engine === 'chromium'
+                              ? [
+                                    ...CHROMIUM_CASES,
+                                    ...ALL_ENGINE_CASES,
+                                    ...LANGUAGE_CASES,
+                                ]
+                              : [...ALL_ENGINE_CASES];
+                        if (
+                            engine === 'chromium' &&
+                            !stack.config.logout_operation_ref
+                        ) {
                             context.record = await capturedRecord(
                                 browser,
                                 { origin, key: stack.key },
@@ -396,6 +419,14 @@ async function main() {
                 `PASS session-browser/${spec.profile} page de référence acceptée : ${stack.native.join(', ')}`
             );
             Object.assign(results, await runStack(stack, engines, other));
+            if (engines.includes('chromium')) {
+                const second = await mkdtemp(join(parent, 'revocation-'));
+                const declared = await prepareStack(second, spec, true);
+                Object.assign(
+                    results,
+                    await runStack(declared, ['chromium'], other)
+                );
+            }
         }
     } finally {
         await other.close();

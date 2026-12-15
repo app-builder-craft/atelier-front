@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
+    sessionStoreConfiguration,
     wireAngularRevocation,
     wireReactRevocation,
 } from './renderers/session-revocation-renderer.mjs';
@@ -90,4 +91,21 @@ test('la révocation est absente sans déclaration et appelle une seule source s
             text,
             /finally \{\s+if \(.*identity\(\) === identity[^\n]*clear\(\)/
         );
+});
+
+test('RV4 : configuration du magasin inchangée, référence conservée pour l’empreinte', () => {
+    const plain = { storage: 'tab', logout_label: 'Fin' };
+    const declared = {
+        ...plain,
+        logout_operation_ref: {
+            contract_id: 'example',
+            operation_id: 'revoke',
+        },
+    };
+    for (const config of [plain, declared])
+        assert.equal(
+            JSON.stringify(sessionStoreConfiguration(config)),
+            JSON.stringify(plain)
+        );
+    assert.equal(declared.logout_operation_ref.operation_id, 'revoke');
 });

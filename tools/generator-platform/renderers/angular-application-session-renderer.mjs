@@ -3,7 +3,10 @@ import {
     angularSocleMessage,
     markAngularSessionApp,
 } from './angular-external-texts.mjs';
-import { wireAngularRevocation } from './session-revocation-renderer.mjs';
+import {
+    sessionStoreConfiguration,
+    wireAngularRevocation,
+} from './session-revocation-renderer.mjs';
 import {
     angularRouterProvider,
     compareRoutes,
@@ -223,7 +226,7 @@ import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, ty
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
-export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(config)};
+export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
 export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(sha256(stableStringify(config)))};
@@ -448,8 +451,7 @@ import type { SessionMenuItem } from './session.types';
     </ul>\`,
     styles: \`ul { list-style: none; padding-inline-start: .75rem; margin: 0; }
         a, summary { display: block; padding: .75rem; overflow-wrap: anywhere; }
-        summary { cursor: pointer; } .active { font-weight: var(--socle-font-weight-bold); }
-        :focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }\`,
+        summary { cursor: pointer; } .active { font-weight: var(--socle-font-weight-bold); }\`,
 })
 export class ApplicationSessionMenu { readonly items = input.required<readonly SessionMenuItem[]>(); }
 `;
@@ -587,7 +589,6 @@ ${imports.menu}
         nav { display: none; padding: .5rem; border-block-end: 1px solid var(--socle-color-outline-variant); overflow-wrap: anywhere; }
         nav.is-open { display: block; }
         main { min-inline-size: 0; padding: clamp(.75rem, 2vw, 2rem); }
-        :focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }
         @media (min-width: 48rem) {
             .layout.authenticated { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
             nav { display: block; border-inline-end: 1px solid var(--socle-color-outline-variant); border-block-end: 0; }

@@ -195,21 +195,28 @@ function scaffoldReact(repository, app, version, themeDir) {
     if (main.includes("import './tailwind.css'")) {
         fail(`${mainPath}: Tailwind est déjà importé`);
     }
-    const baseTheme = themePath(
-        repository,
-        themeDir,
-        appRoot + '/src',
-        'theme.css'
-    );
-    const baseImport = `import '${baseTheme}';`;
+    const href = themePath(repository, themeDir, appRoot, 'theme.css');
+    const indexPath = `${appRoot}/index.html`;
+    const html = readRegular(repository, indexPath);
+    if (!html.includes(`href="${href}"`)) {
+        replaceRegular(
+            repository,
+            indexPath,
+            replaceOnce(
+                html,
+                '</head>',
+                `    <link rel="stylesheet" href="${href}" />\n    </head>`,
+                indexPath
+            )
+        );
+    }
     replaceRegular(
         repository,
         mainPath,
         replaceOnce(
             main,
             "import './styles.scss';",
-            (main.includes(baseImport) ? '' : baseImport + '\n') +
-                "import './tailwind.css';\nimport './styles.scss';",
+            "import './tailwind.css';\nimport './styles.scss';",
             `${mainPath}: import global SCSS`
         )
     );

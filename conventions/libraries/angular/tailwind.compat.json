@@ -21,10 +21,10 @@
       "reason": "Piste Tailwind 4 ; vérification complète requise pour chaque nouvelle version effective du framework.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "ca213ccaf1046ad97aee3eda386a128d4c037fd8",
+        "commit": "bbe479b1122fdc5a4a4b5b155c37a76a2f8d78a6",
         "source_context_sha256": "ee6942a0c55245385e4935e337f10851193231b4c03dc05531b4793421b46fdd",
         "app": "library-qualification-angular",
-        "plan_id": "library-plan:84aa74bd55169142c6c5d4a66929fd60d78b8f1d17e7f6162c671f22f30ee021",
+        "plan_id": "library-plan:b0f1073712ebb23c02cec185813f9f99864ff3d45b9f753521b946402c7544bc",
         "change_set_id": "changes:1178ca447ade190d8bd8f16ff331e32532d4a1d44d8ed319700e2f88b12ee853",
         "app_tree_sha256": "8ea8bc5acdf87daac9ca6b1aeb5cba098d66f4d0fb272982c9e8e97b3bd7651b",
         "track_sha256": "46686f41e71e7325fb681e686ab8264ea6f20813631eb2453d629a425d1f1acc",
@@ -62,9 +62,9 @@
             "conventions/presentation/reference-theme/theme.resolver.json": "71c5045947a42406650e5a20bbc5e6f756bd29046726b6d2f479e0ca567c2b9d",
             "conventions/presentation/reference-theme/theme.tailwind.css": "39e0740794caef13e11bec0c1cebfe89410e5b8806f9cf42d8c2880143f8eddc",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae",
-            "tools/scaffold-tailwind-core.mjs": "0635cda0baf57b7d41084382abb2f5bddc27b483b11213c2b1ea52c9590b25fa"
+            "tools/scaffold-tailwind-core.mjs": "4f20c0129c8161bce38903ca28c38ff9892b7711d405e736a0f4e76763f3c9ca"
           },
-          "digest_sha256": "15573288edc124798b66400148738852f4299dfcc2b8f1ea499cfc0f224958ce",
+          "digest_sha256": "3ad82ed26682622fd9b30ab29cffcf9ad578d83cf796c8c0f8a14bfb84d190c5",
           "change_set_id": "changes:1178ca447ade190d8bd8f16ff331e32532d4a1d44d8ed319700e2f88b12ee853"
         },
         "inputs_sha256": {
@@ -110,7 +110,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "61aca5938f18e62967deb38f4d0565021f4d3d03e138b3177ff8a31955a6aa61"
+        "evidence_sha256": "70efe84cd0296799f72a04049de2637c09f6ce26afc2599e1d8f4f3435936eb6"
       }
     }
   ]

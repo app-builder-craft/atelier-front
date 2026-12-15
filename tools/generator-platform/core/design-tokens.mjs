@@ -175,7 +175,7 @@ function color(value, translucent, fail) {
             )
             .join('');
     if (expected !== value.hex.toLowerCase()) return fail('THEME_COLOR_HEX');
-    const alpha = value.alpha ?? 1;
+    const alpha = Object.hasOwn(value, 'alpha') ? value.alpha : 1;
     if (!unitInterval(alpha)) return fail('THEME_COLOR_ALPHA');
     if (!translucent && alpha !== 1) return fail('THEME_COLOR_ALPHA');
     if (translucent && alpha >= 1) fail('THEME_SHADOW_OPAQUE');
@@ -220,6 +220,7 @@ function resolveContext(base, current, other, mode, errors) {
             if (
                 keys(value, ['value', 'unit']) &&
                 Number.isFinite(value.value) &&
+                value.value >= 0 &&
                 ['px', 'rem'].includes(value.unit)
             )
                 return value;
@@ -296,7 +297,10 @@ function resolveContext(base, current, other, mode, errors) {
                 };
             });
         }
-        if (type === 'number' && Number.isFinite(value)) return value;
+        if (type === 'number')
+            return Number.isFinite(value) && value >= 0
+                ? value
+                : fail('THEME_LINE_HEIGHT');
         return fail('THEME_TOKEN_VALUE');
     }
     function resolve(path) {

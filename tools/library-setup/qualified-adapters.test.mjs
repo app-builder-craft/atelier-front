@@ -153,6 +153,11 @@ function reactFixture(t, { libraries = [] } = {}) {
         'apps/demo/src/main.tsx',
         "import { App } from './app/app';\nimport './styles.scss';\n\nvoid App;\n"
     );
+    put(
+        root,
+        'apps/demo/index.html',
+        '<html><head></head><body></body></html>'
+    );
     put(root, 'apps/demo/src/styles.scss', ':root { color: navy; }\n');
     put(
         root,
@@ -239,36 +244,55 @@ test('Tailwind dérive les fichiers relus et câble exactement l’app cible', (
     assert.deepEqual(manifest(root).libraries, ['tailwind']);
 });
 
-test('Tailwind React emploie le plugin Vite officiel et garde SCSS séparé', (t) => {
-    const root = reactFixture(t);
-    applyQualifiedAdapter({
-        themeDir: REFERENCE_THEME_DIR,
-        workspace: root,
-        app: 'demo',
-        platform: 'react',
-        library: 'tailwind',
-        track: {
-            packages: {
-                tailwindcss: '4.3.3',
-                '@tailwindcss/vite': '4.3.3',
+for (const linked of [true, false])
+    test(`Tailwind React : plugin officiel, SCSS séparé, charte unique (lien existant : ${linked})`, (t) => {
+        const root = reactFixture(t);
+        const href = `../../${REFERENCE_THEME_DIR}/theme.css`;
+        const index = 'apps/demo/index.html';
+        const original = `<head>\n    <link rel="stylesheet"\n        href="${href}" />\n</head>`;
+        if (linked) put(root, index, original);
+        applyQualifiedAdapter({
+            themeDir: REFERENCE_THEME_DIR,
+            workspace: root,
+            app: 'demo',
+            platform: 'react',
+            library: 'tailwind',
+            track: {
+                packages: {
+                    tailwindcss: '4.3.3',
+                    '@tailwindcss/vite': '4.3.3',
+                },
             },
-        },
+        });
+
+        const css = readFileSync(
+            join(root, 'apps/demo/src/tailwind.css'),
+            'utf8'
+        );
+        const main = readFileSync(join(root, 'apps/demo/src/main.tsx'), 'utf8');
+        const vite = readFileSync(
+            join(root, 'apps/demo/vite.config.mts'),
+            'utf8'
+        );
+        assert.ok(css.startsWith(signedComment('4.3.3')), css.split('\n')[0]);
+        assert.match(css, /@import 'tailwindcss' source\(none\)/);
+        assert.match(css, /@source '\.\/'/);
+        const html = readFileSync(join(root, index), 'utf8');
+        assert.equal(html.split(`href="${href}"`).length, 2);
+        if (linked) assert.equal(html, original);
+        assert.doesNotMatch(main, /theme\.css/);
+        assert.match(main, /tailwind\.css';\nimport '\.\/styles\.scss'/);
+        assert.match(vite, /from '@tailwindcss\/vite'/);
+        assert.match(vite, /plugins: \[tailwindcss\(\), react\(\)\]/);
+        assert.deepEqual(manifest(root).libraries, ['tailwind']);
+
+        const descriptor = qualifiedAdapterDescriptor(
+            root,
+            'react',
+            'tailwind'
+        );
+        assert.equal(descriptor.id, 'react/tailwind@1');
     });
-
-    const css = readFileSync(join(root, 'apps/demo/src/tailwind.css'), 'utf8');
-    const main = readFileSync(join(root, 'apps/demo/src/main.tsx'), 'utf8');
-    const vite = readFileSync(join(root, 'apps/demo/vite.config.mts'), 'utf8');
-    assert.ok(css.startsWith(signedComment('4.3.3')), css.split('\n')[0]);
-    assert.match(css, /@import 'tailwindcss' source\(none\)/);
-    assert.match(css, /@source '\.\/'/);
-    assert.match(main, /tailwind\.css';\nimport '\.\/styles\.scss'/);
-    assert.match(vite, /from '@tailwindcss\/vite'/);
-    assert.match(vite, /plugins: \[tailwindcss\(\), react\(\)\]/);
-    assert.deepEqual(manifest(root).libraries, ['tailwind']);
-
-    const descriptor = qualifiedAdapterDescriptor(root, 'react', 'tailwind');
-    assert.equal(descriptor.id, 'react/tailwind@1');
-});
 
 // La commande `scaffold-tailwind` (Angular) écrit à l'octet le CSS signé de
 // l'adaptateur qualifié : un seul commentaire, deux écrivains.

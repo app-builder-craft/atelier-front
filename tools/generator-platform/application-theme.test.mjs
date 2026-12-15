@@ -264,10 +264,9 @@ test('le mode atelier charge la charte de référence en premier', async (t) => 
             .styles[0],
         reference
     );
-    assert.match(
-        react.files['src/main.tsx'].split('\n')[0],
-        new RegExp(reference)
-    );
+    assert.doesNotMatch(react.files['src/main.tsx'], /theme\.css/);
+    assert.equal(react.files['index.html'].split('theme.css').length, 2);
+    assert.ok(react.files['index.html'].includes(`href="../../${reference}"`));
     for (const { files } of [angular, react]) {
         for (const [path, contents] of Object.entries(files)) {
             if (path.endsWith('theme/color-scheme.ts')) continue;
