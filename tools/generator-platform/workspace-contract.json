@@ -1,12 +1,12 @@
 {
-  "lot": "sans limite C5 et lot 4",
+  "lot": "sans limite C8",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-messages.mjs": "419263e51d866ea9d4841255c44014fc5593796fdd20ff4cfa87067fb8438d7b",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "8665f7fd062eae71c615b903b46398ab865ce5e75c95771fb65de5ac43c4cf21",
+      ".atelier/support/check-workspace.mjs": "f5d7846d8bd29e9fad4f7f5e1c8392bfbb352fd3ac97a2bee4f7aff0053b9510",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "32d976c2b7a6fabb6166341ada69170ce0ef44bb6dc49a656b68c428c3cc00d4",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
@@ -14,7 +14,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
-      "eslint.config.mjs": "19c7c23ee9a4b70fae75e1bbf2c62848cb70c1d21f3b06e5ce96f95febe280fe",
+      "eslint.config.mjs": "f93d7708554602946844de060e7468449af4f63db85c20fa287fd48de4119bcd",
       "nx.json": "bfa2fc75d18fc359b30e4c9d469a3795dfff43cb5fa6b4f4f3522d9b6329fbc6",
       "package.json": "8a548e4f3906d05cbdf215341837d7c44d9cce444483f045e5a30c1556a57fde",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -22,7 +22,7 @@
     "react-spa": {
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "8665f7fd062eae71c615b903b46398ab865ce5e75c95771fb65de5ac43c4cf21",
+      ".atelier/support/check-workspace.mjs": "f5d7846d8bd29e9fad4f7f5e1c8392bfbb352fd3ac97a2bee4f7aff0053b9510",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "32d976c2b7a6fabb6166341ada69170ce0ef44bb6dc49a656b68c428c3cc00d4",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
@@ -30,7 +30,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
-      "eslint.config.mjs": "4c2b492b084ffa4feb3bb64a704de9b3582596274a98eac8321cb312a79b657b",
+      "eslint.config.mjs": "33c6b556d053fc468232949b975dee5646acd9628dd43781c40e9e59d7007a29",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
       "package.json": "ab8aeb7953ecd87d678f332551d70a5f5e20df805437e413b0b821415f97caec",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -40,7 +40,7 @@
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-messages.mjs": "419263e51d866ea9d4841255c44014fc5593796fdd20ff4cfa87067fb8438d7b",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "8665f7fd062eae71c615b903b46398ab865ce5e75c95771fb65de5ac43c4cf21",
+      ".atelier/support/check-workspace.mjs": "f5d7846d8bd29e9fad4f7f5e1c8392bfbb352fd3ac97a2bee4f7aff0053b9510",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "32d976c2b7a6fabb6166341ada69170ce0ef44bb6dc49a656b68c428c3cc00d4",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
@@ -48,7 +48,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
-      "eslint.config.mjs": "4c2b492b084ffa4feb3bb64a704de9b3582596274a98eac8321cb312a79b657b",
+      "eslint.config.mjs": "33c6b556d053fc468232949b975dee5646acd9628dd43781c40e9e59d7007a29",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
       "package.json": "81ebc031205aac678402f19c42d79bbc64d9e2b4ae7782b8e474b61261714515",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"

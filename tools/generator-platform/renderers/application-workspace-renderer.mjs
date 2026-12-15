@@ -7,6 +7,7 @@ import {
     productSourceWeight,
     sourceGlob,
     sourcePattern,
+    reservedSourceName,
     projectSources,
     scriptPattern,
 } from './product-source-weight.mjs';
@@ -152,7 +153,7 @@ function productCheck() {
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -252,6 +253,7 @@ async function exactApplication(app) {
             if (owned.has(path) || path === roots[0] + '/' + APP_MANIFEST) continue;
             if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) {
                 if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
+                if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
                 continue;
             }
             drift('Fichier ajouté hors du générateur : ' + path);

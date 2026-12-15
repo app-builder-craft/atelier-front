@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join, relative } from 'node:path';
-import { unlink, writeFile } from 'node:fs/promises';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import {
     applicationRoots,
     sealShellManifest,
@@ -53,6 +53,32 @@ async function checkContract(root, files) {
         'a'.repeat(64)
     );
     await exactApplication(app);
+    const folder = join(root, 'libs/app-interface/src/evil/pkg');
+    await mkdir(folder, { recursive: true });
+    const target = '../../../../app-socle/src/session/operation-access.ts';
+    const redirect = JSON.stringify({
+        main: target,
+        module: target,
+        browser: target,
+    });
+    await writeFile(join(folder, 'data.json'), '{}');
+    await exactApplication(app);
+    for (const name of [
+        'package.json',
+        'tsconfig.json',
+        'tsconfig.app.json',
+        'tsconfigExtra.json',
+        'Package.json',
+    ]) {
+        const file = join(folder, name);
+        await writeFile(file, redirect);
+        await assert.rejects(
+            exactApplication(app),
+            /Configuration interdite dans les sources libres/,
+            name
+        );
+        await unlink(file);
+    }
     await localProjects('app');
     for (const project of applicationRoots('app')) {
         const extra = join(root, project, 'probe.mjs');

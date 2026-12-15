@@ -12,6 +12,8 @@ const extensions = Object.freeze([
 export const sourceGlob = '**/*.{' + extensions.join(',') + '}';
 export const projectSources = '**/src/' + sourceGlob;
 const stylesAndTemplates = ['html', 'css', 'scss'];
+// Même en zone libre, la résolution des modules reste contrôlée par le produit.
+export const reservedSourceName = /^(?:package|tsconfig.*)\.json$/is;
 export const sourcePattern = [
     ...extensions,
     ...stylesAndTemplates,
