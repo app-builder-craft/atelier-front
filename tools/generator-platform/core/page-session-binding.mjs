@@ -1,3 +1,7 @@
+import {
+    boundPageSession,
+    configurationDigest,
+} from './page-session-reference.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { checkSize, InputLimitError } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
@@ -163,8 +167,13 @@ function projectedPointer(operation, pointer) {
         fail();
 }
 
-export function compilePageSessionBinding(pageContract, commandPairs) {
-    const session = pageContract.experience?.session;
+export function compilePageSessionBinding(
+    pageContract,
+    commandPairs,
+    digest,
+    resolution
+) {
+    const session = boundPageSession(pageContract, digest, resolution);
     if (session === undefined) return undefined;
     if (
         !session ||
@@ -238,7 +247,10 @@ export function compilePageSessionBinding(pageContract, commandPairs) {
         });
     }
     return {
-        configuration_sha256: sha(JSON.stringify(session)),
+        configuration_sha256:
+            pageContract.schema_version === '1.0.0'
+                ? sha(JSON.stringify(session))
+                : configurationDigest(session),
         effects: effects.sort((a, b) => a.node_id.localeCompare(b.node_id)),
     };
 }

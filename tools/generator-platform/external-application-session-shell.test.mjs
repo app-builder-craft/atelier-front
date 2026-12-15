@@ -29,7 +29,10 @@ import {
     relayEnvshPath,
 } from './renderers/external-relay-renderer.mjs';
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
-import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import {
+    createApplicationSessionFixture,
+    assertEntrySession,
+} from './test-support/application-session-fixture.mjs';
 import {
     hash,
     installMetadataOnly,
@@ -129,15 +132,13 @@ test('X0 : deux produits fictifs planifient une coque Angular avec session, sans
                 `path: ['"]\\*\\*['"], redirectTo: ['"]${product.input.reconnectPage.path}['"]`
             )
         );
-        const entry = JSON.parse(
+        const id = product.input.entryPage.id;
+        await assertEntrySession(
+            product.root,
             plan.files[
-                `${coque(plan.app_name)}/${SIGNATURE_FILES.pages}/${product.input.entryPage.id}.json`
-            ]
-        );
-        assert.equal(entry.experience.session.storage, 'tab');
-        assert.equal(
-            entry.experience.session.producer.page_id,
-            product.input.entryPage.id
+                `${coque(plan.app_name)}/${SIGNATURE_FILES.pages}/${id}.json`
+            ],
+            id
         );
     }
     assert.notEqual(plans[0].plan_id, plans[1].plan_id);

@@ -16,7 +16,11 @@ import {
     publishRenderedPublication,
 } from './application-publication.mjs';
 import { sessionApplication } from './external-action-request.mjs';
-import { externalFailure } from './external-application-paths.mjs';
+import { resolvePageReference } from './page-session-reference.mjs';
+import {
+    externalFailure,
+    readProductFile,
+} from './external-application-paths.mjs';
 import {
     ACTION_REQUEST_TOOL,
     assertPageId,
@@ -136,6 +140,10 @@ export async function compileOwnedPagePlan(app, appName, pageId) {
     let plan;
     try {
         plan = compilePageExecutionPlan({
+            sessionResolution: await resolvePageReference(
+                pageDocument,
+                (path) => readProductFile(app.productRoot, path)
+            ),
             pageContract: {
                 uri: pagePath,
                 sha256: sha256(pageDocument),

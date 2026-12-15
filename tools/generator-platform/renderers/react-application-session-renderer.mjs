@@ -20,7 +20,7 @@ import {
 import { readFile } from 'node:fs/promises';
 
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
-import { sha256, stableStringify } from '../core/generation-manifest.mjs';
+import { configurationDigest } from '../core/page-session-reference.mjs';
 import {
     renderSessionProjection,
     sessionEndpointToken,
@@ -121,7 +121,7 @@ import { operationMatches, type OperationAccess } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
-export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(sha256(stableStringify(config)))};
+export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(config))};
 const SESSION_APP = ${JSON.stringify(appName)};
 function sameProducer(left: SessionProducer, right: SessionProducer): boolean {
     return left.page_id === right.page_id && left.action_id === right.action_id &&

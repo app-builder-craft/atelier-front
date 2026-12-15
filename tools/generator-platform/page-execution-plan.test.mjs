@@ -642,7 +642,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             []
         );
         const changed = structuredClone(enter.pageContract);
-        changed.experience.session.producer.action_id = 'missing';
+        changed.experience.session_ref.configuration_sha256 = '0'.repeat(64);
         assert.throws(() =>
             compilePageExecutionPlan({
                 pageContract: sessionArtifact(enter.artifact.uri, changed),
