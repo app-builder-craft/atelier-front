@@ -627,7 +627,7 @@ test('adoption : bornes de volume et de structure avant projection', async (t) =
     );
 });
 
-test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules', async (t) => {
+test('adoption : 17 capsules admises, budget cumulé de deux Mio respecté', async (t) => {
     for (const count of [17, 16]) {
         const data = await adoptionFixture(t);
         const referenceDefinition = definition();
@@ -660,11 +660,7 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
                     locator: '/services/0',
                 });
             }
-            // For 17 sources, missing capsules distinguish cardinality refusal
-            // from any later I/O error. For 16, every capsule is individually
-            // admissible but the unique input sum exceeds the global budget.
-            if (count === 16)
-                await writeFile(join(data.root, source.snapshot_uri), capsule);
+            await writeFile(join(data.root, source.snapshot_uri), capsule);
         }
         const canonical = Buffer.from(serializeCanonicalBackendContract(basis));
         const basisBytes =
@@ -685,13 +681,15 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
             version: '1.0.1',
         };
         await data.writeAdoption();
-        await assert.rejects(
-            () =>
-                withInputBudget(resolveInputBudget({ bytes: 2097152 }), () =>
-                    planStructuredBackendPublication(data.adoptionOptions)
-                ),
-            count === 17 ? /OBS_FILE/ : /INPUT_TOO_LARGE/
-        );
+        const plan = () =>
+            withInputBudget(resolveInputBudget({ bytes: 2097152 }), () =>
+                planStructuredBackendPublication(data.adoptionOptions)
+            );
+        if (count === 17) {
+            await assert.doesNotReject(plan);
+        } else {
+            await assert.rejects(plan, /INPUT_TOO_LARGE/);
+        }
         await assert.rejects(
             () => readFile(join(data.root, data.adoptionOptions.outputPath)),
             /ENOENT/
