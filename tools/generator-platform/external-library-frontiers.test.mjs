@@ -496,7 +496,10 @@ test(
             name.startsWith('bundle-')
         );
         assert.ok(bundle);
-        assert.equal(targets[bundle].options.command, 'vite build');
+        assert.equal(
+            targets[bundle].options.command,
+            'vite build --config vite.config.mts'
+        );
         const before = await nxTarget(root, 'app', bundle);
         assert.equal(before.code, 0, before.output);
         const original = await readFile(join(root, page), 'utf8');

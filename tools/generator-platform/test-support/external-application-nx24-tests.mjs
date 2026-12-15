@@ -142,8 +142,7 @@ test('T13 : configurations strictes et compilation/test/lint natifs locaux des d
                     ...production,
                     options: {
                         cwd: `apps/${plan.app_name}`,
-                        config: 'vite.config.mts',
-                        command: 'vite build',
+                        command: 'vite build --config vite.config.mts',
                         env: { VITE_LOCALE: locale },
                         forwardAllArgs: false,
                     },

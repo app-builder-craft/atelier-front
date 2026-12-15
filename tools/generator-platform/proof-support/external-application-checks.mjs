@@ -280,7 +280,8 @@ export async function qualifyMutations(session, product, plan) {
             product,
             `${plan.output}/vite.config.mts`,
             dependencyCheck,
-            /vite.config/
+            // La commande affichée contient aussi le nom du fichier.
+            /failed to load config from [^\r\n]*vite\.config\.mts/
         );
     }
 }
