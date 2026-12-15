@@ -1,9 +1,21 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+
+const describe = (value) =>
+    Buffer.isBuffer(value)
+        ? `${value.length} octets sha256=${createHash('sha256').update(value).digest('hex')}`
+        : JSON.stringify(value);
 
 const key = 'socle-color-scheme-v1';
 
 export async function proveBrowserTheme(browser, origin, profile, logos) {
     for (const preference of ['dark', 'inconnue', 'indisponible']) {
+        const check = (label, actual, expected) =>
+            assert.deepEqual(
+                actual,
+                expected,
+                `${profile} ${preference} ${label} attendu=${describe(expected)} reçu=${describe(actual)}`
+            );
         const context = await browser.newContext({ colorScheme: 'light' });
         try {
             await context.addInitScript(
@@ -53,7 +65,8 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                 scheme
             );
             if (preference === 'inconnue') {
-                assert.equal(
+                check(
+                    'localStorage',
                     await page.evaluate(
                         (name) => localStorage.getItem(name),
                         key
@@ -80,8 +93,8 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                         await image.decode();
                     }, path),
                 ]);
-                assert.equal(response.status(), 200);
-                assert.deepEqual(await response.body(), bytes);
+                check(path + ' HTTP', response.status(), 200);
+                check(path + ' contenu', await response.body(), bytes);
             }
             // Clic puis Tab sur le lien d’évitement et les contrôles natifs de
             // la page de connexion. Aucun style ajouté au produit par la sonde.
@@ -109,7 +122,10 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                             .content
                     ),
                     expectedMeta: resolveColor('var(--socle-color-surface)'),
-                    skip: style.backgroundColor,
+                    target: target.tagName + ' ' + target.textContent.trim(),
+                    // La surface habille le lien, quelle que soit la cible de Tab.
+                    skip: getComputedStyle(document.querySelector('a.skip'))
+                        .backgroundColor,
                     border: getComputedStyle(document.querySelector('header'))
                         .borderBottomColor,
                     expectedBorder: resolveColor(
@@ -123,26 +139,16 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                     focusColor: resolveColor('var(--socle-color-focus)'),
                 };
             });
-            if (profile === 'react-spa') {
-                assert.equal(result.skip, result.expectedMeta);
-                assert.equal(result.border, result.expectedBorder);
-            }
-            assert.deepEqual(result.evidence.violations, []);
-            assert.equal(result.background, result.expectedBackground);
-            assert.equal(
-                result.meta,
-                result.expectedMeta,
-                `theme-color (${preference}) : ${result.meta}, surface attendue ${result.expectedMeta}`
-            );
-            assert.equal(result.focused, true);
-            assert.equal(result.outlineStyle, 'solid');
-            assert.equal(result.outline, result.focusColor);
-            assert.ok(parseFloat(result.width) >= 3, result.width);
-            assert.equal(result.offset, '2px');
+            // Un clic sur le bouton déjà focalisé au clavier peut conserver
+            // son anneau. Vérifier une prise de focus distincte à la souris.
             const button = page.getByRole('button', {
-                name: 'Utilisateur un',
+                name: 'Utilisateur deux',
                 exact: true,
             });
+            const before = await button.evaluate(
+                (element) => document.activeElement === element
+            );
+            check('focus avant clic Utilisateur deux', before, false);
             // Isoler la modalité du focus avant que la connexion ne remplace la page.
             await button.evaluate((element) =>
                 element.addEventListener(
@@ -160,7 +166,33 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                 style: getComputedStyle(element).outlineStyle,
                 violations: window.__themeProof.violations,
             }));
-            assert.deepEqual(pointer, {
+            console.log(
+                `MESURE THÈME ${profile} ${preference} ${JSON.stringify({ result, before, pointer })}`
+            );
+            if (profile === 'react-spa') {
+                check('surface a.skip', result.skip, result.expectedMeta);
+                check(
+                    'header outline-variant',
+                    result.border,
+                    result.expectedBorder
+                );
+            }
+            check('CSP clavier', result.evidence.violations, []);
+            check('fond body', result.background, result.expectedBackground);
+            check('theme-color', result.meta, result.expectedMeta);
+            check(
+                'focus-visible clavier ' + result.target,
+                result.focused,
+                true
+            );
+            check('outline-style clavier', result.outlineStyle, 'solid');
+            check('outline-color clavier', result.outline, result.focusColor);
+            assert.ok(
+                parseFloat(result.width) >= 3,
+                `${profile} ${preference} outline-width clavier attendu=au moins 3px reçu=${result.width}`
+            );
+            check('outline-offset clavier', result.offset, '2px');
+            check('clic Utilisateur deux', pointer, {
                 focused: true,
                 visible: false,
                 style: 'none',
