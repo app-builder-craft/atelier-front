@@ -18,6 +18,7 @@ import ts from 'typescript';
 import {
     expectedResults,
     LANGUAGE_CASES,
+    sessionBrowser,
     STACKS,
 } from './check-session-browser.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
@@ -51,6 +52,16 @@ const PAGES = Object.fromEntries(
         },
     ])
 );
+
+test('les contextes de session négocient la langue source et gardent leurs options', () => {
+    const browser = sessionBrowser({ newContext: (options) => options }, 'fr');
+    assert.deepEqual(browser.newContext(), { locale: 'fr' });
+    assert.deepEqual(browser.newContext({ colorScheme: 'light' }), {
+        locale: 'fr',
+        colorScheme: 'light',
+    });
+    assert.deepEqual(browser.newContext({ locale: 'en' }), { locale: 'en' });
+});
 
 test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
     assert.ok(CHROMIUM_CASES.includes('RV4'));

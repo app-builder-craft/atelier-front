@@ -39,6 +39,7 @@ import {
     HOST_CONF,
     get,
     relayFixture,
+    relayIndexPath,
     stage,
     stopRelay,
     withRelay,
@@ -556,9 +557,7 @@ export async function runRelayBrowserChecks({
                                 await waitServed(
                                     port,
                                     next,
-                                    locale
-                                        ? '/' + locale + '/index.html'
-                                        : '/index.html'
+                                    relayIndexPath(locale)
                                 );
                             },
                             stop: async () => stopRelay(relay),
@@ -576,7 +575,7 @@ export async function runRelayBrowserChecks({
                     await launched.close();
                 }
             },
-            { prefix }
+            { prefix, locale }
         );
     } finally {
         await rm(root, { recursive: true, force: true });

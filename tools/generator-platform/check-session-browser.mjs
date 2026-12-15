@@ -202,13 +202,16 @@ export async function prepareStack(
         return {
             profile,
             domain,
+            sourceLocale: catalog.source_locale,
             localizedTitles,
             app,
             root: product.root,
             native,
             logos: await Promise.all(
                 ['light', 'dark'].map(async (mode) => [
-                    mode === 'light' ? '/logo.svg' : '/logo-dark.svg',
+                    '/' +
+                        catalog.source_locale +
+                        (mode === 'light' ? '/logo.svg' : '/logo-dark.svg'),
                     await readFile(
                         join(product.root, design.theme.logo[mode + '_uri'])
                     ),
@@ -257,6 +260,14 @@ async function renderedMaxChars(stack) {
     const found = /export const TAB_SESSION_MAX_CHARS = (\d+);/.exec(source);
     assert.ok(found, 'borne de l’enregistrement absente du socle rendu');
     return Number(found[1]);
+}
+
+// Les scénarios de référence commencent dans la langue source, même si
+// le moteur enverrait en-US par défaut. Les URL explicites restent prioritaires.
+export function sessionBrowser(browser, locale) {
+    return {
+        newContext: (options) => browser.newContext({ locale, ...options }),
+    };
 }
 
 // Joue les cas d'une pile derrière son relais ; rend { nom: issue }.
@@ -321,10 +332,14 @@ export async function runStack(stack, engines, other) {
                         ),
                 };
                 for (const engine of engines) {
-                    const browser = await playwright[engine].launch({
+                    const launched = await playwright[engine].launch({
                         headless: true,
                     });
                     try {
+                        const browser = sessionBrowser(
+                            launched,
+                            stack.sourceLocale
+                        );
                         const context = {};
                         const names = stack.config.logout_operation_ref
                             ? REVOCATION_CASES
@@ -376,11 +391,15 @@ export async function runStack(stack, engines, other) {
                             }
                         }
                     } finally {
-                        await browser.close();
+                        await launched.close();
                     }
                 }
             },
-            { prefix: stack.prefix, relayArgs: RELAY_ARGS }
+            {
+                prefix: stack.prefix,
+                locale: stack.sourceLocale,
+                relayArgs: RELAY_ARGS,
+            }
         );
     } finally {
         await backend.close();
