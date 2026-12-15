@@ -5,7 +5,18 @@
 // Commit 7c (décision T-C2, ADR 0108) : règle R0 de la valeur d'un paramètre
 // de chemin à l'entrée (refus sans requête) et Bearer de la session attaché
 // à l'adresse instanciée de chaque commande protégée.
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+    input,
+    validateWideInput,
+} from '../../.stack-test-runtime/angular/application-session/observatory/wide-command';
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
+import {
+    HttpClient,
+    HttpEventType,
+    HttpHeaderResponse,
+    provideHttpClient,
+    withInterceptors,
+} from '@angular/common/http';
 import {
     HttpTestingController,
     provideHttpClientTesting,
@@ -195,7 +206,8 @@ for (const runtime of runtimes) {
                 ])
             );
             const envelope = command.envelope;
-            request.flush(
+            flushResponse(
+                request,
                 envelope?.kind === 'object'
                     ? {
                           [envelope.error_field]: false,
@@ -256,7 +268,10 @@ for (const runtime of runtimes) {
                         expect(request.request.params.get(parameter.name)).toBe(
                             String(input[parameter.source_field])
                         );
-                request.flush(null, { status: 204, statusText: 'No Content' });
+                flushResponse(request, null, {
+                    status: 204,
+                    statusText: 'No Content',
+                });
                 expect(await pending).toBeNull();
             });
 
@@ -274,11 +289,15 @@ for (const runtime of runtimes) {
                         () => undefined,
                         (error: unknown) => error
                     );
-                    http.expectOne(
-                        (candidate) =>
-                            candidate.url ===
-                            expectedUrl(runtime, command, input)
-                    ).flush(body, { status, statusText: 'Odd' });
+                    flushResponse(
+                        http.expectOne(
+                            (candidate) =>
+                                candidate.url ===
+                                expectedUrl(runtime, command, input)
+                        ),
+                        body,
+                        { status, statusText: 'Odd' }
+                    );
                     const failure = (await pending) as Failure | undefined;
                     expect(failure?.diagnostic.kind).toBe('invalid-response');
                 }
@@ -333,7 +352,10 @@ for (const runtime of runtimes) {
                 expect(request.request.headers.get('Authorization')).toBe(
                     'Bearer fixture-token-value'
                 );
-                request.flush(null, { status: 204, statusText: 'No Content' });
+                flushResponse(request, null, {
+                    status: 204,
+                    statusText: 'No Content',
+                });
                 expect(await pending).toBeNull();
             }
         });
@@ -362,9 +384,104 @@ for (const runtime of runtimes) {
                 expect(request.request.headers.get('Authorization'), role).toBe(
                     'Bearer fixture-token-value'
                 );
-                request.flush(null, { status: 204, statusText: 'No Content' });
+                flushResponse(request, null, {
+                    status: 204,
+                    statusText: 'No Content',
+                });
                 await pending;
             }
         });
     });
 }
+
+it('T21 transmet le quarantième champ et refuse un champ étranger avant le transport Angular', async () => {
+    TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    try {
+        const http = TestBed.inject(HttpTestingController);
+        const client = TestBed.inject(HttpClient);
+        const execute = (value: unknown) =>
+            firstValueFrom(client.post('/wide', validateWideInput(value)));
+        const pending = execute(input);
+        const request = http.expectOne('/wide');
+        expect(request.request.body).toEqual(input);
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        await pending;
+        expect(() => execute({ ...input, extra: 'x' })).toThrow(
+            'declared field'
+        );
+        expect(() => execute({ ...input, [Symbol()]: 'x' })).toThrow();
+        http.verify();
+    } finally {
+        TestBed.resetTestingModule();
+    }
+});
+
+for (const status of [200, 422])
+    for (const limit of [3, 4]) {
+        it(`G5 commande Angular HTTP ${status} — transport JSON fragmenté, budget de ${limit} octets`, async () => {
+            TestBed.configureTestingModule({
+                providers: [
+                    provideRouter([]),
+                    provideHttpClient(
+                        withInterceptors([
+                            observatory.applicationSessionInterceptor,
+                        ])
+                    ),
+                    provideHttpClientTesting(),
+                    { provide: observatory.RESPONSE_LIMIT, useValue: limit },
+                    {
+                        provide: observatory.SESSION_ENDPOINTS,
+                        useValue: [observatory.fixture.endpoint],
+                    },
+                ],
+            });
+            try {
+                const pending = firstValueFrom(
+                    TestBed.inject(HttpClient).get('/bounded')
+                );
+                const request = TestBed.inject(HttpTestingController).expectOne(
+                    '/bounded'
+                );
+                expect(request.request.reportProgress).toBe(true);
+                expect(request.request.responseType).toBe('arraybuffer');
+                request.event(new HttpHeaderResponse({ status }));
+                request.event({
+                    type: HttpEventType.DownloadProgress,
+                    loaded: 2,
+                });
+                request.event({
+                    type: HttpEventType.DownloadProgress,
+                    loaded: 4,
+                });
+                if (limit === 3) {
+                    if (status === 200)
+                        await expect(pending).rejects.toThrow(
+                            'RESPONSE_TOO_LARGE'
+                        );
+                    else
+                        await expect(pending).rejects.toMatchObject({
+                            status,
+                            error: { message: 'RESPONSE_TOO_LARGE' },
+                        });
+                    expect(request.cancelled).toBe(true);
+                } else {
+                    flushResponse(request, 'é', {
+                        status,
+                        statusText:
+                            status === 200 ? 'OK' : 'Unprocessable Entity',
+                    });
+                    if (status === 200)
+                        await expect(pending).resolves.toBe('é');
+                    else
+                        await expect(pending).rejects.toMatchObject({
+                            status,
+                            error: 'é',
+                        });
+                }
+            } finally {
+                TestBed.resetTestingModule();
+            }
+        });
+    }

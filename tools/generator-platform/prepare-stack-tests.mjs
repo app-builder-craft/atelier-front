@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { wideCommandFixture } from './test-support/wide-command-fixture.mjs';
 import { createHash } from 'node:crypto';
 import {
     mkdir,
@@ -418,6 +419,7 @@ if (target === 'angular') {
                 `export { App } from '${fromFixture(`${coqueRoot(domain)}/src/app/app`)}';`,
                 `export { appRoutes } from '${fromFixture(`${coqueRoot(domain)}/src/app/app.routes`)}';`,
                 `export * from '${fromFixture(session)}';`,
+                `export { RESPONSE_LIMIT } from '${fromFixture(`${session}/response-limits`)}';`,
                 `export { applicationSessionInterceptor } from '${fromFixture(`${session}/session.interceptor`)}';`,
                 `export { applicationSessionGuard } from '${fromFixture(`${session}/session.guard`)}';`,
                 "export { consumedRoutes } from './fixture-consumers';",
@@ -618,6 +620,11 @@ if (target === 'angular') {
                     ),
                     composition: (id) => fromFixture(execution(id)),
                 }),
+                'wide-command.ts': wideCommandFixture(),
+                'flush-response.ts': await readFile(
+                    resolve(generatorRoot, 'test-support/flush-response.ts'),
+                    'utf8'
+                ),
                 'fixture-runtime.ts': exported.join('\n') + '\n',
             });
             // These filesystem invariants run in Node during preparation,
@@ -662,6 +669,8 @@ if (target === 'angular') {
                 `${coqueRoot(domain)}/src/app/app.ts`,
                 `${domain}/fixture-consumers.ts`,
                 `${domain}/fixture-runtime.ts`,
+                `${domain}/wide-command.ts`,
+                `${domain}/flush-response.ts`,
             ]) {
                 assert.ok(
                     testPaths.includes(path),
@@ -689,6 +698,8 @@ if (target === 'angular') {
                 ),
                 `${domain}/fixture-consumers.ts`,
                 `${domain}/fixture-runtime.ts`,
+                `${domain}/wide-command.ts`,
+                `${domain}/flush-response.ts`,
             ];
             assert.deepEqual(
                 testPaths.sort(),

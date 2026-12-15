@@ -1,3 +1,4 @@
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Router } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -104,10 +105,13 @@ for (const {
                 enter.submit(runtime.fixture.enterInput)
             );
             expect(session.connected()).toBe(false);
-            http.expectOne(
-                runtime.fixture.endpoint.base_url +
-                    runtime.fixture.operations.enter
-            ).flush(runtime.fixture.wireResponse);
+            flushResponse(
+                http.expectOne(
+                    runtime.fixture.endpoint.base_url +
+                        runtime.fixture.operations.enter
+                ),
+                runtime.fixture.wireResponse
+            );
             await expect(login).resolves.toBeUndefined();
             expect(enter.result()).toBeUndefined();
             expect(session.stage()?.id).toBe(
@@ -128,10 +132,13 @@ for (const {
                     const reconnect = firstValueFrom(
                         enter.submit(runtime.fixture.enterInput)
                     );
-                    http.expectOne(
-                        runtime.fixture.endpoint.base_url +
-                            runtime.fixture.operations.enter
-                    ).flush(result);
+                    flushResponse(
+                        http.expectOne(
+                            runtime.fixture.endpoint.base_url +
+                                runtime.fixture.operations.enter
+                        ),
+                        result
+                    );
                     await reconnect;
                 }
                 expect(session.stage()?.id).toBe(stage.id);
@@ -145,12 +152,15 @@ for (const {
                                   confirmation: 'new',
                               })
                           );
-                http.expectOne(
-                    runtime.fixture.endpoint.base_url +
-                        (stage.id === 'review'
-                            ? runtime.fixture.operations.agree
-                            : runtime.fixture.operations.rotate)
-                ).flush(runtime.fixture.commandResult);
+                flushResponse(
+                    http.expectOne(
+                        runtime.fixture.endpoint.base_url +
+                            (stage.id === 'review'
+                                ? runtime.fixture.operations.agree
+                                : runtime.fixture.operations.rotate)
+                    ),
+                    runtime.fixture.commandResult
+                );
                 await pending;
                 if (stage.completion.effect === 'clear-and-reconnect') {
                     expect(session.connected()).toBe(false);
@@ -173,10 +183,13 @@ for (const {
                     runtime.fixture.domain === 'observatory'
                         ? { error: false, message: 'OK', payload }
                         : payload;
-                http.expectOne(
-                    runtime.fixture.endpoint.base_url +
-                        runtime.fixture.operations.enter
-                ).flush(wire);
+                flushResponse(
+                    http.expectOne(
+                        runtime.fixture.endpoint.base_url +
+                            runtime.fixture.operations.enter
+                    ),
+                    wire
+                );
                 await expect(pending).rejects.toThrow();
                 expect(session.connected()).toBe(false);
                 expect(enter.state()).toBe('error');
@@ -190,10 +203,13 @@ for (const {
             const login = firstValueFrom(
                 enter.submit(runtime.fixture.enterInput)
             );
-            http.expectOne(
-                runtime.fixture.endpoint.base_url +
-                    runtime.fixture.operations.enter
-            ).flush(runtime.fixture.wireResponse);
+            flushResponse(
+                http.expectOne(
+                    runtime.fixture.endpoint.base_url +
+                        runtime.fixture.operations.enter
+                ),
+                runtime.fixture.wireResponse
+            );
             await login;
             const review = runtime.SESSION_CONFIGURATION.stages.find(
                 (stage) => stage.id === 'review'
@@ -227,10 +243,14 @@ for (const {
                               [runtime.fixture.names.message]: 'Invalid',
                               errors: { next_secret: ['Too weak'] },
                           };
-                http.expectOne(
-                    runtime.fixture.endpoint.base_url +
-                        runtime.fixture.operations.rotate
-                ).flush(body, { status, statusText: 'Rejected' });
+                flushResponse(
+                    http.expectOne(
+                        runtime.fixture.endpoint.base_url +
+                            runtime.fixture.operations.rotate
+                    ),
+                    body,
+                    { status, statusText: 'Rejected' }
+                );
                 await expect(pending).rejects.toThrow();
                 expect(session.connected()).toBe(true);
                 expect(session.stage()?.id).toBe('renew');
@@ -252,10 +272,13 @@ for (const {
                 enter.submit(runtime.fixture.enterInput)
             );
             session.clear();
-            http.expectOne(
-                runtime.fixture.endpoint.base_url +
-                    runtime.fixture.operations.enter
-            ).flush(runtime.fixture.wireResponse);
+            flushResponse(
+                http.expectOne(
+                    runtime.fixture.endpoint.base_url +
+                        runtime.fixture.operations.enter
+                ),
+                runtime.fixture.wireResponse
+            );
             await expect(pending).rejects.toThrow();
             expect(session.connected()).toBe(false);
             expect(enter.result()).toBeUndefined();

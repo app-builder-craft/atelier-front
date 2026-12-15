@@ -1,3 +1,4 @@
+import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
 import { pascalCase } from './shared.mjs';
 
@@ -460,7 +461,6 @@ ${constraints(field)}
     const extra = model.additional_properties
         ? `        const extras: Record<string, ${typeOf(model.additional_properties)}> = Object.create(null);
         const extraKeys = keys.filter((key) => !known.has(key));
-        if (extraKeys.length > 128) invalid();
         for (const key of extraKeys) Object.defineProperty(extras, key, { value: ${decodeType(model.additional_properties, 'readOwn(record, key)')}, enumerable: true });`
         : `        if (keys.some((key) => !known.has(key))) invalid();`;
     const fieldImports = model.fields
@@ -620,13 +620,13 @@ ${presentation.status_pointer === undefined ? '' : `                if (at(body,
     );
     const runtime = `import type { ActionRequestDiagnostic${usesJson(models) ? ', JsonValue' : ''} } from './models';
 
-export interface Budget { nodes: number; depth: number; }
-export const newBudget = (): Budget => ({ nodes: 32768, depth: 0 });
+export interface Budget { depth: number; }
+export const newBudget = (): Budget => ({ depth: 0 });
 function invalid(): never { throw new ActionRequestFailure(diagnostic('invalid-response', 0)); }
-function take(budget: Budget): void { if (--budget.nodes < 0) invalid(); }
+function take(budget: Budget): void { if (budget.depth > ${RESPONSE_DEPTH_LIMIT}) invalid(); }
 function container<T>(budget: Budget, decode: () => T): T {
     take(budget);
-    if (++budget.depth > 32) invalid();
+    if (++budget.depth > ${RESPONSE_DEPTH_LIMIT}) invalid();
     try { return decode(); } finally { --budget.depth; }
 }
 function freezeRecord<T extends object>(value: T): Readonly<T> { Object.setPrototypeOf(value, null); return Object.freeze(value); }
@@ -636,7 +636,7 @@ function asRecord(value: unknown): Readonly<Record<string, unknown>> {
 }
 function ownKeys(record: Readonly<Record<string, unknown>>): string[] {
     const keys = Reflect.ownKeys(record);
-    if (keys.length > 160 || keys.some((key) => typeof key !== 'string' || key.length > 256 || !Object.getOwnPropertyDescriptor(record, key)?.enumerable)) invalid();
+    if (keys.some((key) => typeof key !== 'string' || !Object.getOwnPropertyDescriptor(record, key)?.enumerable)) invalid();
     return Object.keys(record);
 }
 function readOwn(record: object, key: string): unknown {

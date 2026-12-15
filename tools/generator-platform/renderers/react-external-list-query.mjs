@@ -87,14 +87,11 @@ export class ${base}Source {
     // le résolveur lève (SESSION_ENDPOINT) : échec de statut 0, sans requête.
     async readAll(${hasInput ? `input: ${inputName}, ` : ''}signal?: AbortSignal): Promise<${outputName}> {
         const baseUrl = ${binding.token}(this.socle.session.endpoints);
-        const response = await this.socle.transport.request(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(REACT_JSON_ACCEPT)} }, skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
+        const {response,payload} = await this.socle.transport.requestJson(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(REACT_JSON_ACCEPT)} }, skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
         if (!response.ok) throw new ${base}ResponseError(response.status);
         // Comme HttpClient : un corps vide vaut \`null\` (le décodeur le
         // refuse) ; un corps qui n'est pas du JSON est un échec de statut.
-        const body = await response.text();
-        let payload: unknown = null;
-        try { if (body) payload = JSON.parse(body) as unknown; }
-        catch { throw new ${base}ResponseError(response.status); }
+        if(payload===undefined) throw new ${base}ResponseError(response.status);
         return decode${base}Response(payload);
     }
 }

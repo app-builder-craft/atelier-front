@@ -478,6 +478,7 @@ function socleCoque(profile, session, revocation) {
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
 ${relay ? `import { RELAY_ENDPOINTS } from './session/${RELAY_MODULE}';\n` : ''}import { applicationSessionInterceptor } from './session/session.interceptor';
+import {RESPONSE_LIMIT,responseLimit} from './session/response-limits';
 import { ApplicationSession } from './session/session.store';
 import { APPLICATION_SESSION } from './session/session.types';
 
@@ -485,8 +486,9 @@ export { applicationSessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
 export { SESSION_STORAGE_KEY } from './session/session.types';
 
-export function provideSocle(): (Provider | EnvironmentProviders)[] {
+export function provideSocle(options:{responseBytesLimit?:number}={}): (Provider | EnvironmentProviders)[] {
     return [
+        {provide:RESPONSE_LIMIT,useValue:responseLimit(options.responseBytesLimit)},
         provideHttpClient(withInterceptors([applicationSessionInterceptor])),
         { provide: APPLICATION_SESSION, useExisting: ApplicationSession },${relay ? '\n        RELAY_ENDPOINTS,' : ''}
     ];

@@ -1,3 +1,7 @@
+import {
+    angularLimitSource,
+    RESPONSE_DEPTH_LIMIT,
+} from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     angularSocleMessage,
@@ -117,7 +121,7 @@ export function own(value: unknown, key: string): unknown {
     return entry.value;
 }
 export function pointer(value: unknown, path: string): unknown {
-    if (path.length > 256 || (path && !path.startsWith('/')) || /~(?:[^01]|$)/.test(path)) throw new SessionFailure('SESSION_RESULT');
+    if ((path && !path.startsWith('/')) || /~(?:[^01]|$)/.test(path)) throw new SessionFailure('SESSION_RESULT');
     let current = value;
     if (!path) return current;
     for (const token of path.slice(1).split('/')) {
@@ -128,24 +132,21 @@ export function pointer(value: unknown, path: string): unknown {
     return current;
 }
 export function canonicalPath(value: unknown): string | null {
-    return typeof value === 'string' && value.length <= 512 &&
-        (value === '/' || /^\\/(?:[A-Za-z0-9_-]+\\/)*[A-Za-z0-9_-]+$/.test(value)) &&
-        value.split('/').length <= 33 ? value : null;
+    return typeof value === 'string' &&
+        (value === '/' || /^\\/(?:[A-Za-z0-9_-]+\\/)*[A-Za-z0-9_-]+$/.test(value)) ? value : null;
 }
 export function snapshot(value: unknown): unknown {
-    let nodes = 32768;
     const ancestors = new WeakSet<object>();
     function clone(current: unknown, depth: number): unknown {
-        if (--nodes < 0 || depth > 32) throw new SessionFailure('SESSION_RESULT');
+        if (depth > ${RESPONSE_DEPTH_LIMIT}) throw new SessionFailure('SESSION_RESULT');
         if (current === null || typeof current === 'boolean' || (typeof current === 'number' && Number.isFinite(current))) return current;
-        if (typeof current === 'string' && current.length <= 8192) return current;
+        if (typeof current === 'string') return current;
         if (!current || typeof current !== 'object' || ancestors.has(current)) throw new SessionFailure('SESSION_RESULT');
         const array = Array.isArray(current);
         if (array && Object.getPrototypeOf(current) !== Array.prototype) throw new SessionFailure('SESSION_RESULT');
         if (!array && ![Object.prototype, null].includes(Object.getPrototypeOf(current))) throw new SessionFailure('SESSION_RESULT');
         const keys = Reflect.ownKeys(current);
-        if ((array && current.length > 2048) || (!array && keys.length > 160) ||
-            keys.some((key) => typeof key !== 'string' || key.length > 256)) throw new SessionFailure('SESSION_RESULT');
+        if (keys.some((key) => typeof key !== 'string')) throw new SessionFailure('SESSION_RESULT');
         ancestors.add(current);
         try {
             if (Array.isArray(current)) {
@@ -167,7 +168,7 @@ export function snapshot(value: unknown): unknown {
     return clone(value, 0);
 }
 export function stringList(value: unknown): readonly string[] {
-    if (!Array.isArray(value) || value.length > 2048 || value.some((entry: unknown) => typeof entry !== 'string' || entry.length > 512))
+    if (!Array.isArray(value) || value.some((entry: unknown) => typeof entry !== 'string'))
         throw new SessionFailure('SESSION_RESULT');
     return Object.freeze(value.map((entry: unknown) => {
         if (typeof entry !== 'string') throw new SessionFailure('SESSION_RESULT');
@@ -181,15 +182,13 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
     const available: ReadonlySet<string> = new Set<string>(config.routes.filter((route) => route.access.mode !== 'public' &&
         !config.stages.some((stage) => stage.page_id === route.page_id) && routePermitted(route, permissions)).map((route) => route.path));
     const allowed: ReadonlySet<string> = new Set<string>(paths.filter((path) => canonicalPath(path) && available.has(path)));
-    let remaining = 512;
     function visit(items: unknown, depth: number, prefix: string): readonly SessionMenuItem[] {
         if (items === undefined || items === null) return Object.freeze([]);
-        if (!Array.isArray(items) || items.length > 128 || depth > 32) throw new SessionFailure('SESSION_RESULT');
+        if (!Array.isArray(items) || depth > ${RESPONSE_DEPTH_LIMIT}) throw new SessionFailure('SESSION_RESULT');
         const menu: SessionMenuItem[] = [];
         for (const [index, item] of items.entries()) {
-            if (--remaining < 0) throw new SessionFailure('SESSION_RESULT');
             const label = pointer(item, config.menu.label_pointer);
-            if (typeof label !== 'string' || !label.trim() || label.length > 160) throw new SessionFailure('SESSION_RESULT');
+            if (typeof label !== 'string' || !label.trim()) throw new SessionFailure('SESSION_RESULT');
             const id = prefix + '-' + index;
             const children: readonly SessionMenuItem[] = config.menu.children_pointer === undefined ? Object.freeze([]) : visit(pointer(item, config.menu.children_pointer), depth + 1, id);
             const candidate = canonicalPath(pointer(item, config.menu.path_pointer));
@@ -375,6 +374,7 @@ function sessionHttp() {
     return `import { inject } from '@angular/core';
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { Router } from '@angular/router';
+import {RESPONSE_LIMIT, limitedRequest} from './response-limits';
 import { SKIP_AUTH } from './auth-context.token';
 import { catchError, map, throwError } from 'rxjs';
 import { ApplicationSession } from './session.store';
@@ -383,16 +383,17 @@ import { SessionFailure } from './session.projection';
 export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) => {
     const session = inject(ApplicationSession);
     const router = inject(Router);
-    if (request.context.get(SKIP_AUTH)) return next(request.clone({ cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false }));
+    const limit=inject(RESPONSE_LIMIT);
+    if (request.context.get(SKIP_AUTH)) return limitedRequest(request.clone({ cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false }),next,limit);
     const protectedRequest = session.authorize(request);
-    if (!protectedRequest) return next(request);
+    if (!protectedRequest) return limitedRequest(request,next,limit);
     // Une réponse est jugée contre la session qui a envoyé la requête, par son
     // IDENTITÉ (son jeton), jamais par l'époque, qui change aussi quand une
     // étape de la MÊME session est acquittée : un 401 arrivé après
     // l'acquittement efface la session ; celui d'une session précédente
     // (reconnexion) n'efface pas la nouvelle.
     const identity = session.identity();
-    return next(protectedRequest).pipe(
+    return limitedRequest(protectedRequest,next,limit).pipe(
         map((event) => {
             if (session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
             return event;
@@ -726,6 +727,7 @@ export async function renderAngularApplicationSession({
         ),
         'src/app/session/session.store.ts': sessionStore(config, appName),
         'src/app/session/session.interceptor.ts': sessionHttp(),
+        'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
         'src/app/session/session-menu.ts': navigationComponent(),
         'src/app/session/service-endpoints.ts':

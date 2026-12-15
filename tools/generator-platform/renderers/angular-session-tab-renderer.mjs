@@ -7,7 +7,7 @@ export function renderTabSessionProjection() {
     return `// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
-    if (typeof value !== 'string' || !value || value.length > 8192 || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
+    if (typeof value !== 'string' || !value || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
     return value;
 }
 // Session gardée dans l'onglet (cadrage § 22) : la PROJECTION exacte de la

@@ -8,6 +8,7 @@
 // unique, ajoute au socle de chacune le module de la fixture et les specs de
 // pile (`stack-tests/react/`), et lance la cible `test` NATIVE du socle (liste
 // unique des contrôles, C-B2).
+import { wideCommandFixture } from './wide-command-fixture.mjs';
 import {
     cp,
     mkdir,
@@ -290,6 +291,10 @@ export async function prepareReactStackView({
                     product.pages
                 )
             );
+            await writeFile(
+                join(stack, 'wide-command.ts'),
+                wideCommandFixture()
+            );
             for (const [name, content] of Object.entries(specs))
                 await writeFile(join(stack, name), content);
             apps.push(product.appName);
@@ -315,6 +320,7 @@ export async function readStackSpecs(directory, names) {
 // Specs du banc React, lancées par la cible `test` native du socle de chaque
 // appli de la vue.
 export const REACT_STACK_SPECS = Object.freeze([
+    'action-request-command.spec.ts',
     'application-session-tab.spec.ts',
     'entity-files.spec.ts',
     'page-composition-session.spec.ts',

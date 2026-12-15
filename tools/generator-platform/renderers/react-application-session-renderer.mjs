@@ -1,4 +1,8 @@
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
+import {
+    responseLimitSource,
+    responseStreamSource,
+} from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { wireReactRevocation } from './session-revocation-renderer.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6, v3 V3.7 et V3.9 ligne 12 ;
@@ -294,6 +298,8 @@ function sessionTransport() {
     return `import { SessionFailure } from './session.projection';
 import type { ApplicationSession } from './session.store';
 
+${responseLimitSource()}
+${responseStreamSource()}
 export type SocleFetch = (input: string, init: RequestInit) => Promise<Response>;
 export interface SocleRequestInit extends Omit<RequestInit, 'headers' | 'cache' | 'redirect' | 'credentials'> {
     readonly headers?: Readonly<Record<string, string>>;
@@ -303,9 +309,26 @@ export interface SocleRequestInit extends Omit<RequestInit, 'headers' | 'cache' 
 export class SessionTransport {
     private readonly session: ApplicationSession;
     private readonly fetcher: SocleFetch;
-    constructor(session: ApplicationSession, fetcher: SocleFetch = (input, init) => fetch(input, init)) {
+    private readonly limit:number;
+    constructor(session: ApplicationSession, fetcher: SocleFetch = (input, init) => fetch(input, init),limit?:number) {
+        this.limit=responseLimit(limit);
         this.session = session;
         this.fetcher = fetcher;
+    }
+    async requestJson(url: string, init: SocleRequestInit = {}): Promise<{response: Response; payload: unknown}> {
+        const controller = new AbortController();
+        const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+        const response = await this.request(url, { ...init, signal });
+        const identity = this.session.identity();
+        let payload: unknown;
+        try {
+            payload = await readResponseJson(response, this.limit, controller);
+        } catch (error) {
+            if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
+            if (!(error instanceof SyntaxError)) throw error;
+        }
+        if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
+        return { response, payload };
     }
     async request(url: string, init: SocleRequestInit = {}): Promise<Response> {
         const { skipAuth = false, headers = {}, ...rest } = init;
@@ -342,13 +365,14 @@ export interface Socle {
 }
 export interface SocleOptions extends ApplicationSessionOptions {
     readonly fetch?: SocleFetch;
+    readonly responseBytesLimit?:number;
 }
 // Le socle d'un document : sa session (reprise de l'onglet, synchrone), son
 // transport et sa connectivité. Créé UNE fois, au module de la coque.
 export function createSocle(options: SocleOptions): Socle {
     const session = new ApplicationSession(options);
     const view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
-    return Object.freeze({ session, transport: new SessionTransport(session, options.fetch), connectivity: new ApplicationConnectivity(view) });
+    return Object.freeze({ session, transport: new SessionTransport(session, options.fetch,options.responseBytesLimit), connectivity: new ApplicationConnectivity(view) });
 }
 const SocleContext = createContext<Socle | null>(null);
 export function SocleProvider({ socle, children }: { readonly socle: Socle; readonly children: ReactNode }) {

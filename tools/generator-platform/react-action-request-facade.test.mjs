@@ -372,7 +372,7 @@ test('React C-10 : cible extérieure React, mêmes fichiers et rôles que l’An
         );
         assert.match(
             source,
-            /this\.socle\.transport\.request\(/,
+            /this\.socle\.transport\.requestJson\(/,
             `${domain} ${id} : requête par le transport du socle`
         );
     }

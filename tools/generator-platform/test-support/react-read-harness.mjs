@@ -4,6 +4,7 @@
 // module de session et React remplacés par des bouchons ; un socle factice
 // pilote la session (époque, connexion) et retient chaque requête du
 // transport, dont le test décide la réponse.
+import { requestJson } from './fake-json-transport.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -121,6 +122,7 @@ export function fakeSocle({ connected = true, endpoints = undefined } = {}) {
     };
     const calls = [];
     const transport = {
+        requestJson,
         request(url, init) {
             return new Promise((resolve, reject) => {
                 const call = { url, init, resolve, reject, aborted: false };

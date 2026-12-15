@@ -1,3 +1,4 @@
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import {
     HttpClient,
     provideHttpClient,
@@ -202,7 +203,8 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 runtime.fixture.endpoint.base_url +
                 runtime.fixture.operations.catalogue;
             const forbidden = firstValueFrom(client.get(url));
-            http.expectOne(url).flush(
+            flushResponse(
+                http.expectOne(url),
                 {},
                 { status: 403, statusText: 'Forbidden' }
             );
@@ -219,10 +221,14 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 expect(request.request.cache).toBe('no-store');
             }
             const epoch = session.epoch();
-            requests[1].flush({}, { status: 401, statusText: 'Unauthorized' });
+            flushResponse(
+                requests[1],
+                {},
+                { status: 401, statusText: 'Unauthorized' }
+            );
             await expect(fresh).rejects.toThrow();
             expect(session.epoch()).toBe(epoch + 1);
-            requests[0].flush({ secret: 'SENTINEL_PRIVATE_RESPONSE' });
+            flushResponse(requests[0], { secret: 'SENTINEL_PRIVATE_RESPONSE' });
             await expect(old).rejects.toThrow(
                 'La session ne peut pas être utilisée.'
             );
@@ -232,7 +238,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             );
             const request = http.expectOne('https://other.example/api/items');
             expect(request.request.headers.has('Authorization')).toBe(false);
-            request.flush([]);
+            flushResponse(request, []);
             await external;
         });
         it('parcours DOM consommé : formulaires, reconnexion, tableau de bord puis vraie composition catalogue', async () => {
@@ -277,10 +283,13 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 component.detectChanges();
                 send(runtime.fixture.enterInput);
                 expect(session.connected()).toBe(false);
-                http.expectOne(
-                    runtime.fixture.endpoint.base_url +
-                        runtime.fixture.operations.enter
-                ).flush(wire);
+                flushResponse(
+                    http.expectOne(
+                        runtime.fixture.endpoint.base_url +
+                            runtime.fixture.operations.enter
+                    ),
+                    wire
+                );
                 await component.whenStable();
                 component.detectChanges();
             };
@@ -314,7 +323,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                             ? runtime.fixture.operations.agree
                             : runtime.fixture.operations.rotate)
                 );
-                request.flush(runtime.fixture.commandResult);
+                flushResponse(request, runtime.fixture.commandResult);
                 await component.whenStable();
                 component.detectChanges();
                 if (stage.id === 'renew')
@@ -357,7 +366,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 },
             ];
             const read = runtime.fixture.catalogueRead;
-            request.flush({
+            flushResponse(request, {
                 [runtime.fixture.names.error]: false,
                 [runtime.fixture.names.message]: 'OK',
                 data: read.page

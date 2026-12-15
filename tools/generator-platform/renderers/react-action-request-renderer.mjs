@@ -33,14 +33,6 @@ function fail(message) {
 
 const property = (name) => JSON.stringify(name);
 
-// Corps d'une réponse : vide → `null` ; JSON → sa valeur ; illisible →
-// `undefined` (jamais un succès ; un décodeur d'erreur déclaré le refuse).
-const READ_BODY = `async function readBody(response: Response): Promise<unknown> {
-    const text = await response.text();
-    if (!text) return null;
-    try { return JSON.parse(text) as unknown; } catch { return undefined; }
-}`;
-
 // Source React d'une commande, des deux formes (ancienne : corps des textes
 // requis, adresse littérale ; étendue : adresse, requête et corps construits
 // par les fonctions PURES de `<id>.request.ts`). Même ordre que la source
@@ -107,7 +99,7 @@ ${extended ? `import { ${builders.join(', ')} } from './${action.id}.request';\n
 // Politique de requête du modèle : une opération publique part sans jeton.
 const SKIP_AUTH = ${action.request_policy.authentication.mode === 'omit'};
 
-${READ_BODY}
+
 
 export class ${base}Source {
     constructor(private readonly socle: Socle) {}
@@ -123,13 +115,12 @@ export class ${base}Source {
         let response: Response;
         let payload: unknown;
         try {
-            response = await this.socle.transport.request(url, {
+            ({response,payload} = await this.socle.transport.requestJson(url, {
                 method: ${JSON.stringify(action.transport.method)},
                 headers: ${headers},
 ${hasBody ? `                body: ${bodyExpression},\n` : ''}                signal,
                 skipAuth: SKIP_AUTH,
-            });
-            payload = await readBody(response);
+            }));
         } catch (error) {
             throw new ActionRequestFailure(error instanceof SessionFailure ? diagnostic('invalid-response', 0) : decode${base}Failure(0, null));
         }

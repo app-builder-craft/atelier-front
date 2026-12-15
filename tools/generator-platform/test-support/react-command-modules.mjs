@@ -5,6 +5,7 @@
 // de session factice et React réduit aux hooks de la façade ; le socle factice
 // enregistre \`url\` et \`init\` de chaque appel et rend des \`Response\`
 // natives.
+import { requestJson } from './fake-json-transport.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -118,6 +119,7 @@ export function fakeSocle(respond, { endpoints } = {}) {
             connected: () => true,
         },
         transport: {
+            requestJson,
             async request(url, init) {
                 calls.push({ url, init });
                 return respond({ url, init, index: calls.length });

@@ -7,19 +7,13 @@ import { basename, dirname, relative } from 'node:path';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
 import { validateBackendContract } from './backend-contract.mjs';
-import { CONTRACT_GRAPH_LIMITS } from './backend-contract-reader.mjs';
 import { observationInputPrimitives as io } from './runtime-observation-evidence.mjs';
 
-// Budgets du graphe de résultat : profondeur, nœuds, chaînes et largeur
-// viennent de la lecture bornée des contrats (source unique, CI #389).
+// La lecture du graphe de résultat utilise la profondeur du lecteur de contrat.
 export const ACTION_RESULT_GRAPH_LIMITS = Object.freeze({
     get depth() {
         return inputBudget().depth;
     },
-    runtimeNodes: 32768,
-    runtimeArray: 2048,
-    runtimeMap: 128,
-    runtimeString: 8192,
 });
 export {
     CONTRACT_GRAPH_LIMITS,

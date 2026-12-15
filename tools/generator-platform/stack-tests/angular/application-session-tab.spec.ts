@@ -2,6 +2,7 @@
 // v3 V3.7, v4 V4.7), magasin Angular RÉEL sous jsdom. Une remise à zéro du
 // banc de test, puis un nouvel injecteur, joue un rechargement de la page : le
 // service de session renaît et relit le stockage de session de l'onglet.
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import {
     HttpClient,
     HttpErrorResponse,
@@ -182,7 +183,8 @@ for (const { runtime, sessionToken } of runtimes) {
                 runtime.fixture.endpoint.base_url +
                 runtime.fixture.operations.catalogue;
             const pending = firstValueFrom(client.get(url));
-            http.expectOne(url).flush(
+            flushResponse(
+                http.expectOne(url),
                 {},
                 { status: 401, statusText: 'Unauthorized' }
             );
@@ -326,7 +328,7 @@ for (const { runtime, sessionToken } of runtimes) {
             const { http, acknowledge, send, pending } = identityCase();
             const delivered = send();
             acknowledge();
-            pending().flush({ ok: true });
+            flushResponse(pending(), { ok: true });
             await expect(delivered).resolves.toEqual({ ok: true });
             http.verify();
         });
@@ -347,7 +349,11 @@ for (const { runtime, sessionToken } of runtimes) {
                 identityCase();
             const expired = send();
             acknowledge();
-            pending().flush({}, { status: 401, statusText: 'Unauthorized' });
+            flushResponse(
+                pending(),
+                {},
+                { status: 401, statusText: 'Unauthorized' }
+            );
             await expect(expired).rejects.toBeInstanceOf(HttpErrorResponse);
             expect(session.connected()).toBe(false);
             expect(window.sessionStorage.getItem(key)).toBeNull();
@@ -359,7 +365,11 @@ for (const { runtime, sessionToken } of runtimes) {
                 identityCase();
             const late = send();
             reopen('jeton-deux');
-            pending().flush({}, { status: 401, statusText: 'Unauthorized' });
+            flushResponse(
+                pending(),
+                {},
+                { status: 401, statusText: 'Unauthorized' }
+            );
             await expect(late).rejects.toThrow(
                 'La session ne peut pas être utilisée.'
             );
@@ -373,7 +383,7 @@ for (const { runtime, sessionToken } of runtimes) {
             const { http, reopen, stored, send, pending } = identityCase();
             const old = send();
             reopen('jeton-deux');
-            pending().flush({ ok: true });
+            flushResponse(pending(), { ok: true });
             await expect(old).rejects.toThrow(
                 'La session ne peut pas être utilisée.'
             );
