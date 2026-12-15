@@ -398,3 +398,59 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 - Un catalogue d'exemples de mise en page approuvés, qui guident la composition
   d'une interface sans valoir preuve ni autorité métier :
   [examples/presentation/](../../examples/presentation/README.md).
+
+Voir la [décision sur la taille des contrats](../adr/0116-aucune-limite-de-taille.md).
+
+## Protections en vigueur
+
+Les réglages portent sur les ressources utilisées. Le nombre de champs, d’opérations, de modèles ou d’éléments d’une collection ne constitue pas un motif de refus à lui seul. Le lot 10 est intégré. Les contraintes métier déclarées dans le contrat restent applicables.
+
+| Repère | Unité, valeur par défaut et réglage |
+| --- | --- |
+| G1 | 67108864 octets par entrée. Régler `--max-input-bytes` ou `ATELIER_MAX_INPUT_BYTES`. Le dépassement produit `INPUT_TOO_LARGE`. |
+| G2 | 500 niveaux de profondeur. Régler `--max-input-depth`. Le dépassement produit `INPUT_TOO_DEEP`. |
+| G3 | 500 pas de résolution par défaut, alignés sur `--max-input-depth`. Un cycle garde son diagnostic propre. |
+| G4 | 0 alias YAML. Développer les références dans le document avant de le soumettre. |
+| G5 | 67108864 octets de réponse effectivement lus, même sans longueur annoncée. Régler `responseBytesLimit` sur la fabrique de transport. Profondeur de réponse de 500 niveaux. |
+| G6 | 2621440 unités UTF-16 pour la session sérialisée dans l’onglet. Une entrée trop grande est purgée avant décodage. La session active peut rester en mémoire seule. |
+| G7 | Le lanceur borne une commande à 10 minutes par défaut et 15 minutes au maximum, avec 64 Mio de sortie. Sous Docker, il borne aussi les processus à 128 et l’espace temporaire à 128 Mio. |
+
+Un jeton reste soumis aux règles de forme. La taille de la session sérialisée détermine si elle peut être conservée dans l’onglet. Une commande peut transmettre plus de 32 champs déclarés. Une clé étrangère est refusée.
+
+Un motif de plus de 512 caractères est accepté si sa syntaxe est valide. Le temps de recherche peut rester excessif (ReDoS). Ni la longueur ni la validité syntaxique ne bornent ce temps. Examiner les motifs du contrat avant usage.
+
+Les contrôles `Public contracts plan (angular-pwa)` et `Public contracts plan (react-spa)` comparent séparément les opérations de GitHub et Stripe à leur verrou. Une amélioration doit retirer les refus correspondants du verrou dans le même changement. Une opération qui devient impossible ne peut pas être compensée par le succès d’une autre.
+## Retraits des seuils de quantité
+
+Les identifiants ci-dessous permettent de retrouver les essais de frontière. Un contrat peut imposer ses propres contraintes métier.
+
+| Repères | Ce qui est accepté | Ce qui reste vérifié |
+| --- | --- | --- |
+| T1, T12, T19 | Contrats, définitions et artefacts de page au-delà des anciennes tailles propres à chaque lecteur | Même budget d’entrée sur disque et en mémoire, empreinte et racine autorisée |
+| T2 à T5 | Observations avec de nombreux jetons ou nœuds, tableaux et objets larges, chaînes longues | Octets, profondeur, forme et provenance des observations |
+| T6, T18 | Sources nombreuses ou volumineuses à la lecture et à l’adoption | Intégrité de chaque source et budget de l’opération |
+| T7, T8 | Modèles nombreux dans le contrat ou atteints par résolution | Références connues et détection des cycles |
+| T9, T10 | Champs et énumérations de grande taille | Types, noms distincts et appartenance aux valeurs permises |
+| T11, T13 | Échecs typés, présentations et opérations en nombre variable | Correspondance entre statut, corps et présentation |
+| T14, T15 | Pages, routes, étapes et opérations protégées nombreuses | Transitions cohérentes et opérations déclarées dans le protocole de session |
+| T16 | Sources du socle générées dont la provenance est vérifiée | La zone libre conserve un plafond de 800 lignes par fichier source, y compris après renommage |
+| T17, T20 | Chemins, identifiants, noms de champ et pointeurs longs | Grammaire, unicité et absence de collision dans les chemins rendus |
+| T21 | Commandes comportant de nombreux champs déclarés et des clés longues | Refus avant envoi des clés étrangères et des symboles |
+
+## Diagnostic d’un refus
+
+Pour un dépassement, comparer la mesure à la valeur annoncée et ajuster uniquement le réglage concerné. Refaire la prévisualisation avec le nouveau budget et publier avec le nouvel identifiant de plan. Pour une source modifiée, relire le contrat et republier la source correcte. Augmenter le budget ne répare ni une empreinte divergente ni une référence cyclique.
+
+Pour OpenAPI, une paire composée d’un type et de `null` exprime la nullabilité. Une union de plusieurs types non nuls exige une capacité distincte. Le rapport sépare les refus du document brut, les retraits explicites de projection et les refus du client. Une variante enrichie mesure les seules opérations de cette variante.
+
+Une page avec session en version 1.1.0 référence l’expérience et l’empreinte de sa configuration. Le lecteur vérifie aussi le chemin et l’empreinte de la conception avant de lier les effets. Il peut encore lire une page 1.0.0 avec session embarquée. Les deux représentations ensemble sont ambiguës. Après un changement de protocole, utiliser `update-app` pour régénérer les références liées. Une configuration devenue incompatible invalide la session conservée dans l’onglet et demande une reconnexion.
+
+### Relever un budget et reprendre la publication
+
+Si `INPUT_TOO_LARGE` indique 70 000 000 octets pour une source approuvée, une limite de 80 Mio laisse de la place pour la compilation. Contrôler aussi le poids du résultat canonique, qui peut être supérieur à celui de la source. Pour une prévisualisation ponctuelle, reprendre les arguments de la commande d’origine et y joindre `--max-input-bytes 83886080`. Relire le plan, puis conserver le même budget à la publication. Avec plusieurs commandes dans le même environnement, `ATELIER_MAX_INPUT_BYTES` permet de partager le réglage. Une option explicite prend le dessus.
+
+La migration de l’espace d’un produit antérieur relève du lot 9. Faire relire le plan d’évolution de l’espace, de ses dépendances et de ses outils avant son application. Si cette migration manque dans la version installée, conserver l’espace existant. Ne pas réécrire le manifeste à la main. Une fois l’espace compatible, suivre la procédure `update-app` du § 3.9 pour rétablir les liens aux sources. Après une modification effective de la configuration, une seule reconnexion est attendue. Une reconnexion à chaque rechargement avec une configuration stable mérite un signalement.
+
+### Relire le verrou de capacités
+
+Pour chaque pile, rapprocher le nombre brut d’opérations, les retraits de projection nommés, puis les rendues et les refusées de chaque variante. Contrôler dans `tools/public-contracts/capacities.json` les identités retirées et les causes précises. Si un contrat épinglé change, relire aussi son origine, sa licence, son empreinte et ses transformations. Un arrêt du processus ou un dépassement du budget invalide la mesure. Ne pas ajouter cette panne aux refus admis.
