@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import ts from 'typescript';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
-import { sha256, stableStringify } from './core/generation-manifest.mjs';
+import { configurationDigest } from './core/page-session-reference.mjs';
 import { productNameForms } from './core/product-identity.mjs';
 import { assertOnlyPrefix } from './core/product-prefix-rename.mjs';
 import {
@@ -59,7 +59,7 @@ async function domainSession(t, domain) {
     return {
         fixture,
         config,
-        digest: sha256(stableStringify(config)),
+        digest: configurationDigest(config),
         session: projection.projectSession(
             projection.snapshot(fixture.sessionResult),
             config

@@ -13,3 +13,8 @@ export async function requestJson(url, init) {
     }
     return { response, payload };
 }
+
+// Le double capture aussi la déclaration réellement émise par la source.
+// La vérification de son identité appartient aux essais du transport rendu.
+export const operationModule =
+    'export const declareOperation = binding => Object.freeze({...binding});';

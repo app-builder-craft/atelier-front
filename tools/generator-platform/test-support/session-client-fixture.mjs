@@ -52,6 +52,17 @@ export const sessionCoverage = (contract, ids) =>
             security_scheme_id: operation.access.security_scheme_ids[0],
         }));
 
+// Déclarer dans la fixture les seules opérations protégées du groupe publié.
+export function declareEntityGroup({ contract, design }, domain, roles) {
+    const ids = new Set(roles.map((role) => domain + '-' + role));
+    const protectedIds = contract.operations
+        .filter((op) => ids.has(op.id) && op.access.mode !== 'public')
+        .map((op) => op.id);
+    design.experiences[0].session.protected_operations.push(
+        ...sessionCoverage(contract, protectedIds)
+    );
+}
+
 // Opération d'essai : copie d'une opération du contrat, sous un autre
 // identifiant et un autre chemin ; `change` la modifie.
 export function probeOperation(contract, from, id, change = () => undefined) {

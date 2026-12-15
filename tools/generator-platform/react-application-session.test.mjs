@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
-import { sha256, stableStringify } from './core/generation-manifest.mjs';
+import { configurationDigest } from './core/page-session-reference.mjs';
 import { productNameForms } from './core/product-identity.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { coqueSpecifiers } from './renderers/external-product-layout.mjs';
@@ -100,7 +100,7 @@ async function renderedSession(t, domain) {
         endpoint,
         files,
         config,
-        digest: sha256(stableStringify(config)),
+        digest: configurationDigest(config),
         projection,
         access,
         store,
