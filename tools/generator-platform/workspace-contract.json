@@ -1,5 +1,5 @@
 {
-  "lot": "lot 2, étape E, défaut D-1 : aucun import.meta dans l'interface",
+  "lot": "PR 73 : surcharges de sécurité dérivées du verrou",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -13,7 +13,7 @@
       "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
       "eslint.config.mjs": "de404373f9af7f972e5e47e38d6ce2a6fa88aeae7e168226ff781d49e8a6cb69",
       "nx.json": "bfa2fc75d18fc359b30e4c9d469a3795dfff43cb5fa6b4f4f3522d9b6329fbc6",
-      "package.json": "8a548e4f3906d05cbdf215341837d7c44d9cce444483f045e5a30c1556a57fde",
+      "package.json": "ad3bcbc5049fb99e501bc1a4ceab2f9ffbcff1788bf834cb8e145aac9bae22bf",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     },
     "react-spa": {
@@ -27,7 +27,7 @@
       "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
       "eslint.config.mjs": "de404373f9af7f972e5e47e38d6ce2a6fa88aeae7e168226ff781d49e8a6cb69",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
-      "package.json": "ab8aeb7953ecd87d678f332551d70a5f5e20df805437e413b0b821415f97caec",
+      "package.json": "1aa630eedf00bf0a154b1e32c49da1f44cfe7af28d7ce5540ab8db4f635437fc",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     },
     "angular-pwa+react-spa": {
@@ -42,7 +42,7 @@
       "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
       "eslint.config.mjs": "de404373f9af7f972e5e47e38d6ce2a6fa88aeae7e168226ff781d49e8a6cb69",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
-      "package.json": "81ebc031205aac678402f19c42d79bbc64d9e2b4ae7782b8e474b61261714515",
+      "package.json": "eb25fc7052ba8ed1abb9f21ed12c97c075b4597c1460b4e649ecd5f73901510e",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     }
   },
@@ -82,13 +82,7 @@
       "overrides": {
         "brace-expansion": "^5.0.12",
         "fast-uri": "^4.1.5",
-        "nanoid": "^3.3.19",
-        "smol-toml": "^1.8.1",
         "undici": "^8.12.2",
-        "browserslist": "^4.28.8",
-        "qs": "^6.16.0",
-        "source-map-js": "^1.2.2",
-        "follow-redirects": "^1.16.2",
         "vite": "^8.3.5",
         "eslint": "$eslint"
       }
@@ -129,13 +123,7 @@
       "overrides": {
         "brace-expansion": "^5.0.12",
         "fast-uri": "^4.1.5",
-        "nanoid": "^3.3.19",
-        "smol-toml": "^1.8.1",
         "undici": "^8.12.2",
-        "browserslist": "^4.28.8",
-        "qs": "^6.16.0",
-        "source-map-js": "^1.2.2",
-        "follow-redirects": "^1.16.2",
         "vite": "$vite",
         "eslint": "$eslint"
       }
@@ -188,13 +176,7 @@
       "overrides": {
         "brace-expansion": "^5.0.12",
         "fast-uri": "^4.1.5",
-        "nanoid": "^3.3.19",
-        "smol-toml": "^1.8.1",
         "undici": "^8.12.2",
-        "browserslist": "^4.28.8",
-        "qs": "^6.16.0",
-        "source-map-js": "^1.2.2",
-        "follow-redirects": "^1.16.2",
         "vite": "$vite",
         "eslint": "$eslint"
       }
