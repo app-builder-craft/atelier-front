@@ -1,3 +1,4 @@
+import { assertRetainedOperations } from './published-session.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 // Lot 2, commit 6c (cadrage § 20 ; conception v2 R2.1, v3 V3.5 c et g, V3.6
 // point 4, v5 C-B3) : plan d'`update-app`, la mise à jour d'une appli sous
@@ -259,6 +260,11 @@ async function planApp(workspace, name, rendered) {
             seeds[path] = content;
         }
     const renderedManifest = JSON.parse(renderedManifestText);
+    await assertRetainedOperations(
+        { manifest: renderedManifest, productRoot },
+        current,
+        writers
+    );
     const fields = Object.fromEntries(
         Object.entries(renderedManifest).filter(
             ([key]) => !INVENTORY_FIELDS.has(key)

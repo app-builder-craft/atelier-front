@@ -24,14 +24,9 @@ import {
     readAppManifest,
 } from './application-workspace-root.mjs';
 import { pageContractPath } from './application-ownership.mjs';
-import { operationDeclaration } from '../renderers/session-operation-access.mjs';
-import { sessionRenderConfiguration } from './application-design-session.mjs';
-import { parseInputJson } from './input-limits.mjs';
-import { bindSessionProtocols } from './session-protocol.mjs';
-import {
-    assertApplicationSources,
-    UPDATE_HINT,
-} from './application-sources.mjs';
+import { assertPublishedOperation } from './published-session.mjs';
+export { assertPublishedOperation };
+import { UPDATE_HINT } from './application-sources.mjs';
 import { escapeRegExp } from './atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import {
@@ -207,48 +202,6 @@ export async function assertDeclaredContract(app, contract) {
                     `APP_PAGES_CONTRACT_STALE ${app.manifest.app_name} contract ${contract.id} : backend contract differs from the contract declared by the application pages${UPDATE_HINT}`
                 );
     }
-}
-
-// Une publication autonome ne dispose pas de la session du générateur.
-// Recomposer uniquement depuis les octets liés au manifeste de cette appli.
-export async function assertPublishedOperation(app, contract, operation) {
-    const declaration = operationDeclaration(contract, operation);
-    if (!declaration) return;
-    const { manifest, productRoot } = app;
-    const sources = assertApplicationSources(manifest);
-    const read = async (path, genre) => {
-        const sealed = sources.find(
-            (entry) => entry.path === path && entry.genre === genre
-        );
-        if (!sealed) externalFailure('SESSION_OPERATION_SOURCE');
-        const bytes = await readProductFile(productRoot, path);
-        if (bytes.length !== sealed.bytes || sha256(bytes) !== sealed.sha256)
-            externalFailure('SESSION_OPERATION_STALE');
-        return bytes;
-    };
-    const design = parseInputJson(
-        await read(manifest.design_ref.path, 'design'),
-        'design'
-    );
-    await bindSessionProtocols(design, (path) => read(path, 'protocol'));
-    const experiences = design.experiences.filter(
-        (e) => e.id === manifest.experience_id
-    );
-    if (experiences.length !== 1 || !experiences[0].session)
-        externalFailure('SESSION_OPERATION_EXPERIENCE');
-    const config = sessionRenderConfiguration(design, experiences[0]);
-    const matches = config.protected_operations.filter(
-        (entry) =>
-            entry.contract_id === declaration.contract_id &&
-            entry.operation_id === declaration.operation_id
-    );
-    if (
-        matches.length !== 1 ||
-        Object.entries(declaration).some(
-            ([key, value]) => matches[0][key] !== value
-        )
-    )
-        externalFailure('SESSION_OPERATION_UNDECLARED');
 }
 
 async function renderExternalActionRequest(options) {
