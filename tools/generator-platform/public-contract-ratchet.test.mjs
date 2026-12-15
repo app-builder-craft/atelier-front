@@ -1,0 +1,293 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkCell, checkRatchet } from '../public-contracts/plan.mjs';
+
+const allowed = new Set([
+    'compile:CLIENT_METHOD',
+    'compile:INPUT_TOO_LARGE',
+    'compile:AR_GRAPH_SCHEMA',
+]);
+function fixture(profile, variant) {
+    const github = variant.startsWith('github-');
+    const raw = Array.from({ length: github ? 1288 : 612 }, (_, i) => ({
+        id: 'op-' + i,
+    }));
+    const removed = raw
+        .slice(0, github ? 16 : 0)
+        .map((row) => ({ ...row, rule: 'projection' }));
+    const rows = raw.slice(removed.length).map((row, i) =>
+        i === 0
+            ? {
+                  ...row,
+                  status: 'refused',
+                  stage: 'compile',
+                  cause: 'CLIENT_METHOD',
+              }
+            : { ...row, status: 'rendered' }
+    );
+    return {
+        profile,
+        variant,
+        contract: github ? 'github' : 'stripe',
+        raw,
+        removed,
+        rows,
+    };
+}
+function matrix() {
+    return ['angular-pwa', 'react-spa'].flatMap((profile) =>
+        ['github-f', 'github-q', 'stripe-j'].map((variant) =>
+            checkCell(fixture(profile, variant), allowed)
+        )
+    );
+}
+const lock = (cells) =>
+    Object.fromEntries(
+        cells.map((cell) => [cell.profile + '/' + cell.variant, cell])
+    );
+
+test('le cliquet compare à la base même si la proposition a été relevée', () => {
+    const cells = matrix();
+    const original = lock(structuredClone(cells));
+    checkRatchet(cells, lock(cells), original);
+    for (const cell of cells) {
+        const changed = structuredClone(cells);
+        changed[cells.indexOf(cell)].refusals[0] = JSON.stringify([
+            'op-40',
+            'compile',
+            'CLIENT_METHOD',
+        ]);
+        assert.throws(
+            () => checkRatchet(changed, lock(changed), original),
+            /PUBLIC_REGRESSION/
+        );
+        const missing = cells.filter((value) => value !== cell);
+        assert.throws(
+            () => checkRatchet(missing, lock(missing), original),
+            /PUBLIC_MISSING_CELL/
+        );
+    }
+    cells[0].refusals = [];
+    assert.throws(
+        () => checkRatchet(cells, original, original),
+        /PUBLIC_STALE_LOCK/
+    );
+    checkRatchet(cells, lock(cells), original);
+});
+test('une opération absente, en double ou refusée pour taille invalide la cellule', () => {
+    const data = fixture('react-spa', 'stripe-j');
+    const run = () => checkCell(data, allowed);
+    const row = data.rows.pop();
+    assert.throws(run, /MISSING_OPERATION/);
+    data.rows.push(row, row);
+    assert.throws(run, /DUPLICATE/);
+    data.rows.pop();
+    for (const cause of ['AR_GRAPH_SCHEMA', 'INPUT_TOO_LARGE']) {
+        data.rows[0].cause = cause;
+        assert.throws(run, /SIZE_OR_AMBIGUOUS/);
+    }
+    data.rows[0].cause = 'UNKNOWN';
+    assert.throws(run, /UNKNOWN_CAUSE/);
+});
+
+import { publicImpact } from '../public-contracts/impact.mjs';
+test('les entrées de génération et les dépendances du plan restent couvertes', () => {
+    for (const name of [
+        'tools/public-contracts/lock.json',
+        'tools/create-app.mjs',
+        'tools/generator-platform/core/application-client.mjs',
+        'tools/public-contracts/plan.mjs',
+        'tools/library-ci-impact.mjs',
+        'bun.lock',
+        'package.json',
+        '.github/workflows/nightly-integration.yml',
+        '.github/workflows/ci.yml',
+    ])
+        assert.ok(publicImpact([name]), name);
+    assert.equal(publicImpact(['README.md']), false);
+});
+
+import {
+    measureOperations,
+    measurementOptions,
+} from '../public-contracts/measure.mjs';
+test('la mesure rejoint les chemins bruts, les opérations réécrites et les issues du client', () => {
+    const variant = {
+        paths: { '/items': { get: { operationId: 'listItems' } } },
+    };
+    const removed = 'GET /old';
+    const rule = 'opération retirée : chemin hors du motif canonique';
+    const op = { method: 'GET', path: '/items', id: 'list-items' };
+    const row = { operation_id: op.id, contract_id: 'a', status: 'rendered' };
+    const input = {
+        raw: { paths: { ...variant.paths, '/old': { get: {} } } },
+        projection: {
+            removed: [removed],
+            rules: [{ origins: [removed], diagnostic: rule }],
+        },
+        variant,
+        canonical: { contract: { id: 'a' }, operations: [op] },
+        report: { operations: [row, { ...row, contract_id: 'auxiliary' }] },
+    };
+    const measure = () => measureOperations(input);
+    assert.deepEqual(measure(), {
+        raw: [{ id: 'GET /items' }, { id: removed }],
+        removed: [{ id: removed, rule }],
+        rows: [{ id: 'GET /items', status: 'rendered' }],
+    });
+    input.report.operations.push(row);
+    assert.throws(measure, /CLIENT_OPERATION/);
+    input.report.operations.pop();
+    op.path = '/other';
+    assert.throws(measure, /CANONICAL_OPERATION/);
+    op.path = '/items';
+    input.projection.rules = [];
+    assert.throws(measure, /REMOVAL_PROOF/);
+});
+
+test('options des mesures rapides et nocturnes obligatoires et non répétées', () => {
+    const args = [
+        '--lock',
+        'file',
+        '--cache',
+        'dir',
+        '--profile',
+        'react-spa',
+        '--report',
+        'out',
+    ];
+    assert.equal(measurementOptions(args).profile, 'react-spa');
+    for (let i = 0; i < args.length; i += 2) {
+        assert.throws(
+            () => measurementOptions(args.toSpliced(i, 2)),
+            /PUBLIC_ARGUMENT/
+        );
+        assert.throws(
+            () => measurementOptions([...args, ...args.slice(i, i + 2)]),
+            /PUBLIC_ARGUMENT/
+        );
+    }
+});
+
+import { rawDiagnostic, measureNulls } from '../public-contracts/measure.mjs';
+test('les refus des bruts et les unions null sont constatés avant projection', () => {
+    const raw = { openapi: '3.0.0' };
+    assert.match(rawDiagnostic('stripe-3.0', raw), /keys must be exactly/);
+    assert.match(
+        rawDiagnostic('github-3.1', {
+            openapi: '3.1.0',
+            webhooks: { hook: {} },
+        }),
+        /webhooks/
+    );
+    assert.throws(
+        () => rawDiagnostic('github-3.1', raw),
+        /keys must be exactly/
+    );
+    assert.deepEqual(
+        measureNulls({
+            schemas: [
+                { type: ['string', 'null'] },
+                { type: ['null', 'string', 'number'] },
+                { type: 'null' },
+            ],
+        }),
+        { pairs: 1, unions: 1, pure: 1 }
+    );
+});
+
+import { explainRefusal, allowedCauses } from '../public-contracts/causes.mjs';
+test('les causes de capacité distinguent les formes du résultat et rejettent les erreurs de budget', () => {
+    const first = explainRefusal('CLIENT_READ_RESULT: foo has no success body');
+    const second = explainRefusal(
+        'CLIENT_READ_RESULT: foo response model must be an array'
+    );
+    assert.notDeepEqual(first, second);
+    for (const entry of [
+        first,
+        second,
+        explainRefusal('AR_GRAPH_RESULT (record)'),
+    ])
+        assert.ok(allowedCauses.has(entry.stage + ':' + entry.cause));
+    for (const reason of [
+        'AR_GRAPH_SCHEMA',
+        'AR_GRAPH_DEFINITION_UNSUPPORTED',
+        'AR_GRAPH_LIMIT',
+        'INPUT_TOO_DEEP',
+        'AR_GRAPH_BODY: INPUT_TOO_LARGE',
+        'AR_GRAPH_RESULT (unknown budget)',
+        'EMFILE',
+    ])
+        assert.throws(() => explainRefusal(reason), /PUBLIC_UNKNOWN_CAUSE/);
+});
+
+import { validateMatrix } from '../public-contracts/plan.mjs';
+import { baseCapacities } from '../public-contracts/base.mjs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+
+test('les six mesures sont requises à l’amorçage même en exécution sur une pile', () => {
+    const cells = matrix();
+    const complete = lock(cells);
+    validateMatrix(complete);
+    for (const missing of cells)
+        assert.throws(
+            () => validateMatrix(lock(cells.filter((c) => c !== missing))),
+            /LOCK_MATRIX/
+        );
+    const invalid = structuredClone(complete);
+    const cell = invalid['angular-pwa/github-q'];
+    cell.refusals.push(cell.refusals[0]);
+    assert.throws(() => validateMatrix(invalid), /LOCK_ROW/);
+});
+
+test('base du cliquet : amorçage sans les deux fichiers puis verrou obligatoire', async (t) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'public-base-'));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const git = (...args) =>
+        execFileSync('git', args, {
+            cwd,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        }).trim();
+    git('init', '-q');
+    const commit = () => {
+        git('add', '.');
+        git(
+            '-c',
+            'user.name=Test',
+            '-c',
+            'user.email=test@example.invalid',
+            '-c',
+            'commit.gpgsign=false',
+            'commit',
+            '-qm',
+            'fixture',
+            '--allow-empty'
+        );
+        return git('rev-parse', 'HEAD');
+    };
+    const initial = commit();
+    const empty = git('hash-object', '-t', 'tree', '/dev/null');
+    assert.equal(baseCapacities(empty, cwd), undefined);
+    assert.equal(baseCapacities(initial, cwd), undefined);
+    assert.throws(() => baseCapacities('missing', cwd));
+    const dir = join(cwd, 'tools/public-contracts');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'plan.mjs'), 'export {};');
+    const withoutLock = commit();
+    assert.throws(() => baseCapacities(empty, cwd), /BASE_TYPE/);
+    assert.throws(() => baseCapacities(withoutLock, cwd), /LOCK_REQUIRED/);
+    const file = join(dir, 'capacities.json');
+    await writeFile(file, '{');
+    const broken = commit();
+    assert.throws(() => baseCapacities(broken, cwd), SyntaxError);
+    const expected = lock(matrix());
+    await writeFile(file, JSON.stringify(expected));
+    const good = commit();
+    await writeFile(file, '{}');
+    commit();
+    assert.deepEqual(baseCapacities(good, cwd), expected);
+});

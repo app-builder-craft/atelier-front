@@ -223,10 +223,27 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
             'utf8'
         )
     );
-    const step = workflow.jobs.guardrails.steps.find(
+    const job = workflow.jobs['public-contracts-plan'];
+    assert.equal(job.if, undefined);
+    assert.deepEqual(job.strategy.matrix.profile, ['angular-pwa', 'react-spa']);
+    assert.equal(job.strategy['fail-fast'], false);
+    const step = job.steps.find((entry) => entry.id === 'public_impact');
+    assert.ok(step);
+    assert.equal(step.if, undefined);
+    const guard = workflow.jobs.guardrails.steps.find(
         (entry) => entry.id === 'public_impact'
     );
-    assert.ok(step);
+    assert.ok(step.run.startsWith(guard.run));
+    assert.deepEqual(step.env, guard.env);
+    const costly = job.steps.filter((entry) =>
+        /bun install|public-contracts\/(?:plan|fetch)\.mjs/.test(
+            entry.run ?? ''
+        )
+    );
+    assert.equal(costly.length, 3);
+    for (const item of costly)
+        assert.equal(item.if, "steps.public_impact.outputs.run == 'true'");
+    assert.ok(job.steps.indexOf(step) < job.steps.indexOf(costly[0]));
     const script = fileURLToPath(
         new URL('../public-contracts/impact.mjs', import.meta.url)
     );
@@ -234,11 +251,16 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
         'node tools/public-contracts/impact.mjs',
         '"$TEST_NODE" "$TEST_IMPACT"'
     );
-    async function run(event, vars = {}, expected = 'run=true') {
+    async function run(
+        event,
+        vars = {},
+        expected = 'run=true',
+        cwd = checkout
+    ) {
         const output = join(checkout, 'outputs');
         await writeFile(output, '');
         const result = spawnSync('bash', ['-ec', shell], {
-            cwd: checkout,
+            cwd,
             env: {
                 ...process.env,
                 TEST_NODE: process.execPath,
@@ -254,7 +276,14 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
         if (expected === null) assert.notEqual(result.status, 0);
         else {
             assert.equal(result.status, 0, result.stderr.toString());
-            assert.equal((await readFile(output, 'utf8')).trim(), expected);
+            const [decision, baseLine, ...rest] = (
+                await readFile(output, 'utf8')
+            )
+                .trim()
+                .split('\n');
+            assert.equal(decision, expected);
+            assert.match(baseLine, /^base=[a-f0-9]{40}$/);
+            assert.deepEqual(rest, []);
         }
     }
     await writeFile(join(checkout, 'README.md'), 'fixture');
@@ -278,6 +307,37 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
     await run('push');
     await run('workflow_dispatch');
     await run('pull_request', { LIBRARY_DIFF_BASE: 'origin/missing' }, null);
+    const shallow = join(checkout, 'shallow');
+    git(
+        'clone',
+        '--quiet',
+        '--depth=1',
+        new URL('file://' + checkout).href,
+        shallow
+    );
+    for (const event of ['push', 'workflow_dispatch'])
+        await run(event, {}, null, shallow);
+    git('update-ref', 'refs/remotes/origin/main', head);
+    await writeFile(join(checkout, 'README.md'), 'docs');
+    const docs = commit('README.md');
+    await run(
+        'pull_request',
+        { LIBRARY_DIFF_BASE: 'origin/main' },
+        'run=false'
+    );
+    await run(
+        'merge_group',
+        { MERGE_GROUP_BASE_SHA: head, MERGE_GROUP_HEAD_SHA: docs },
+        'run=false'
+    );
+    for (const event of ['push', 'workflow_dispatch'])
+        await run(event, {}, 'run=false');
+    git('checkout', '--quiet', '--detach', head);
+    await run(
+        'merge_group',
+        { MERGE_GROUP_BASE_SHA: docs, MERGE_GROUP_HEAD_SHA: head },
+        null
+    );
 });
 
 test('la correction d’un modèle partagé nomme les opérations brutes atteintes', () => {

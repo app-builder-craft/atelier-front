@@ -3,13 +3,21 @@ import { pathToFileURL } from 'node:url';
 import { changedPathsSince } from '../library-ci-impact.mjs';
 
 export function publicImpact(paths) {
+    // Les scripts CLI, outils importés et modèles natifs entrent dans le
+    // produit de mesure. Une modification purement documentaire reste à part.
     return paths.some(
         (path) =>
-            path.startsWith('tools/public-contracts/') ||
-            path ===
-                'tools/generator-platform/public-contract-fetch.test.mjs' ||
-            path === '.github/workflows/ci.yml' ||
-            path === 'tools/library-ci-impact.mjs'
+            /^(?:tools|libs|apps|\.github\/workflows)\//.test(path) ||
+            [
+                'package.json',
+                'bun.lock',
+                'bunfig.toml',
+                '.nvmrc',
+                'nx.json',
+                'tsconfig.base.json',
+                'eslint.config.mjs',
+                '.github/branch-protection.main.json',
+            ].includes(path)
     );
 }
 
