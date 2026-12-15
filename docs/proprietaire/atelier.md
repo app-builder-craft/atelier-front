@@ -1056,3 +1056,7 @@ observé ; la conduite est la mise à jour à la main ci-dessous.
    fermer l'une des deux.
 6. Après la fusion, relance le workflow de fraîcheur à la main ; s'il est vert,
    ferme l'issue de suivi.
+
+## Fournir une charte et des logos
+
+Dans le dossier de conception du produit, déclarez le résolveur de charte et, si nécessaire, les logos SVG clair et sombre. La création vérifie le contraste et le profil statique des logos. Pour changer des couleurs ou un logo après création, relisez un plan `update-app --dry-run` avant de l’appliquer. Un refus comme `THEME_CONTRAST warning sur surface-container-low (light) : 1 < 4.5 (U4, WCAG 1.4.3)` indique la paire à corriger. Le [guide des sources communes](../etape-b/sources-communes-et-charte.md) donne les chemins et les commandes.

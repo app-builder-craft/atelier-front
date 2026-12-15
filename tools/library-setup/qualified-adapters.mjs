@@ -4,6 +4,7 @@ import {
     lstatSync,
     mkdirSync,
     readFileSync,
+    readdirSync,
     writeFileSync,
 } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
@@ -18,36 +19,7 @@ import {
 } from '../generator-platform/core/atelier-signature.mjs';
 
 const ADAPTER_VERSION = '1.0.0';
-const MATERIAL_THEME = `// Include theming for Angular Material with \`mat.theme()\`.
-// This Sass mixin defines the Material 3 design tokens used by components.
-@use '@angular/material' as mat;
-
-html {
-    height: 100%;
-    @include mat.theme(
-        (
-            color: (
-                primary: mat.$azure-palette,
-                tertiary: mat.$blue-palette,
-            ),
-            typography: (
-                plain-family: system-ui,
-                brand-family: system-ui,
-            ),
-            density: 0,
-        )
-    );
-}
-
-body {
-    color-scheme: light;
-    background-color: var(--mat-sys-surface);
-    color: var(--mat-sys-on-surface);
-    margin: 0;
-    height: 100%;
-}
-
-`;
+export const REFERENCE_THEME_DIR = 'conventions/presentation/reference-theme';
 
 function fail(message) {
     throw new Error(`qualified library adapter: ${message}`);
@@ -166,7 +138,31 @@ function updateManifest(workspace, appRoot, platform, library) {
     writeOwned(workspace, path, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-function applyMaterial(workspace, context) {
+function ensureAngularTheme(workspace, context, themeDir) {
+    const styles = context.project.targets?.build?.options?.styles;
+    if (!Array.isArray(styles)) fail('tableau build.options.styles absent');
+    const theme = themeDir + '/theme.css';
+    if (!styles.includes(theme)) {
+        const global = styles.indexOf(context.sourceRoot + '/styles.scss');
+        styles.splice(global === -1 ? 0 : global, 0, theme);
+    }
+    writeOwned(
+        workspace,
+        context.appRoot + '/project.json',
+        JSON.stringify(context.project, null, 2) + '\n'
+    );
+}
+
+function safeThemeFile(themeDir) {
+    if (
+        typeof themeDir !== 'string' ||
+        !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(themeDir)
+    )
+        fail('themeDir doit désigner un dossier relatif du workspace');
+    return themeDir + '/theme.css';
+}
+
+function applyMaterial(workspace, context, themeDir) {
     const styles = context.project.targets.build.options.styles;
     if (!Array.isArray(styles)) fail('tableau build.options.styles absent');
     const candidates = styles.filter(
@@ -183,21 +179,34 @@ function applyMaterial(workspace, context) {
     const current = readRegular(workspace, candidates[0]);
     if (
         current.includes("@use '@angular/material'") ||
-        current.includes('mat.theme(')
+        current.includes('mat.theme(') ||
+        /@use\s+['"][^'"]*theme\.material(?:\.scss)?['"]/.test(current)
     ) {
         fail('un thème Angular Material existe déjà hors manifeste');
     }
-    writeOwned(workspace, candidates[0], `${MATERIAL_THEME}${current}`);
+    readRegular(workspace, themeDir + '/theme.material.scss');
+    const theme = relative(
+        dirname(safePath(workspace, candidates[0])),
+        safePath(workspace, themeDir + '/theme.material')
+    )
+        .split(sep)
+        .join('/');
+    writeOwned(workspace, candidates[0], `@use '${theme}';\n\n${current}`);
+    ensureAngularTheme(workspace, context, themeDir);
 }
 
-function applyAngularTailwind(workspace, context, track) {
+function applyAngularTailwind(workspace, context, track, themeDir) {
     const version = track.packages?.tailwindcss;
     if (
         !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)/.test(version ?? '')
     ) {
         fail('version Tailwind exacte absente de la piste qualifiée');
     }
-    const { postcss, css } = angularTailwindSources(workspace);
+    const { postcss, css } = angularTailwindSources(
+        workspace,
+        themeDir,
+        context.sourceRoot
+    );
     writeOwned(workspace, `${context.appRoot}/.postcssrc.json`, postcss, {
         createOnly: true,
     });
@@ -212,14 +221,10 @@ function applyAngularTailwind(workspace, context, track) {
     const entry = `${context.sourceRoot}/tailwind.css`;
     if (styles.includes(entry)) fail(`${entry} est déjà câblé`);
     styles.unshift(entry);
-    writeOwned(
-        workspace,
-        `${context.appRoot}/project.json`,
-        `${JSON.stringify(context.project, null, 2)}\n`
-    );
+    ensureAngularTheme(workspace, context, themeDir);
 }
 
-function applyReactTailwind(workspace, context, track) {
+function applyReactTailwind(workspace, context, track, themeDir) {
     const version = track.packages?.tailwindcss;
     const viteVersion = track.packages?.['@tailwindcss/vite'];
     if (
@@ -236,36 +241,40 @@ function applyReactTailwind(workspace, context, track) {
         repository: workspace,
         app: context.project.name,
         platform: 'react',
+        themeDir,
         tailwindVersion: version,
     });
 }
 
-function applyTailwind(workspace, context, track, platform) {
+function applyTailwind(workspace, context, track, platform, themeDir) {
     if (platform === 'angular') {
-        applyAngularTailwind(workspace, context, track);
+        applyAngularTailwind(workspace, context, track, themeDir);
         return;
     }
     if (platform === 'react') {
-        applyReactTailwind(workspace, context, track);
+        applyReactTailwind(workspace, context, track, themeDir);
         return;
     }
     fail(`adaptateur Tailwind absent pour ${platform}`);
 }
 
 function descriptorInputs(repository, platform, library) {
-    const paths = ['tools/library-setup/qualified-adapters.mjs'];
+    const paths = [
+        'tools/library-setup/qualified-adapters.mjs',
+        ...readdirSync(safePath(repository, REFERENCE_THEME_DIR)).map(
+            (file) => REFERENCE_THEME_DIR + '/' + file
+        ),
+    ];
     if (platform === 'angular' && library === 'tailwind') {
         paths.push(
             'conventions/libraries/angular/tailwind.postcssrc.json',
             'conventions/libraries/angular/tailwind.template.css',
-            'conventions/presentation/tailwind-theme.css',
             'tools/scaffold-tailwind-core.mjs'
         );
     }
     if (platform === 'react' && library === 'tailwind') {
         paths.push(
             'conventions/libraries/react/tailwind.template.css',
-            'conventions/presentation/tailwind-theme.css',
             'tools/scaffold-tailwind-core.mjs'
         );
     }
@@ -306,11 +315,14 @@ export function applyQualifiedAdapter({
     platform,
     library,
     track,
+    themeDir,
 }) {
+    readRegular(workspace, safeThemeFile(themeDir));
     const context = appContext(workspace, app, platform);
-    if (library === 'angular-material') applyMaterial(workspace, context);
+    if (library === 'angular-material')
+        applyMaterial(workspace, context, themeDir);
     else if (library === 'tailwind') {
-        applyTailwind(workspace, context, track, platform);
+        applyTailwind(workspace, context, track, platform, themeDir);
     } else fail(`adaptateur absent : ${platform}/${library}`);
     updateManifest(workspace, context.appRoot, platform, library);
     return qualifiedAdapterDescriptor(workspace, platform, library);

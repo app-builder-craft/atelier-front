@@ -63,7 +63,7 @@ async function documentProduct(t) {
     const written = JSON.parse(
         await readFile(join(fixture.root, fixture.designPath), 'utf8')
     );
-    assert.equal(written.schema_version, '1.3.0');
+    assert.equal(written.schema_version, '1.4.0');
     assert.ok(
         written.backend_contracts.every(
             (reference) => !Object.hasOwn(reference, 'sha256')

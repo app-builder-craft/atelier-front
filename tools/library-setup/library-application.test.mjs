@@ -45,6 +45,7 @@ test('la voie courante traverse l’adaptateur pur sans brique de qualification'
             // dépendance, importée par l'adaptateur.
             'atelier-signature.mjs',
             'library-application.mjs',
+            'library-theme-dir.mjs',
             'qualified-adapters.mjs',
             'scaffold-tailwind-core.mjs',
         ]

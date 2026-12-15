@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { format, resolveConfig } from 'prettier';
 
 import {
     COUNTER_PROBES,
@@ -138,7 +141,12 @@ test('ADR : la section des limites est le rendu du tableau de décisions', async
     const start = begin.index + begin[0].length;
     const end = adr.indexOf(END, start);
     assert.ok(end > start, 'marque de fin absente');
-    assert.equal(adr.slice(start, end), renderLimits());
+    const filepath = fileURLToPath(ADR);
+    const options = { ...(await resolveConfig(filepath)), filepath };
+    assert.equal(
+        await format(adr.slice(start, end), options),
+        await format(renderLimits(), options)
+    );
     // Toute sonde de la classe `limite` relève d'une limite acceptée.
     const codes = LIMITS.map(([code]) => code);
     for (const [id, kind, decision] of PROBE_CLASSES)

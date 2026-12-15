@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 
+import { libraryThemeDir } from './library-theme-dir.mjs';
 import semver from 'semver';
 
 import {
@@ -660,6 +661,7 @@ export async function applyQualifiedLibrary({
         onProgress({ step: 4, total, id: 'adapter' });
         applyQualifiedAdapter({
             workspace: candidate.workspace,
+            themeDir: libraryThemeDir(),
             app,
             platform: configuration.platform,
             library,
