@@ -98,8 +98,8 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
             // La configuration est mise en forme par Prettier (guillemets
             // simples) : l'identifiant y est cherché comme chaîne littérale.
             assert.ok(
-                storeAfter.includes(`'${id}'`),
-                `${domain} ${id} : absent de la configuration de session`
+                !storeAfter.includes(`'${id}'`),
+                `${domain} ${id} : encore dans la configuration de session`
             );
             const changes = changed(added, `${dir}/${clientPath(after, id)}`);
             assert.ok(
@@ -114,6 +114,7 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
                 join(product.root, dir, clientPath(after, id)),
                 'utf8'
             );
+            assert.ok(facade.includes(`operation_id: '${id}'`));
             assert.match(
                 facade,
                 /useSyncExternalStore/,

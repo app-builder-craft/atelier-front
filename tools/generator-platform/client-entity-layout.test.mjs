@@ -1,7 +1,10 @@
+import { renderAngularApplicationSession } from './renderers/angular-application-session-renderer.mjs';
+import { renderReactApplicationSession } from './renderers/react-application-session-renderer.mjs';
+import { coqueSpecifiers } from './renderers/external-product-layout.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import ts from 'typescript';
@@ -154,6 +157,24 @@ test('les imports des opérations, modèles et specs se résolvent sur les deux 
                 source,
             ])
         );
+        assert.ok(!Object.hasOwn(files, 'index.ts'));
+        const render =
+            profile === 'angular-pwa'
+                ? renderAngularApplicationSession
+                : renderReactApplicationSession;
+        const session = await render({
+            design: input.design,
+            experience: input.design.experiences.find(
+                (e) => e.id === input.experienceId
+            ),
+            prefix: 'app',
+            appName: 'session-observatory',
+            layout: coqueSpecifiers('session-observatory'),
+            routePattern: '^/$',
+        });
+        for (const [path, text] of Object.entries(session))
+            if (path.startsWith('src/app/session/'))
+                sources.set(path.slice(7), text);
         const indexes = new Map();
         for (const op of report.operations.filter(
             (op) => op.status === 'rendered'
@@ -178,17 +199,10 @@ test('les imports des opérations, modèles et specs se résolvent sur les deux 
         for (const [path, expected] of indexes)
             assert.equal(files[path], expected, path);
         for (const [path, source] of sources) {
-            if (!path.endsWith('.ts')) continue;
+            if (!path.startsWith('/client/') || !path.endsWith('.ts')) continue;
             for (const { fileName } of ts.preProcessFile(source)
                 .importedFiles) {
                 if (!fileName.startsWith('.')) continue;
-                if (fileName.endsWith('/session')) {
-                    assert.equal(
-                        posix.resolve(posix.dirname(path), fileName),
-                        '/session'
-                    );
-                    continue;
-                }
                 const { resolvedModule } = ts.resolveModuleName(
                     fileName,
                     path,

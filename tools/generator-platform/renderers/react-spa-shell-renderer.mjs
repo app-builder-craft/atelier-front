@@ -125,7 +125,7 @@ function renderRoutes(pages, entryPage, layout, localized) {
 
     return `${layout ? "import { lazy, Suspense } from 'react';\n" : ''}import { Navigate, Route, Routes } from 'react-router';
 
-${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}${guardImport}${imports}
+${localized ? `import { m } from '${layout.coque}';\nimport { RouteTitle } from './route-title';\n` : ''}${guardImport}${imports}
 ${policies}
 
 export function AppRoutes() {
@@ -141,7 +141,7 @@ ${routes}
 
 function accessPolicy(forms, layout, localized) {
     return `import type { ReactNode } from 'react';
-${localized ? `import { m } from '${layout.socle}';\n` : ''}
+${localized ? `import { m } from '${layout.coque}';\n` : ''}
 
 export interface AppAccessDecisionPort {
     isAuthenticated(): boolean;

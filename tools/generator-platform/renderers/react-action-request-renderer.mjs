@@ -1,3 +1,4 @@
+import { withOperationAccess } from './session-operation-access.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6 et § 12.14 ligne 8) : rendu
 // React d'une commande extérieure, frère du rendu Angular
 // (`angular-action-request-v2-renderer.mjs`, `angular-action-request-command-
@@ -91,7 +92,7 @@ ${action.request_model.fields.map((field) => `            [${property(field.name
         : '';
     const url = `[baseUrl.replace(/\\/$/, ''), ${path}.replace(/^\\//, '')].join('/')${hasQuery ? " + (query ? '?' + query : '')" : ''}`;
     const unused = !extended && !hasBody ? '\n        void validated;' : '';
-    return `import { SessionFailure, ${binding.token}, type Socle } from '${binding.module}';
+    return `${binding.access ?? ''}import { SessionFailure, ${binding.token}, type Socle } from '${binding.module}';
 import type { ${types.join(', ')} } from './models';
 import { ActionRequestFailure, diagnostic, decode${base}Response, decode${base}Failure } from './${action.id}.decoder';
 ${extended ? `import { ${builders.join(', ')} } from './${action.id}.request';\n` : ''}import { validate${inputName} } from './validation';
@@ -119,7 +120,7 @@ export class ${base}Source {
                 method: ${JSON.stringify(action.transport.method)},
                 headers: ${headers},
 ${hasBody ? `                body: ${bodyExpression},\n` : ''}                signal,
-                skipAuth: SKIP_AUTH,
+                ${binding.access ? 'operation:operationAccess,' : ''}skipAuth: SKIP_AUTH,
             }));
         } catch (error) {
             throw new ActionRequestFailure(error instanceof SessionFailure ? diagnostic('invalid-response', 0) : decode${base}Failure(0, null));
@@ -291,7 +292,10 @@ export function renderReactActionRequestV2(model, hostBindings, options = {}) {
         ...(extended
             ? { [`src/${action.id}.request.ts`]: renderCommandRequest(action) }
             : {}),
-        [`src/${action.id}.source.ts`]: reactSource(action, binding),
+        [`src/${action.id}.source.ts`]: reactSource(
+            action,
+            withOperationAccess(binding, model.backend_contract, action, false)
+        ),
         [`src/${action.id}.facade.ts`]: reactFacade(action, binding),
         'src/index.ts': `export * from './models';\nexport * from './validation';\nexport * from './${action.id}.decoder';\n${extended ? `export * from './${action.id}.request';\n` : ''}export * from './${action.id}.source';\nexport * from './${action.id}.facade';\n`,
     };

@@ -202,7 +202,17 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             const url =
                 runtime.fixture.endpoint.base_url +
                 runtime.fixture.operations.catalogue;
-            const forbidden = firstValueFrom(client.get(url));
+            const manual = firstValueFrom(client.get(url));
+            const identical = http.expectOne(url);
+            expect(identical.request.headers.has('Authorization')).toBe(false);
+            flushResponse(identical, {});
+            await manual;
+            const forbidden = firstValueFrom(
+                client.get(
+                    url,
+                    runtime.declared(runtime.fixture.operations.catalogue)
+                )
+            );
             flushResponse(
                 http.expectOne(url),
                 {},
@@ -210,8 +220,18 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             );
             await expect(forbidden).rejects.toThrow();
             expect(session.connected()).toBe(true);
-            const old = firstValueFrom(client.get(url));
-            const fresh = firstValueFrom(client.get(url));
+            const old = firstValueFrom(
+                client.get(
+                    url,
+                    runtime.declared(runtime.fixture.operations.catalogue)
+                )
+            );
+            const fresh = firstValueFrom(
+                client.get(
+                    url,
+                    runtime.declared(runtime.fixture.operations.catalogue)
+                )
+            );
             const requests = http.match(url);
             for (const request of requests) {
                 expect(request.request.headers.get('Authorization')).toBe(

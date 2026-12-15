@@ -148,7 +148,7 @@ function commandSource(action, binding, { deferServiceAddress = false } = {}) {
         ...(hasBody ? [`build${base}Body`] : []),
     ];
     const none = action.port.input.kind === 'none';
-    return `import { HttpClient, HttpErrorResponse${hasQuery ? ', HttpParams' : ''} } from '@angular/common/http';
+    return `${binding.access ?? ''}import { HttpClient, HttpErrorResponse${hasQuery ? ', HttpParams' : ''} } from '@angular/common/http';
 import { ${core} } from '@angular/core';
 import { createActionRequestContext, ${binding.token}, type ActionRequestRequestPolicy } from '${binding.module}';
 import { catchError, defer, map, throwError, type Observable } from 'rxjs';
@@ -169,7 +169,7 @@ export class ${base}Source {
             catch { return throwError(() => new ActionRequestFailure(diagnostic('invalid-input', 0))); }
             const url = [${addressExpression}.replace(/\\/$/, ''), build${base}Path(validated).replace(/^\\//, '')].join('/');
             return this.http.request<unknown>(${JSON.stringify(action.transport.method)}, url, {
-${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQuery ? `                params: new HttpParams({ fromObject: build${base}Query(validated) }),\n` : ''}                context: createActionRequestContext(REQUEST_POLICY),
+${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQuery ? `                params: new HttpParams({ fromObject: build${base}Query(validated) }),\n` : ''}                context: createActionRequestContext(REQUEST_POLICY)${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''},
                 headers: { Accept: 'application/json'${hasBody && !isMultipart(action) ? ", 'Content-Type': 'application/json'" : ''} },
                 observe: 'response',
             }).pipe(map((response) => {

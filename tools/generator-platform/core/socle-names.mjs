@@ -75,6 +75,9 @@ export const ROOT_PATH_ALIASES = Object.freeze({
 // Clé EXACTE de l'entrée réservée à la coque, déclarée dans le seul tsconfig
 // de la coque (§V4.4 point 3) : un motif `@socle-coque/*` laisserait la coque
 // d'une appli importer l'entrée d'une autre sans aucun refus.
+const SOCLE_CLIENT_SCOPE = '@socle-client/';
+export const socleClientPattern = (appName) =>
+    SOCLE_CLIENT_SCOPE + appName + '/*';
 const SOCLE_COQUE_SCOPE = '@socle-coque/';
 export const socleCoqueAlias = (appName) => `${SOCLE_COQUE_SCOPE}${appName}`;
 // Spécifieur d'une appli par un motif : l'étoile vaut le nom, à TOUTES ses
@@ -122,6 +125,7 @@ export const ALIAS_SCOPES = Object.freeze([
     SOCLE_ALIAS.slice(0, -1),
     INTERFACE_ALIAS.slice(0, -1),
     SOCLE_COQUE_SCOPE,
+    SOCLE_CLIENT_SCOPE,
 ]);
 
 // Noms fixes émis dans le produit, tels quels : lus par les tests
@@ -144,6 +148,7 @@ export const FIXED_NAMES = Object.freeze([
     INTERFACE_ALIAS,
     ...Object.values(ROOT_PATH_ALIASES).flat(),
     SOCLE_COQUE_SCOPE,
+    SOCLE_CLIENT_SCOPE,
     APPS_ROOT,
     SOCLE_SESSION_DIR,
     SOCLE_THEME_DIR,

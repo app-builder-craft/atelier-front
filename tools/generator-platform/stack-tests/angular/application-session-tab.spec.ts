@@ -182,7 +182,12 @@ for (const { runtime, sessionToken } of runtimes) {
             const url =
                 runtime.fixture.endpoint.base_url +
                 runtime.fixture.operations.catalogue;
-            const pending = firstValueFrom(client.get(url));
+            const pending = firstValueFrom(
+                client.get(
+                    url,
+                    runtime.declared(runtime.fixture.operations.catalogue)
+                )
+            );
             flushResponse(
                 http.expectOne(url),
                 {},
@@ -310,7 +315,13 @@ for (const { runtime, sessionToken } of runtimes) {
                         token: string;
                     }
                 ).token;
-            const send = () => firstValueFrom(client.get(url));
+            const send = () =>
+                firstValueFrom(
+                    client.get(
+                        url,
+                        runtime.declared(runtime.fixture.operations.catalogue)
+                    )
+                );
             const pending = () => http.expectOne(url);
             reopen('jeton-un');
             return {

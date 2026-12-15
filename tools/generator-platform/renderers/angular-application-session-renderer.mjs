@@ -1,3 +1,4 @@
+import { renderOperationAccess } from './session-operation-access.mjs';
 import {
     angularLimitSource,
     RESPONSE_DEPTH_LIMIT,
@@ -76,10 +77,6 @@ export interface SessionConfiguration {
     readonly reconnect_page_id: string;
     readonly logout_label: string;
     readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string };
-    readonly protected_operations: readonly {
-        readonly contract_id: string; readonly service_id: string; readonly operation_id: string;
-        readonly method: string; readonly path: string; readonly security_scheme_id: string;
-    }[];
     readonly routes: readonly SessionRoute[];
 }
 export interface SessionEndpoint {
@@ -109,7 +106,7 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 }
 
 export function renderSessionProjection(localize = false) {
-    return `import type { SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
+    return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
 export class SessionFailure extends Error {
     constructor(readonly code: 'SESSION_REQUIRED' | 'SESSION_CHANGED' | 'SESSION_RESULT' | 'SESSION_ENDPOINT') {
@@ -206,14 +203,6 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
 ${PATH_TEMPLATE_MATCH_SOURCE}
-// c′ : le Bearer part si AU MOINS UNE opération protégée correspond, sur le
-// point d'accès unique de son service.
-export function sessionRequestProtected(url: string, method: string, operations: SessionConfiguration['protected_operations'], endpoints: readonly SessionEndpoint[]): boolean {
-    return operations.some((operation) => {
-        const bound = endpoints.filter((endpoint) => endpoint.contract_id === operation.contract_id && endpoint.service_id === operation.service_id);
-        return bound.length === 1 && templateRequestMatches(url, method, operation.method, operation.path, bound[0].base_url);
-    });
-}
 ${renderTabSessionProjection()}`;
 }
 
@@ -223,8 +212,9 @@ import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
 import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
-    sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
+    SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
+import { operationMatches, OPERATION_ACCESS } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
@@ -364,7 +354,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         // chemin brut est sa propre sérialisation, même origine que la base,
         // segments du gabarit reconnus par la règle R0 ; jamais une URL
         // relative ni un chemin que l'analyseur normalise.
-        if (!sessionRequestProtected(request.url, request.method, SESSION_CONFIGURATION.protected_operations, this.endpoints)) return null;
+        if (!operationMatches(request.context.get(OPERATION_ACCESS),request.url,request.method,this.endpoints)) return null;
         const token = this.state()?.token;
         if (!token) throw new SessionFailure('SESSION_REQUIRED');
         return request.clone({ setHeaders: { Authorization: 'Bearer ' + token }, cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false });
@@ -534,8 +524,8 @@ ${[...services]
 function sessionImports(layout) {
     return layout
         ? {
-              store: `import { ApplicationSession } from '${layout.socle}';\nimport { SESSION_CONFIGURATION } from '${layout.coque}';`,
-              menu: `import { ApplicationSessionMenu } from '${layout.socle}';`,
+              store: `import { ApplicationSession } from '${layout.coque}';\nimport { SESSION_CONFIGURATION } from '${layout.coque}';`,
+              menu: `import { ApplicationSessionMenu } from '${layout.coque}';`,
               guard: `import { applicationSessionGuard } from '${layout.coque}';`,
           }
         : {
@@ -726,6 +716,7 @@ export async function renderAngularApplicationSession({
         'src/app/session/session.projection.ts': renderSessionProjection(
             Boolean(boundApplicationTexts(design))
         ),
+        'src/app/session/operation-access.ts': renderOperationAccess(true),
         'src/app/session/session.store.ts': sessionStore(config, appName),
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/response-limits.ts': angularLimitSource(),

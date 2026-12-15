@@ -63,7 +63,6 @@ const clientOf = (root, input) =>
         experienceId: input.experienceId,
         profile: 'angular-pwa',
     });
-const camel = (id) => id.replace(/-([a-z0-9])/g, (_m, c) => c.toUpperCase());
 
 test('NOMBRE : rendues = opérations du contrat − refus nommés, zone du socle, deux domaines', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
@@ -130,7 +129,7 @@ test('NOMBRE : rendues = opérations du contrat − refus nommés, zone du socle
             client,
             domain
         );
-        const expected = new Set(['index.ts', CLIENT_REPORT]);
+        const expected = new Set([CLIENT_REPORT]);
         for (const entry of rendered) {
             const [group, base] = entry.module.split('/');
             assert.equal(base, entry.client_id);
@@ -144,19 +143,10 @@ test('NOMBRE : rendues = opérations du contrat − refus nommés, zone du socle
             assert.ok(expected.delete(local), path);
         }
         assert.deepEqual([...expected], []);
-        assert.equal(
-            plan.files[`${dir}/index.ts`],
-            rendered
-                .map(
-                    (entry) =>
-                        `export * as ${camel(entry.client_id)} from './${entry.module}';\n`
-                )
-                .join('')
-        );
-        // API publique du socle, et inventaire de l'appli.
-        assert.match(
+        assert.equal(plan.files[`${dir}/index.ts`], undefined);
+        assert.doesNotMatch(
             plan.files[`${socleRoot(app)}/${SOCLE_ENTRY}`],
-            /^export \* as client from '\.\/client';$/m
+            /['"]\.\/client/
         );
         const inventory = new Set(
             JSON.parse(plan.files[appManifestPath(app)]).generated_files.map(

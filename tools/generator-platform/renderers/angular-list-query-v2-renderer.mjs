@@ -141,7 +141,7 @@ export function renderAngularListQuerySource(query, binding, external = false) {
     if (external)
         return `import { ${httpImports} } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
-${hostImport}
+${binding.access ?? ''}${hostImport}
 import { defer, map, throwError, type Observable } from 'rxjs';
 
 import { ${decoderName} } from './${query.id}.decoder';
@@ -163,7 +163,7 @@ export class ${className} {
             let baseUrl: string;
             try { baseUrl = this.injector.get(${binding.token}); }
             catch { return throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Service address unavailable' })); }
-            const context = ${context};
+            const context = ${context}${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''};
             return this.http
                 .get<unknown>(joinUrl(baseUrl, ${path}), ${requestOptions})
                 .pipe(map(${decoderName}));

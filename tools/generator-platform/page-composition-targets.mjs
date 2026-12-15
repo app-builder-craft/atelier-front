@@ -1,3 +1,4 @@
+import { renderOperationAccess } from './renderers/session-operation-access.mjs';
 import { createHash } from 'node:crypto';
 import {
     readBoundedPageFile,
@@ -312,6 +313,7 @@ async function resolveCompositionNodes(plan, artifactRoot, capabilities) {
 async function sessionHostTypecheckFiles(bindings, nodes, pageContract) {
     const support = await renderSessionHostSupport();
     support['session.projection.ts'] = renderSessionProjection();
+    support['operation-access.ts'] = renderOperationAccess(true);
     support['service-endpoints.ts'] = renderSessionEndpointTokens(
         pageContract.experience.session
     );

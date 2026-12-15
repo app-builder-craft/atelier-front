@@ -18,6 +18,10 @@ import {
     type Socle,
     type SocleFetch,
 } from '../session';
+import {
+    declareOperation,
+    type OperationAccess,
+} from '../session/operation-access';
 import { fixture } from './fixture';
 
 (
@@ -70,9 +74,7 @@ function place(
 }
 
 // Adresse d'une opération protégée : base du service, gabarit instancié.
-function protectedUrl(
-    operation: (typeof SESSION_CONFIGURATION.protected_operations)[number]
-): string {
+function protectedUrl(operation: OperationAccess): string {
     return (
         fixture.endpoint.base_url +
         operation.path.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, UUID)
@@ -207,11 +209,12 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
         expect(sessionStorage.getItem(KEY)).toBeNull();
         expect(socle.session.connected()).toBe(false);
         open(socle.session);
-        const [operation] = SESSION_CONFIGURATION.protected_operations;
+        const operation = declareOperation(fixture.access);
         responses.push(403);
         expect(
             (
                 await socle.transport.request(protectedUrl(operation), {
+                    operation,
                     method: operation.method,
                 })
             ).status
@@ -222,6 +225,7 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
         expect(
             (
                 await socle.transport.request(protectedUrl(operation), {
+                    operation,
                     method: operation.method,
                 })
             ).status
@@ -313,10 +317,7 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
             fetch: fetcher,
         });
         open(socle.session);
-        const operation =
-            SESSION_CONFIGURATION.protected_operations.find((entry) =>
-                entry.path.includes('{')
-            ) ?? SESSION_CONFIGURATION.protected_operations[0];
+        const operation = declareOperation(fixture.access);
         const url = protectedUrl(operation);
         const other = operation.method === 'POST' ? 'PUT' : 'POST';
         const cases: readonly (readonly [string, string, boolean])[] = [
@@ -335,7 +336,7 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
                 : []),
         ];
         for (const [target, method, bearer] of cases) {
-            await socle.transport.request(target, { method });
+            await socle.transport.request(target, { operation, method });
             const headers = (calls[calls.length - 1].init.headers ??
                 {}) as Record<string, string>;
             expect(

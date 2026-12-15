@@ -7,6 +7,8 @@ import {
     ROOT_PATH_ALIASES,
     SOCLE_ENTRY,
     socleAlias,
+    socleClientPattern,
+    SOCLE_CLIENT_DIR,
     socleRoot,
 } from './socle-names.mjs';
 
@@ -65,6 +67,16 @@ export async function compileLibraryCandidates(plan, trees, run, installedBin) {
                     ),
                 ])
             );
+            paths[socleClientPattern(plan.app_name)] = [
+                fromConfig(
+                    resolve(
+                        socle.parent,
+                        socle.candidate,
+                        SOCLE_CLIENT_DIR,
+                        '*'
+                    )
+                ),
+            ];
             paths[socleAlias(plan.app_name)] = [
                 fromConfig(resolve(socle.parent, socle.candidate, SOCLE_ENTRY)),
             ];

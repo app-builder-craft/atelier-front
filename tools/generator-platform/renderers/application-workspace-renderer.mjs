@@ -1,3 +1,4 @@
+import { localPaths } from './client-bundle-config.mjs';
 import { productSourceWeight } from './product-source-weight.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
@@ -161,6 +162,31 @@ const ignored = new Set(['.git', 'node_modules', '.nx', '.angular', 'dist', 'cov
 // Lot 2 : disposition des trois racines d'une appli et alias admis, tirés de
 // la source unique de l'atelier (socle-names.mjs) au rendu.
 const PATHS = ${JSON.stringify(ROOT_PATH_ALIASES)};
+const LOCAL_PATHS = ${JSON.stringify([localPaths('<app>', false), localPaths('<app>', true)])};
+async function localProjects(name) {
+    for (const [index,project] of [APPS+'/'+name, LIBS+'/'+name+SUFFIXES[1]].entries()) {
+        const read = async file => JSON.parse(await readFile(resolve(root,project,file),'utf8'));
+        const expected = JSON.parse(JSON.stringify(LOCAL_PATHS[index]).replaceAll('<app>',name));
+        assert.deepEqual((await read('tsconfig.json')).compilerOptions.paths,expected,'Alias du projet '+project);
+        assert.deepEqual((await read('project.json')).implicitDependencies,[name+SUFFIXES[0]],'Dépendance du projet '+project);
+    }
+}
+function localImport(path,name) {
+    const relative=path.slice(root.length+1);
+    const app=appOf(relative);
+    if (!app) return;
+    const project=relative.split('/').slice(0,2).join('/');
+    const ui=project===LIBS+'/'+app+SUFFIXES[1];
+    const shell=project===APPS+'/'+app;
+    if (!ui && !shell) return;
+    if (name.startsWith('.')) {
+        assert.ok(resolve(dirname(path),name).startsWith(resolve(root,project)+'/'),'Import relatif inter-projets');
+    } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
+        const prefix='@socle-client/'+app+'/';
+        const client=ui && name.startsWith(prefix) && name.slice(prefix.length).split('/').every(part=>/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
+        assert.ok(client || (ui && name==='@socle/'+app) || (shell && (name==='@interface/'+app || name==='@socle-coque/'+app)), 'Alias hors projet');
+    }
+}
 const ALIAS_SCOPES = ${JSON.stringify(ALIAS_SCOPES)};
 const APPS = ${JSON.stringify(APPS_ROOT)};
 const LIBS = ${JSON.stringify(LIBS_ROOT)};
@@ -248,6 +274,7 @@ export async function checkWorkspace() {
         const app=JSON.parse(await readFile(resolve(root,APPS,entry.name,APP_MANIFEST),'utf8'));
         assert.equal(app.app_name,entry.name,'Nom du manifeste');
         await exactApplication(app);
+        await localProjects(entry.name);
         const prefix=LIBS+'/'+entry.name+SUFFIXES[0]+'/';
         for(const file of app.generated_files) if(file.path.startsWith(prefix)) expected.set(resolve(root,file.path),file.sha256);
     }
@@ -261,7 +288,11 @@ export async function checkWorkspace() {
             let name;
             if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) name = node.moduleSpecifier.text;
             if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) name = node.arguments[0].text;
+            if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) name=node.argument.literal.text;
+            if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
+            if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
             if (name) {
+                localImport(path,name);
                 if (name.startsWith('.')) {
                     assert.ok(resolve(dirname(path), name).startsWith(root + '/'), 'Import relatif hors produit');
                 } else if (ALIAS_SCOPES.some((scope) => name.startsWith(scope))) {
@@ -443,7 +474,7 @@ import ts from 'typescript-eslint';
 // DONNÉES ; chaque projet redéclare la règle en entier avec la contrainte de
 // son appli. Entrée \`no-restricted-imports\` de l'interface, en DONNÉES.
 export const LAYER_CONSTRAINTS = ${JSON.stringify(LAYER_CONSTRAINTS)};
-export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
+export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}, '**/*-socle/src/**', '@socle-client/**/../**'], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
 // Revue Fable de l'étape A, B-3 : des formes de Vite que la règle de Nx ne
 // voit pas (chemin passé à \`import.meta.glob\`, \`new Worker(new URL(…))\`,
 // types de Vite tirés par une directive) atteindraient le socle depuis

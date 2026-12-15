@@ -1,3 +1,4 @@
+import { withOperationAccess } from './session-operation-access.mjs';
 import { angularSocleMessage } from './angular-external-texts.mjs';
 // X5 C2 : rendu Angular d'une lecture list-query v2 au profil EXTÉRIEUR
 // (D-X5-2, D-X5-4, D-X5-6). Seul rendu de ce profil ; le rendu interne le
@@ -190,6 +191,7 @@ export function renderAngularExternalListQuery(model, binding) {
         fail(`unsafe host binding for ${query.transport.service_id}`);
     }
     // Lot 2, commit 9 : lecture de fichier, mêmes cinq fichiers.
+    binding = withOperationAccess(binding, model.backend_contract, query, true);
     if (isFileResult(query.transport.result))
         return {
             files: renderAngularExternalFileRead(query, binding),

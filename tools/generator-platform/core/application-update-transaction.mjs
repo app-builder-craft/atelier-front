@@ -89,6 +89,8 @@ import {
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
     socleAlias,
+    socleClientPattern,
+    SOCLE_CLIENT_DIR,
     socleCoqueAlias,
     socleRoot,
 } from './socle-names.mjs';
@@ -300,6 +302,12 @@ function witnessFiles(plan, app) {
         extends: './tsconfig.lib.json',
         compilerOptions: {
             paths: {
+                [socleClientPattern(app.app_name)]: [
+                    relativeTo(
+                        interfaceWitness,
+                        `${socle}/${SOCLE_CLIENT_DIR}/*`
+                    ),
+                ],
                 [socleAlias(app.app_name)]: [
                     relativeTo(interfaceWitness, `${socle}/${SOCLE_ENTRY}`),
                 ],

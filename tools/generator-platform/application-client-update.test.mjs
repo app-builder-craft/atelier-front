@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
 
 import ts from 'typescript';
 
@@ -98,53 +97,90 @@ const camel = (name) =>
         letter.toUpperCase()
     );
 
-// Correction après les relecteurs A et B (A-5, B-A7) : la décision du Bearer
-// est jugée sur le code du PRODUIT, pas sur un texte. Configuration de
-// session rendue (littéral du magasin), décision rendue
-// (`sessionRequestProtected` de la projection), adresse construite par le
-// module de commande rendu du client, comme la source de la commande la joint
-// à la base du service.
+// Décision et adresse issues des fichiers du produit. Les littéraux sont
+// lus via l’AST, la fabrique et le contrôle viennent du module de session.
 async function assertCommandsBearer(product, app, domain, commands) {
     const session = join(product.root, socleRoot(app), SOCLE_SESSION_DIR);
     const store = await readFile(join(session, 'session.store.ts'), 'utf8');
-    const head = 'export const SESSION_CONFIGURATION: SessionConfiguration = ';
-    const start = store.indexOf(head);
-    const end = store.indexOf('\n};\n', start);
-    assert.ok(start >= 0 && end > start, `${domain} : configuration rendue`);
-    const { protected_operations: operations } = runInNewContext(
-        `(${store.slice(start + head.length, end + 2)})`
+    assert.doesNotMatch(store, /protected_operations/);
+    const projection = await readFile(
+        join(session, 'session.projection.ts'),
+        'utf8'
     );
-    const { sessionRequestProtected } = await productModule(
-        join(session, 'session.projection.ts')
+    const access = await readFile(join(session, 'operation-access.ts'), 'utf8');
+    const declarations = ts
+        .createSourceFile('access.ts', access, ts.ScriptTarget.Latest, true)
+        .statements.filter(
+            (node) =>
+                !ts.isImportDeclaration(node) &&
+                !node.getText().includes('HttpContextToken')
+        )
+        .map((node) => node.getText())
+        .join('\n');
+    const { outputText } = ts.transpileModule(
+        projection + '\n' + declarations,
+        {
+            compilerOptions: {
+                target: ts.ScriptTarget.ES2022,
+                module: ts.ModuleKind.ESNext,
+            },
+        }
     );
-    // Un point d'accès par service (c′ : exactement un).
+    const { declareOperation, operationMatches } = await import(
+        'data:text/javascript;base64,' +
+            Buffer.from(outputText).toString('base64')
+    );
     const base = 'https://api.example.test/base/';
-    const endpoints = [
-        ...new Map(
-            operations.map(({ contract_id, service_id }) => [
-                `${contract_id}\0${service_id}`,
-                { contract_id, service_id, base_url: base },
-            ])
-        ).values(),
-    ];
-    const decide = (url, method, entries) =>
-        sessionRequestProtected(url, method, entries, endpoints);
     const contract = JSON.parse(
         await readFile(join(product.root, contractPath(domain)), 'utf8')
     );
     const client = join(product.root, socleRoot(app), SOCLE_CLIENT_DIR);
     for (const id of commands) {
         const operation = contract.operations.find((entry) => entry.id === id);
+        const file = join(
+            client,
+            clientPath(
+                JSON.parse(await readFile(join(client, CLIENT_REPORT), 'utf8')),
+                id
+            )
+        );
+        const text = await readFile(file, 'utf8');
+        const tree = ts.createSourceFile(
+            file,
+            text,
+            ts.ScriptTarget.Latest,
+            true
+        );
+        const calls = tree.statements
+            .filter(ts.isVariableStatement)
+            .flatMap((node) => node.declarationList.declarations)
+            .filter((node) => node.name.getText() === 'operationAccess');
+        assert.equal(calls.length, 1);
+        const init = calls[0].initializer;
+        assert.equal(init.expression.getText(), 'declareOperation');
+        const binding = Object.fromEntries(
+            init.arguments[0].properties.map((item) => {
+                assert.ok(ts.isStringLiteral(item.initializer));
+                return [item.name.text, item.initializer.text];
+            })
+        );
+        assert.equal(binding.operation_id, id);
+        assert.equal(
+            binding.security_scheme_id,
+            operation.access.security_scheme_ids[0]
+        );
+        const own = declareOperation(binding);
+        const endpoints = [
+            {
+                contract_id: contract.contract.id,
+                service_id: operation.service_id,
+                base_url: base,
+            },
+        ];
+        const decide = (url, method, entry) =>
+            operationMatches(entry, url, method, endpoints);
         const request = await productModule(
-            join(
-                client,
-                clientPath(
-                    JSON.parse(
-                        await readFile(join(client, CLIENT_REPORT), 'utf8')
-                    ),
-                    id
-                )
-            ),
+            file,
             'build' + pascalCase(id) + 'Path'
         );
         const input = Object.fromEntries(
@@ -160,13 +196,8 @@ async function assertCommandsBearer(product, app, domain, commands) {
             request[`build${pascalCase(id)}Path`](input).replace(/^\//, ''),
         ].join('/');
         const { method } = operation;
-        assert.equal(
-            decide(url, method, operations),
-            true,
-            `${domain} ${id} : Bearer attaché à l'adresse construite ${method} ${url}`
-        );
-        const own = operations.filter((entry) => entry.operation_id === id);
-        assert.equal(own.length, 1, `${domain} ${id} : une entrée rendue`);
+        assert.equal(decide(url, method, undefined), false);
+        assert.equal(decide(url, method, { ...own }), false);
         assert.equal(
             decide(url, method, own),
             true,

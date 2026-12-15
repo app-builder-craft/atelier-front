@@ -416,6 +416,14 @@ if (target === 'angular') {
                     .join('/');
             const session = `${socleRoot(domain)}/${SOCLE_SESSION_DIR}`;
             const exported = [
+                "import {HttpContext} from '@angular/common/http';",
+                `import {declareOperation,OPERATION_ACCESS} from '${fromFixture(session + '/operation-access')}';`,
+                `const bindings = ${JSON.stringify(experience.session.protected_operations)};`,
+                `export function declared(path:string,method="GET") {
+                    const entry=bindings.find(value=>value.path===path && value.method===method);
+                    if(!entry)throw new Error('Unknown fixture operation');
+                    return {context:new HttpContext().set(OPERATION_ACCESS,declareOperation(entry))};
+                }`,
                 `export { App } from '${fromFixture(`${coqueRoot(domain)}/src/app/app`)}';`,
                 `export { appRoutes } from '${fromFixture(`${coqueRoot(domain)}/src/app/app.routes`)}';`,
                 `export * from '${fromFixture(session)}';`,
@@ -427,14 +435,20 @@ if (target === 'angular') {
             for (const [id, { model }] of data.actions) {
                 // Commande au chemin de sa publication (V5.1), session par le
                 // spécifieur dérivé de production.
-                const action = renderAngularActionRequestV2(model, {
-                    services: {
-                        [domain + '-service']: {
-                            module: SESSION_MODULE,
-                            token: sessionEndpointToken(domain + '-service'),
+                const action = renderAngularActionRequestV2(
+                    model,
+                    {
+                        services: {
+                            [domain + '-service']: {
+                                module: SESSION_MODULE,
+                                token: sessionEndpointToken(
+                                    domain + '-service'
+                                ),
+                            },
                         },
                     },
-                });
+                    EXTERNAL_COMPOSITION_COMMAND_OPTIONS
+                );
                 const base = actionOutputRoot(domain, id);
                 await writePublished(base, action.files);
                 const role = id.slice(domain.length + 1),

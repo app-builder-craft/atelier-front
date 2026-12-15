@@ -1,3 +1,4 @@
+import { renderOperationAccess } from './session-operation-access.mjs';
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
 import {
     responseLimitSource,
@@ -84,10 +85,6 @@ export interface SessionConfiguration {
     readonly reconnect_page_id: string;
     readonly logout_label: string;
     readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string };
-    readonly protected_operations: readonly {
-        readonly contract_id: string; readonly service_id: string; readonly operation_id: string;
-        readonly method: string; readonly path: string; readonly security_scheme_id: string;
-    }[];
     readonly routes: readonly SessionRoute[];
 }
 export interface SessionEndpoint {
@@ -118,8 +115,9 @@ export interface ApplicationSessionPort {
 function sessionStore(config, appName) {
     return `import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
-    sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
+    SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
+import { operationMatches, type OperationAccess } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
@@ -275,8 +273,8 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Frontière du Bearer (décision T-C2, ADR 0108) : la MÊME règle que
     // l'intercepteur Angular. \`null\` : la requête n'est pas protégée.
-    authorize(url: string, method: string): string | null {
-        if (!sessionRequestProtected(url, method, SESSION_CONFIGURATION.protected_operations, this.endpoints)) return null;
+    authorize(url: string, method: string,operation?:OperationAccess): string | null {
+        if (!operationMatches(operation,url,method,this.endpoints)) return null;
         const token = this.current.session?.token;
         if (!token) throw new SessionFailure('SESSION_REQUIRED');
         return 'Bearer ' + token;
@@ -308,6 +306,7 @@ export interface SocleRequestInit extends Omit<RequestInit, 'headers' | 'cache' 
     readonly headers?: Readonly<Record<string, string>>;
     // Opération PUBLIQUE du contrat : jamais de jeton.
     readonly skipAuth?: boolean;
+    readonly operation?: import('./operation-access').OperationAccess;
 }
 export class SessionTransport {
     private readonly session: ApplicationSession;
@@ -334,9 +333,9 @@ export class SessionTransport {
         return { response, payload };
     }
     async request(url: string, init: SocleRequestInit = {}): Promise<Response> {
-        const { skipAuth = false, headers = {}, ...rest } = init;
+        const { skipAuth = false, headers = {}, operation, ...rest } = init;
         if (skipAuth) return this.fetcher(url, { ...rest, headers: { ...headers }, cache: 'no-store', redirect: 'error', credentials: 'omit' });
-        const authorization = this.session.authorize(url, rest.method ?? 'GET');
+        const authorization = this.session.authorize(url, rest.method ?? 'GET',operation);
         if (authorization === null) return this.fetcher(url, { ...rest, headers: { ...headers } });
         const identity = this.session.identity();
         let response: Response;
@@ -547,6 +546,7 @@ export async function renderReactApplicationSession({
     const session = {
         ...(await renderReactSessionSupport()),
         'session.projection.ts': renderSessionProjection(),
+        'operation-access.ts': renderOperationAccess(false),
         'session.store.ts': sessionStore(config, appName),
         'session.transport.ts': sessionTransport(),
         'session.context.tsx': sessionContext(),

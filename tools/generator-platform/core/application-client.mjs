@@ -568,14 +568,6 @@ async function renderClient({
         )
     )
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
-    files['index.ts'] = rendered.length
-        ? rendered
-              .map(
-                  (entry) =>
-                      `export * as ${camel(entry.client_id)} from './${entry.module}';\n`
-              )
-              .join('')
-        : 'export {};\n';
     const report = {
         schema_version: '1.0.0',
         kind: 'socle-client-report',

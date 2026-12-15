@@ -51,7 +51,13 @@ import {
     entityProtectedOperations,
 } from './test-support/session-command-fixture.mjs';
 
-const projectionSource = renderSessionProjection();
+import { renderOperationAccess } from './renderers/session-operation-access.mjs';
+const projectionSource =
+    renderSessionProjection() +
+    renderOperationAccess(false).replace(
+        "import {templateRequestMatches} from './session.projection';",
+        ''
+    );
 const session = await import(
     'data:text/javascript;base64,' +
         Buffer.from(
@@ -64,13 +70,23 @@ const session = await import(
         ).toString('base64')
 );
 
+// Seul le banc parcourt les candidats pour réutiliser l’oracle historique.
+// Chaque appel de la fonction du produit ne voit qu’une seule déclaration.
+const declared = new WeakMap();
+function matchesAny(url, method, operations, endpoints) {
+    return operations.some((operation) => {
+        if (!declared.has(operation))
+            declared.set(operation, session.declareOperation(operation));
+        return session.operationMatches(
+            declared.get(operation),
+            url,
+            method,
+            endpoints
+        );
+    });
+}
 const protectedAt = (method, url) =>
-    session.sessionRequestProtected(
-        url,
-        method,
-        PROTECTED_OPERATIONS,
-        ENDPOINTS
-    );
+    matchesAny(url, method, PROTECTED_OPERATIONS, ENDPOINTS);
 
 // Oracle de FUITE (B) : la cible telle que le NAVIGATEUR la résout (contre le
 // document), instance stricte d'une opération protégée déclarée : même
@@ -269,7 +285,7 @@ test('preuve croisée : la validation d’une commande admet une valeur ⇔ l’
             const path = request[`build${base}Path`](input);
             assert.ok(path.includes(encodeURIComponent(value)));
             const url = [endpoint.base_url, path.replace(/^\//, '')].join('/');
-            const bearer = session.sessionRequestProtected(
+            const bearer = matchesAny(
                 url,
                 action.transport.method,
                 operations,
@@ -292,12 +308,9 @@ test('preuve croisée : la validation d’une commande admet une valeur ⇔ l’
                 .replace(`{${free.name}}`, segment)
                 .replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/, 'fixe-1')}`;
             assert.equal(
-                session.sessionRequestProtected(
-                    url,
-                    action.transport.method,
-                    operations,
-                    [endpoint]
-                ),
+                matchesAny(url, action.transport.method, operations, [
+                    endpoint,
+                ]),
                 false,
                 JSON.stringify(value)
             );
@@ -339,12 +352,7 @@ test('contrôles de la base : une base hors règle ne donne jamais le Bearer', (
         const url = instance.replace(API_BASE, base_url.replace(/[?#].*$/, ''));
         for (const candidate of new Set([instance, url]))
             assert.equal(
-                session.sessionRequestProtected(
-                    candidate,
-                    'GET',
-                    PROTECTED_OPERATIONS,
-                    endpoints
-                ),
+                matchesAny(candidate, 'GET', PROTECTED_OPERATIONS, endpoints),
                 false,
                 `${base_url} ${candidate}`
             );
@@ -355,12 +363,7 @@ test('contrôles de la base : une base hors règle ne donne jamais le Bearer', (
         ['point d’accès en double', [ENDPOINTS[0], ENDPOINTS[0]]],
     ])
         assert.equal(
-            session.sessionRequestProtected(
-                instance,
-                'GET',
-                PROTECTED_OPERATIONS,
-                endpoints
-            ),
+            matchesAny(instance, 'GET', PROTECTED_OPERATIONS, endpoints),
             false,
             label
         );

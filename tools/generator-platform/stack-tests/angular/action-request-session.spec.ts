@@ -239,7 +239,7 @@ for (const {
             const last = declared.slice(declared.lastIndexOf('/') + 1);
             const bearer = (path: string) => {
                 client
-                    .post(base + path, null)
+                    .post(base + path, null, runtime.declared(declared, 'POST'))
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
@@ -274,7 +274,9 @@ for (const {
                 base.protocol + base.pathname.replace(/\/$/, '') + declared,
             ];
             const send = (url: string) => {
-                client.post(url, null).subscribe({ error: () => undefined });
+                client
+                    .post(url, null, runtime.declared(declared, 'POST'))
+                    .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
                 flushResponse(request, runtime.fixture.commandResult);
@@ -308,7 +310,11 @@ for (const {
                 command.path.replace(`{${parameter.name}}`, segment);
             const send = (url: string) => {
                 client
-                    .request(command.method, url)
+                    .request(
+                        command.method,
+                        url,
+                        runtime.declared(command.path, command.method)
+                    )
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
@@ -364,7 +370,11 @@ for (const {
                 parent + '/%2E/' + last,
             ]) {
                 TestBed.inject(HttpClient)
-                    .post(runtime.fixture.endpoint.base_url + anomaly, null)
+                    .post(
+                        runtime.fixture.endpoint.base_url + anomaly,
+                        null,
+                        runtime.declared(declared, 'POST')
+                    )
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 expect(request.request.headers.has('Authorization')).toBe(
