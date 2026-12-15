@@ -23,7 +23,14 @@ import {
     runNativeDocumentCell,
     SHARED_DOCUMENT_SOURCE,
 } from './proof-support/external-document-native.mjs';
-import { publishExternalApplicationShell } from './core/application-workspace.mjs';
+import {
+    sessionShellOptions,
+    writeExternalSessionDesign,
+} from './test-support/external-session-fixture.mjs';
+import {
+    planExternalApplicationShell,
+    publishExternalApplicationShell,
+} from './core/application-workspace.mjs';
 import { toolEnv } from './core/atelier-signature.mjs';
 import {
     qualifySharedSourceRemoval,
@@ -118,6 +125,18 @@ test('EXT03a/CI A preserves the real shared source bytes; B stays independent', 
             );
     }
 });
+
+// Comme dans la preuve native, X0 arrive après les deux coques EXT03a.
+// La planification vérifie la fraîcheur des sources de toutes les applis publiées.
+async function verifySessionCoexistence({ root, design }, domain) {
+    const { catalog_uri, glossary_uri } = design.texts;
+    const catalog = await readFile(join(root, catalog_uri));
+    const input = await writeExternalSessionDesign(root, domain);
+    await planExternalApplicationShell(sessionShellOptions(input));
+    assert.notEqual(input.design.texts.catalog_uri, catalog_uri);
+    assert.notEqual(input.design.texts.glossary_uri, glossary_uri);
+    assert.deepEqual(await readFile(join(root, catalog_uri)), catalog);
+}
 
 test('EXT03a/CI failed child keeps a private diagnostic and stops', async (t) => {
     const { root } = await prepareFixture(t, ['angular-pwa']);
@@ -245,6 +264,7 @@ test('EXT03a/CI A : source partagée retirée, refusée par le vérificateur de 
         hash(await readFile(join(prepared.root, SHARED_DOCUMENT_SOURCE))),
         hash(await readFile(join(TOOLS_ROOT, SHARED_DOCUMENT_SOURCE)))
     );
+    await verifySessionCoexistence(fixture, 'observatory');
 });
 
 // CI #48 (run 45377254689, sur 845fa02e) : `reviewed shell plan is stale` à
@@ -303,4 +323,5 @@ test('EXT03a/CI B : plans des coques relus après toutes les cellules ; reprise 
             receipt.native_labels.filter((label) => label !== 'native-compiler')
         );
     }
+    await verifySessionCoexistence(fixture, 'equipment-hire');
 });
