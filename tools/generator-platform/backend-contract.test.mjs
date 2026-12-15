@@ -512,3 +512,22 @@ test('closed kind tables never treat inherited Object names as model/type varian
     assert.doesNotThrow(() => validateBackendContract(value, schema));
     assert.ok(validateBackendContract(value, schema).length);
 });
+
+test('les tags exigent la version 1.2 et une version inconnue reste refusée', () => {
+    const contract = validContract();
+    contract.operations[0].tags = ['Public'];
+    for (const version of ['1.0.0', '1.1.0']) {
+        contract.schema_version = version;
+        assert.match(
+            validateBackendContract(contract, schema).join(' '),
+            /tags require backend-contract 1.2.0/
+        );
+    }
+    contract.schema_version = '1.2.0';
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+    contract.schema_version = '1.3.0';
+    assert.match(
+        validateBackendContract(contract, schema).join(' '),
+        /schema_version/
+    );
+});

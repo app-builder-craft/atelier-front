@@ -243,3 +243,14 @@ test('R1 selected requests require explicit security and reject value-bearing sc
         }
     );
 });
+
+test('le premier tag OpenAPI reste le premier après projection', () => {
+    const doc = validDocument();
+    const tags = ['Zèbre', 'A'];
+    for (const path of Object.values(doc.paths))
+        for (const op of Object.values(path))
+            if (op.operationId) op.tags = tags;
+    const result = compile(doc);
+    assert.equal(result.schema_version, '1.2.0');
+    assert.deepEqual(result.operations[0].tags, tags);
+});

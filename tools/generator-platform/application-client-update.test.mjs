@@ -39,6 +39,10 @@ import {
     COMMAND_ROLES,
 } from './test-support/session-command-fixture.mjs';
 
+const clientPath = (report, id) =>
+    report.operations.find(
+        (entry) => entry.client_id === id && entry.status === 'rendered'
+    ).module + '.ts';
 const quiet = { run: () => undefined };
 
 async function update(product) {
@@ -59,8 +63,23 @@ const changed = (visible, prefix) =>
 
 // Module TypeScript du produit, transpilé puis chargé (imports de types
 // seulement).
-async function productModule(path) {
-    const { outputText } = ts.transpileModule(await readFile(path, 'utf8'), {
+async function productModule(path, builder) {
+    let source = await readFile(path, 'utf8');
+    if (builder) {
+        const tree = ts.createSourceFile(
+            path,
+            source,
+            ts.ScriptTarget.Latest,
+            true
+        );
+        const matches = tree.statements.filter(
+            (node) =>
+                ts.isFunctionDeclaration(node) && node.name?.text === builder
+        );
+        assert.equal(matches.length, 1);
+        source = matches[0].getText(tree);
+    }
+    const { outputText } = ts.transpileModule(source, {
         compilerOptions: {
             module: ts.ModuleKind.ESNext,
             target: ts.ScriptTarget.ES2022,
@@ -83,7 +102,7 @@ const camel = (name) =>
 // est jugée sur le code du PRODUIT, pas sur un texte. Configuration de
 // session rendue (littéral du magasin), décision rendue
 // (`sessionRequestProtected` de la projection), adresse construite par le
-// `<id>.request.ts` rendu du client, comme la source de la commande la joint
+// module de commande rendu du client, comme la source de la commande la joint
 // à la base du service.
 async function assertCommandsBearer(product, app, domain, commands) {
     const session = join(product.root, socleRoot(app), SOCLE_SESSION_DIR);
@@ -117,7 +136,16 @@ async function assertCommandsBearer(product, app, domain, commands) {
     for (const id of commands) {
         const operation = contract.operations.find((entry) => entry.id === id);
         const request = await productModule(
-            join(client, id, 'src', `${id}.request.ts`)
+            join(
+                client,
+                clientPath(
+                    JSON.parse(
+                        await readFile(join(client, CLIENT_REPORT), 'utf8')
+                    ),
+                    id
+                )
+            ),
+            'build' + pascalCase(id) + 'Path'
         );
         const input = Object.fromEntries(
             operation.request.parameters
@@ -190,8 +218,9 @@ test('ADR 0111 § 4 : update-app sous une panne passagère échoue sans rien ret
     assert.equal(fault.armed, false, 'panne consommée par le pipeline');
     assert.equal(await readFile(reportPath, 'utf8'), before, 'socle inchangé');
     const added = await update(product);
+    const after = JSON.parse(await readFile(reportPath, 'utf8'));
     for (const id of commands) {
-        const changes = changed(added, `${dir}/${id}/`);
+        const changes = changed(added, `${dir}/${clientPath(after, id)}`);
         assert.ok(changes.length > 0, id);
         assert.ok(
             changes.every((change) => change === 'added'),
@@ -202,7 +231,6 @@ test('ADR 0111 § 4 : update-app sous une panne passagère échoue sans rien ret
         changed(added, `${dir}/`).filter((change) => change === 'removed'),
         []
     );
-    const after = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.equal(after.rendered, JSON.parse(before).rendered + 5);
     assert.ok(
         after.operations.every((entry) => !/EMFILE/.test(entry.reason ?? ''))
@@ -222,7 +250,9 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
         assert.ok(before.rendered > 0, domain);
         const commands = COMMAND_ROLES.map((role) => `${domain}-${role}`);
         for (const id of commands)
-            assert.equal(await pathExists(join(product.root, dir, id)), false);
+            assert.ok(
+                !before.operations.some((entry) => entry.client_id === id)
+            );
         // L'auteur retouche le contrat et couvre les commandes par la session.
         await editSessionClientInputs(
             product,
@@ -235,8 +265,9 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
             }
         );
         const added = await update(product);
+        const after = await report();
         for (const id of commands) {
-            const changes = changed(added, `${dir}/${id}/`);
+            const changes = changed(added, `${dir}/${clientPath(after, id)}`);
             assert.ok(changes.length > 0, `${domain} ${id}`);
             assert.ok(
                 changes.every((change) => change === 'added'),
@@ -246,7 +277,6 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
         assert.deepEqual(changed(added, `${dir}/${CLIENT_REPORT}`), [
             'replaced',
         ]);
-        const after = await report();
         assert.equal(after.contract_operations, before.contract_operations + 5);
         assert.equal(after.rendered, before.rendered + 5, domain);
         // Le Bearer (B-A7 ; correction A-5) : pour chaque commande ajoutée,
@@ -270,13 +300,16 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
             }
         );
         const removed = await update(product);
-        const changes = changed(removed, `${dir}/${gone}/`);
+        const changes = changed(removed, `${dir}/${clientPath(after, gone)}`);
         assert.ok(changes.length > 0, domain);
         assert.ok(
             changes.every((change) => change === 'removed'),
             domain
         );
-        assert.equal(await pathExists(join(product.root, dir, gone)), false);
+        assert.equal(
+            await pathExists(join(product.root, dir, clientPath(after, gone))),
+            false
+        );
         assert.equal((await report()).rendered, after.rendered - 1, domain);
     }
 });

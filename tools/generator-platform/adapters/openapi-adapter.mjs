@@ -541,6 +541,9 @@ function projectOperations(
             usedIds.set(id, path);
             operations.push({
                 id,
+                ...(Object.hasOwn(operation, 'tags')
+                    ? { tags: operation.tags }
+                    : {}),
                 service_id: serviceId,
                 status,
                 description: requiredText(

@@ -35,6 +35,10 @@ import {
     COMMAND_ROLES,
 } from './test-support/session-command-fixture.mjs';
 
+const clientPath = (report, id) =>
+    report.operations.find(
+        (entry) => entry.client_id === id && entry.status === 'rendered'
+    ).module + '.ts';
 const quiet = { run: () => undefined };
 
 async function update(product) {
@@ -82,6 +86,7 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
             }
         );
         const added = await update(product);
+        const after = await report();
         assert.deepEqual(
             changed(added, store),
             ['replaced'],
@@ -96,7 +101,7 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
                 storeAfter.includes(`'${id}'`),
                 `${domain} ${id} : absent de la configuration de session`
             );
-            const changes = changed(added, `${dir}/${id}/`);
+            const changes = changed(added, `${dir}/${clientPath(after, id)}`);
             assert.ok(
                 changes.length > 0,
                 `${domain} ${id} : client React non rendu`
@@ -106,7 +111,7 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
                 `${domain} ${id}`
             );
             const facade = await readFile(
-                join(product.root, dir, id, 'src', `${id}.facade.ts`),
+                join(product.root, dir, clientPath(after, id)),
                 'utf8'
             );
             assert.match(
@@ -120,7 +125,6 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
                 `${domain} ${id} : import Angular`
             );
         }
-        const after = await report();
         assert.equal(after.rendered, before.rendered + 5, domain);
         // Opération retirée du contrat (et de la couverture) → `removed`.
         const gone = `${domain}-relocate`;
@@ -138,13 +142,16 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
             }
         );
         const removed = await update(product);
-        const changes = changed(removed, `${dir}/${gone}/`);
+        const changes = changed(removed, `${dir}/${clientPath(after, gone)}`);
         assert.ok(changes.length > 0, domain);
         assert.ok(
             changes.every((change) => change === 'removed'),
             domain
         );
-        assert.equal(await pathExists(join(product.root, dir, gone)), false);
+        assert.equal(
+            await pathExists(join(product.root, dir, clientPath(after, gone))),
+            false
+        );
         assert.deepEqual(changed(removed, store), ['replaced'], domain);
     }
 });

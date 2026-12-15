@@ -1,3 +1,4 @@
+import { CLIENT_REPORT } from '../core/application-client.mjs';
 // Lot 2, étape D, commit 12 (v1 § 12.8 : banc de pile React) : produits du
 // banc React, créés et publiés par les COMMANDES de l'atelier (rien n'est
 // rendu à la main) : pour chaque domaine de la fixture de session, un
@@ -52,6 +53,7 @@ import { sampleResponse } from '../core/list-query-conformance.mjs';
 import {
     LIBS_ROOT as LIBS,
     SOCLE_QUERIES_DIR,
+    SOCLE_CLIENT_DIR,
     socleRoot,
 } from '../core/socle-names.mjs';
 import { renderApplicationWorkspace } from '../renderers/application-workspace-renderer.mjs';
@@ -109,6 +111,17 @@ async function fixtureData(domain, product) {
                 (entry) => entry.id === `${domain}-${role}`
             );
         const retrieve = operation('retrieve');
+        const report = JSON.parse(
+            await readFile(
+                join(
+                    product.root,
+                    socleRoot(product.appName),
+                    SOCLE_CLIENT_DIR,
+                    CLIENT_REPORT
+                ),
+                'utf8'
+            )
+        );
         const [queryId] = await readdir(
             join(product.root, socleRoot(product.appName), SOCLE_QUERIES_DIR)
         );
@@ -141,6 +154,9 @@ async function fixtureData(domain, product) {
             ),
             catalogueSample: sampleResponse(model.queries[0]),
             retrieve: {
+                module: report.operations.find(
+                    (entry) => entry.operation_id === retrieve.id
+                ).module,
                 path: retrieve.path,
                 parameters: retrieve.request.parameters.map((parameter) => ({
                     name: parameter.name,
@@ -267,7 +283,7 @@ ${composed
             `export { usePageComposition as use${pascal(role)}Composition } from '../pages/${page.id}/composition/src';`
     )
     .join('\n')}
-export { ${pascalCase(`${data.domain}-retrieve`)}Facade as RetrieveFileFacade, use${pascalCase(`${data.domain}-retrieve`)}Facade as useRetrieveFileFacade } from '../client/${data.domain}-retrieve/src';
+export { ${pascalCase(`${data.domain}-retrieve`)}Facade as RetrieveFileFacade, use${pascalCase(`${data.domain}-retrieve`)}Facade as useRetrieveFileFacade } from '../client/${data.retrieve.module}';
 
 export const fixture = ${JSON.stringify(
         {

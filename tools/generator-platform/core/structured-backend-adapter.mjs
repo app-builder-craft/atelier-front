@@ -1,3 +1,4 @@
+import { backendContractVersion } from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
 
 import { validateBackendContract } from './backend-contract.mjs';
@@ -213,7 +214,9 @@ export function compileStructuredBackendDefinition({
         sha256: snapshotSha256,
     };
     const contract = {
-        schema_version: '1.0.0',
+        schema_version: backendContractVersion({
+            operations: definition.operations,
+        }),
         kind: 'backend-contract',
         contract: definition.contract,
         sources: [source],

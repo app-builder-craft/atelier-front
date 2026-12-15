@@ -24,14 +24,21 @@ function* objects(root) {
     }
 }
 
+const tagged = (contract) =>
+    Array.isArray(contract.operations) &&
+    contract.operations.some((op) => op && Object.hasOwn(op, 'tags'));
+
 export function backendContractVersion(contract) {
+    if (tagged(contract)) return '1.2.0';
     for (const value of objects(contract))
         if (modernFeature(value)) return '1.1.0';
     return '1.0.0';
 }
 
 export function validateVersionFeatures(contract, errors) {
-    const modern = contract.schema_version === '1.1.0';
+    const modern = ['1.1.0', '1.2.0'].includes(contract.schema_version);
+    if (contract.schema_version !== '1.2.0' && tagged(contract))
+        errors.push('tags require backend-contract 1.2.0');
     for (const value of objects(contract)) {
         if (!modern && modernFeature(value))
             errors.push('new features require backend-contract 1.1.0');

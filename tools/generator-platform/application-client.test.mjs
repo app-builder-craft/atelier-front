@@ -116,7 +116,7 @@ test('NOMBRE : rendues = opérations du contrat − refus nommés, zone du socle
                 : [],
             domain
         );
-        // Un dossier par opération rendue, l'index, le rapport : rien d'autre.
+        // Un fichier par opération rendue, l'index, le rapport : rien d'autre.
         const paths = Object.keys(plan.files).filter((path) =>
             path.startsWith(`${dir}/`)
         );
@@ -130,25 +130,26 @@ test('NOMBRE : rendues = opérations du contrat − refus nommés, zone du socle
             client,
             domain
         );
-        const owners = new Set(rendered.map((entry) => entry.client_id));
+        const expected = new Set(['index.ts', CLIENT_REPORT]);
+        for (const entry of rendered) {
+            const [group, base] = entry.module.split('/');
+            assert.equal(base, entry.client_id);
+            expected.add(entry.module + '.ts');
+            expected.add(group + '/index.ts');
+            expected.add(entry.module + '.contract.spec.ts');
+        }
         for (const path of paths) {
-            const [head] = path.slice(dir.length + 1).split('/');
-            assert.ok(
-                owners.has(head) || ['index.ts', CLIENT_REPORT].includes(head),
-                path
-            );
+            const local = path.slice(dir.length + 1);
+            if (local.startsWith('models/')) continue;
+            assert.ok(expected.delete(local), path);
         }
-        // Chaque dossier porte les fichiers de SON opération.
-        for (const id of owners) {
-            assert.ok(plan.files[`${dir}/${id}/src/index.ts`], id);
-            assert.ok(plan.files[`${dir}/${id}/src/${id}.facade.ts`], id);
-        }
+        assert.deepEqual([...expected], []);
         assert.equal(
             plan.files[`${dir}/index.ts`],
             rendered
                 .map(
                     (entry) =>
-                        `export * as ${camel(entry.client_id)} from './${entry.client_id}/src';\n`
+                        `export * as ${camel(entry.client_id)} from './${entry.module}';\n`
                 )
                 .join('')
         );
@@ -302,7 +303,12 @@ test('refus nommés de la dérivation, chacun par son texte exact ; homonyme suf
             `CLIENT_ID_COLLISION: ${domain}.probe has the client id of ${contractId}:${domain}-probe`
         );
         assert.equal(reason(`${domain}-probe-suffix`), undefined, domain);
-        const models = files[`${domain}-probe-suffix/src/models.ts`];
+        const models =
+            files[
+                report.operations.find(
+                    (entry) => entry.operation_id === domain + '-probe-suffix'
+                ).module + '.ts'
+            ];
         const name = suffix.replace(/_([a-z0-9])/g, (_m, c) => c.toUpperCase());
         assert.match(models, new RegExp(`\\b${name}\\b`), domain);
         assert.match(models, new RegExp(`\\b${name}Body\\b`), domain);
@@ -360,9 +366,9 @@ test('deux piles, une même définition : chaque pile reçoit son propre client'
     const angular = await render('angular-pwa');
     const react = await render('react-spa');
     const sources = (client) =>
-        Object.entries(client.files)
-            .filter(([path]) => /\.source\.ts$/.test(path))
-            .map(([, content]) => String(content));
+        client.report.operations
+            .filter((op) => op.status === 'rendered')
+            .map((op) => client.files[op.module + '.ts']);
     assert.ok(sources(angular).length > 0, 'sources Angular absentes');
     assert.equal(sources(react).length, sources(angular).length);
     for (const text of sources(angular))
