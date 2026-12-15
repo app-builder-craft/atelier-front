@@ -99,7 +99,7 @@ test('la livraison localisée isole le worker et expose chaque langue au relais'
     const files = {
         'src/index.html': '<title>Source</title>',
         'src/main.ts': "const SERVICE_WORKER_URL = '/sw.js';",
-        'public/sw.js': "const CACHE = 'cache';",
+        'public/sw.js': workerSource(false),
         [relay]: String.raw`map $uri $cache {
     default "no-cache";
     "~*\.js$" "public, immutable";
@@ -114,7 +114,8 @@ server {
     angularExternalDelivery(
         files,
         { source_locale: 'fr', target_locales: ['en', 'de'] },
-        'ns'
+        'ns',
+        false
     );
     assert.match(
         files['src/main.ts'],
@@ -133,4 +134,77 @@ server {
         files[relay],
         /sw\\\.js[^\n]*"no-cache";[\s\S]*"public, immutable";/
     );
+});
+
+function workerSource(session) {
+    const paths = "['/', '/index.html', '/manifest.webmanifest', '/icon.svg']";
+    return (
+        "const CACHE = 'cache';\n" +
+        (session
+            ? `const STATIC = ${paths};`
+            : `const SHELL = ${paths};\ncaches.match('/index.html');`)
+    );
+}
+
+test('livraison Angular : chaque motif absent ou dupliqué arrête la génération', () => {
+    const main = "const SERVICE_WORKER_URL = '/sw.js';";
+    for (const session of [false, true]) {
+        const files = {
+            'src/index.html': '<title>Source</title>',
+            'src/main.ts': main,
+            'public/sw.js': workerSource(session),
+        };
+        const deliver = (inputs) =>
+            angularExternalDelivery(
+                inputs,
+                { source_locale: 'fr', target_locales: ['en'] },
+                'ns',
+                session
+            );
+        const correct = { ...files };
+        deliver(correct);
+        assert.equal(
+            correct['public/sw.js'].split("'./index.html'").length - 1,
+            session ? 1 : 2
+        );
+        for (const [file, pattern] of [
+            ['src/main.ts', main],
+            ['public/sw.js', "const CACHE = 'cache';"],
+            ...[
+                "'/'",
+                "'/index.html'",
+                "'/manifest.webmanifest'",
+                "'/icon.svg'",
+            ].map((value) => ['public/sw.js', value]),
+        ]) {
+            for (const replacement of ['', pattern + pattern]) {
+                const mutant = files[file].replace(pattern, replacement);
+                assert.notEqual(mutant, files[file]);
+                assert.throws(
+                    () => deliver({ ...files, [file]: mutant }),
+                    /ANGULAR_DELIVERY_REPLACEMENT/
+                );
+            }
+        }
+        if (session) {
+            // Conserver les URL pour que seule l’attente du motif STATIC soit testée.
+            for (const replacement of [
+                'const AUTRE',
+                'const STATIC = [1]; const STATIC',
+            ]) {
+                const mutant = workerSource(true).replace(
+                    'const STATIC',
+                    replacement
+                );
+                assert.throws(
+                    () => deliver({ ...files, 'public/sw.js': mutant }),
+                    /ANGULAR_DELIVERY_REPLACEMENT .*STATIC.*attendu=1 reçu=[02]/
+                );
+            }
+        }
+        assert.throws(
+            () => deliver({ ...files, 'public/sw.js': undefined }),
+            /ANGULAR_DELIVERY_REPLACEMENT/
+        );
+    }
 });
