@@ -139,6 +139,19 @@ const seedPage = (plan, angular) =>
         path.endsWith(angular ? '/page.component.ts' : '/page.tsx')
     );
 
+// L’interface interdit les directives locales (noInlineConfig). L’avertissement
+// suffit à faire échouer la cible de lint, qui accepte zéro avertissement.
+export function qualifyInlineDirective(session, product, publicPage, lint) {
+    return fileMutation(
+        session,
+        product,
+        publicPage,
+        (value) => '/* eslint-disable no-debugger */\n' + value,
+        lint,
+        /'\/\* eslint-disable no-debugger \*\/' has no effect because you have 'noInlineConfig'/
+    );
+}
+
 export async function qualifyMutations(session, product, plan) {
     const angular = plan.profile === 'angular-pwa';
     const publicPage = seedPage(plan, angular);
@@ -181,14 +194,7 @@ export async function qualifyMutations(session, product, plan) {
         lint,
         /no-explicit-any/
     );
-    await fileMutation(
-        session,
-        product,
-        publicPage,
-        (value) => '/* eslint-disable no-debugger */\n' + value,
-        lint,
-        /Unused eslint-disable directive/
-    );
+    await qualifyInlineDirective(session, product, publicPage, lint);
     if (angular) {
         await fileMutation(
             session,

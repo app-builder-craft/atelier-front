@@ -28,6 +28,7 @@ import {
     publishExternalApplicationShell,
 } from './core/application-workspace.mjs';
 import { applicationProjectRoots } from './core/application-native-controls.mjs';
+import { qualifyInlineDirective } from './proof-support/external-application-checks.mjs';
 import { shellFixture } from './test-support/external-application-fixture.mjs';
 import {
     nativeEnv,
@@ -109,6 +110,39 @@ const internal = (files, prefix, excluded) =>
 const specifier = (path) => path.replace(/\.tsx?$/, '');
 
 for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`${profile} : une directive locale seule fait échouer le lint de l’interface`, async (t) => {
+        const { root, files } = await nativeProduct(t, profile);
+        const suffix =
+            profile === 'angular-pwa' ? '/page.component.ts' : '/page.tsx';
+        const page = Object.keys(files).find(
+            (path) =>
+                path.startsWith('libs/app-interface/src/pages/') &&
+                path.endsWith(suffix)
+        );
+        assert.ok(page);
+        const session = { lines: [], save: async () => undefined };
+        await qualifyInlineDirective(session, root, page, async () => {
+            const { code, output } = await nxTarget(
+                root,
+                'app-interface',
+                'lint'
+            );
+            if (code !== 0) {
+                assert.equal(code, 1, output);
+                assert.match(output, /0 errors, 1 warning/);
+                assert.match(output, /noInlineConfig/);
+            }
+            return { status: code, stdout: output, stderr: '' };
+        });
+        assert.deepEqual(
+            session.lines,
+            ['before', 'red', 'restored'].map(
+                (step) =>
+                    `PASS mutation/${page}/${step} exit=${step === 'red' ? 1 : 0}`
+            )
+        );
+    });
+
     test(
         `${profile} : frontières natives du produit, quatre formes du 1b refusées, sortie d'ESLint citée`,
         { timeout: 420_000 },
