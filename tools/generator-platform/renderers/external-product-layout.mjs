@@ -689,6 +689,11 @@ export async function externalShellProduct({
     for (const name of ['tsconfig.app.json', 'tsconfig.spec.json'])
         if (coque[name]) {
             const config = JSON.parse(coque[name]);
+            if (name === 'tsconfig.app.json')
+                config.compilerOptions.paths = {
+                    ...tsconfig.compilerOptions.paths,
+                    ...localPaths(appName, true),
+                };
             config.compilerOptions.rootDir = productRootDir(coqueRoot(appName));
             coque[name] = json(config);
         }

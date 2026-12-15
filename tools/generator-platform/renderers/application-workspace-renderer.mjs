@@ -164,9 +164,12 @@ const ignored = new Set(['.git', 'node_modules', '.nx', '.angular', 'dist', 'cov
 const PATHS = ${JSON.stringify(ROOT_PATH_ALIASES)};
 const LOCAL_PATHS = ${JSON.stringify([localPaths('<app>', false), localPaths('<app>', true)])};
 async function localProjects(name) {
+    const tables = JSON.parse(JSON.stringify(LOCAL_PATHS).replaceAll('<app>',name));
+    const program = JSON.parse(await readFile(resolve(root,APPS,name,'tsconfig.app.json'),'utf8'));
+    assert.deepEqual(program.compilerOptions.paths,{...tables[0],...tables[1]},'Alias du programme '+name);
     for (const [index,project] of [APPS+'/'+name, LIBS+'/'+name+SUFFIXES[1]].entries()) {
         const read = async file => JSON.parse(await readFile(resolve(root,project,file),'utf8'));
-        const expected = JSON.parse(JSON.stringify(LOCAL_PATHS[index]).replaceAll('<app>',name));
+        const expected = tables[index];
         assert.deepEqual((await read('tsconfig.json')).compilerOptions.paths,expected,'Alias du projet '+project);
         assert.deepEqual((await read('project.json')).implicitDependencies,[name+SUFFIXES[0]],'Dépendance du projet '+project);
     }

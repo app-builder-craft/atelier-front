@@ -137,14 +137,7 @@ async function fixtureData(domain, product) {
         return {
             domain,
             names: data.names,
-            access: {
-                contract_id: contract.contract.id,
-                service_id: retrieve.service_id,
-                operation_id: retrieve.id,
-                method: retrieve.method,
-                path: retrieve.path,
-                security_scheme_id: retrieve.access.security_scheme_ids[0],
-            },
+            access: data.design.experiences[0].session.protected_operations[0],
             sessionResult: data.sessionResult,
             wireResponse: data.wireResponse,
             commandResult: data.commandResult,
