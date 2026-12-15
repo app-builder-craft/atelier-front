@@ -2,6 +2,7 @@ import {
     localPaths,
     bindInterface,
     shellRestrictions,
+    importSyntax,
 } from './client-bundle-config.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
@@ -73,17 +74,12 @@ export const hasSpecs = (paths) => paths.some((path) => SPEC_FILE.test(path));
 
 export const coquePaths = (appName) => localPaths(appName, false);
 
-// Spécifieurs de la coque : API publique du socle, entrée de la coque et
-// carte des pages de l'interface.
 export const coqueSpecifiers = (appName) => ({
     socle: socleAlias(appName),
     coque: socleCoqueAlias(appName),
     pages: interfaceAlias(appName),
 });
 
-// Tags des trois projets (L-3), noms fixes de `socle-names.mjs` ; chaque
-// projet correspond à une contrainte de couche et à celle de son appli
-// (commit 2, v4 §V4.3 point 3).
 export const coqueTags = (appName, experienceId) => [
     COQUE_TAG,
     `experience:${experienceId}`,
@@ -333,8 +329,14 @@ export function projectEslint({ profile, layer, appName, root }) {
     ];
     const layerRule = (allow) =>
         `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
+    const imports = importSyntax(layer, appName);
     const rules = [
-        ...shellRestrictions(layer),
+        ...shellRestrictions(layer, appName),
+        ...(imports
+            ? [
+                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX' : ''}],`,
+              ]
+            : []),
         `            ${layerRule([])},`,
         ...(interfaceLayer
             ? [
@@ -343,7 +345,6 @@ export function projectEslint({ profile, layer, appName, root }) {
                       : "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
                   // Revue de l'étape A, B-3 : formes de Vite hors de la règle
                   // de Nx, fermées par deux règles standard.
-                  "            'no-restricted-syntax': ['error', ...INTERFACE_RESTRICTED_SYNTAX],",
                   "            '@typescript-eslint/triple-slash-reference': ['error', { lib: 'never', path: 'never', types: 'never' }],",
               ]
             : []),
@@ -375,7 +376,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(interfaceLayer)}
+    },${frontiers}${angularTextLintGroups(interfaceLayer, imports)}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -407,7 +408,7 @@ export default [
     { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
-        rules: { 'no-restricted-syntax': ['error', ${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
+        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
     },
 ];
 `;

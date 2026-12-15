@@ -33,10 +33,10 @@ export function bindInterface(files, appName) {
     files['tsconfig.json'] = JSON.stringify(config, null, 2) + '\n';
 }
 
-export function shellRestrictions(layer) {
+export function shellRestrictions(layer, appName) {
     return layer === 'coque'
         ? [
-              "            'no-restricted-imports': ['error', {patterns:['@socle-client/**','@socle/**','**/*-socle/src/**']}],",
+              `            'no-restricted-imports': ['error', {patterns:['@socle-client/**','@socle/${appName}']}],`,
           ]
         : [];
 }
@@ -54,3 +54,34 @@ export const viteEvidencePlugin = `{
   this.emitFile({type:'asset',fileName:'.vite/modules.json',source:JSON.stringify(chunks)});
  }
 }`;
+
+// no-restricted-imports ne voit pas import(), ni typeof import().
+// Le contrôle reste attaché au projet auteur, même dans le programme commun.
+export function importSyntax(layer, appName) {
+    if (layer === 'socle') return '';
+    const ui = layer === 'interface';
+    const client = String.raw`^@socle-client\x2f`;
+    const allowed = String.raw`${appName}\x2f[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(?:\x2f[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*$`;
+    const blocked = ui ? client + '(?!' + allowed + ')' : client;
+    const dynamic =
+        blocked +
+        (ui ? String.raw`|^@socle-coque\x2f` : String.raw`|^@socle\x2f`) +
+        String.raw`|-socle[\x2f\x5c]src`;
+    const rules = [
+        ':matches(ImportDeclaration,ExportNamedDeclaration,ExportAllDeclaration)[source.value=/' +
+            blocked +
+            '/]',
+        ':matches(ImportExpression,TSImportType,TSExternalModuleReference,CallExpression[callee.name="require"]) Literal[value=/' +
+            dynamic +
+            '/]',
+        'ImportExpression > TemplateLiteral > TemplateElement[value.cooked=/' +
+            dynamic +
+            '/]',
+        'ImportExpression:not([source.type="Literal"]):not([source.type="TemplateLiteral"])',
+        'ImportExpression > TemplateLiteral[expressions.length>0]',
+    ].map((selector) => ({
+        selector,
+        message: 'Importer le module public autorisé pour ce projet.',
+    }));
+    return '...' + JSON.stringify(rules) + ', ';
+}

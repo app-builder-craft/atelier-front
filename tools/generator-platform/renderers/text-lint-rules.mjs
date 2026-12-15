@@ -73,7 +73,7 @@ export const TEXT_RULES = Object.freeze({
     ],
 });
 
-export function angularTextLintGroups(interfaceLayer) {
+export function angularTextLintGroups(interfaceLayer, imports = '') {
     return `
     {
         files: ['**/*.html'],
@@ -86,7 +86,7 @@ export function angularTextLintGroups(interfaceLayer) {
     {
         files: ['**/*.ts'],
         rules: {
-            'no-restricted-syntax': ['error', ${
+            'no-restricted-syntax': ['error', ${imports}${
                 interfaceLayer
                     ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
                     : ''

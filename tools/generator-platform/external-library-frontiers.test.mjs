@@ -313,9 +313,11 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 'env',
             ])
                 assert.match(cited[`${ui}/probe-meta-${name}.ts`][0][2], META);
-            // En React, les pages traduites importent le socle. Nx diagnostique
-            // d'abord le cycle. Vérifier aussi la contrainte de couche seule
-            // sur les mêmes pages privées temporairement de cette arête.
+            // L'arête implicite des deux piles et les pages traduites React
+            // produisent un cycle. Isoler ensuite la contrainte de couche.
+            const config = 'libs/app-interface/project.json';
+            const project = JSON.parse(files[config]);
+            assert.deepEqual(project.implicitDependencies, ['app-socle']);
             const probe = 'libs/app-socle/src/probe-interface.ts';
             const reverse = "export * from '@interface/app';\n";
             const pages = Object.keys(files).filter(
@@ -323,8 +325,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                     path.startsWith(ui + '/pages/') &&
                     path.endsWith('/page.tsx')
             );
-            if (profile === 'react-spa') {
-                assert.ok(pages.length > 0);
+            if (profile === 'react-spa') assert.ok(pages.length > 0);
+            {
                 const cycle = await refused(
                     root,
                     'app-socle',
@@ -342,6 +344,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 );
             }
             try {
+                await writeFile(
+                    join(root, config),
+                    JSON.stringify({ ...project, implicitDependencies: [] })
+                );
                 for (const page of pages)
                     await writeFile(join(root, page), 'export {};\n');
                 // Le socle ne dépend ni de l'interface, ni d'un autre socle.
@@ -366,6 +372,7 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                     /^A project tagged with "layer:socle" can only depend on libs tagged with "layer:socle"$/
                 );
             } finally {
+                await writeFile(join(root, config), files[config]);
                 for (const page of pages)
                     await writeFile(join(root, page), files[page]);
             }

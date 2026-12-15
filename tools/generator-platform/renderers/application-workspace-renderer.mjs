@@ -182,6 +182,8 @@ function localImport(path,name) {
     const ui=project===LIBS+'/'+app+SUFFIXES[1];
     const shell=project===APPS+'/'+app;
     if (!ui && !shell) return;
+    // Les configurations hors des sources sont scellées par exactApplication.
+    if (!relative.startsWith(project+'/'+INTERFACE_FREE)) return;
     if (name.startsWith('.')) {
         assert.ok(resolve(dirname(path),name).startsWith(resolve(root,project)+'/'),'Import relatif inter-projets');
     } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
@@ -477,7 +479,7 @@ import ts from 'typescript-eslint';
 // DONNÉES ; chaque projet redéclare la règle en entier avec la contrainte de
 // son appli. Entrée \`no-restricted-imports\` de l'interface, en DONNÉES.
 export const LAYER_CONSTRAINTS = ${JSON.stringify(LAYER_CONSTRAINTS)};
-export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}, '**/*-socle/src/**', '@socle-client/**/../**'], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
+export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}, '@socle-client/**/../**'], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
 // Revue Fable de l'étape A, B-3 : des formes de Vite que la règle de Nx ne
 // voit pas (chemin passé à \`import.meta.glob\`, \`new Worker(new URL(…))\`,
 // types de Vite tirés par une directive) atteindraient le socle depuis

@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join, relative } from 'node:path';
+import { unlink, writeFile } from 'node:fs/promises';
+import {
+    applicationRoots,
+    sealShellManifest,
+    productPathZone,
+} from './core/application-ownership.mjs';
+import { appManifestPath } from './renderers/external-product-layout.mjs';
+import { nativeProduct, nxTarget } from './test-support/native-product.mjs';
+
+function checkSources(files) {
+    const manifest = appManifestPath('app');
+    const inventory = new Set(
+        JSON.parse(files[manifest]).generated_files.map((entry) => entry.path)
+    );
+    for (const project of applicationRoots('app')) {
+        const paths = Object.keys(files).filter(
+            (path) => path.startsWith(project + '/') && path !== manifest
+        );
+        assert.ok(paths.length);
+        for (const path of paths) {
+            const zone = productPathZone('app', path, inventory);
+            if (zone === 'owned') continue;
+            assert.ok(
+                zone === 'free' && path.startsWith(project + '/src/'),
+                'Fichier non scellé hors des sources : ' + path
+            );
+        }
+    }
+}
+
+// Exécuter les fonctions du contrat rendu, sans changer son API publique.
+async function checkContract(root, files) {
+    const helper = join(root, '.atelier/support/probe.mjs');
+    await writeFile(
+        helper,
+        files['.atelier/support/check-workspace.mjs'] +
+            '\nexport { localImport, localProjects, exactApplication };\n'
+    );
+    const { localImport, localProjects, exactApplication } = await import(
+        helper
+    );
+    await unlink(helper);
+    // nativeProduct rend la coque avant le scellement de create-app.
+    const app = sealShellManifest(
+        JSON.parse(files[appManifestPath('app')]),
+        'a'.repeat(64)
+    );
+    await exactApplication(app);
+    await localProjects('app');
+    for (const project of applicationRoots('app')) {
+        const extra = join(root, project, 'probe.mjs');
+        await writeFile(extra, '');
+        await assert.rejects(
+            exactApplication(app),
+            /Fichier ajouté hors du générateur/
+        );
+        await unlink(extra);
+        const config = project + '/eslint.config.mjs';
+        localImport(join(root, config), '../../eslint.config.mjs');
+        await writeFile(join(root, config), files[config] + '\n');
+        await assert.rejects(
+            exactApplication(app),
+            /Fichier possédé modifié hors du générateur/
+        );
+        await writeFile(join(root, config), files[config]);
+    }
+    const ui = join(root, 'libs/app-interface/src/probe.ts');
+    localImport(ui, '@socle-client/app/books/read');
+    localImport(ui, './page');
+    assert.throws(
+        () => localImport(ui, '../../app-socle/src/index'),
+        /Import relatif inter-projets/
+    );
+    for (const name of [
+        '@socle-client/app/../session/operation-access',
+        '@socle-client/app/..\\session/operation-access',
+        '@socle-client/app//books/read',
+        '@socle-client/other/books/read',
+        '@socle-coque/app',
+    ])
+        assert.throws(() => localImport(ui, name), /Alias hors projet/);
+    assert.throws(
+        () =>
+            localImport(
+                join(root, 'apps/app/src/probe.ts'),
+                '@socle-client/app/books/read'
+            ),
+        /Alias hors projet/
+    );
+}
+
+for (const profile of ['angular-pwa', 'react-spa'])
+    test(
+        profile +
+            ' : les fichiers libres sont sous src et les imports dynamiques respectent le projet',
+        async (t) => {
+            const { root, files } = await nativeProduct(t, profile, {
+                session: true,
+            });
+            checkSources(files);
+            await checkContract(root, files);
+            for (const project of applicationRoots('app'))
+                assert.throws(
+                    () =>
+                        checkSources({
+                            ...files,
+                            [project + '/probe.mjs']: '',
+                        }),
+                    /Fichier non scellé hors des sources/
+                );
+            for (const [name, project, denied, allowed] of [
+                [
+                    'app',
+                    'apps/app',
+                    '@socle-client/app/books/read',
+                    '@interface/app',
+                ],
+                [
+                    'app-interface',
+                    'libs/app-interface',
+                    '@socle-coque/app',
+                    '@socle-client/app/books/read',
+                ],
+            ]) {
+                const probes = [
+                    ...(name === 'app' ? ["export * from '@socle/app';"] : []),
+                    "export * from '@socle-client/app/..\\\\session/operation-access';",
+                    "export * from '@socle-client/app//../session/operation-access';",
+                    "export type Hidden=typeof import('@socle-client/app/../session/operation-access');",
+                    'export const load=()=>import(\x60@socle-client/app/../session/operation-access\x60);',
+                    "export * from '" + denied + "';",
+                    "export const load=()=>import('" + denied + "');",
+                    'export const load=()=>import(\x60' + denied + '\x60);',
+                    "export type Hidden=typeof import('" + denied + "');",
+                    "export const load=()=>import('" +
+                        denied.replace('@', '\\x40') +
+                        "');",
+                    'export const load=(path:string)=>import(path);',
+                    "export const load=()=>import('@socle-client/app/../session/operation-access');",
+                    "export const load=()=>import('@socle-client/app//books/read');",
+                ];
+                const path = (i) =>
+                    project +
+                    '/src/probe-' +
+                    i +
+                    (profile === 'react-spa' ? '.tsx' : '.ts');
+                for (const [i, source] of [
+                    ...probes,
+                    "export const load=()=>import('" + allowed + "');",
+                ].entries())
+                    await writeFile(join(root, path(i)), source + '\n');
+                const { output, code } = await nxTarget(root, name, 'lint', [
+                    '--format=json',
+                ]);
+                const line = output
+                    .split('\n')
+                    .find((row) => row.startsWith('[{'));
+                assert.ok(line, output.slice(-1100));
+                const errors = new Map(
+                    JSON.parse(line).map((row) => [
+                        relative(root, row.filePath),
+                        row.messages.map((m) => m.ruleId),
+                    ])
+                );
+                assert.equal(code, 1);
+                for (const i of probes.keys())
+                    assert.ok(
+                        errors
+                            .get(path(i))
+                            ?.some((rule) =>
+                                [
+                                    'no-restricted-syntax',
+                                    'no-restricted-imports',
+                                ].includes(rule)
+                            ),
+                        probes[i] + JSON.stringify(errors.get(path(i)))
+                    );
+                assert.deepEqual(errors.get(path(probes.length)), []);
+            }
+        }
+    );
