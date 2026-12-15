@@ -5,11 +5,8 @@
 // - lettres latines (A–Z, a–z, U+00C0–U+00FF sauf × et ÷, Œ, œ, Ÿ) ;
 // - chiffres ; ponctuation `. , ; : ! ? ' ’ ( ) « » … – — / -` ;
 // - espace U+0020 seule, entre deux groupes ; au moins une lettre ;
-// - 1 à 40 caractères, tous dans le plan de base (unités UTF-16 = points
-//   de code).
+// - texte non vide, sans plafond propre de longueur.
 // Le motif se compile sans drapeau `u`, comme `pattern` dans validate-ir.
-
-export const ABSENT_TEXT_MAX = 40;
 
 const LETTERS =
     'A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF\\u0152\\u0153\\u0178';
@@ -24,8 +21,8 @@ const PATTERN = new RegExp(ABSENT_TEXT_PATTERN);
 export function absentTextError(text) {
     if (typeof text !== 'string')
         return 'PAGE_ABSENT_TEXT_INVALID: absent_text must be a string';
-    if (text.length < 1 || text.length > ABSENT_TEXT_MAX)
-        return `PAGE_ABSENT_TEXT_INVALID: absent_text must have 1 to ${ABSENT_TEXT_MAX} characters`;
+    if (!text.length)
+        return 'PAGE_ABSENT_TEXT_INVALID: absent_text must not be empty';
     if (!PATTERN.test(text))
         return 'PAGE_ABSENT_TEXT_INVALID: absent_text must use the allowed letters, digits, punctuation and single inner spaces, with at least one letter';
     return undefined;
