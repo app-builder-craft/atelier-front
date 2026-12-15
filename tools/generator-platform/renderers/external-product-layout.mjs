@@ -1,3 +1,4 @@
+import { sourceGlob } from './product-source-weight.mjs';
 import {
     localPaths,
     bindInterface,
@@ -351,7 +352,7 @@ export function projectEslint({ profile, layer, appName, root }) {
     ];
     const frontiers = `
     {
-        files: ['**/*.{ts,tsx,mts}'],
+        files: ['${sourceGlob}'],
         rules: {
 ${rules.join('\n')}
         },

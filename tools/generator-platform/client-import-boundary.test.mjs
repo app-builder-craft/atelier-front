@@ -37,11 +37,15 @@ async function checkContract(root, files) {
     await writeFile(
         helper,
         files['.atelier/support/check-workspace.mjs'] +
-            '\nexport { localImport, localProjects, exactApplication };\n'
+            '\nexport { localImport, localProjects, exactApplication, inspectSources, sources };\n'
     );
-    const { localImport, localProjects, exactApplication } = await import(
-        helper
-    );
+    const {
+        localImport,
+        localProjects,
+        exactApplication,
+        inspectSources,
+        sources,
+    } = await import(helper);
     await unlink(helper);
     // nativeProduct rend la coque avant le scellement de create-app.
     const app = sealShellManifest(
@@ -67,6 +71,14 @@ async function checkContract(root, files) {
         );
         await writeFile(join(root, config), files[config]);
     }
+    const found = [];
+    await sources(root, found, new Map());
+    const pkg = JSON.parse(files['package.json']);
+    inspectSources(
+        found,
+        { ...pkg.dependencies, ...pkg.devDependencies },
+        new Set()
+    );
     const ui = join(root, 'libs/app-interface/src/probe.ts');
     localImport(ui, '@socle-client/app/books/read');
     localImport(ui, './page');
@@ -90,6 +102,7 @@ async function checkContract(root, files) {
             ),
         /Alias hors projet/
     );
+    return { sources, inspectSources };
 }
 
 for (const profile of ['angular-pwa', 'react-spa'])
@@ -101,7 +114,10 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 session: true,
             });
             checkSources(files);
-            await checkContract(root, files);
+            const { sources, inspectSources } = await checkContract(
+                root,
+                files
+            );
             for (const project of applicationRoots('app'))
                 assert.throws(
                     () =>
@@ -152,6 +168,53 @@ for (const profile of ['angular-pwa', 'react-spa'])
                     "export const load=()=>import('" + allowed + "');",
                 ].entries())
                     await writeFile(join(root, path(i)), source + '\n');
+                // Témoins indépendants de la liste du générateur, dont Vite en JS.
+                const cases = [];
+                for (const extension of [
+                    'js',
+                    'jsx',
+                    'mjs',
+                    'cjs',
+                    'ts',
+                    'tsx',
+                    'mts',
+                    'cts',
+                ]) {
+                    const add = async (label, code, reason) => {
+                        const file =
+                            project + '/src/' + label + '.' + extension;
+                        await writeFile(join(root, file), code + '\n');
+                        cases.push([file, reason]);
+                    };
+                    await add(
+                        'dynamic',
+                        "export const load=()=>import(\x60../../../app-${'socle'}/src/session/operation-access.ts\x60);",
+                        /Import calculé interdit/
+                    );
+                    if (name === 'app-interface')
+                        await add(
+                            'glob',
+                            "export const modules=import.meta.glob('../../app-socle/src/session/*.ts');",
+                            /import.meta interdit/
+                        );
+                }
+                const found = [];
+                await sources(join(root, project, 'src'), found, new Map());
+                const scanned = new Map(found);
+                for (const [file, reason] of cases) {
+                    const absolute = join(root, file);
+                    assert.ok(scanned.has(absolute), file);
+                    assert.throws(
+                        () =>
+                            inspectSources(
+                                [[absolute, scanned.get(absolute)]],
+                                {},
+                                new Set()
+                            ),
+                        reason,
+                        file
+                    );
+                }
                 const { output, code } = await nxTarget(root, name, 'lint', [
                     '--format=json',
                 ]);
@@ -166,6 +229,11 @@ for (const profile of ['angular-pwa', 'react-spa'])
                     ])
                 );
                 assert.equal(code, 1);
+                for (const [file] of cases)
+                    assert.ok(
+                        errors.get(file)?.includes('no-restricted-syntax'),
+                        file + ' ' + JSON.stringify(errors.get(file))
+                    );
                 for (const i of probes.keys())
                     assert.ok(
                         errors

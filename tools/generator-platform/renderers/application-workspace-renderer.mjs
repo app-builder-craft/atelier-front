@@ -1,5 +1,9 @@
 import { localPaths } from './client-bundle-config.mjs';
-import { productSourceWeight } from './product-source-weight.mjs';
+import {
+    productSourceWeight,
+    sourceGlob,
+    scriptPattern,
+} from './product-source-weight.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
@@ -174,7 +178,7 @@ async function localProjects(name) {
         assert.deepEqual((await read('project.json')).implicitDependencies,[name+SUFFIXES[0]],'Dépendance du projet '+project);
     }
 }
-function localImport(path,name) {
+function sourceProject(path) {
     const relative=path.slice(root.length+1);
     const app=appOf(relative);
     if (!app) return;
@@ -184,6 +188,12 @@ function localImport(path,name) {
     if (!ui && !shell) return;
     // Les configurations hors des sources sont scellées par exactApplication.
     if (!relative.startsWith(project+'/'+INTERFACE_FREE)) return;
+    return {app,project,ui,shell};
+}
+function localImport(path,name) {
+    const origin=sourceProject(path);
+    if (!origin) return;
+    const {app,project,ui,shell}=origin;
     if (name.startsWith('.')) {
         assert.ok(resolve(dirname(path),name).startsWith(resolve(root,project)+'/'),'Import relatif inter-projets');
     } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
@@ -251,6 +261,44 @@ async function exactApplication(app) {
 }
 
 ${productSourceWeight()}
+function inspectSources(found,declared,consumers){
+    for (const [path, content] of found) {
+        if (!/\\.(?:${scriptPattern})$/.test(path)) continue;
+        const origin=sourceProject(path);
+        const ast = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+        function inspect(node) {
+            let name;
+            if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) name = node.moduleSpecifier.text;
+            if (origin?.ui && ts.isMetaProperty(node) && node.keywordToken===ts.SyntaxKind.ImportKeyword) drift('import.meta interdit dans une interface');
+            if (origin && ts.isCallExpression(node) && node.expression.kind===ts.SyntaxKind.ImportKeyword && (!node.arguments[0] || !ts.isStringLiteralLike(node.arguments[0]))) drift('Import calculé interdit');
+            if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) name=node.argument.literal.text;
+            if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
+            if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
+            if (name) {
+                localImport(path,name);
+                if (name.startsWith('.')) {
+                    assert.ok(resolve(dirname(path), name).startsWith(root + '/'), 'Import relatif hors produit');
+                } else if (ALIAS_SCOPES.some((scope) => name.startsWith(scope))) {
+                    // Alias du socle et de l'interface : résolus par les tsconfig,
+                    // jamais un paquet (garde du catalogue de l'atelier).
+                } else if (!name.startsWith('node:') && !builtinModules.includes(name)) {
+                    assert.ok(!name.startsWith('/') && !name.includes(':'), 'Import extérieur');
+                    const consumer = packageName(name);
+                    assert.ok(Object.hasOwn(declared, consumer), 'Import non déclaré');
+                    consumers.add(consumer);
+                    const owner = appOf(path.slice(root.length + 1));
+                    if (owner && path.includes('/src/')) {
+                        const app = JSON.parse(ts.sys.readFile(resolve(root, APPS, owner, APP_MANIFEST)) ?? '{}');
+                        if (app.profile === 'angular-pwa') assert.ok(!/^react(?:$|-|\\/)/.test(name), 'Import React dans Angular');
+                        if (app.profile === 'react-spa') assert.ok(!name.startsWith('@angular/'), 'Import Angular dans React');
+                    }
+                }
+            }
+            ts.forEachChild(node, inspect);
+        }
+        inspect(ast);
+    }
+}
 export async function checkWorkspace() {
     const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
     const manifest = JSON.parse(await readFile(resolve(root, '${EXTERNAL_WORKSPACE_SIGNATURE.manifest}'), 'utf8'));
@@ -286,40 +334,7 @@ export async function checkWorkspace() {
     await sources(root,found,expected);
     const nx = JSON.parse(await readFile(resolve(root, 'nx.json'), 'utf8'));
     const consumers = workspacePluginConsumers(nx.plugins, declared);
-    for (const [path, content] of found) {
-        if (!/\\.(?:[cm]?[jt]s|jsx|tsx)$/.test(path)) continue;
-        const ast = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
-        function inspect(node) {
-            let name;
-            if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) name = node.moduleSpecifier.text;
-            if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) name = node.arguments[0].text;
-            if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) name=node.argument.literal.text;
-            if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
-            if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
-            if (name) {
-                localImport(path,name);
-                if (name.startsWith('.')) {
-                    assert.ok(resolve(dirname(path), name).startsWith(root + '/'), 'Import relatif hors produit');
-                } else if (ALIAS_SCOPES.some((scope) => name.startsWith(scope))) {
-                    // Alias du socle et de l'interface : résolus par les tsconfig,
-                    // jamais un paquet (garde du catalogue de l'atelier).
-                } else if (!name.startsWith('node:') && !builtinModules.includes(name)) {
-                    assert.ok(!name.startsWith('/') && !name.includes(':'), 'Import extérieur');
-                    const consumer = packageName(name);
-                    assert.ok(Object.hasOwn(declared, consumer), 'Import non déclaré');
-                    consumers.add(consumer);
-                    const owner = appOf(path.slice(root.length + 1));
-                    if (owner && path.includes('/src/')) {
-                        const app = JSON.parse(ts.sys.readFile(resolve(root, APPS, owner, APP_MANIFEST)) ?? '{}');
-                        if (app.profile === 'angular-pwa') assert.ok(!/^react(?:$|-|\\/)/.test(name), 'Import React dans Angular');
-                        if (app.profile === 'react-spa') assert.ok(!name.startsWith('@angular/'), 'Import Angular dans React');
-                    }
-                }
-            }
-            ts.forEachChild(node, inspect);
-        }
-        inspect(ast);
-    }
+    inspectSources(found,declared,consumers);
     const profiles = new Set();
     const names = new Set();
     for (const entry of await readdir(resolve(root, 'apps'), { withFileTypes: true })) {
@@ -493,8 +508,8 @@ export default [
     { ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.nx/**', '.angular/**', 'tmp/**', 'apps/.*-candidate-*/**', 'apps/.*-previous-*/**', 'libs/.*-candidate-*/**', 'libs/.*-previous-*/**'] },
     { ...js.configs.recommended, files: ['**/*.mjs', '**/*.js'], languageOptions: { globals: { process: 'readonly', Buffer: 'readonly', URL: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly' } } },
     ...ts.configs.recommended,
-    { files: ['**/*.{js,mjs,ts,tsx,mts}'], rules: { 'no-console': 'error', 'no-debugger': 'error', '@typescript-eslint/no-explicit-any': 'error' } },
-    { files: ['**/*.{ts,tsx,mts}'], plugins: { '@nx': nx }, rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
+    { files: ['${sourceGlob}'], rules: { 'no-console': 'error', 'no-debugger': 'error', '@typescript-eslint/no-explicit-any': 'error' } },
+    { files: ['${sourceGlob}'], plugins: { '@nx': nx }, rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
 ];
 `,
         '.prettierrc.json': json({
