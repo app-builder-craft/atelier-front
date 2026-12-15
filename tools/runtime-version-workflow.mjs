@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+
 // Contrat des étapes natives de runtime, partagé avec les gardes et leurs
 // mutants. Node et Bun ne sont lus que depuis `.nvmrc` et `package.json`.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
@@ -12,14 +15,14 @@ const show = (value) => JSON.stringify(value) ?? 'rien';
 export const CI_WORKFLOW = 'ci.yml';
 export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
 
-// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// `{ 'actions/checkout': 'actions/checkout@<sha40>', … }`, ou une erreur par action
 // que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
 // nomme, dans le message, le workflow qui dépend de ces versions.
-export function ciActionVersions(ci, consumer) {
+export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
     const versions = {};
     const errors = [];
     const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
-    for (const action of VERSIONED_ACTIONS) {
+    for (const action of actions) {
         const found = new Set();
         for (const job of jobs)
             for (const step of Array.isArray(job?.steps) ? job.steps : [])
@@ -35,6 +38,39 @@ export function ciActionVersions(ci, consumer) {
             );
     }
     return { versions, errors };
+}
+
+function workflowActionVersions(file, consumer, actions) {
+    const workflow = parse(
+        readFileSync(
+            new URL('../.github/workflows/' + file, import.meta.url),
+            'utf8'
+        )
+    );
+    const result = ciActionVersions(workflow, consumer, actions);
+    return {
+        ...result,
+        errors: result.errors.map((message) => message.replace(/^[^:]+/, file)),
+    };
+}
+
+function downloadArtifactVersion(consumer) {
+    return workflowActionVersions('security-overrides-repair.yml', consumer, [
+        'actions/download-artifact',
+    ]);
+}
+
+export function nxActionVersions() {
+    const consumer = 'du workflow Nx';
+    const ci = workflowActionVersions(CI_WORKFLOW, consumer, [
+        ...VERSIONED_ACTIONS,
+        'oven-sh/setup-bun',
+    ]);
+    const download = downloadArtifactVersion(consumer);
+    return {
+        versions: { ...ci.versions, ...download.versions },
+        errors: [...ci.errors, ...download.errors],
+    };
 }
 
 export function runtimeAssertion(

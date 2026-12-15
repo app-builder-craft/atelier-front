@@ -144,7 +144,11 @@ test('nginx : YAML lu de façon fermée (document, clé en double, avertissement
 test('nginx : versions des actions lues dans ci.yml, montée Dependabot verte', () => {
     const bump = (text, from, to) => text.split(from).join(to);
     const next = (version) =>
-        version.replace(/@v(\d+)$/, (_, n) => `@v${Number(n) + 1}`);
+        version.replace(/@[a-f0-9]{40}$/, (pin) =>
+            pin === '@' + 'f'.repeat(40)
+                ? '@' + 'e'.repeat(40)
+                : '@' + 'f'.repeat(40)
+        );
     assert.notEqual(next(CHECKOUT), CHECKOUT);
     for (const action of [CHECKOUT, SETUP_NODE]) {
         // Tous les workflows montent ensemble : admis.
@@ -272,7 +276,11 @@ test('nginx : la CLI check-workflow-privileges branche la garde, sans exception'
     }
     // Montée Dependabot de checkout dans TOUS les workflows : verte.
     restore();
-    const next = CHECKOUT.replace(/@v(\d+)$/, (_, n) => `@v${Number(n) + 1}`);
+    const next = CHECKOUT.replace(/@[a-f0-9]{40}$/, (pin) =>
+        pin === '@' + 'f'.repeat(40)
+            ? '@' + 'e'.repeat(40)
+            : '@' + 'f'.repeat(40)
+    );
     for (const file of files) {
         const path = join(root, '.github/workflows', file);
         writeFileSync(
