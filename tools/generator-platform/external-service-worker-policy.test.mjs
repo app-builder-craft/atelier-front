@@ -4,6 +4,7 @@
 // avec Trusted Types, sans Trusted Types, et création de politique en échec.
 // Le navigateur réel est mesuré par check:nginx-relay-browser.
 import assert from 'node:assert/strict';
+import { nativeProduct } from './test-support/native-product.mjs';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -302,12 +303,13 @@ test(`${SW_POLICY} : un main.ts d’atelier qui a dérivé arrête la coque ext�
 
 // Le gestionnaire fetch d'un sw.js, exécuté dans un contexte isolé : renvoie
 // les requêtes que le service worker prend en charge (respondWith).
-function handled(worker, requests) {
+function handled(worker, requests, scope = '/') {
     const listeners = {};
     const sandbox = {
         URL,
         self: {
             location: { origin: 'http://127.0.0.1:8080' },
+            registration: { scope: 'http://127.0.0.1:8080' + scope },
             addEventListener: (type, listener) => {
                 listeners[type] = listener;
             },
@@ -428,4 +430,38 @@ test('sw.js de session extérieur : jamais /api/, seulement document, manifeste 
         ]).map(([url]) => url),
         ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
     );
+});
+
+test('sw.js de session localisé : seules les quatre ressources de la langue active sont interceptées', async (t) => {
+    const { files } = await nativeProduct(t, 'angular-pwa');
+    const worker = files['apps/app/public/sw.js'];
+    for (const [scope, other] of [
+        ['/fr/', '/en/'],
+        ['/en/', '/fr/'],
+    ]) {
+        const allowed = [
+            [scope, 'document'],
+            [scope + 'index.html', 'document'],
+            [scope + 'manifest.webmanifest', 'manifest'],
+            [scope + 'icon.svg', 'image'],
+        ];
+        assert.deepEqual(
+            handled(
+                worker,
+                [
+                    ...allowed,
+                    ...API_REQUESTS,
+                    ['/', 'document'],
+                    [other, 'document'],
+                    [other + 'index.html', 'document'],
+                    [scope + 'index.html?x=1', 'document'],
+                    [scope + 'icon.svg', 'image', 'POST'],
+                    [scope + 'main.js', 'script'],
+                    [scope + 'api/svc', 'document'],
+                ],
+                scope
+            ),
+            allowed
+        );
+    }
 });

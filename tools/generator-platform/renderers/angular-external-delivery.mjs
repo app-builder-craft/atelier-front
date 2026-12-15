@@ -19,7 +19,13 @@ export function angularExternalDelivery(files, catalog, prefix) {
             .replaceAll("'/index.html'", "'./index.html'")
             .replaceAll("'/manifest.webmanifest'", "'./manifest.webmanifest'")
             .replaceAll("'/icon.svg'", "'./icon.svg'")
-            .replaceAll("'/'", "'./'");
+            .replaceAll("'/'", "'./'")
+            // Le worker de session utilise la même liste pour cache.addAll
+            // et le filtrage des GET. Résoudre les chemins relatifs une fois.
+            .replace(
+                /const STATIC = (\[[^;]+\]);/,
+                'const STATIC = $1.map((path) => new URL(path, self.registration.scope).pathname);'
+            );
     localizeRelay(files, catalog, prefix);
 }
 
