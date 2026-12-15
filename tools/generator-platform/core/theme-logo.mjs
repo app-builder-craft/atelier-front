@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { parse, walk } from 'css-tree';
+import { ident, parse, walk } from 'css-tree';
 
 export const LOGO_MAX_BYTES = 32768;
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -11,6 +11,19 @@ const animatedElements = new Set([
     'animatetransform',
 ]);
 const localAnchor = /^#[a-zA-Z_][a-zA-Z0-9_.:-]*$/;
+
+// Les fonctions image peuvent adresser une ressource par une simple chaîne.
+// css-tree distingue les Url (ancre locale permise) des noms échappés.
+const imageFunctions = new Set([
+    'image-set',
+    '-webkit-image-set',
+    'image',
+    'cross-fade',
+    '-webkit-cross-fade',
+    'element',
+    'src',
+    'url',
+]);
 
 function hasExternalCss(source, context) {
     let refused = false;
@@ -27,7 +40,9 @@ function hasExternalCss(source, context) {
                 node.type === 'Raw' ||
                 (node.type === 'Atrule' &&
                     node.name.toLowerCase() === 'import') ||
-                (node.type === 'Url' && !localAnchor.test(node.value))
+                (node.type === 'Url' && !localAnchor.test(node.value)) ||
+                (node.type === 'Function' &&
+                    imageFunctions.has(ident.decode(node.name).toLowerCase()))
             )
                 refused = true;
         });
@@ -110,7 +125,7 @@ export function themeLogoErrors(light, dark) {
                         /^data:/i.test(value) ||
                         (attr === 'style' &&
                             hasExternalCss(value, 'declarationList')) ||
-                        (/(?:url\s*\(|data:|\\)/i.test(value) &&
+                        (/(?:\(|data:|\\)/i.test(value) &&
                             attr !== 'style' &&
                             hasExternalCss(value, 'value'))
                     )

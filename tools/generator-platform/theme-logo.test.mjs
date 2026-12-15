@@ -83,3 +83,40 @@ test('logo statique : aucune feuille de style ni attribut style', () => {
         );
     assert.deepEqual(themeLogoErrors(svg('<rect fill="url(#gradient)"/>')), []);
 });
+
+test('logo : les fonctions image des attributs de présentation sont refusées', () => {
+    for (const name of [
+        'image-set',
+        '-webkit-image-set',
+        'IMAGE-SET',
+        'image-\\73 et',
+        'image',
+        'cross-fade',
+        '-webkit-cross-fade',
+        'element',
+        'src',
+        'url',
+        'u\\72l',
+    ]) {
+        const value = name + "('https://example.invalid/t.png')";
+        assert.deepEqual(
+            themeLogoErrors(svg(`<rect mask="${value}"/>`)),
+            ['THEME_LOGO_EXTERNAL_REFERENCE'],
+            name
+        );
+    }
+    assert.deepEqual(
+        themeLogoErrors(
+            svg(`<rect fill="var(--paint, image-set('a.png' 1x))"/>`)
+        ),
+        ['THEME_LOGO_EXTERNAL_REFERENCE']
+    );
+    assert.deepEqual(
+        themeLogoErrors(
+            svg(
+                '<g transform="translate(2 3)"><rect mask="url(#mask)" fill="rgb(1 2 3)"/></g>'
+            )
+        ),
+        []
+    );
+});

@@ -506,6 +506,9 @@ jobs:
       - name: check:secrets (gitleaks detect)
         run: node tools/check-secrets.mjs
 
+      - name: Gitleaks — portée de l’exception des empreintes de charte
+        run: node --test tools/gitleaks-compat.test.mjs
+
   # ─── Job T4-3 : SAST complémentaire (Semgrep) ────────────────────────────
   # Gap identifié : ESLint (style/qualité)
   # et gitleaks (secrets, job ci-dessus) ne couvrent pas les patterns de
