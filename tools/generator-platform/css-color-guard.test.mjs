@@ -14,6 +14,9 @@ test('G5 ferme les couleurs, imports, données et contours supprimés', () => {
         ['p{color:color-mix(in srgb,#ff0000,transparent)}', 'LITERAL'],
         ['p{color:light-dark(#ff0000,#00ff00)}', 'LITERAL'],
         ['p{background:url("data:image/svg+xml,%23ff0000")}', 'DATA'],
+        ['p{background:image-set("data:image/png,abc" 1x)}', 'DATA'],
+        ['p{background:-webkit-image-set("a.png" 1x,"DATA:x" 2x)}', 'DATA'],
+        ['p{background:im\\61ge-set("d\\61ta:x" 1x)}', 'DATA'],
         ["@import 'rouge.css';", 'IMPORT'],
         ['@import url(rouge.css);', 'IMPORT'],
         ['p:focus-visible{outline:none}', 'FOCUS'],
@@ -88,4 +91,41 @@ test('G5 admet les seules couleurs calculées du modèle rendu', () => {
         ).join('\n'),
         /THEME_CSS_LITERAL/
     );
+});
+
+test('G5 réserve le contour à la règle exacte de la charte', () => {
+    const { css, literalColors } = renderThemeCss(readReferenceTheme());
+    for (const declaration of [
+        'outline-style:none',
+        'outline:0px',
+        'outline-width:0',
+        'outline-color:transparent',
+        'outline:solid 0',
+        'out\\6cine:none',
+    ]) {
+        const rule = 'button{' + declaration + '}';
+        assert.deepEqual(renderedColorErrors({ 'a.css': rule }), [
+            'THEME_CSS_FOCUS a.css: ' + declaration,
+        ]);
+        assert.match(
+            renderedColorErrors(
+                { 'src/theme.css': css + rule },
+                { 'src/theme.css': literalColors }
+            ).join('\n'),
+            /THEME_CSS_FOCUS/,
+            declaration
+        );
+    }
+    for (const mutated of [
+        css.replace('3px solid', '0px solid'),
+        css.replace(':focus-visible', 'button'),
+        css + css,
+    ])
+        assert.match(
+            renderedColorErrors(
+                { 'theme.css': mutated },
+                { 'theme.css': literalColors }
+            ).join('\n'),
+            /THEME_CSS_FOCUS/
+        );
 });

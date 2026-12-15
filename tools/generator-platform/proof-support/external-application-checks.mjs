@@ -139,6 +139,42 @@ const seedPage = (plan, angular) =>
         path.endsWith(angular ? '/page.component.ts' : '/page.tsx')
     );
 
+// L’interface interdit les directives locales (noInlineConfig). L’avertissement
+// suffit à faire échouer la cible de lint, qui accepte zéro avertissement.
+export function qualifyInlineDirective(session, product, publicPage, lint) {
+    return fileMutation(
+        session,
+        product,
+        publicPage,
+        (value) => '/* eslint-disable no-debugger */\n' + value,
+        lint,
+        /'\/\* eslint-disable no-debugger \*\/' has no effect because you have 'noInlineConfig'/
+    );
+}
+
+// La page extérieure localisée porte son gabarit dans l’amorce HTML
+// voisine. Garder le même composant que pour les mutations TypeScript.
+export function pageMarkup(plan) {
+    const angular = plan.profile === 'angular-pwa';
+    const page = seedPage(plan, angular);
+    assert.ok(page, 'Composant de page absent');
+    if (!angular) return page;
+    const template = page.replace(/\.ts$/, '.html');
+    assert.ok(Object.hasOwn(plan.seeds, template), 'Gabarit Angular absent');
+    return template;
+}
+
+export function qualifyAngularTemplate(session, product, plan, compile) {
+    return fileMutation(
+        session,
+        product,
+        pageMarkup(plan),
+        (value) => value.replace('</h1>', '</h1>{{ missingTemplateMember }}'),
+        compile,
+        /missingTemplateMember/
+    );
+}
+
 export async function qualifyMutations(session, product, plan) {
     const angular = plan.profile === 'angular-pwa';
     const publicPage = seedPage(plan, angular);
@@ -181,25 +217,8 @@ export async function qualifyMutations(session, product, plan) {
         lint,
         /no-explicit-any/
     );
-    await fileMutation(
-        session,
-        product,
-        publicPage,
-        (value) => '/* eslint-disable no-debugger */\n' + value,
-        lint,
-        /Unused eslint-disable directive/
-    );
-    if (angular) {
-        await fileMutation(
-            session,
-            product,
-            publicPage,
-            (value) =>
-                value.replace('</h1>', '</h1>{{ missingTemplateMember }}'),
-            compile,
-            /missingTemplateMember/
-        );
-    }
+    await qualifyInlineDirective(session, product, publicPage, lint);
+    if (angular) await qualifyAngularTemplate(session, product, plan, compile);
     const spec = `${plan.output}/src/app/${angular ? 'access.guard.spec.ts' : 'access-policy.spec.ts'}`;
     await fileMutation(
         session,
@@ -261,7 +280,8 @@ export async function qualifyMutations(session, product, plan) {
             product,
             `${plan.output}/vite.config.mts`,
             dependencyCheck,
-            /vite.config/
+            // La commande affichée contient aussi le nom du fichier.
+            /failed to load config from [^\r\n]*vite\.config\.mts/
         );
     }
 }
@@ -371,11 +391,10 @@ export async function qualifyBrowser(session, product, plans, browser) {
         const publicTitle = new RegExp(
             fixture.publicTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         );
-        const page = seedPage(plan, angular);
         await fileMutation(
             session,
             product,
-            page,
+            pageMarkup(plan),
             (value) => value.replace('<h1', '<h1 hidden'),
             () => {
                 build();

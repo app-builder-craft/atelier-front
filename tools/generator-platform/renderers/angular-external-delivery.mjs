@@ -1,25 +1,56 @@
 import { productForms } from '../core/product-identity.mjs';
 
-export function angularExternalDelivery(files, catalog, prefix) {
+function replaceExactly(source, pattern, replacement, expected = 1) {
+    const count =
+        typeof source !== 'string'
+            ? 0
+            : typeof pattern === 'string'
+              ? source.split(pattern).length - 1
+              : (source.match(pattern)?.length ?? 0);
+    if (count !== expected)
+        throw new Error(
+            `ANGULAR_DELIVERY_REPLACEMENT ${pattern} attendu=${expected} reçu=${count}`
+        );
+    return source.replaceAll(pattern, replacement);
+}
+
+export function angularExternalDelivery(files, catalog, prefix, hasSession) {
     files['src/index.html'] = files['src/index.html'].replace(
         /<title>[^<]*<\/title>/,
         '<title></title>'
     );
-    files['src/main.ts'] = files['src/main.ts'].replace(
+    files['src/main.ts'] = replaceExactly(
+        files['src/main.ts'],
         "const SERVICE_WORKER_URL = '/sw.js';",
         "const SERVICE_WORKER_URL = new URL('sw.js', document.baseURI).href;"
     );
-    const worker = files['public/sw.js'];
-    if (worker)
-        files['public/sw.js'] = worker
-            .replace(
-                /const CACHE = ([^;]+);/,
-                'const CACHE = $1 + self.registration.scope;'
-            )
-            .replaceAll("'/index.html'", "'./index.html'")
-            .replaceAll("'/manifest.webmanifest'", "'./manifest.webmanifest'")
-            .replaceAll("'/icon.svg'", "'./icon.svg'")
-            .replaceAll("'/'", "'./'");
+    let worker = replaceExactly(
+        files['public/sw.js'],
+        /const CACHE = ([^;]+);/g,
+        'const CACHE = $1 + self.registration.scope;'
+    );
+    // La coque sans session utilise aussi index.html en repli de navigation.
+    worker = replaceExactly(
+        worker,
+        "'/index.html'",
+        "'./index.html'",
+        hasSession ? 1 : 2
+    );
+    worker = replaceExactly(
+        worker,
+        "'/manifest.webmanifest'",
+        "'./manifest.webmanifest'"
+    );
+    worker = replaceExactly(worker, "'/icon.svg'", "'./icon.svg'");
+    worker = replaceExactly(worker, "'/'", "'./'");
+    // La forme attendue vient du contrat, indépendamment du texte à transformer.
+    if (hasSession)
+        worker = replaceExactly(
+            worker,
+            /const STATIC = (\[[^;]+\]);/g,
+            'const STATIC = $1.map((path) => new URL(path, self.registration.scope).pathname);'
+        );
+    files['public/sw.js'] = worker;
     localizeRelay(files, catalog, prefix);
 }
 

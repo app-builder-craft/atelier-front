@@ -27,3 +27,13 @@ affichage par image de même origine. Les chemins dérivés sont public/logo.svg
 public/logo-dark.svg. La garde G5 refuse les couleurs littérales des styles
 générés hors déclarations exactes du renderer et refuse de supprimer le contour
 de focus. La révocation à la déconnexion relève du commit 4.
+
+## Dette de fraîcheur des bancs de qualification
+
+Les bancs figés peuvent diverger des coques produites par `create-app`. Leur
+requalification vérifie les bibliothèques sur les fichiers présents et ne
+détecte pas à elle seule une dérive du générateur. Le lot 9, consacré à
+l’évolution des applications existantes, devra ajouter un test de fraîcheur. Il
+régénérera chaque banc depuis sa conception et son profil, puis comparera les
+fichiers et le manifeste avec les versions suivies. Tout écart devra être
+expliqué ou corrigé par la commande de l’atelier avant requalification.

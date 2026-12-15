@@ -89,11 +89,15 @@ export function wireShellTheme(
                 'providers: [provideColorScheme(), '
             );
     } else {
+        if (!externalWorkspace) {
+            const href = relativeTheme(coqueRoot(appName));
+            files[index] = files[index].replace(
+                '    </head>',
+                `        <link rel="stylesheet" href="${href}" />\n    </head>`
+            );
+        }
         const entry = 'src/main.tsx';
         files[entry] =
-            (externalWorkspace
-                ? ''
-                : `import '${relativeTheme(coqueRoot(appName) + '/src')}';\n`) +
             `import { initializeColorScheme } from '${alias ?? './theme/color-scheme'}';\n` +
             files[entry].replace(
                 /(?=createRoot\(container\))/,

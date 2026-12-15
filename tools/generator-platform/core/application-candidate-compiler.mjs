@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 import { assertPhysicalPath } from './external-application-paths.mjs';
 import {
     interfaceRoot,
@@ -53,20 +53,26 @@ export async function compileLibraryCandidates(plan, trees, run, installedBin) {
             resolve(temporaryRoot, 'candidate-compiler-')
         );
         try {
+            // La racine du produit change lors du montage du compilateur.
+            // TypeScript résout extends et les alias depuis ce fichier temporaire.
+            const fromConfig = (path) =>
+                relative(scratch, path).split(sep).join('/');
             const paths = Object.fromEntries(
                 Object.entries(ROOT_PATH_ALIASES).map(([alias, targets]) => [
                     alias,
-                    targets.map((target) => resolve(plan.root, target)),
+                    targets.map((target) =>
+                        fromConfig(resolve(plan.root, target))
+                    ),
                 ])
             );
             paths[socleAlias(plan.app_name)] = [
-                resolve(socle.parent, socle.candidate, SOCLE_ENTRY),
+                fromConfig(resolve(socle.parent, socle.candidate, SOCLE_ENTRY)),
             ];
             const config = resolve(scratch, 'tsconfig.lib.json');
             await writeFile(
                 config,
                 JSON.stringify({
-                    extends: project,
+                    extends: fromConfig(project),
                     compilerOptions: { paths },
                 }) + '\n',
                 { flag: 'wx' }

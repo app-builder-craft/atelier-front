@@ -21,12 +21,12 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "5f22d0e0950ad6258379e7d8408d6fa212f880f9",
-        "source_context_sha256": "b4e3f7a671d0331dc0a8d638466822ab01b0e38d6b7de70e49aa82c77c7b175a",
+        "commit": "0f459a88f892d946f45b52bfa3b5f62164053f3e",
+        "source_context_sha256": "69c8bcd02e272032cfb5f05f29cf5dc496b6f593bc87fcdcd807d77d6a98db4e",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:eb3701f966eb28c2847bb0400831f7e59899fcd59b765374bec73ecfd7d13173",
-        "change_set_id": "changes:2f0a9d78acf004cae84f5f8477ca0c01c51b19b7de03d271a8bdcfbb910c5fbe",
-        "app_tree_sha256": "21820ee6a8b7ebef666a68715d4591eb5016e4660389ce47e8a72fdd9cda9da0",
+        "plan_id": "library-plan:d086661e2524a51324b71d2ca5184a38bf6c63e79e6c209e57b2050e2ef39b54",
+        "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
+        "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
         "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
         "tested_versions": {
           "node": "26.13.1",
@@ -59,28 +59,27 @@
             "conventions/presentation/reference-theme/theme.resolver.json": "71c5045947a42406650e5a20bbc5e6f756bd29046726b6d2f479e0ca567c2b9d",
             "conventions/presentation/reference-theme/theme.tailwind.css": "39e0740794caef13e11bec0c1cebfe89410e5b8806f9cf42d8c2880143f8eddc",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae",
-            "tools/scaffold-tailwind-core.mjs": "0635cda0baf57b7d41084382abb2f5bddc27b483b11213c2b1ea52c9590b25fa"
+            "tools/scaffold-tailwind-core.mjs": "4f20c0129c8161bce38903ca28c38ff9892b7711d405e736a0f4e76763f3c9ca"
           },
-          "digest_sha256": "ede5f9dd01ade19dbc09eff6005ca11735c2e04ef2c401de1a3b9f011cfff9ae",
-          "change_set_id": "changes:2f0a9d78acf004cae84f5f8477ca0c01c51b19b7de03d271a8bdcfbb910c5fbe"
+          "digest_sha256": "acf97885ea555687535688a2fd0121cb69633e5610a5539b6b50f5e856a72c53",
+          "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291"
         },
         "inputs_sha256": {
           "recipe": "e036262dcb245f54a296897124076e53f9b3c3a4ed3bcdcf4b87339f912dbf76",
           "recipe_schema": "9122a0b5303a512c3790c8a78440fb6119482cc8fdf48f9e957f562fb1637777",
           "compat_schema": "de90cf6f5125c95c9557da06629c1c6361c556555e160630a27ea9b89ed90518",
           "policy": "0214979004c123e0fd06b8310df7fd1bba208ab4e3b46c8f634a0eb690a2567e",
-          "policy_schema": "36d9b283c74f01238228396333de9cdec847c4438474d3b5f3b18810c2ef031c",
+          "policy_schema": "d1889e632d284806a9e5d9fb4835a542ee57a992ed950e9e5805ccfc5d05e566",
           "nx_json": "2b063f2ef79648e0c4f74a4d8ff3fa8d60f21d981c673bf9587dbca33c8d2cf0",
           "tsconfig": "9ad4e1d053412efe82091d3deea6a498bd9ecb95a797f8a01b5d368d76b7993f",
           "gitattributes": "e85a53f73d839eb277369785d6a2faf052a642126ad001cb3b85b8ffcfbd272d",
           "proof_contracts": "b5aeced95a3d0fb950ae5e9f2bca8aff0dbd205d9ac4254dec61c2936c310526",
-          "runner": "1a68b70810225b706f9bf5e6da93818cb0b9b5e270c99a40b302353b74deddbf",
+          "runner": "9af74ec3966219bf57d79529ccd57f7e3de6e7615c85c4c99e09b6e497a04c3a",
           "runner_sources": {
             "tools/check-library-setup-deps.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
             "tools/check-library-setup.mjs": "031f65666966841d24188bfa89f602d557f0340e585b5e051b7ff04ed662bb14",
             "tools/generator-platform/core/atelier-signature.mjs": "bafc17c40b291a70727aa53169835514dee4e50eb46a6aad6176ccf9618bccd0",
-            "tools/generator-platform/core/schema-keywords.mjs": "a0f860ed6452b77c26079f768027aad9ee6048be590ec2f851a05b9aa71f5911",
-            "tools/generator-platform/validate-ir.mjs": "1099fa411e2a66c6856cd2b3428c58661ae52939b8c5ec692a46462ba6a8d071",
+            "tools/generator-platform/validate-ir.mjs": "e35740a645af5df10ecfb245ea101cbe644ba0a568d1e96b0261bcf70167efa7",
             "tools/library-setup/add-library-core.mjs": "38556b570a0b633397d346d585ab2e74f23c26f27879cfecd867c322a7af5775",
             "tools/library-setup/candidate-lease.mjs": "3f083329d3637aa8ed6664175f788068c04482b7586ae83ca5a2ea4a85fa7127",
             "tools/library-setup/compatibility-promotion-runner.mjs": "0905fab9264858ab2c60ca806731d99b339b4ea754491e81a368c94e31d9d6e3",
@@ -101,11 +100,11 @@
             "tools/library-setup/runtime-oracles/tailwind-sentinel.mjs": "de63bbd50e4dae725129eadb72dc429656397a5bc6e6c27dfe119558a2493a18",
             "tools/library-setup/runtime-proofs.mjs": "a902f0135349d6c7e1fe951585d36092596e90130f1e15462bab08dbbee1afba",
             "tools/library-setup/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
-            "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6",
+            "tools/library-setup/tooling-fingerprint.mjs": "567c7f4fb9e2375d5feb0b2f20a89132356db08213a84e1aacea8117720d489d",
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "0b600337a1b63265ff9f2c0d935dfd035ad39bd9ca07aa2e1462579c1a26bb1f"
+        "evidence_sha256": "6980521679e61365dc841aa150f6d2e6c3cd5dfdda7cac66887162997be11b37"
       }
     }
   ]

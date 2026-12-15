@@ -256,6 +256,10 @@ export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
     // Lot 2, commit 3 (V3.3) : forme EXTÉRIEURE de la conception (1.3.0,
     // aucune empreinte de contrat) ; ce n'est pas une variante de fixture.
     externalDesign(design, kind === 'B' ? 'equipment-hire' : 'observatory');
+    // EXT03a et X0 partagent un produit et un domaine, mais leurs titres
+    // et leurs pages diffèrent. Chaque conception garde ses propres textes.
+    design.texts.catalog_uri = `${prefix}/texts/catalog.json`;
+    design.texts.glossary_uri = `${prefix}/texts/glossary.json`;
     await writeExternalTheme(
         root,
         design,

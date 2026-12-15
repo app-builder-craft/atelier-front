@@ -3,7 +3,7 @@ import { parse, walk } from 'css-tree';
 
 export const LOGO_MAX_BYTES = 32768;
 const svgNamespace = 'http://www.w3.org/2000/svg';
-const activeElements = new Set(['script', 'foreignobject', 'a']);
+const activeElements = new Set(['script', 'foreignobject', 'a', 'style']);
 const animatedElements = new Set([
     'animate',
     'set',
@@ -102,7 +102,7 @@ export function themeLogoErrors(light, dark) {
                 for (const attribute of element.attributes) {
                     const attr = attribute.localName.toLowerCase();
                     const value = attribute.value.trim();
-                    if (attr.startsWith('on'))
+                    if (attr === 'style' || attr.startsWith('on'))
                         errors.add('THEME_LOGO_ACTIVE_CONTENT');
                     if (
                         (attr === 'href' && !localAnchor.test(value)) ||

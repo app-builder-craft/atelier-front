@@ -33,10 +33,11 @@ const address = (path: string): string => path.replace(/:[A-Za-z0-9_]+/g, '1');
 // session ; rend le chemin atteint.
 function visit(start: string): string {
     const socle = createSocle({ storageKey: null });
+    const missingPage = 'page-absente';
     const router = createMemoryRouter(
         [
             ...SESSION_CONFIGURATION.routes.map((route) => ({ path: route.path, element: <SessionGuard pageId={route.page_id}><p>{route.page_id}</p></SessionGuard> })),
-            { path: '*', element: <SessionGuard pageId="page-absente"><p>page-absente</p></SessionGuard> },
+            { path: '*', element: <SessionGuard pageId={missingPage}><p /></SessionGuard> },
         ],
         { initialEntries: [start] }
     );

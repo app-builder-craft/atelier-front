@@ -25,6 +25,7 @@ import {
     relayBrowserTotals,
     runShellBrowserChecks,
 } from './check-nginx-relay-browser.mjs';
+import { waitReady } from './check-nginx-relay.mjs';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { EXTERNAL_WORKSPACE_SIGNATURE } from './renderers/application-workspace-renderer.mjs';
 import {
@@ -46,6 +47,24 @@ import {
 
 const PREFIX = 'ns';
 const PROFILES = ['angular-pwa', 'react-spa'];
+
+test('relais prêt sur le document du bundle, jamais sur une redirection', async () => {
+    for (const [locale, expected] of [
+        [undefined, '/index.html'],
+        ['fr', '/fr/index.html'],
+        ['en', '/en/index.html'],
+    ]) {
+        const calls = [];
+        await waitReady(8080, locale, async (port, path) => {
+            calls.push([port, path]);
+            return { status: calls.length === 1 ? 302 : 200 };
+        });
+        assert.deepEqual(calls, [
+            [8080, expected],
+            [8080, expected],
+        ]);
+    }
+});
 
 test('listes statiques : une par profil, figées, noms uniques, gabarit <kebab> rendu au préfixe', () => {
     assert.ok(Object.isFrozen(RELAY_BROWSER_CHECKS));

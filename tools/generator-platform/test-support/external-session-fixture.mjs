@@ -33,7 +33,12 @@ export const INTERNAL_MODULE_SPECIFIER = new RegExp(
 // must produce its own outputs from the product inputs alone.
 // `edit` (facultatif) modifie le contrat et la conception AVANT leur empreinte ;
 // absent, les octets sont ceux d'avant (X5 C5).
-export async function writeExternalSessionDesign(root, domain, edit) {
+export async function writeExternalSessionDesign(
+    root,
+    domain,
+    edit,
+    { logos = false } = {}
+) {
     const data = await createApplicationSessionFixture({ domain });
     try {
         const base = `descriptions/session-${domain}`;
@@ -66,6 +71,26 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             design.texts.glossary_uri,
         ].filter(Boolean);
         const themePaths = await writeExternalTheme(root, design, domain);
+        if (logos) {
+            design.theme.logo = {};
+            for (const mode of ['light', 'dark']) {
+                const path = join(
+                    dirname(design.theme.resolver_uri),
+                    mode + '.svg'
+                );
+                design.theme.logo[mode + '_uri'] = path;
+                const svg = await readFile(
+                    new URL('./themes/logo/logo.svg', import.meta.url),
+                    'utf8'
+                );
+                await writeFile(
+                    join(root, path),
+                    svg.replace('<circle', '<circle id="' + mode + '"'),
+                    { flag: 'wx' }
+                );
+                themePaths.push(path);
+            }
+        }
         const protocol = externalizeSession(
             design,
             `${base}/session.protocol.json`

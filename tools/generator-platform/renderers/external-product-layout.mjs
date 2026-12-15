@@ -699,11 +699,12 @@ export async function externalShellProduct({
             config.compilerOptions.rootDir = productRootDir(coqueRoot(appName));
             coque[name] = json(config);
         }
+    const hasSession = Boolean(experience.session);
     if (texts && profile === 'angular-pwa') {
         project.targets['extract-i18n'] = angularExtractionTarget(appName);
         adaptAngularExternalTexts(coque, project, texts, pages);
         angularExternalI18n(project, appName, texts.catalog);
-        angularExternalDelivery(coque, texts.catalog, prefix);
+        angularExternalDelivery(coque, texts.catalog, prefix, hasSession);
     }
     if (texts && profile === 'react-spa') {
         adaptReactLocales(coque, project, appName, texts.catalog);
@@ -715,7 +716,7 @@ export async function externalShellProduct({
     if (texts && theme) {
         const wireHeader =
             profile === 'angular-pwa' ? wireAngularHeader : wireReactHeader;
-        wireHeader(coque, appName, texts.catalog, Boolean(experience.session));
+        wireHeader(coque, appName, texts.catalog, hasSession);
     }
     const bootColors =
         texts && theme

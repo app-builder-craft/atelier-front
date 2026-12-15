@@ -18,8 +18,10 @@ import ts from 'typescript';
 import {
     expectedResults,
     LANGUAGE_CASES,
+    sessionBrowser,
     STACKS,
 } from './check-session-browser.mjs';
+import { checkThemeLogo } from './proof-support/session-browser-theme.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import {
     loginResponse,
@@ -34,6 +36,7 @@ import {
 import {
     ALL_ENGINE_CASES,
     CHROMIUM_CASES,
+    capturedRecord,
     MEASURES,
     NOT_PLAYED,
 } from './proof-support/session-browser-scenarios.mjs';
@@ -52,7 +55,18 @@ const PAGES = Object.fromEntries(
     ])
 );
 
+test('les contextes de session négocient la langue source et gardent leurs options', () => {
+    const browser = sessionBrowser({ newContext: (options) => options }, 'fr');
+    assert.deepEqual(browser.newContext(), { locale: 'fr' });
+    assert.deepEqual(browser.newContext({ colorScheme: 'light' }), {
+        locale: 'fr',
+        colorScheme: 'light',
+    });
+    assert.deepEqual(browser.newContext({ locale: 'en' }), { locale: 'en' });
+});
+
 test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
+    assert.ok(CHROMIUM_CASES.includes('RV4'));
     const named = [
         ...CHROMIUM_CASES,
         ...ALL_ENGINE_CASES,
@@ -67,6 +81,7 @@ test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa ra
         2 *
             (CHROMIUM_CASES.length +
                 LANGUAGE_CASES.length +
+                3 +
                 3 * ALL_ENGINE_CASES.length),
         'compte des résultats'
     );
@@ -398,4 +413,145 @@ test('câblage : script exact, gate obligatoire hors check:all, étape de CI apr
     );
     assert.equal(steps[proof].if, undefined, 'jouée à chaque exécution');
     assert.equal(steps[proof]['continue-on-error'], undefined);
+});
+
+test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de révocation', async (t) => {
+    const domain = 'observatory';
+    const data = await createApplicationSessionFixture({ domain });
+    t.after(() => rm(data.root, { recursive: true, force: true }));
+    const config = sessionRenderConfiguration(
+        data.design,
+        data.design.experiences[0]
+    );
+    const operation_id = domain + '-revoke';
+    config.logout_operation_ref = {
+        operation_id,
+        contract_id: data.contract.contract.id,
+    };
+    data.contract.operations.push({
+        id: operation_id,
+        method: 'POST',
+        path: '/revoke',
+    });
+    const backend = await startBackend({
+        domain,
+        contract: data.contract,
+        config,
+        fixture: data,
+        host: '127.0.0.1',
+    });
+    t.after(() => backend.close());
+    const revoke = () =>
+        call(backend.port, 'POST', '/revoke', {
+            authorization: 'Bearer jeton-un',
+        });
+    assert.equal((await revoke()).status, 401);
+    const enter = data.contract.operations.find(
+        (entry) => entry.id === domain + '-enter'
+    );
+    assert.equal(
+        (
+            await call(backend.port, 'POST', enter.path, {
+                body: userInputs(data.enterInput).un,
+            })
+        ).status,
+        200
+    );
+    for (const [mode, status] of [
+        ['normal', 200],
+        ['unavailable', 503],
+        ['expire', 401],
+    ]) {
+        backend.setMode(mode);
+        assert.equal((await revoke()).status, status);
+        assert.equal(backend.requests.at(-1).role, 'revoke');
+    }
+});
+
+test('THÈME : logo déjà chargé, contrôle HTTP sans redirection et décodage sans nouvel événement', async () => {
+    const origin = 'https://example.test';
+    const path = '/fr/logo.svg';
+    const bytes = Buffer.from('<svg/>');
+    const decoded = [];
+    let status = 200;
+    const page = {
+        request: {
+            async get(url, options) {
+                assert.equal(url, origin + path);
+                assert.deepEqual(options, { maxRedirects: 0 });
+                return {
+                    url: () => url,
+                    status: () => status,
+                    body: async () => bytes,
+                };
+            },
+        },
+        evaluate: async (_, src) => decoded.push(src),
+    };
+    await checkThemeLogo(page, origin, path, bytes);
+    await assert.rejects(
+        checkThemeLogo(page, origin, path, Buffer.from('autre')),
+        /attendu=/
+    );
+    status = 302;
+    await assert.rejects(checkThemeLogo(page, origin, path, bytes), /HTTP 302/);
+    assert.deepEqual(decoded, [path]);
+});
+
+test('capturedRecord : échec de démarrage décrit sans rejeu ni contenu des réponses', async () => {
+    const handlers = {};
+    const cause = new Error('titre absent');
+    let navigations = 0;
+    let closed = false;
+    const page = {
+        on(name, fn) {
+            handlers[name] = fn;
+        },
+        async goto() {
+            navigations++;
+            handlers.response({
+                request: () => ({ resourceType: () => 'document' }),
+                status: () => 200,
+            });
+            handlers.response({
+                request: () => ({ resourceType: () => 'script' }),
+                status: () => 404,
+            });
+            handlers.pageerror(new Error('contenu privé'));
+            handlers.requestfailed();
+        },
+        locator: () => ({
+            first: () => ({
+                waitFor: async () => {
+                    throw cause;
+                },
+            }),
+        }),
+        evaluate: async () => ({ boot: true }),
+    };
+    const browser = {
+        newContext: async () => ({
+            newPage: async () => page,
+            close: async () => {
+                closed = true;
+            },
+        }),
+    };
+    await assert.rejects(
+        capturedRecord(
+            browser,
+            { origin: 'https://example.test', key: 'privé' },
+            'etape'
+        ),
+        (error) => {
+            assert.equal(error.cause, cause);
+            assert.equal(
+                error.message,
+                'capturedRecord/etape HTTP=200 HTTPerrors=1 network=1 pageerrors=1 état={"boot":true}'
+            );
+            return true;
+        }
+    );
+    assert.equal(navigations, 1);
+    assert.ok(closed);
 });

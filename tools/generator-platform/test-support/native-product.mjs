@@ -154,7 +154,8 @@ export const nativeEnv = (root) => ({
     NX_CACHE_DIRECTORY: join(root, '.nx/cache'),
 });
 
-// Cible Nx d'un projet du produit, SEULE (`--exclude-task-dependencies` :
+// Le build localisé dépend des bundles qui produisent le HTML et le JS.
+// Isoler les autres cibles seulement (`--exclude-task-dependencies` :
 // `check-socle`, qui vérifie des dépendances INSTALLÉES, ne tourne pas sur
 // des dépendances liées). Les arguments en plus vont à la commande native
 // (`--format=json` pour ESLint). Rend le code de sortie et la sortie sans
@@ -166,7 +167,9 @@ export async function nxTarget(root, project, target, extra = []) {
             join(root, 'node_modules/nx/dist/bin/nx.js'),
             'run',
             `${project}:${target}`,
-            '--exclude-task-dependencies',
+            ...(target.split(':')[0] === 'build'
+                ? []
+                : ['--exclude-task-dependencies']),
             '--skip-nx-cache',
             '--output-style=stream-without-prefixes',
             ...extra,

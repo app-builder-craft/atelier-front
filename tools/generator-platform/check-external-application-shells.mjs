@@ -185,7 +185,9 @@ export async function main(argv = process.argv.slice(2)) {
                 assert.ok(publicPage && protectedPage);
                 input = {
                     browserFixture: {
-                        title: fixture.design.design.title,
+                        // Après navigation, le titre est celui de la route.
+                        // La fixture conserve ce libellé dans les deux langues.
+                        title: publicPage.title,
                         publicPath: publicPage.path,
                         publicTitle: publicPage.title,
                         protectedPath: protectedPage.path,

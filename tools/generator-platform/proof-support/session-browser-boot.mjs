@@ -30,19 +30,30 @@ export async function assertBootBeforeApplication(
         await page.goto(origin + '/' + locale + '/', { waitUntil: 'commit' });
         const boot = page.locator('.socle-boot');
         await boot.waitFor({ state: 'visible' });
-        assert.equal(await page.title(), title);
-        assert.equal(await page.locator('html').getAttribute('lang'), locale);
-        assert.equal(await boot.getAttribute('aria-hidden'), 'true');
-        assert.equal(
+        const check = (name, actual, expected) =>
+            assert.equal(
+                actual,
+                expected,
+                `boot-${locale} ${name} attendu=${JSON.stringify(expected)} reçu=${JSON.stringify(actual)}`
+            );
+        check('titre', await page.title(), title);
+        check('lang', await page.locator('html').getAttribute('lang'), locale);
+        check('aria-hidden', await boot.getAttribute('aria-hidden'), 'true');
+        check(
+            'fond clair',
             await boot.evaluate(
                 (node) => getComputedStyle(node).backgroundColor
             ),
             'rgb(240, 240, 240)'
         );
-        assert.equal(
-            await boot.evaluate(
-                (node) => node.getAnimations({ subtree: true }).length
-            ),
+        const animations = await boot.evaluate((node) =>
+            node
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.animationName ?? 'autre')
+        );
+        check(
+            'animations actives ' + animations.join(', '),
+            animations.length,
             0
         );
         await page.emulateMedia({ colorScheme: 'dark' });

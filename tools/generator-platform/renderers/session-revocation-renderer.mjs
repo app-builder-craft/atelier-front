@@ -1,5 +1,13 @@
 import { pascalCase } from './shared.mjs';
 
+// La référence sert au câblage de la coque et au calcul de l’empreinte du
+// protocole complet. Le magasin ne consomme que la configuration de session.
+export function sessionStoreConfiguration(config) {
+    const runtime = { ...config };
+    delete runtime.logout_operation_ref;
+    return runtime;
+}
+
 function symbolicSource(operation) {
     const name = operation.operation_id.replace(/[._]/g, '-');
     const type = pascalCase(name) + 'Source';

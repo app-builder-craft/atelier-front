@@ -38,17 +38,18 @@ readColorGrammar('color');
 const decode = (name) => ident.decode(name).toLowerCase();
 const canonical = (value) =>
     generate(parse(value, { context: 'value' })).toLowerCase();
-function focusSelector(rule) {
-    let matches = false;
-    if (rule?.prelude)
-        walk(rule.prelude, {
-            visit: 'PseudoClassSelector',
-            enter(node) {
-                if (['focus', 'focus-visible'].includes(decode(node.name)))
-                    matches = true;
-            },
-        });
-    return matches;
+
+const focusRule = generate(
+    parse(
+        ':focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }',
+        { context: 'rule' }
+    )
+);
+function allowedFocusRule(css, label) {
+    if (label.split('/').at(-1) !== 'theme.css') return;
+    return css.children
+        .toArray()
+        .find((rule) => rule.type === 'Rule' && generate(rule) === focusRule);
 }
 
 function scanCss(source, label, allow, used, errors, context) {
@@ -64,6 +65,7 @@ function scanCss(source, label, allow, used, errors, context) {
             parseCustomProperty: true,
             onParseError: (error) => issue('THEME_CSS_PARSE', error.message),
         });
+        const focus = allowedFocusRule(css, label);
         walk(css, {
             enter(node) {
                 if (node.type === 'Raw') issue('THEME_CSS_RAW', node.value);
@@ -71,6 +73,15 @@ function scanCss(source, label, allow, used, errors, context) {
                     issue('THEME_CSS_IMPORT', node.name);
                 if (node.type === 'Url' && /^data:/i.test(node.value.trim()))
                     issue('THEME_CSS_DATA', 'url(data:)');
+                if (
+                    node.type === 'String' &&
+                    this.function &&
+                    ['image-set', '-webkit-image-set'].includes(
+                        decode(this.function.name)
+                    ) &&
+                    /^data:/i.test(node.value.trim())
+                )
+                    issue('THEME_CSS_DATA', 'image-set(data:)');
                 if (node.type === 'Hash') checkLiteral('#' + node.value);
                 if (node.type === 'Identifier') {
                     const name = decode(node.name);
@@ -90,13 +101,15 @@ function scanCss(source, label, allow, used, errors, context) {
                     if (colorFunctions.has(name) && !compound.has(name))
                         checkLiteral(generate(node));
                 }
-                if (
-                    node.type === 'Declaration' &&
-                    decode(node.property) === 'outline' &&
-                    focusSelector(this.rule) &&
-                    /^(?:none|0)(?:\s|$)/i.test(generate(node.value).trim())
-                )
-                    issue('THEME_CSS_FOCUS', generate(node));
+                if (node.type === 'Declaration') {
+                    const property = decode(node.property);
+                    if (
+                        (property === 'outline' ||
+                            property.startsWith('outline-')) &&
+                        (!focus || this.rule !== focus)
+                    )
+                        issue('THEME_CSS_FOCUS', generate(node));
+                }
             },
         });
     } catch (error) {

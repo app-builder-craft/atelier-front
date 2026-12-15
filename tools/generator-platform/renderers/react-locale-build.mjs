@@ -3,6 +3,9 @@ import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 export function adaptReactLocales(files, project, app, catalog) {
     const locales = [catalog.source_locale, ...catalog.target_locales];
     const { build } = project.targets;
+    // forwardAllArgs est désactivé pour isoler les arguments de chaque langue.
+    // Sans --config explicite, Vite peut réussir avec sa configuration par défaut.
+    const { config, ...options } = build.options;
     for (const locale of locales) {
         project.targets['bundle-' + locale] = {
             executor: 'nx:run-commands',
@@ -10,8 +13,8 @@ export function adaptReactLocales(files, project, app, catalog) {
             defaultConfiguration: 'production',
             configurations: build.configurations,
             options: {
-                ...build.options,
-                command: build.command,
+                ...options,
+                command: `${build.command} --config ${config}`,
                 env: { VITE_LOCALE: locale },
                 forwardAllArgs: false,
             },
