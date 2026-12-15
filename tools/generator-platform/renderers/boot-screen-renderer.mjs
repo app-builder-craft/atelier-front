@@ -33,7 +33,7 @@ function stylesheet() {
     .${names.root} { background: ${grays.dark}; --boot-zone: ${grays.light}; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .${names.root} * { animation: none; }
+    .${names.root} *, .${names.logo} img { animation: none; }
 }
 `;
 }

@@ -21,6 +21,7 @@ import {
     sessionBrowser,
     STACKS,
 } from './check-session-browser.mjs';
+import { checkThemeLogo } from './proof-support/session-browser-theme.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import {
     loginResponse,
@@ -464,4 +465,34 @@ test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de r
         assert.equal((await revoke()).status, status);
         assert.equal(backend.requests.at(-1).role, 'revoke');
     }
+});
+
+test('THÈME : logo déjà chargé, contrôle HTTP sans redirection et décodage sans nouvel événement', async () => {
+    const origin = 'https://example.test';
+    const path = '/fr/logo.svg';
+    const bytes = Buffer.from('<svg/>');
+    const decoded = [];
+    let status = 200;
+    const page = {
+        request: {
+            async get(url, options) {
+                assert.equal(url, origin + path);
+                assert.deepEqual(options, { maxRedirects: 0 });
+                return {
+                    url: () => url,
+                    status: () => status,
+                    body: async () => bytes,
+                };
+            },
+        },
+        evaluate: async (_, src) => decoded.push(src),
+    };
+    await checkThemeLogo(page, origin, path, bytes);
+    await assert.rejects(
+        checkThemeLogo(page, origin, path, Buffer.from('autre')),
+        /attendu=/
+    );
+    status = 302;
+    await assert.rejects(checkThemeLogo(page, origin, path, bytes), /HTTP 302/);
+    assert.deepEqual(decoded, [path]);
 });
