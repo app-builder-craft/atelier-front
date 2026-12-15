@@ -1,3 +1,7 @@
+import {
+    workingTreeName,
+    TRANSACTION_GENRES,
+} from './core/application-transaction.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join, relative } from 'node:path';
@@ -105,6 +109,39 @@ async function checkContract(root, files) {
         { ...pkg.dependencies, ...pkg.devDependencies },
         new Set()
     );
+    // Pendant la publication, la copie précédente conserve les alias du
+    // projet, mais un import relatif doit rester dans la même copie.
+    for (const genre of TRANSACTION_GENRES) {
+        for (const role of ['previous', 'candidate', 'witness']) {
+            const tree = (name) =>
+                workingTreeName(name, genre, role, 'a'.repeat(64));
+            const shell = join(root, 'apps', tree('app'), 'src/main.ts');
+            const page = join(
+                root,
+                'libs',
+                tree('app-interface'),
+                'src/page.ts'
+            );
+            localImport(shell, '@interface/app');
+            localImport(shell, '@socle-coque/app');
+            localImport(page, '@socle-client/app/books/read');
+            for (const path of [shell, page]) {
+                localImport(path, './local');
+                assert.throws(
+                    () => localImport(path, '@interface/other'),
+                    /Alias hors projet/
+                );
+                assert.throws(
+                    () => localImport(path, '../../app/src/main'),
+                    /Import relatif inter-projets/
+                );
+            }
+            assert.throws(
+                () => localImport(page, '@socle-client/other/books/read'),
+                /Alias hors projet/
+            );
+        }
+    }
     const ui = join(root, 'libs/app-interface/src/probe.ts');
     localImport(ui, '@socle-client/app/books/read');
     localImport(ui, './page');
