@@ -4,7 +4,8 @@
 // transpilé, substitut minimal de vitest) contre le décodeur généré.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
 
@@ -19,6 +20,7 @@ import { renderListQueryConformanceSpec } from './renderers/angular-list-query-c
 import { typecheckGenerated } from './core/typecheck-generated.mjs';
 import { computeExternalAngularListQueryTarget } from './list-query-v2-targets.mjs';
 import { repositoryRoot } from './validate-ir.mjs';
+import { fixtureParent } from './test-support/external-application-fixture.mjs';
 
 const ITEM = 'users-list-item-wire';
 const BINDING = Object.freeze({ module: '../session', token: 'USERS_API_URL' });
@@ -474,15 +476,16 @@ test('C5 (limite de E) : câblage de la cible, la fixture d’une LISTE couvre a
             type: { kind: 'model', model_id: 'fictive-owner' },
         }
     );
-    const directory = new URL(
-        `./.stack-test-runtime/conformance-list-${process.pid}/`,
-        import.meta.url
-    );
-    await mkdir(directory, { recursive: true });
-    t.after(() => rm(directory, { recursive: true, force: true }));
+    const directory = await fixtureParent(t);
+    // La cible vérifie aussi les empreintes des sources du contrat.
+    const snapshot =
+        'tools/generator-platform/fixtures/fictional-api.openapi.json';
+    const path = join(directory, snapshot);
+    await mkdir(dirname(path), { recursive: true });
+    await copyFile(join(repositoryRoot, snapshot), path);
     const document = Buffer.from(JSON.stringify(contract));
-    await writeFile(new URL('contract.json', directory), document);
-    definition.backend_contract.uri = `tools/generator-platform/.stack-test-runtime/conformance-list-${process.pid}/contract.json`;
+    await writeFile(join(directory, 'contract.json'), document);
+    definition.backend_contract.uri = 'contract.json';
     definition.backend_contract.sha256 = createHash('sha256')
         .update(document)
         .digest('hex');
@@ -490,9 +493,9 @@ test('C5 (limite de E) : câblage de la cible, la fixture d’une LISTE couvre a
         EXTERNAL_LIST_QUERY_EXECUTION
     );
     const target = await computeExternalAngularListQueryTarget({
-        definitionPath: new URL('definition.json', directory).pathname,
+        definitionPath: join(directory, 'definition.json'),
         definitionDocument: Buffer.from(JSON.stringify(definition)),
-        artifactRoot: repositoryRoot,
+        artifactRoot: directory,
         hostBindings: () => BINDING,
     });
     assert.equal(target.model.queries[0].transport.result.kind, 'list');
