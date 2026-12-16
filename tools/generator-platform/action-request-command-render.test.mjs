@@ -495,6 +495,13 @@ for (const [stack, load] of [
                 assert.ok(Object.isFrozen(actual));
             }
         }
+        const message = 'é'.repeat(299) + '!';
+        const long = decoder[`decode${base}Failure`](422, {
+            message,
+            errors: { x0: [message] },
+        });
+        assert.equal(long.message, message);
+        assert.deepEqual(long.fields.x0Value, [message]);
         const invalid = decode({ x0: ['ok'], x1: [3] });
         assert.equal(invalid.kind, 'invalid-response');
         assert.deepEqual(Object.keys(invalid.fields), []);

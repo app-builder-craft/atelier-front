@@ -676,7 +676,7 @@ ${
 }`
         : ''
 }
-function text(value: string): string { return value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 256).trim(); }
+function text(value: string): string { return value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim(); }
 export function diagnostic(kind: ActionRequestDiagnostic['kind'], status: number, message?: string, fields: Readonly<Record<string, readonly string[]>> = Object.freeze(Object.create(null))): ActionRequestDiagnostic {
     const normalized: Record<string, readonly string[]> = Object.create(null);
     const record = asRecord(fields);
