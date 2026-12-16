@@ -200,6 +200,13 @@ test('cohérence réelle : ci.yml ↔ branch-protection.main.json', async () => 
     const declared = declaredContexts(
         readFileSync(join(root, '.github/branch-protection.main.json'), 'utf8')
     );
+    // Une suppression simultanée du job et de son contexte échapperait au diff.
+    for (const context of [
+        'Garde-fous socle',
+        "Moteur de l'étape B (tranche 2/3)",
+        "Moteur de l'étape B (tranche 3/3)",
+    ])
+        assert.ok(declared.includes(context), context);
     assert.deepEqual(diffContexts(expected, declared), {
         missing: [],
         stale: [],
