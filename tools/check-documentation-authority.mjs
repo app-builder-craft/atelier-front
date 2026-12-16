@@ -38,6 +38,10 @@ export const CHARTER_REQUIREMENTS = Object.freeze([
         'primitives officielles',
         'la charte doit conserver les primitives officielles de la pile',
     ],
+    [
+        'Pour chaque application, le projet choisit Angular (`angular-pwa`) ou React (`react-spa`)',
+        'la charte doit préciser le choix par application entre Angular et React',
+    ],
     ['Angular (`angular-pwa`)', 'la charte doit nommer le profil Angular'],
     ['React (`react-spa`)', 'la charte doit nommer le profil React'],
     [
@@ -108,8 +112,32 @@ export function collectAuthorityViolations(documents) {
         if (!new RegExp(`\\b${stack}\\b`).test(readme))
             violations.push(`README.md doit annoncer ${stack}`);
     }
+    const intro = plain(documents.readme?.split(/^##\s/m, 1)[0]);
     if (
-        /coque (?:seulement|uniquement)|(?:uniquement|seulement) (?:pour )?la coque/i.test(
+        !intro.includes('Pour chaque application, choisissez Angular ou React.')
+    )
+        violations.push(
+            'README.md doit annoncer Angular ou React comme choix par application'
+        );
+    if (
+        !intro.includes(
+            'un contrat serveur (OpenAPI ou équivalent) est obligatoire.'
+        ) ||
+        /contrat serveur (?:est )?facultatif/i.test(readme)
+    )
+        violations.push(
+            'README.md doit exiger le contrat serveur dès l’introduction'
+        );
+    if (
+        !intro.includes(
+            'Les deux piles permettent de générer la coque et la composition des pages.'
+        )
+    )
+        violations.push(
+            'README.md doit annoncer la composition sur les deux piles'
+        );
+    if (
+        /se limite à la coque|coque (?:seulement|uniquement)|(?:uniquement|seulement) (?:pour )?la coque/i.test(
             readme
         )
     )

@@ -38,7 +38,8 @@ applications différentes**. Il n'est lié à aucune application particulière.
 L'atelier génère des **produits extérieurs**. Chaque produit vit dans sa propre
 racine physique, hors de l'atelier, avec ses propres outils installés. Pour
 chaque application, le projet choisit **Angular** (`angular-pwa`) ou **React**
-(`react-spa`). Les options disponibles dépendent du profil choisi.
+(`react-spa`). Une même racine peut accueillir des applications de piles
+différentes. Les options disponibles dépendent du profil choisi.
 
 Le projet doit fournir un **contrat serveur (OpenAPI ou équivalent)**. Il décrit
 les opérations, les données et les réponses du serveur. La conception de

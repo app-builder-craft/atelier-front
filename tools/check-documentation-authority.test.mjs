@@ -82,10 +82,58 @@ for (const stack of ['Angular', 'React']) {
     });
 }
 
+test('le choix de pile vaut pour chaque application', () => {
+    const documents = readAuthorityDocuments();
+    for (const key of ['authority', 'readme']) {
+        const text = documents[key].replace(/\s+/g, ' ');
+        for (const altered of [
+            text.replace(/ou (\*\*)?React/, 'et $1React'),
+            text.replace('Pour chaque application', 'Pour chaque produit'),
+        ]) {
+            assert.notEqual(altered, text);
+            rejects({ ...documents, [key]: altered }, /choix par application/);
+        }
+    }
+});
+
+test('le contrat obligatoire et la composition des deux piles figurent dès l’introduction', () => {
+    const documents = readAuthorityDocuments();
+    const text = documents.readme.replace(/\s+/g, ' ');
+    for (const [claim, replacement, diagnostic] of [
+        [
+            'un contrat serveur (OpenAPI ou équivalent) est obligatoire',
+            'un contrat serveur facultatif suffit',
+            /contrat serveur/,
+        ],
+        ['est obligatoire', 'est facultatif', /contrat serveur/],
+        ['Les deux piles permettent', 'Seul Angular permet', /composition/],
+        ['et la composition des pages', '', /composition/],
+    ]) {
+        const readme = text.replace(claim, replacement);
+        assert.notEqual(readme, text);
+        rejects({ ...documents, readme }, diagnostic);
+    }
+    rejects(
+        {
+            ...documents,
+            readme: documents.readme + '\nLe contrat serveur est facultatif.',
+        },
+        /contrat serveur/
+    );
+    const displaced = '# Atelier\n\n## Guide\n' + documents.readme;
+    for (const diagnostic of [
+        /contrat serveur/,
+        /composition/,
+        /choix par application/,
+    ])
+        rejects({ ...documents, readme: displaced }, diagnostic);
+});
+
 test('le README ne peut pas réduire une pile à la coque', () => {
     const documents = readAuthorityDocuments();
     for (const claim of [
         'Angular de la coque aux pages, React pour la coque seulement.',
+        'React se limite à la coque.',
         'React : **coque**\nseulement.',
         'Angular uniquement pour la coque.',
     ])
