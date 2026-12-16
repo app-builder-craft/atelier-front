@@ -55,6 +55,7 @@ import {
     ACTION_REQUEST_TOOL,
     actionOutputRoot,
     COMPOSITION_SESSION_MODULE,
+    COMPOSITION_MESSAGES_MODULE,
     compositionActionModule,
     compositionQueryModule,
     LIST_QUERY_TOOL,
@@ -432,7 +433,20 @@ async function renderExternalPageComposition(options, internal = {}) {
         path.startsWith('src/')
             ? `${base.slice(GENERATED.length)}/${path}`
             : path;
-    const canonical = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const canonical = await canonicalizeGeneratedFiles(
+        localized
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.establish'],
+                  stack.composition === renderReactPageComposition
+                      ? COMPOSITION_MESSAGES_MODULE
+                      : undefined
+              )
+            : rendered.files
+    );
     const files = {};
     const bindings = {};
     for (const [path, content] of Object.entries(canonical)) {

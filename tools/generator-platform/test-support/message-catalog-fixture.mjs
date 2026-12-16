@@ -43,6 +43,7 @@ export function fullMessageFixture(design, domain) {
             'You do not have permission to view this page.',
         'socle.error.read': 'The request could not be read.',
         'socle.error.session': 'This session could not be used.',
+        'socle.error.establish': 'The session could not be established.',
         'app.logout': 'Sign out',
     };
     for (const experience of design.experiences)

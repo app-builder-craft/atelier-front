@@ -18,6 +18,10 @@ export const SOCLE_MESSAGES = Object.freeze({
         'Erreur de session',
         'La session ne peut pas être utilisée.'
     ),
+    'socle.error.establish': definition(
+        'Échec de l’établissement de la session',
+        'La session ne peut pas être établie.'
+    ),
     'socle.error.pending': definition(
         'Commande déjà en cours',
         'Une requête est déjà en cours.'

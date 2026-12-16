@@ -2,6 +2,7 @@
 // sortie et lecture exacte des fichiers possédés, partagés par la commande
 // (X2), le plan et la composition de page (X3) sans cycle d'import.
 import { posix } from 'node:path';
+import { SOCLE_TEXTS_DIR } from '../renderers/external-product-texts.mjs';
 
 import {
     externalFailure,
@@ -78,6 +79,10 @@ export const CLIENT_SESSION_MODULE = relativeModule(
 export const COMPOSITION_SESSION_MODULE = relativeModule(
     COMPOSITION_SOURCES,
     SOCLE_SESSION_DIR
+);
+export const COMPOSITION_MESSAGES_MODULE = relativeModule(
+    COMPOSITION_SOURCES,
+    SOCLE_TEXTS_DIR + '/messages'
 );
 export const compositionActionModule = (actionId) =>
     relativeModule(COMPOSITION_SOURCES, `${SOCLE_ACTIONS_DIR}/${actionId}/src`);
