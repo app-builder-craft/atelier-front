@@ -87,7 +87,8 @@ test('le build React localisé refuse vite.config.mts absent et repart après re
 test('les trois langues du catalogue déterminent les dépendances Vite', () => {
     const files = {
         'index.html': '<html lang="fr"><title></title><base href="/" />',
-        'vite.config.mts': "plugins: [react()], outDir: '../../dist/apps/app',",
+        'vite.config.mts':
+            "export default defineConfig(() => ({ plugins: [react()], outDir: '../../dist/apps/app',",
         'src/main.tsx': '<BrowserRouter>',
     };
     const project = { targets: { build: { options: {} } } };

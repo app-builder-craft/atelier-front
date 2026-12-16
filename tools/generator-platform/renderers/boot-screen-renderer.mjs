@@ -1,3 +1,4 @@
+import { replaceExactly } from './replace-exactly.mjs';
 import {
     BOOT_SCREEN as names,
     BOOT_SCREEN_GRAYS as grays,
@@ -49,7 +50,8 @@ export function wireBootScreen(files, profile, project, root) {
     const block = markup(files);
     if (!files[index].includes(shell))
         throw new Error('BOOT_SCREEN_ROOT ' + index);
-    files[index] = files[index].replace(
+    files[index] = replaceExactly(
+        files[index],
         shell,
         shell.replace('></', '>' + block + '</')
     );
@@ -57,7 +59,8 @@ export function wireBootScreen(files, profile, project, root) {
     if (angular)
         project.targets.bundle.options.styles.splice(1, 0, root + '/' + css);
     else
-        files['src/main.tsx'] = files['src/main.tsx'].replace(
+        files['src/main.tsx'] = replaceExactly(
+            files['src/main.tsx'],
             "import './styles.scss';",
             `import './${names.stylesheet}';\nimport './styles.scss';`
         );

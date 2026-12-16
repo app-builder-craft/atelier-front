@@ -1,3 +1,4 @@
+import { replaceSequence } from './replace-exactly.mjs';
 import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 import { socleCoqueAlias } from '../core/socle-names.mjs';
 
@@ -30,12 +31,12 @@ export function wireAngularHeader(files, app, catalog, session) {
         `import { LOCALE_ID as HEADER_LOCALE, inject as injectHeader } from '@angular/core';
 import { getPreference, setPreference } from '${socleCoqueAlias(app)}';
 ` +
-        files[path]
-            .replace(
+        replaceSequence(files[path], [
+            [
                 session ? '</header>' : '<router-outlet />',
-                session ? header + '</header>' : header + '<router-outlet />'
-            )
-            .replace(
+                session ? header + '</header>' : header + '<router-outlet />',
+            ],
+            [
                 'export class App {',
                 `export class App {
     readonly preference = getPreference;
@@ -52,19 +53,22 @@ import { getPreference, setPreference } from '${socleCoqueAlias(app)}';
         const { value } = event.target as HTMLSelectElement;
         if (value === 'system' || value === 'light' || value === 'dark') setPreference(value);
     }
-`
-            );
+`,
+            ],
+        ]);
     if (session)
-        files[path] = files[path]
-            .replace('private readonly router', 'readonly router')
-            .replace(
+        files[path] = replaceSequence(files[path], [
+            ['private readonly router', 'readonly router'],
+            [
                 'nav.is-open {',
-                'nav.language-links { display: flex; gap: .75rem; }\n        nav.is-open {'
-            );
+                'nav.language-links { display: flex; gap: .75rem; }\n        nav.is-open {',
+            ],
+        ]);
     else
-        files[path] = files[path]
-            .replace('LOCALE_ID as HEADER_LOCALE, inject as injectHeader', '')
-            .replace("import {  } from '@angular/core';\n", '')
-            .replace("template: '", 'template: `')
-            .replace("<router-outlet />',", '<router-outlet />`,');
+        files[path] = replaceSequence(files[path], [
+            ['LOCALE_ID as HEADER_LOCALE, inject as injectHeader', ''],
+            ["import {  } from '@angular/core';\n", ''],
+            ["template: '", 'template: `'],
+            ["<router-outlet />',", '<router-outlet />`,'],
+        ]);
 }

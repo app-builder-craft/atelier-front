@@ -1,21 +1,9 @@
+import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
 import { productForms } from '../core/product-identity.mjs';
 
-function replaceExactly(source, pattern, replacement, expected = 1) {
-    const count =
-        typeof source !== 'string'
-            ? 0
-            : typeof pattern === 'string'
-              ? source.split(pattern).length - 1
-              : (source.match(pattern)?.length ?? 0);
-    if (count !== expected)
-        throw new Error(
-            `ANGULAR_DELIVERY_REPLACEMENT ${pattern} attendu=${expected} reçu=${count}`
-        );
-    return source.replaceAll(pattern, replacement);
-}
-
 export function angularExternalDelivery(files, catalog, prefix, hasSession) {
-    files['src/index.html'] = files['src/index.html'].replace(
+    files['src/index.html'] = replaceExactly(
+        files['src/index.html'],
         /<title>[^<]*<\/title>/,
         '<title></title>'
     );
@@ -27,7 +15,7 @@ export function angularExternalDelivery(files, catalog, prefix, hasSession) {
     let worker = replaceExactly(
         files['public/sw.js'],
         /const CACHE = ([^;]+);/g,
-        'const CACHE = $1 + self.registration.scope;'
+        (_, cache) => 'const CACHE = ' + cache + ' + self.registration.scope;'
     );
     // La coque sans session utilise aussi index.html en repli de navigation.
     worker = replaceExactly(
@@ -48,7 +36,10 @@ export function angularExternalDelivery(files, catalog, prefix, hasSession) {
         worker = replaceExactly(
             worker,
             /const STATIC = (\[[^;]+\]);/g,
-            'const STATIC = $1.map((path) => new URL(path, self.registration.scope).pathname);'
+            (_, paths) =>
+                'const STATIC = ' +
+                paths +
+                '.map((path) => new URL(path, self.registration.scope).pathname);'
         );
     files['public/sw.js'] = worker;
     localizeRelay(files, catalog, prefix);
@@ -64,8 +55,8 @@ export function localizeRelay(files, catalog, prefix) {
         )
         .join('\n');
     const route = (template) =>
-        template
-            .replace(
+        replaceSequence(template, [
+            [
                 'map $uri',
                 `map $http_accept_language $${snake}locale {
     default ${catalog.source_locale};
@@ -77,24 +68,25 @@ map $uri $${snake}vary_language {
     "~^/(?:${languages.join('|')})/" "";
 }
 
-map $uri`
-            )
-            .replace(
+map $uri`,
+            ],
+            [
                 '    default "no-cache";',
                 `    default "no-cache";
-    "~^/(?:${languages.join('|')})/(?:index\\.html|sw\\.js|manifest\\.webmanifest)$" "no-cache";`
-            )
-            .replace(
+    "~^/(?:${languages.join('|')})/(?:index\\.html|sw\\.js|manifest\\.webmanifest)$" "no-cache";`,
+            ],
+            [
                 '    add_header Cache-Control',
                 `    add_header Vary $${snake}vary_language always;
-    add_header Cache-Control`
-            )
-            .replace(
+    add_header Cache-Control`,
+            ],
+            [
                 / {4}location \/ \{\n {8}try_files \$uri \/index\.html;\n {4}}/,
                 `    location ~ ^/(${languages.join('|')})$ { return 302 /$1/$is_args$args; }\n` +
                     locations +
-                    `\n    location / { return 302 /$${snake}locale$request_uri; }`
-            );
+                    `\n    location / { return 302 /$${snake}locale$request_uri; }`,
+            ],
+        ]);
     for (const [path, content] of Object.entries(files))
         if (path.endsWith('default.conf.template'))
             files[path] = route(content);
