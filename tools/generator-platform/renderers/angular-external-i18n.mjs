@@ -31,7 +31,10 @@ export function angularExternalI18n(project, app, catalog) {
         cache: false,
         dependsOn: ['bundle', '^typecheck'],
         defaultConfiguration: 'production',
-        configurations: { production: {}, development: {} },
+        configurations: {
+            production: {},
+            development: { command: command + ' --locale ' + source },
+        },
         options: { command, forwardAllArgs: false },
     };
     if (test?.executor === '@angular/build:unit-test') {

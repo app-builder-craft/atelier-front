@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fixtureParent } from './test-support/external-application-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { angularExternalDelivery } from './renderers/angular-external-delivery.mjs';
@@ -30,6 +34,12 @@ test('les cibles Angular extérieures séparent bundle, localisation et titre', 
         project.targets.bundle.configurations.development.localize,
         ['fr']
     );
+    const build = project.targets.build;
+    assert.equal(
+        build.configurations.development.command,
+        build.options.command + ' --locale ' + project.i18n.sourceLocale
+    );
+    assert.doesNotMatch(build.options.command, /--locale/);
     assert.equal(project.targets.build.cache, false);
     assert.equal(project.targets.build.options.forwardAllArgs, false);
     assert.ok(project.targets.build.dependsOn.includes('bundle'));
@@ -217,4 +227,33 @@ test('livraison Angular : chaque motif absent ou dupliqué arrête la générati
             /ANGULAR_DELIVERY_REPLACEMENT/
         );
     }
+});
+
+test('le titre de développement ne lit que la langue source, la production exige toutes les langues', async (t) => {
+    const cwd = await fixtureParent(t);
+    const dist = 'dist/apps/demo/browser';
+    const data = 'libs/demo-socle/src/i18n';
+    await mkdir(join(cwd, data), { recursive: true });
+    await mkdir(join(cwd, dist, 'fr'), { recursive: true });
+    const path = join(cwd, dist, 'fr', 'index.html');
+    await writeFile(path, '<title></title>');
+    await writeFile(join(cwd, dist, 'fr', 'manifest.webmanifest'), '{}');
+    await writeFile(
+        join(cwd, data, 'document-title.json'),
+        JSON.stringify({ fr: 'A', en: 'B' })
+    );
+    await writeFile(join(cwd, 'document-title.mjs'), documentTitleSupport());
+    const run = (...args) =>
+        execFileSync(
+            process.execPath,
+            ['document-title.mjs', '--app', 'demo', '--dist', dist, ...args],
+            { cwd, stdio: 'pipe' }
+        );
+    run('--locale', 'fr');
+    assert.equal(await readFile(path, 'utf8'), '<title>&#65;</title>');
+    assert.throws(() => run(), /ENOENT.*en.*index.html/);
+    assert.throws(
+        () => run('--locale', 'de'),
+        /DOCUMENT_TITLE_LOCALE_MISSING de/
+    );
 });

@@ -37,15 +37,19 @@ async function replace(path, content) {
 }
 
 async function main(argv) {
-    if (argv.length !== 4 || argv[0] !== '--app' || argv[2] !== '--dist' ||
+    const selected = argv[5];
+    if ((argv.length !== 4 && (argv.length !== 6 || argv[4] !== '--locale')) || argv[0] !== '--app' || argv[2] !== '--dist' ||
         !/^[a-z][a-z0-9-]*$/.test(argv[1]) || argv[3] !== 'dist/apps/' + argv[1] + '/browser')
         throw new Error('DOCUMENT_TITLE_USAGE');
     const [, app, , dist] = argv;
     const data = JSON.parse(await readFile('libs/' + app + '-socle/${SOCLE_TEXTS_DIR}/${DOCUMENT_TITLE_DATA}', 'utf8'));
+    if (selected !== undefined && !Object.hasOwn(data, selected))
+        throw new Error('DOCUMENT_TITLE_LOCALE_MISSING ' + selected);
     const outputs = [];
     for (const [locale, title] of Object.entries(data)) {
         if (!/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/.test(locale))
             throw new Error('DOCUMENT_TITLE_LOCALE ' + locale);
+        if (selected !== undefined && locale !== selected) continue;
         const directory = join(dist, locale);
         const htmlPath = join(directory, 'index.html');
         const manifestPath = join(directory, 'manifest.webmanifest');
