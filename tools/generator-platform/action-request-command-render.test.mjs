@@ -12,6 +12,7 @@ import test from 'node:test';
 import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
 import { sampleCommandInput } from './renderers/angular-page-composition-api.mjs';
 import { loadRenderedCommand } from './test-support/rendered-command-modules.mjs';
+import { loadReactCommand } from './test-support/react-command-modules.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
 import {
     COMMAND_ROLES,
@@ -455,3 +456,47 @@ test('L-7-4 : succès sans corps, `null` ; un corps rendu est une réponse inval
         );
     }
 });
+
+for (const [stack, load] of [
+    ['Angular', loadRenderedCommand],
+    ['React', loadReactCommand],
+]) {
+    test(`${stack} : un 422 conserve chaque champ et chaque message textuel`, async (t) => {
+        const model = compiled('observatory', ({ models }) => {
+            const body = models.find(
+                (m) => m.id === 'observatory-entity-update'
+            );
+            body.fields = Array.from({ length: 40 }, (_, i) => ({
+                ...body.fields[0],
+                name: `x${i}`,
+            }));
+        }).modify;
+        const { decoder, base } = await load(t, model);
+        const decode = (errors) =>
+            decoder[`decode${base}Failure`](422, { message: 'err', errors });
+        for (const [count, size] of [
+            [32, 16],
+            [33, 1],
+            [1, 17],
+            [40, 17],
+        ]) {
+            const errors = Object.fromEntries(
+                Array.from({ length: count }, (_, i) => [
+                    `x${i}`,
+                    Array.from({ length: size }, (_, j) => `message ${i}/${j}`),
+                ])
+            );
+            const result = decode(errors);
+            assert.equal(result.kind, 'fields', `${count} × ${size}`);
+            assert.equal(Object.keys(result.fields).length, count);
+            for (const [wire, messages] of Object.entries(errors)) {
+                const actual = result.fields[wire + 'Value'];
+                assert.deepEqual(actual, messages);
+                assert.ok(Object.isFrozen(actual));
+            }
+        }
+        const invalid = decode({ x0: ['ok'], x1: [3] });
+        assert.equal(invalid.kind, 'invalid-response');
+        assert.deepEqual(Object.keys(invalid.fields), []);
+    });
+}

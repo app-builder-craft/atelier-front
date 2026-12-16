@@ -601,7 +601,7 @@ export function renderActionGraphDecoder(action) {
                 for (const binding of INPUT_BINDINGS) {
                     const raw = readOwn(fieldMap, binding.wire);
                     if (raw === undefined) continue;
-                    if (!Array.isArray(raw) || raw.length > 16) invalid();
+                    if (!Array.isArray(raw)) invalid();
                     Object.defineProperty(fields, binding.input, { value: Object.freeze(raw.map((entry: unknown) => { if (typeof entry !== 'string') invalid(); return text(entry); })), enumerable: true });
                 }`;
         return `        case ${presentation.status}: {
@@ -681,10 +681,9 @@ export function diagnostic(kind: ActionRequestDiagnostic['kind'], status: number
     const normalized: Record<string, readonly string[]> = Object.create(null);
     const record = asRecord(fields);
     const keys = ownKeys(record);
-    if (keys.length > 32) invalid();
     for (const key of keys) {
         const value = readOwn(record, key);
-        if (!Array.isArray(value) || value.length > 16) invalid();
+        if (!Array.isArray(value)) invalid();
         const messages: string[] = [];
         for (let index = 0; index < value.length; index++) {
             const entry = readOwn(value, String(index));
