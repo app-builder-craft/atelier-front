@@ -54,6 +54,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             'apps/demo'
         );
         const css = files['src/boot-screen.css'];
+        assert.match(
+            css,
+            /@media \(scripting: none\)\s*\{\s*\.socle-boot\s*\{\s*display: none;/
+        );
         const [normal, reduced] = css.split(
             '@media (prefers-reduced-motion: reduce)'
         );

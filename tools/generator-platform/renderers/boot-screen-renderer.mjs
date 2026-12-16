@@ -29,6 +29,9 @@ function stylesheet() {
 @keyframes boot-zone { from { opacity: .06; } to { opacity: .12; } }
 @keyframes boot-logo { from { opacity: .84; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
 @keyframes boot-rotate { to { transform: rotate(1turn); } }
+@media (scripting: none) {
+    .${names.root} { display: none; }
+}
 @media (prefers-color-scheme: dark) {
     .${names.root} { background: ${grays.dark}; --boot-zone: ${grays.light}; }
 }
