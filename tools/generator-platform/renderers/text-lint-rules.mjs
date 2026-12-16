@@ -37,6 +37,14 @@ export const TEXT_RULES = Object.freeze({
     },
     angularHtml: [
         restriction(
+            `LetDeclaration LiteralPrimitive[value=/${letters}/]`,
+            'Traduire le texte littéral déclaré.'
+        ),
+        restriction(
+            `:matches(BoundText, LetDeclaration, BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/]) TemplateLiteralElement[text=/${letters}/]`,
+            'Traduire le texte du littéral de gabarit.'
+        ),
+        restriction(
             `BoundText LiteralPrimitive[value=/${letters}/]`,
             'Traduire le texte littéral interpolé.'
         ),
@@ -73,11 +81,12 @@ export const TEXT_RULES = Object.freeze({
     ],
 });
 
-export function angularTextLintGroups(interfaceLayer) {
+export function angularTextLintGroups(layer) {
+    const interfaceLayer = layer === 'interface';
     return `
     {
         files: ['**/*.html'],
-        ignores: ['**/src/index.html'],
+        ${layer === 'coque' ? "ignores: ['**/src/index.html']," : ''}
         rules: {
             '@angular-eslint/template/i18n': ['error', TEXT_RULES.angularTemplate],
             'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml],

@@ -3,7 +3,10 @@ import test from 'node:test';
 import angular from 'angular-eslint';
 import { Linter } from 'eslint';
 import ts from 'typescript-eslint';
-import { TEXT_RULES } from './renderers/text-lint-rules.mjs';
+import {
+    angularTextLintGroups,
+    TEXT_RULES,
+} from './renderers/text-lint-rules.mjs';
 
 test('le parseur Angular mesure les refus des textes nus et des liaisons littérales', () => {
     const lint = new Linter();
@@ -31,6 +34,10 @@ test('le parseur Angular mesure les refus des textes nus et des liaisons littér
         )
     );
     for (const template of [
+        "@let label = 'Bonjour'; <p>{{ label }}</p>",
+        '<p>{{ `Bonjour` }}</p>',
+        '<p [title]="`Bonjour`"></p>',
+        '<p>{{ tag`Bonjour` }}</p>',
         "<h1>{{ 'Bonjour' }}</h1>",
         `<button [attr.aria-label]="'Fermer'"></button>`,
     ])
@@ -130,4 +137,13 @@ test('les imports statiques et dynamiques des compilateurs sont refusés dans un
         }),
         []
     );
+});
+
+test('seule la coque exclut son document de démarrage', () => {
+    for (const layer of ['interface', 'socle', 'coque'])
+        assert.equal(
+            angularTextLintGroups(layer).includes('**/src/index.html'),
+            layer === 'coque',
+            layer
+        );
 });

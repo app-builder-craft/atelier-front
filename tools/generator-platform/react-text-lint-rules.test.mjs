@@ -37,6 +37,12 @@ test('le catalogue est exigé pour le texte JSX, les libellés et les emplacemen
         assert.deepEqual(verify(valid), [], valid);
     for (const invalid of [
         '<p>Bonjour</p>',
+        '<p>{f("Bonjour")}</p>',
+        '<p>{String("Bonjour")}</p>',
+        '<p>{f(`Bonjour`)}</p>',
+        '<button {...{"aria-label": "Fermer"}} />',
+        '<Field {...{label: `Nom`}} />',
+        '<Field label={f("Bonjour")} />',
         '<p>{"Bonjour"}</p>',
         '<p>{`Total ${n}`}</p>',
         '<Field label="Nom" />',

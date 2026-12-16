@@ -29,7 +29,7 @@ export function reactTextRules(navigation = routerTextAttributes()) {
     const text = `Literal[value=/${letters}/]`;
     const template = `TemplateElement[value.raw=/${letters}/]`;
     const exclusions =
-        'BinaryExpression[operator=/^(?:===|!==|==|!=|<|<=|>|>=)$/] > Literal, CallExpression > Literal.arguments, MemberExpression > Literal.property, Property > Literal.key, TSLiteralType > Literal, [value=/^(?:true|false)$/]';
+        'BinaryExpression[operator=/^(?:===|!==|==|!=|<|<=|>|>=)$/] > Literal, MemberExpression > Literal.property, Property > Literal.key, TSLiteralType > Literal, [value=/^(?:true|false)$/]';
     const container =
         ':matches(JSXElement, JSXFragment) > JSXExpressionContainer';
     const directSlot = `JSXAttribute[name.name=/^(?:${regexNames(slots)})$/]`;
@@ -37,12 +37,14 @@ export function reactTextRules(navigation = routerTextAttributes()) {
     const condition =
         nestedSlot + ' > :matches(ConditionalExpression, LogicalExpression)';
     const selectors = [
+        `JSXSpreadAttribute ${text}:not(${exclusions})`,
+        `JSXSpreadAttribute ${template}`,
         `JSXText[value=/${letters}/]`,
         `${container} ${text}:not(${exclusions}, JSXAttribute Literal)`,
-        `${container} ${template}:not(JSXAttribute TemplateElement, CallExpression > TemplateLiteral.arguments > TemplateElement)`,
+        `${container} ${template}:not(JSXAttribute TemplateElement)`,
         `${banned} > ${text}:not([value=/^(?:true|false)$/])`,
         `${banned} > JSXExpressionContainer ${text}:not(${exclusions})`,
-        `${banned} > JSXExpressionContainer ${template}:not(CallExpression > TemplateLiteral.arguments > TemplateElement)`,
+        `${banned} > JSXExpressionContainer ${template}`,
         `${directSlot} > ${text}`,
         `${nestedSlot} > ${text}`,
         `${nestedSlot} > TemplateLiteral > ${template}`,
