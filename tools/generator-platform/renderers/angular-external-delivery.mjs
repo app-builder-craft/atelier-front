@@ -91,7 +91,8 @@ map $uri`
             )
             .replace(
                 / {4}location \/ \{\n {8}try_files \$uri \/index\.html;\n {4}}/,
-                locations +
+                `    location ~ ^/(${languages.join('|')})$ { return 302 /$1/$is_args$args; }\n` +
+                    locations +
                     `\n    location / { return 302 /$${snake}locale$request_uri; }`
             );
     for (const [path, content] of Object.entries(files))

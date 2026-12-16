@@ -176,6 +176,23 @@ export async function runShellBrowserChecks(
     let servedHeader;
     try {
         await check('10-trusted-types-on-nginx', async () => {
+            if (locale) {
+                const bare = await context.request.get(
+                    origin + localePath + '?from=probe&n=1',
+                    {
+                        maxRedirects: 0,
+                        headers: {
+                            'Accept-Language': locale === 'fr' ? 'en' : 'fr',
+                        },
+                    }
+                );
+                assert.equal(bare.status(), 302);
+                const redirect = new URL(bare.headers().location, origin);
+                assert.equal(
+                    redirect.pathname + redirect.search,
+                    localePath + '/?from=probe&n=1'
+                );
+            }
             const response = await page.goto(entry);
             servedHeader = response.headers()['content-security-policy'];
             assert.equal(response.status(), 200);

@@ -129,6 +129,16 @@ server {
         files[relay],
         /location \/de\/ \{ try_files \$uri \/de\/index\.html;/
     );
+    assert.ok(
+        files[relay].includes(
+            'location ~ ^/(fr|en|de)$ { return 302 /$1/$is_args$args; }'
+        )
+    );
+    assert.ok(
+        files[relay].includes(
+            'location / { return 302 /$ns_locale$request_uri; }'
+        )
+    );
     assert.match(files[relay], /add_header Vary \$ns_vary_language always;/);
     assert.match(
         files[relay],
