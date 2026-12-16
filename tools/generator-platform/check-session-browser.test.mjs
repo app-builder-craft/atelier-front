@@ -31,6 +31,7 @@ import {
     CHROMIUM_CASES,
     MEASURES,
     NOT_PLAYED,
+    sessionCases,
 } from './proof-support/session-browser-scenarios.mjs';
 import {
     createApplicationSessionFixture,
@@ -402,5 +403,132 @@ test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de r
         backend.setMode(mode);
         assert.equal((await revoke()).status, status);
         assert.equal(backend.requests.at(-1).role, 'revoke');
+    }
+});
+
+test('RV2 : diagnostic fermé des six attentes et restauration du contexte', async () => {
+    const labels = [
+        'RV2/network/login',
+        'RV2/network/dashboard',
+        'RV2/network/return',
+        'RV2/server/login',
+        'RV2/server/dashboard',
+        'RV2/server/return',
+    ];
+    // Le témoin sans échec traverse les deux modes. Injecter ensuite la même
+    // erreur à chaque attente du titre, comme dans le journal de la CI.
+    for (const stop of [0, 1, 2, 3, 4, 5, 6]) {
+        const cause = new Error(
+            'locator.waitFor: Timeout 15000ms exceeded.\nDétail privé'
+        );
+        let waits = 0;
+        let closed = 0;
+        let mode = 'normal';
+        const backend = {
+            requests: [],
+            setMode(value) {
+                mode = value;
+            },
+        };
+        const browser = {
+            async newContext() {
+                let connected = false;
+                let intercept;
+                const handlers = {};
+                const page = {
+                    async goto(url) {
+                        assert.equal(url, 'https://fixture.invalid/');
+                    },
+                    locator(selector) {
+                        assert.equal(selector, 'section h1');
+                        return this;
+                    },
+                    first() {
+                        return this;
+                    },
+                    async waitFor({ timeout }) {
+                        assert.equal(timeout, 15_000);
+                        if (++waits === stop) throw cause;
+                    },
+                    async waitForFunction(_, title) {
+                        assert.equal(
+                            title,
+                            waits % 3 === 2
+                                ? PAGE_TITLES.dashboard
+                                : PAGE_TITLES.enter
+                        );
+                    },
+                    async evaluate() {
+                        return connected ? 'fixture' : null;
+                    },
+                    on(event, fn) {
+                        handlers[event] = fn;
+                    },
+                    async route(_, fn) {
+                        intercept = fn;
+                    },
+                    async waitForLoadState(state) {
+                        assert.equal(state, 'networkidle');
+                    },
+                    getByRole(_, { name }) {
+                        return {
+                            async click() {
+                                if (name === 'Utilisateur un') {
+                                    connected = true;
+                                    return;
+                                }
+                                assert.equal(name, 'Sortir');
+                                connected = false;
+                                const url = () =>
+                                    'https://fixture.invalid/revoke';
+                                handlers.request({
+                                    resourceType: () => 'fetch',
+                                    url,
+                                });
+                                if (intercept) {
+                                    await intercept({
+                                        abort: (reason) =>
+                                            assert.equal(reason, 'failed'),
+                                    });
+                                } else {
+                                    assert.equal(mode, 'unavailable');
+                                    backend.requests.push({
+                                        role: 'revoke',
+                                        authorization: 'Bearer jeton-un',
+                                    });
+                                    handlers.response({
+                                        url,
+                                        status: () => 503,
+                                    });
+                                }
+                            },
+                        };
+                    },
+                };
+                return {
+                    async newPage() {
+                        return page;
+                    },
+                    async close() {
+                        closed++;
+                    },
+                };
+            },
+        };
+        const { RV2 } = sessionCases({
+            backend,
+            logoutLabel: 'Sortir',
+            origin: 'https://fixture.invalid',
+        });
+        if (!stop) await RV2(browser);
+        else
+            await assert.rejects(RV2(browser), (error) => {
+                assert.equal(error.message, labels[stop - 1]);
+                assert.equal(error.cause, cause);
+                return true;
+            });
+        assert.equal(waits, stop || 6);
+        assert.equal(closed, stop && stop <= 3 ? 1 : 2);
+        assert.equal(mode, 'normal');
     }
 });

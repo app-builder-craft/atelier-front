@@ -11,11 +11,17 @@ export function revocationCases({
     expectPage,
 }) {
     async function verify(browser, mode) {
+        // Le journal ne garde que la première ligne. Les détails Playwright
+        // restent dans la cause, sans exposer de données de session.
+        const at = (step) => (cause) => {
+            if (mode !== 'network' && mode !== 'server') throw cause;
+            throw new Error(`RV2/${mode}/${step}`, { cause });
+        };
         const context = await browser.newContext();
         try {
             const page = await context.newPage();
-            await login(page, origin, 'un');
-            await expectPage(page, 'dashboard');
+            await login(page, origin, 'un').catch(at('login'));
+            await expectPage(page, 'dashboard').catch(at('dashboard'));
             const record = () =>
                 page.evaluate((name) => sessionStorage.getItem(name), key);
             assert.ok(await record(), 'session initiale absente');
@@ -43,7 +49,7 @@ export function revocationCases({
             if (mode === 'server') backend.setMode('unavailable');
             if (mode === 'unauthorized') backend.setMode('expire');
             await page.getByRole('button', { name: logoutLabel }).click();
-            await expectPage(page, 'enter');
+            await expectPage(page, 'enter').catch(at('return'));
             await page.waitForLoadState('networkidle');
             assert.equal(await record(), null, mode);
             const calls = backend.requests.slice(start);
