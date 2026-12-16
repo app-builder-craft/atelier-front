@@ -124,18 +124,26 @@ describe('impact CI des preuves bibliothèque', () => {
     });
 });
 
-// Détection de la base d'un push, lue telle quelle dans `ci.yml` (une seule
-// forme, aux cinq endroits), puis exécutée par `/bin/sh -e`.
+// Deux sélecteurs publics, deux sélecteurs bibliothèque et deux bases Nx.
+// Chaque job doit garder exactement un calcul, identique aux cinq autres.
+const BASE_JOBS = [
+    'guardrails',
+    'library-candidate-isolation',
+    'library-end-to-end',
+    'oracle',
+    'e2e-smoke',
+    'public-contracts-plan',
+];
+const workflow = readFileSync(
+    new URL('../.github/workflows/ci.yml', import.meta.url),
+    'utf8'
+);
 const PARENT_FORM = (() => {
-    const lines = readFileSync(
-        new URL('../.github/workflows/ci.yml', import.meta.url),
-        'utf8'
-    )
+    const lines = workflow
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.startsWith('if git cat-file -p HEAD'));
-    // Trois sélecteurs d’impact (deux bibliothèque et un contrats publics) et deux `NX_BASE`.
-    assert.equal(lines.length, 5, 'détection du parent aux cinq endroits');
+    assert.equal(lines.length, BASE_JOBS.length, 'un calcul du parent par job');
     assert.equal(new Set(lines).size, 1, 'une seule forme de détection');
     return lines[0];
 })();
@@ -278,14 +286,9 @@ describe('base du diff de la CI', () => {
 // l'environnement que GitHub leur donne : leurs expressions `env` sont
 // évaluées sur le contexte de l'événement, et GITHUB_EVENT_NAME est posé.
 // Elles sont dérivées de `ci.yml` : toute étape qui publie une base
-// (`NX_BASE=` ou `library-ci-impact.mjs --base`) doit suivre la forme commune.
+// (Nx, bibliothèque ou contrats publics) doit suivre la forme commune.
 const BASE_STEPS = (() => {
-    const ci = parseYaml(
-        readFileSync(
-            new URL('../.github/workflows/ci.yml', import.meta.url),
-            'utf8'
-        )
-    );
+    const ci = parseYaml(workflow);
     const all = Object.entries(ci.jobs).flatMap(([job, { steps = [] }]) =>
         steps.map((step) => ({ job, step }))
     );
@@ -297,13 +300,17 @@ const BASE_STEPS = (() => {
     const steps = all.filter(({ step }) =>
         step.run?.split('\n').some((l) => l.trim() === PARENT_FORM)
     );
-    assert.ok(producers.length > 0, 'aucune étape ne publie de base');
+    assert.deepEqual(
+        producers.map(({ job }) => job).sort(),
+        BASE_JOBS.toSorted(),
+        'jobs producteurs de base'
+    );
     assert.deepEqual(steps, producers, 'producteur de base hors forme commune');
     return steps;
 })();
 
 // Ce que l'étape publie : `base=` (sélecteur bibliothèque) ou `NX_BASE=`.
-function runBaseStep(t, { step }, cwd, github, shell = ['-e']) {
+function runBaseStep(t, { job, step }, cwd, github, shell = ['-e']) {
     const out = mkdtempSync(join(tmpdir(), 'ci-base-out-'));
     t.after(() => rmSync(out, { recursive: true, force: true }));
     const files = {
@@ -336,9 +343,25 @@ function runBaseStep(t, { step }, cwd, github, shell = ['-e']) {
                 return [];
             }
         })
-        .filter((line) => /^(?:base|NX_BASE)=/.test(line));
+        .filter((line) => /^(?:probe|base|NX_BASE)=/.test(line));
+    // La sonde publie la référence reçue. Le plan publie en plus le SHA
+    // de la base commune utilisé pour lire le verrou de capacités.
+    if (job === 'public-contracts-plan') {
+        const probe = published.find((line) => line.startsWith('probe='));
+        assert.ok(probe);
+        const expected = execFileSync(
+            'git',
+            ['merge-base', probe.slice(6), 'HEAD'],
+            { cwd, encoding: 'utf8' }
+        ).trim();
+        assert.deepEqual(
+            published.filter((line) => !line.startsWith('probe=')),
+            ['base=' + expected]
+        );
+        return probe.slice(6);
+    }
     assert.equal(published.length, 1, published.join(' | '));
-    return published[0].replace(/^(?:base|NX_BASE)=/, '');
+    return published[0].replace(/^(?:probe|base|NX_BASE)=/, '');
 }
 
 // Deux PR ; la file empile leurs entrées : celle de la seconde a pour parent
@@ -359,12 +382,13 @@ function queuedRepository(t) {
     git('merge', '-q', '--squash', 'pr1');
     git('commit', '-q', '-m', 'entrée pr1');
     const first = git('rev-parse', 'HEAD');
+    git('update-ref', 'refs/remotes/origin/main', 'main');
     git('cherry-pick', 'main..pr2');
     mkdirSync(join(root, 'tools/public-contracts'), { recursive: true });
     for (const selector of ['library-ci-impact', 'public-contracts/impact']) {
         writeFileSync(
             join(root, `tools/${selector}.mjs`),
-            "const a = process.argv.slice(2);\nconsole.log('base=' + a[a.indexOf('--base') + 1]);\n"
+            "const a = process.argv.slice(2);\nconsole.log('probe=' + a[a.indexOf('--base') + 1]);\n"
         );
     }
     const head = git('rev-parse', 'HEAD');
