@@ -332,7 +332,7 @@ test('C9 exige les mesures et une comparaison effective à deux tailles', () => 
     assert.throws(run, /PUBLIC_STABILITY/);
 });
 
-import { compareEntities } from '../public-contracts/product.mjs';
+import { compareEntities, stableSample } from '../public-contracts/product.mjs';
 test('C9 détecte une copie des modèles dans une opération ou un modèle manquant', () => {
     const files = { 'api/a.ts': 'call', 'models/api/m.ts': 'model' };
     const paths = Object.keys(files);
@@ -396,4 +396,35 @@ test('D6 : chaque cause de champ et de valeur arrive séparément dans le rappor
     }
     for (const old of ['AR_GRAPH_FIELDSHAPE', 'AR_GRAPH_ENUMVALUE'])
         assert.throws(() => explainRefusal(old), /UNKNOWN_CAUSE/);
+});
+
+test('C9 conserve les usages de lecture et de commande du même modèle', () => {
+    const operations = Array.from({ length: 24 }, (_, i) => ({
+        id: 'op-' + i,
+        responses: [
+            {
+                outcome: 'success',
+                body: {
+                    model_id: i === 0 ? 'parent' : i === 1 ? 'child' : 'other',
+                },
+            },
+        ],
+    }));
+    const models = [
+        {
+            id: 'parent',
+            kind: 'object',
+            fields: [{ type: { kind: 'model', model_id: 'child' } }],
+        },
+        { id: 'child', kind: 'object' },
+        { id: 'other', kind: 'object' },
+    ];
+    const rendered = operations.map(({ id }, i) => ({
+        operation_id: id,
+        module: id,
+        verb: i === 0 ? 'command' : 'read',
+    }));
+    const sample = stableSample({ operations, models }, rendered);
+    assert.equal(sample.get('op-1'), 'op-1');
+    assert.ok(!sample.has('op-23'));
 });

@@ -39,6 +39,66 @@ export function compareEntities(full, small, paths) {
     return { bytes, digest: hash.digest('hex') };
 }
 
+import { resolveListCollection } from '../generator-platform/core/list-query-collection.mjs';
+
+// Un même fichier de modèle peut réunir le décodeur d'une commande
+// et une projection de lecture. Garder un producteur par rôle, y compris
+// pour les dépendances transitives, avant de comparer le moindre octet.
+export function stableSample(canonical, rendered) {
+    const models = new Map(canonical.models.map((m) => [m.id, m]));
+    const operations = new Map(canonical.operations.map((op) => [op.id, op]));
+    const uses = new Map();
+    const producers = new Map();
+    for (const entry of rendered) {
+        const op = operations.get(entry.operation_id);
+        const ids = new Set();
+        if (entry.verb === 'read') {
+            const body = op.responses.find(
+                (r) => r.outcome === 'success' && r.body
+            )?.body;
+            const model = models.get(body?.model_id);
+            const item =
+                model?.kind === 'object'
+                    ? model
+                    : resolveListCollection((id) => models.get(id), model).item;
+            if (item) ids.add(item.id);
+        } else {
+            const pending = [
+                op.request?.body,
+                ...op.responses.map((r) => r.body),
+            ];
+            while (pending.length) {
+                const ref = pending.pop();
+                if (!ref) continue;
+                if (ref.items) pending.push(ref.items);
+                if (!ref.model_id || ids.has(ref.model_id)) continue;
+                ids.add(ref.model_id);
+                const model = models.get(ref.model_id);
+                pending.push(
+                    model?.type,
+                    model?.items,
+                    model?.additional_properties
+                );
+                for (const field of model?.fields ?? [])
+                    pending.push(field.type);
+            }
+        }
+        uses.set(entry, ids);
+        for (const id of ids) {
+            if (!producers.has(id)) producers.set(id, new Map());
+            const roles = producers.get(id);
+            if (!roles.has(entry.verb)) roles.set(entry.verb, entry);
+        }
+    }
+    const sample = new Set(
+        rendered.filter((_, i) => i % Math.ceil(rendered.length / 12) === 0)
+    );
+    for (const entry of sample)
+        for (const id of uses.get(entry))
+            for (const owner of producers.get(id).values()) sample.add(owner);
+    return new Map([...sample].map((op) => [op.operation_id, op.module]));
+}
+
 // Ne changer que la liste des opérations. Les modèles et les sources de
 // preuve restent ceux du contrat public, avec les mêmes identifiants.
 async function stability(options, canonical, report, files, prefix) {
@@ -47,11 +107,7 @@ async function stability(options, canonical, report, files, prefix) {
         (op) => op.contract_id === id && op.status === 'rendered'
     );
     if (!rendered.length) return undefined;
-    const keep = new Map(
-        rendered
-            .filter((_, i) => i % Math.ceil(rendered.length / 12) === 0)
-            .map((op) => [op.operation_id, op.module])
-    );
+    const keep = stableSample(canonical, rendered);
     const operations = canonical.operations.filter((op) => keep.has(op.id));
     const root = options.targetRoot;
     const read = (path) => readFile(join(root, path));
