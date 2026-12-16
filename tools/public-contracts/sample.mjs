@@ -75,7 +75,13 @@ export async function sampleProfile(options, consume) {
                 report,
                 explain: explainRefusal,
             });
-            consume({ ...data, contract, variant, profile: options.profile });
+            consume({
+                ...data,
+                metrics,
+                contract,
+                variant,
+                profile: options.profile,
+            });
             const refusals = data.rows.filter(
                 (row) => row.status === 'refused'
             );

@@ -44,7 +44,7 @@ function canonicalRefusals(rows, allowed) {
     return refusals.sort();
 }
 export function checkCell(
-    { profile, variant, contract, raw, removed, rows },
+    { profile, variant, contract, raw, removed, rows, metrics },
     allowed
 ) {
     requireProof(profiles.includes(profile) && variants.has(variant), 'CELL');
@@ -66,13 +66,40 @@ export function checkCell(
     for (const id of outcomes.keys())
         requireProof(pending.delete(id), 'UNEXPECTED_OPERATION');
     requireProof(!pending.size, 'MISSING_OPERATION');
+    const refusals = canonicalRefusals(outcomes.values(), allowed);
+    const positive = (value) => Number.isSafeInteger(value) && value > 0;
+    requireProof(
+        metrics &&
+            Number.isSafeInteger(metrics.plan_ms) &&
+            metrics.plan_ms >= 0 &&
+            ['contract_bytes', 'output_bytes', 'files', 'peak_rss_kib'].every(
+                (k) => positive(metrics[k])
+            ),
+        'METRICS'
+    );
+    // La variante de diagnostic sans opération rendue ne produit aucun module public.
+    if (variant !== 'github-f' || rows.length !== refusals.length) {
+        const proof = metrics.stability;
+        requireProof(
+            proof &&
+                ['small', 'large', 'operations', 'models', 'bytes'].every((k) =>
+                    positive(proof[k])
+                ) &&
+                proof.large === rows.length &&
+                proof.small < proof.large &&
+                proof.operations === proof.small &&
+                proof.operations <= rows.length - refusals.length &&
+                /^[a-f0-9]{64}$/.test(proof.digest),
+            'STABILITY'
+        );
+    }
     return {
         profile,
         variant,
         contract,
         count,
         removed: removed.map((r) => JSON.stringify([r.id, r.rule])).sort(),
-        refusals: canonicalRefusals(outcomes.values(), allowed),
+        refusals,
     };
 }
 

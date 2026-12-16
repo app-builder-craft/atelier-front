@@ -15,6 +15,91 @@ import { sessionCoverage } from '../generator-platform/test-support/session-clie
 import { planExternalApplicationShell } from '../generator-platform/core/application-workspace.mjs';
 import { createHash } from 'node:crypto';
 
+import { renderApplicationClient } from '../generator-platform/core/application-client.mjs';
+import { bindSessionProtocols } from '../generator-platform/core/session-protocol.mjs';
+import { bindApplicationTexts } from '../generator-platform/core/application-texts.mjs';
+import { clientFileName } from '../generator-platform/core/client-domains.mjs';
+
+export function compareEntities(full, small, paths) {
+    const hash = createHash('sha256');
+    let bytes = 0;
+    for (const path of [...paths].sort()) {
+        const source = small[path];
+        if (
+            !source ||
+            !full[path] ||
+            !Buffer.from(source).equals(Buffer.from(full[path]))
+        )
+            throw new Error('PUBLIC_ENTITY_CHANGED ' + path);
+        hash.update(JSON.stringify([path, Buffer.byteLength(source)])).update(
+            source
+        );
+        bytes += Buffer.byteLength(source);
+    }
+    return { bytes, digest: hash.digest('hex') };
+}
+
+// Ne changer que la liste des opérations. Les modèles et les sources de
+// preuve restent ceux du contrat public, avec les mêmes identifiants.
+async function stability(options, canonical, report, files, prefix) {
+    const id = canonical.contract.id;
+    const rendered = report.operations.filter(
+        (op) => op.contract_id === id && op.status === 'rendered'
+    );
+    if (!rendered.length) return undefined;
+    const keep = new Map(
+        rendered
+            .filter((_, i) => i % Math.ceil(rendered.length / 12) === 0)
+            .map((op) => [op.operation_id, op.module])
+    );
+    const operations = canonical.operations.filter((op) => keep.has(op.id));
+    const root = options.targetRoot;
+    const read = (path) => readFile(join(root, path));
+    const design = JSON.parse(await read(options.designPath));
+    const reference = design.backend_contracts.find((item) => item.id === id);
+    reference.snapshot_uri = 'publics/reduced.json';
+    await writeFile(
+        join(root, reference.snapshot_uri),
+        JSON.stringify({ ...canonical, operations }) + '\n',
+        { flag: 'wx' }
+    );
+    await bindSessionProtocols(design, read);
+    await bindApplicationTexts(design, read);
+    const reduced = await renderApplicationClient({
+        ...options,
+        design,
+        productRoot: root,
+    });
+    const paths = new Set();
+    for (const entry of reduced.report.operations) {
+        if (entry.contract_id !== id) continue;
+        if (
+            entry.status !== 'rendered' ||
+            keep.get(entry.operation_id) !== entry.module
+        )
+            throw new Error('PUBLIC_ENTITY_GROUP ' + entry.operation_id);
+        keep.delete(entry.operation_id);
+        paths.add(entry.module + '.ts');
+        paths.add(entry.module + '.contract.spec.ts');
+    }
+    if (keep.size) throw new Error('PUBLIC_ENTITY_MISSING');
+    const folder = 'models/' + clientFileName(id) + '/';
+    const models = Object.keys(reduced.files).filter(
+        (path) => path.startsWith(folder) && path !== folder + '_runtime.ts'
+    );
+    for (const path of models) paths.add(path);
+    const full = Object.fromEntries(
+        [...paths].map((path) => [path, files[prefix + path]])
+    );
+    return {
+        small: operations.length,
+        large: canonical.operations.length,
+        operations: (paths.size - models.length) / 2,
+        models: models.length,
+        ...compareEntities(full, reduced.files, paths),
+    };
+}
+
 const run = promisify(execFile);
 const compiler = fileURLToPath(
     new URL('../compile-backend-contract.mjs', import.meta.url)
@@ -88,10 +173,19 @@ export async function measureProduct(document, profile) {
             path.endsWith('/client-report.json')
         );
         if (reports.length !== 1) throw new Error('PUBLIC_PRODUCT_REPORT');
+        const report = JSON.parse(reports[0][1]);
+        const proof = await stability(
+            options,
+            product.canonical,
+            report,
+            plan.files,
+            reports[0][0].slice(0, -'client-report.json'.length)
+        );
         return {
             canonical: product.canonical,
-            report: JSON.parse(reports[0][1]),
+            report,
             metrics: {
+                stability: proof,
                 plan_ms: elapsed,
                 contract_bytes: product.bytes,
                 files: Object.keys(plan.files).length,

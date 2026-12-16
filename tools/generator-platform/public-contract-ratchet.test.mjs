@@ -29,6 +29,21 @@ function fixture(profile, variant) {
         profile,
         variant,
         contract: github ? 'github' : 'stripe',
+        metrics: {
+            plan_ms: 1,
+            contract_bytes: 42,
+            output_bytes: 800,
+            files: 20,
+            peak_rss_kib: 17,
+            stability: {
+                small: 2,
+                large: rows.length,
+                operations: 2,
+                models: 1,
+                bytes: 50,
+                digest: 'a'.repeat(64),
+            },
+        },
         raw,
         removed,
         rows,
@@ -290,4 +305,44 @@ test('base du cliquet : amorçage sans les deux fichiers puis verrou obligatoire
     await writeFile(file, '{}');
     commit();
     assert.deepEqual(baseCapacities(good, cwd), expected);
+});
+
+test('C9 exige les mesures et une comparaison effective à deux tailles', () => {
+    const cell = fixture('react-spa', 'stripe-j');
+    const run = () => checkCell(cell, allowed);
+    const metrics = cell.metrics;
+    delete cell.metrics;
+    assert.throws(run, /PUBLIC_METRICS/);
+    cell.metrics = metrics;
+    for (const key of [
+        'models',
+        'operations',
+        'bytes',
+        'small',
+        'large',
+        'digest',
+    ]) {
+        const copy = structuredClone(metrics);
+        delete copy.stability[key];
+        cell.metrics = copy;
+        assert.throws(run, /PUBLIC_STABILITY/);
+    }
+    cell.metrics = metrics;
+    metrics.stability.small = metrics.stability.large;
+    assert.throws(run, /PUBLIC_STABILITY/);
+});
+
+import { compareEntities } from '../public-contracts/product.mjs';
+test('C9 détecte une copie des modèles dans une opération ou un modèle manquant', () => {
+    const files = { 'api/a.ts': 'call', 'models/api/m.ts': 'model' };
+    const paths = Object.keys(files);
+    assert.equal(compareEntities(files, files, paths).bytes, 9);
+    for (const full of [
+        { ...files, 'api/a.ts': 'callmodel' },
+        { 'api/a.ts': 'call' },
+    ])
+        assert.throws(
+            () => compareEntities(full, files, paths),
+            /PUBLIC_ENTITY_CHANGED/
+        );
 });
