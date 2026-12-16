@@ -62,6 +62,40 @@ test('composants UTF-8 longs distincts avec extension', () => {
     assert.equal(clientFileName(a + 'x', '.contract.spec.ts'), x);
 });
 
+test('JsonValue reste réexporté mais son import suit les types locaux', () => {
+    for (const local of [false, true]) {
+        const modules = clientModules({
+            contract: { id: 'alpha' },
+            models: [{ id: 'address' }],
+        });
+        modules.add('save', 'gallery', {
+            'src/response-runtime.ts': 'export const limit = 1;',
+            'src/request.address.types.ts': `
+                import type { JsonValue } from './models';
+                export interface Address { city: JsonValue }
+            `,
+            'src/models.ts': `
+                import type { Address } from './request.address.types';
+                export type JsonValue = string | readonly JsonValue[];
+                export interface Input {
+                    address: Address;
+                    JsonValue: string;
+                    ${local ? 'extra: ReadonlyArray<JsonValue>;' : ''}
+                }
+            `,
+        });
+        const files = modules.finish();
+        const operation = files['gallery/save.ts'];
+        const imported = /import \{ type JsonValue \}/;
+        assert.match(files['models/alpha/address.ts'], imported);
+        assert.match(
+            operation,
+            /export type \{JsonValue\} from "\.\.\/models\/alpha\/_runtime"/
+        );
+        assert.equal(imported.test(operation), local);
+    }
+});
+
 function render(count, contractId = 'alpha') {
     const modules = clientModules({
         contract: { id: contractId },

@@ -125,6 +125,15 @@ const relative = (from, to) => {
     return result.startsWith('.') ? result : './' + result;
 };
 
+// Après extraction de JsonValue, sa définition récursive ne compte pas
+// comme usage dans les types qui restent dans le module de l’opération.
+function referencesJsonValue(node) {
+    return (
+        (ts.isTypeReferenceNode(node) && node.typeName.text === 'JsonValue') ||
+        ts.forEachChild(node, referencesJsonValue)
+    );
+}
+
 // Le dossier de modèles est propre à un contrat. Les entrées de commande
 // synthétiques, qui dépendent de l’opération, restent dans son fichier.
 export function clientModules(contract) {
@@ -201,10 +210,19 @@ export function clientModules(contract) {
                         ['ActionRequestDiagnostic', 'JsonValue'].includes(key)
                     ) {
                         commonTypes.set(key, node.getText(tree));
+                        if (
+                            key !== 'JsonValue' ||
+                            tree.statements.some(
+                                (other) =>
+                                    other !== node && referencesJsonValue(other)
+                            )
+                        )
+                            declarations.push(
+                                'import type { ' +
+                                    key +
+                                    ' } from "./response-runtime";'
+                            );
                         declarations.push(
-                            'import type { ' +
-                                key +
-                                ' } from "./response-runtime";',
                             'export type { ' +
                                 key +
                                 ' } from "./response-runtime";'
