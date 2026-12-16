@@ -21,7 +21,10 @@
             "input": "apps/library-qualification-angular/public"
           }
         ],
-        "styles": ["apps/library-qualification-angular/src/styles.scss"]
+        "styles": [
+          "conventions/presentation/reference-theme/theme.css",
+          "apps/library-qualification-angular/src/styles.scss"
+        ]
       },
       "configurations": {
         "production": {

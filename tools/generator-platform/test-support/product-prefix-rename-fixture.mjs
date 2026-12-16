@@ -4,7 +4,7 @@
 // V5.3 : valeurs d'exemple fixes, indépendantes du préfixe) ; une coque
 // Angular et une coque React sans session. Le runner injecté ne compile rien.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { RENAME_TOOL } from '../core/application-ownership.mjs';
@@ -81,7 +81,9 @@ export async function renameProduct(t, prefix, { shells = true } = {}) {
     const root = options.targetRoot;
     await installMetadataOnly(workspace);
     const session = sessionShellOptions(
-        await writeExternalSessionDesign(root, 'observatory')
+        await writeExternalSessionDesign(root, 'observatory', undefined, {
+            logos: true,
+        })
     );
     await publishWith(
         planExternalApplicationShell,
@@ -108,6 +110,21 @@ export async function renameProduct(t, prefix, { shells = true } = {}) {
         publishExternalPageComposition,
         page
     );
+    const freePage = join(
+        'libs',
+        SESSION_APP + '-interface',
+        'src/pages',
+        page.pageId,
+        'page.component.ts'
+    );
+    const component = await readFile(join(root, freePage), 'utf8');
+    await writeFile(
+        join(root, freePage),
+        component.replace(
+            '@Component({',
+            "@Component({\n    styles: ['h1 { color: var(--socle-color-primary); }'],"
+        )
+    );
     if (shells) {
         const input = await writeExternalDesign(root);
         for (const [appName, profile] of SHELL_APPS)
@@ -127,6 +144,7 @@ export async function renameProduct(t, prefix, { shells = true } = {}) {
     }
     return {
         parent,
+        freePage,
         root,
         options,
         base,

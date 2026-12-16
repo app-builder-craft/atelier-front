@@ -672,6 +672,25 @@ test('l’oracle navigateur place sa classe Tailwind dans la source puis la nett
                     tokenResolved: '#005cbb',
                     unlayeredBorderWidth: '7px',
                     utilityColor: 'rgb(18, 52, 86)',
+                    modes: Object.fromEntries(
+                        ['light', 'dark'].map((mode) => [
+                            mode,
+                            {
+                                primary: mode + '-primary',
+                                material: mode + '-primary',
+                                tailwind: mode + '-primary',
+                                focus: mode + '-focus',
+                                materialFocus: mode + '-focus',
+                                inverse: mode + '-inverse',
+                                snackFocus: mode + '-inverse',
+                                matches: true,
+                                outlineColor: mode + '-focus',
+                                outlineStyle: 'solid',
+                                outlineWidth: '3px',
+                                outlineOffset: '2px',
+                            },
+                        ])
+                    ),
                 })}</pre>`,
                 stderr: '',
             };

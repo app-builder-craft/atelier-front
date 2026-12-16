@@ -7,7 +7,7 @@
 // client React, sous la décision du Bearer RENDUE ; une opération retirée du
 // contrat sort du client (`removed`). Deux domaines.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -27,7 +27,7 @@ import { TOOLS_ROOT } from './test-support/external-application-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
 import {
-    contractPath,
+    editSessionClientInputs,
     sessionCoverage,
 } from './test-support/session-client-fixture.mjs';
 import {
@@ -35,21 +35,7 @@ import {
     COMMAND_ROLES,
 } from './test-support/session-command-fixture.mjs';
 
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const quiet = { run: () => undefined };
-
-async function edit(product, domain, change) {
-    const uri = contractPath(domain);
-    const contract = JSON.parse(
-        await readFile(join(product.root, uri), 'utf8')
-    );
-    const design = JSON.parse(
-        await readFile(join(product.root, product.input.designPath), 'utf8')
-    );
-    change({ contract, session: design.experiences[0].session });
-    await writeFile(join(product.root, uri), json(contract));
-    await writeFile(join(product.root, product.input.designPath), json(design));
-}
 
 async function update(product) {
     const options = { workspaceRoot: TOOLS_ROOT, targetRoot: product.root };
@@ -85,12 +71,16 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
         assert.ok(before.rendered > 0, `${domain} : client React vide`);
         const storeBefore = await readFile(join(product.root, store), 'utf8');
         const commands = COMMAND_ROLES.map((role) => `${domain}-${role}`);
-        await edit(product, domain, ({ contract, session }) => {
-            addEntityCommands(contract, domain);
-            session.protected_operations.push(
-                ...sessionCoverage(contract, commands)
-            );
-        });
+        await editSessionClientInputs(
+            product,
+            domain,
+            ({ contract, protocol }) => {
+                addEntityCommands(contract, domain);
+                protocol.protected_operations.push(
+                    ...sessionCoverage(contract, commands)
+                );
+            }
+        );
         const added = await update(product);
         assert.deepEqual(
             changed(added, store),
@@ -134,14 +124,19 @@ test('update-app sur un produit React : contrat retouché, session et client Rea
         assert.equal(after.rendered, before.rendered + 5, domain);
         // Opération retirée du contrat (et de la couverture) → `removed`.
         const gone = `${domain}-relocate`;
-        await edit(product, domain, ({ contract, session }) => {
-            contract.operations = contract.operations.filter(
-                (operation) => operation.id !== gone
-            );
-            session.protected_operations = session.protected_operations.filter(
-                (entry) => entry.operation_id !== gone
-            );
-        });
+        await editSessionClientInputs(
+            product,
+            domain,
+            ({ contract, protocol }) => {
+                contract.operations = contract.operations.filter(
+                    (operation) => operation.id !== gone
+                );
+                protocol.protected_operations =
+                    protocol.protected_operations.filter(
+                        (entry) => entry.operation_id !== gone
+                    );
+            }
+        );
         const removed = await update(product);
         const changes = changed(removed, `${dir}/${gone}/`);
         assert.ok(changes.length > 0, domain);

@@ -42,6 +42,9 @@ import {
     APP,
     compileDesign,
     createApp,
+    editDarkTheme,
+    THEME_LOGO,
+    themeLogo,
     NEW_PAGE,
     quietRun,
     recompileContract,
@@ -407,6 +410,28 @@ test('UPDATE_SEED_PATH_TAKEN : une amorce d’une page nouvelle ne prend jamais 
     await assert.rejects(
         planApplicationUpdate(updateOptions(fixture)),
         exactly(`UPDATE_SEED_PATH_TAKEN ${taken}`)
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), before);
+});
+
+test('une charte au contraste invalide ou un logo trop grand arrête le plan avant écriture', async (t) => {
+    const { fixture } = await updateProduct(t, { withLogo: true });
+    const logoPath = join(fixture.root, THEME_LOGO);
+    const logo = themeLogo(' '.repeat(32769 - themeLogo().length));
+    assert.equal(Buffer.byteLength(logo), 32769);
+    await writeFile(logoPath, logo);
+    let before = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planApplicationUpdate(updateOptions(fixture)),
+        /THEME_LOGO_TOO_LARGE/
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), before);
+    await writeFile(logoPath, themeLogo());
+    await editDarkTheme(fixture, { invalid: true });
+    before = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planApplicationUpdate(updateOptions(fixture)),
+        /THEME_CONTRAST/
     );
     assert.deepEqual(await snapshotTree(fixture.root), before);
 });

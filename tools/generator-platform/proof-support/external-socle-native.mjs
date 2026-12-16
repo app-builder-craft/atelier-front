@@ -23,7 +23,12 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
 
 import { pathExists } from '../core/external-application-paths.mjs';
-import { SOCLE_ENTRY, socleRoot } from '../core/socle-names.mjs';
+import {
+    SOCLE_ENTRY,
+    socleAlias,
+    socleCoqueAlias,
+    socleRoot,
+} from '../core/socle-names.mjs';
 import { fileMutation } from './external-application-checks.mjs';
 import {
     compilerArguments,
@@ -64,6 +69,8 @@ export function pageMutations(app, profile, page) {
     const relativeImport = (target, label) => (value) =>
         `import '${posix.relative(from, target)}'; // ${label}\n${value}`;
     const deep = deepAliasImport(app);
+    const preference = (specifier) => (value) =>
+        `import { setPreference } from '${specifier}';\n${value}\nvoid setPreference;\n`;
     return [
         {
             oracle: 'interface-lint',
@@ -82,6 +89,23 @@ export function pageMutations(app, profile, page) {
             diagnostic: SOCLE_REFUSALS.relative,
         },
         { oracle: 'compile', transform: deep, diagnostic: SOCLE_REFUSALS.deep },
+        {
+            oracle: 'interface-typecheck',
+            transform: preference(socleAlias(app)),
+            diagnostic:
+                /error TS2305: Module .* has no exported member 'setPreference'/,
+        },
+        {
+            oracle: 'interface-typecheck',
+            transform: preference(socleCoqueAlias(app)),
+            diagnostic:
+                /error TS2307: Cannot find module '@socle-coque\/[a-z0-9-]+'/,
+        },
+        {
+            oracle: 'interface-lint',
+            transform: preference(socleCoqueAlias(app)),
+            diagnostic: /no-restricted-imports/,
+        },
         ...(angular
             ? []
             : [

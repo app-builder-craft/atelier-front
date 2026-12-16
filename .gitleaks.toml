@@ -23,3 +23,20 @@ paths = [
   '''dist/''',
   '''tools/\.cache/''',
 ]
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = [
+  '''^conventions/libraries/(?:angular|react)/[a-z0-9-]+\.compat\.json$''',
+]
+# Empreintes sha256 des jetons de charte (fichiers W3C « *.tokens.json ») dans les
+# matrices de compatibilité : le mot « tokens » est un NOM DE FICHIER, la valeur une
+# empreinte publique. La ligne entière doit avoir cette forme exacte, sous
+# conventions/presentation/ ; tout autre « token » à valeur haute entropie reste refusé.
+regexTarget = "line"
+regexes = [
+  '''^\s*"conventions/presentation/[a-z0-9/_-]+\.tokens\.json": "[0-9a-f]{64}",?$''',
+]

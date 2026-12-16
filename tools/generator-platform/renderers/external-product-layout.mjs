@@ -1,3 +1,9 @@
+import { composedSession } from '../core/session-protocol.mjs';
+import {
+    assertShellThemeColors,
+    themeExports,
+    themeZone,
+} from './shell-theme-wiring.mjs';
 // Lot 2 (conception v5, V5.1) : disposition d'une appli EXTÉRIEURE en trois
 // racines, structure neutre et contenu natif par pile. La coque
 // (`apps/<app>`) garde tout ce qui porte une forme du préfixe ; le socle
@@ -28,6 +34,7 @@ import {
     SOCLE_ENTRY,
     SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
+    SOCLE_THEME_DIR,
     SOCLE_SESSION_DIR,
     SOCLE_TAG,
     socleAlias,
@@ -401,10 +408,16 @@ const reactSocleCoque = (
 export { SessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
 ${relay ? `export { relayEndpoints } from './session/${RELAY_MODULE}';\n` : ''}`;
-function socleCoque(profile, session) {
+function socleCoque(profile, session, revocation) {
     if (!session) return 'export {};\n';
     const relay = Object.hasOwn(session, `${RELAY_MODULE}.ts`);
-    if (profile === 'react-spa') return reactSocleCoque(relay);
+    if (profile === 'react-spa')
+        return (
+            reactSocleCoque(relay) +
+            (revocation
+                ? "export { useSocle } from './session/session.context';\n"
+                : '')
+        );
     return `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
@@ -456,7 +469,9 @@ export function layoutExternalProduct({
     pages,
     coque,
     session,
+    revocation,
     client,
+    theme,
     seeds,
 }) {
     const socle = socleRoot(appName);
@@ -468,8 +483,21 @@ export function layoutExternalProduct({
             Boolean(session),
             Boolean(client)
         ),
-        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session),
+        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session, revocation),
     };
+    if (theme) {
+        Object.assign(socleSources, themeZone(profile, theme));
+        const css =
+            profile === 'react-spa' ? "import './theme/theme.css';\n" : '';
+        socleSources[SOCLE_ENTRY] =
+            css +
+            socleSources[SOCLE_ENTRY] +
+            themeExports(profile, 'interface');
+        socleSources[SOCLE_COQUE_ENTRY] =
+            css +
+            socleSources[SOCLE_COQUE_ENTRY] +
+            themeExports(profile, 'coque');
+    }
     for (const [path, content] of Object.entries(session ?? {}))
         socleSources[`${SOCLE_SESSION_DIR}/${path}`] = content;
     for (const [path, content] of Object.entries(client ?? {}))
@@ -568,6 +596,7 @@ export async function externalShellProduct({
     designPath,
     designSha256,
     sources,
+    theme,
     client,
 }) {
     const { coque, session, seeds } = partitionShellFiles(files);
@@ -611,11 +640,21 @@ export async function externalShellProduct({
         pages,
         coque,
         session: experience.session ? session : undefined,
+        revocation: Boolean(
+            composedSession(experience.session)?.logout_operation_ref
+        ),
+        theme,
         client,
         seeds,
     });
     // Lot 2, commit 11 : les fichiers du client arrivent canoniques, mis en
     // forme une fois à leur chemin du produit (`core/application-client.mjs`).
+    if (theme)
+        assertShellThemeColors(
+            { ...owned, ...interfaceSeeds },
+            theme,
+            `${socleRoot(appName)}/${SOCLE_THEME_DIR}/theme.css`
+        );
     const clientBase = `${socleRoot(appName)}/${SOCLE_CLIENT_DIR}/`;
     const canonical = {
         ...owned,

@@ -20,6 +20,7 @@ import { serializeCanonicalBackendContract } from '../core/structured-backend-ad
 import { writeApplicationDesignFixture } from './application-design-fixture.mjs';
 import {
     externalDesign,
+    writeExternalTheme,
     prepareFixture,
     schemas,
     TOOLS_ROOT,
@@ -237,7 +238,12 @@ export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
     };
     // Lot 2, commit 3 (V3.3) : forme EXTÉRIEURE de la conception (1.3.0,
     // aucune empreinte de contrat) ; ce n'est pas une variante de fixture.
-    externalDesign(design);
+    externalDesign(design, kind === 'B' ? 'equipment-hire' : 'observatory');
+    await writeExternalTheme(
+        root,
+        design,
+        kind === 'B' ? 'equipment-hire' : 'observatory'
+    );
     if (shell) {
         // Explicit technical fixture variant for the common four-cell shell
         // proof. Original document compilation retains shell-only. React's

@@ -1344,3 +1344,5 @@ fermés dans la table `api` de la composition :
     - Une page de lectures seules n’a pas de spec de commandes. Ses contrôles
       généraux (table `api` exacte, gestion asynchrone des erreurs de rxjs) sont
       dans la spec des lectures.
+
+Pour déclarer la charte, comprendre ses refus et la mettre à jour avec le protocole de session, voir le [guide des sources communes et de la charte](./sources-communes-et-charte.md).

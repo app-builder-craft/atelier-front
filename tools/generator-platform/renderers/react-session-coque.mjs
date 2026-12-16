@@ -147,7 +147,7 @@ export const REACT_SESSION_STYLES = `
     inset-inline-start: 0.5rem;
     inset-block-start: -5rem;
     z-index: 2;
-    background: white;
+    background: var(--socle-color-surface);
     padding: 0.75rem;
 }
 
@@ -161,7 +161,7 @@ header {
     flex-wrap: wrap;
     gap: 0.75rem;
     padding: 1rem;
-    border-block-end: 1px solid #ccc;
+    border-block-end: 1px solid var(--socle-color-outline-variant);
 }
 
 header span {
@@ -182,7 +182,7 @@ header button {
 nav {
     display: none;
     padding: 0.5rem;
-    border-block-end: 1px solid #ccc;
+    border-block-end: 1px solid var(--socle-color-outline-variant);
     overflow-wrap: anywhere;
 }
 
@@ -208,7 +208,7 @@ nav.is-open {
 }
 
 .session-menu a[aria-current='page'] {
-    font-weight: 700;
+    font-weight: var(--socle-font-weight-bold);
 }
 
 main {
@@ -223,7 +223,7 @@ main {
 
     nav {
         display: block;
-        border-inline-end: 1px solid #ccc;
+        border-inline-end: 1px solid var(--socle-color-outline-variant);
         border-block-end: 0;
     }
 

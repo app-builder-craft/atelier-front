@@ -597,8 +597,14 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 .map(([path]) => path);
         assert.deepEqual(matching(/\bsessionStorage\b/), [store]);
         assert.match(all[store], /view\?\.sessionStorage/);
+        for (const path of matching(/\blocalStorage\b/)) {
+            assert.match(path, /(?:^|\/)src\/theme\/color-scheme\.ts$/);
+            assert.match(
+                all[path],
+                /const preferenceKey = 'socle-color-scheme-v1'/
+            );
+        }
         for (const pattern of [
-            /\blocalStorage\b/,
             /\bindexedDB\b/,
             /\bdocument\s*\.\s*cookie\b/,
             /\bcookieStore\b/,

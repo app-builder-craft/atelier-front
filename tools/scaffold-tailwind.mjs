@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
 
+import { REFERENCE_THEME_DIR } from './library-setup/qualified-adapters.mjs';
 import { scaffoldTailwind } from './scaffold-tailwind-core.mjs';
 
 export function parseArguments(argv) {
@@ -27,6 +28,7 @@ export function main(argv = process.argv.slice(2)) {
     const options = parseArguments(argv);
     const changed = scaffoldTailwind({
         repository: process.cwd(),
+        themeDir: REFERENCE_THEME_DIR,
         ...options,
     });
     for (const path of changed) console.log(`  WRITE ${path}`);

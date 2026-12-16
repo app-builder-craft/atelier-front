@@ -1,3 +1,7 @@
+import {
+    assertShellThemeColors,
+    wireShellTheme,
+} from './shell-theme-wiring.mjs';
 import { createHash } from 'node:crypto';
 
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
@@ -516,7 +520,6 @@ export default [
         <title>${escapedTitle}</title>
         <base href="/" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#0b5d3b" />
         <link rel="manifest" href="manifest.webmanifest" />
     </head>
     <body>
@@ -568,28 +571,13 @@ export const appConfig: ApplicationConfig = {
         'src/app/access.guard.ts': accessGuard(forms),
         'src/app/access.guard.spec.ts': accessGuardSpec(),
         'src/app/app.routes.ts': renderRoutes(pages, layout),
-        'src/styles.scss': `:root {
-    color-scheme: light;
-    font-family: system-ui, sans-serif;
-}
-
-body {
-    margin: 0;
-}
-
-:focus-visible {
-    outline: 3px solid #005fcc;
-    outline-offset: 3px;
-}
-`,
+        'src/styles.scss': 'body { margin: 0; }\n',
         'public/manifest.webmanifest': json({
             name: design.design.title,
             short_name: design.design.title.slice(0, 24),
             start_url: '/',
             scope: '/',
             display: 'standalone',
-            background_color: '#ffffff',
-            theme_color: '#0b5d3b',
             icons: [
                 {
                     src: 'icon.svg',
@@ -701,6 +689,13 @@ self.addEventListener('fetch', (event) => {
                 );
         }
     }
+    const theme = wireShellTheme(files, {
+        profile: 'angular-pwa',
+        appName,
+        design,
+        externalWorkspace,
+        alias: layout?.coque,
+    });
     if (externalWorkspace)
         return externalShellProduct({
             profile: 'angular-pwa',
@@ -712,7 +707,9 @@ self.addEventListener('fetch', (event) => {
             designSha256,
             sources,
             client: client?.files,
+            theme,
         });
+    if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(
         Object.fromEntries(
             Object.entries(files).map(([path, content]) => [

@@ -372,7 +372,7 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
             JSON.parse((await read(options.designPath)).toString('utf8')),
-            { mode: 'external', read }
+            { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
     }
