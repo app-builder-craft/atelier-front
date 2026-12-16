@@ -4,7 +4,7 @@
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
-      ".atelier/support/check-messages.mjs": "fa87066116da75ad85dede9d55fae42c5b62d096f505fbd0b88872bd2158741d",
+      ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
       ".atelier/support/check-workspace.mjs": "448bfdb73b54e583be7c14cdf7790f77e197e8fc400fddfbd51c171d3f8d9157",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
@@ -38,7 +38,7 @@
     "angular-pwa+react-spa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
-      ".atelier/support/check-messages.mjs": "fa87066116da75ad85dede9d55fae42c5b62d096f505fbd0b88872bd2158741d",
+      ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
       ".atelier/support/check-workspace.mjs": "448bfdb73b54e583be7c14cdf7790f77e197e8fc400fddfbd51c171d3f8d9157",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",

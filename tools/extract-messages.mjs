@@ -1,4 +1,7 @@
-import { catalogPath } from './generator-platform/core/application-catalog.mjs';
+import {
+    boundCatalog,
+    catalogPath,
+} from './generator-platform/core/application-catalog.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -154,21 +157,22 @@ async function plan(options) {
             design.texts.catalog_uri,
             { missing: true, label: 'document' }
         );
+        const bound = await boundCatalog(owner?.sources, async (path) => {
+            await assertSourcePath(root, path);
+            return JSON.parse(await readProductFile(root, path));
+        });
         const catalogUri = await assertSourcePath(
             root,
-            catalogPath(
-                declared,
-                app.app_name,
-                installed.get(app.app_name)?.sources
-            ),
+            catalogPath(declared, app.app_name, bound),
             { missing: true, label: 'document' }
         );
+        if (catalogUri === design.texts.glossary_uri)
+            throw new Error('TEXTS_CATALOG_SHARED ' + catalogUri);
         for (const [name, other] of installed) {
-            if (
-                name !== app.app_name &&
-                other.sources.some((source) => source.path === catalogUri)
-            )
-                throw new Error('TEXTS_CATALOG_SHARED ' + catalogUri);
+            if (name === app.app_name) continue;
+            for (const { path } of other.sources)
+                if (path === catalogUri || path === bound)
+                    throw new Error('TEXTS_CATALOG_SHARED ' + path);
         }
         if (plans.some((plan) => plan.result.catalog_uri === catalogUri))
             throw new Error('TEXTS_CATALOG_SHARED ' + catalogUri);
@@ -180,15 +184,22 @@ async function plan(options) {
         const previous = (await pathExists(join(root, catalogUri)))
             ? await readProductFile(root, catalogUri)
             : null;
-        const catalog = previous
-            ? JSON.parse(previous)
-            : {
-                  schema_version: '1.0.0',
-                  kind: 'message-catalog',
-                  source_locale: 'fr',
-                  target_locales: [],
-                  messages: {},
-              };
+        // À la première extraction après déplacement, reprendre seulement
+        // les traductions de cette application. L'ancien fichier reste intact.
+        const seed =
+            !previous && bound ? await readProductFile(root, bound) : null;
+        const catalog =
+            previous || seed
+                ? JSON.parse(previous ?? seed)
+                : {
+                      schema_version: '1.0.0',
+                      kind: 'message-catalog',
+                      source_locale: 'fr',
+                      target_locales: [],
+                      messages: {},
+                  };
+        if (catalog.kind !== 'message-catalog')
+            throw new Error('TEXTS_CATALOG_INVALID ' + catalogUri);
         const next = mergeMessages(catalog, sets);
         assertPlainDocumentTitle(next);
         const result = {
@@ -211,6 +222,7 @@ async function plan(options) {
             uri,
             design: sha256(bytes),
             previous: previous && sha256(previous),
+            seed: seed && { path: bound, sha256: sha256(seed) },
             next,
         });
     }

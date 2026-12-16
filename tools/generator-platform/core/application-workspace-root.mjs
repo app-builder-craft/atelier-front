@@ -1,4 +1,4 @@
-import { catalogPath } from './application-catalog.mjs';
+import { boundCatalog, catalogPath } from './application-catalog.mjs';
 // Vérification de la racine d'un produit extérieur : marqueur, fichiers
 // possédés, applications scellées (ADR-0103) et fermeture des entrées.
 // Extrait de application-workspace.mjs sans changement de comportement.
@@ -466,11 +466,25 @@ export async function applicationDesign(
         : [];
     const manifest = async (name) =>
         JSON.parse(await readAppManifest(resolve(root, 'apps', name)));
-    const path = installed.includes(app)
-        ? catalogPath(uri, app, (await manifest(app)).sources)
+    const bound = installed.includes(app)
+        ? await boundCatalog((await manifest(app)).sources, async (path) => {
+              await assertSourcePath(root, path);
+              return JSON.parse(await readProductFile(root, path));
+          })
         : (await pathExists(resolve(root, scoped)))
-          ? scoped
+          ? undefined
           : uri;
+    const path = catalogPath(uri, app, bound);
+    if (checkOwnership && installed.includes(app) && bound !== path) {
+        await assertSourcePath(root, path, { missing: true, label: 'input' });
+        if (!(await pathExists(resolve(root, path))))
+            throw new Error(
+                'TEXTS_CATALOG_REQUIRED ' +
+                    path +
+                    ' extract:messages --app ' +
+                    app
+            );
+    }
     // La première lecture inventorie les chemins. L'intégrité et la fraîcheur
     // de l'espace sont contrôlées avant la vérification des propriétaires.
     if (checkOwnership)

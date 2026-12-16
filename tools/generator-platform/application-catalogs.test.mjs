@@ -79,7 +79,7 @@ test('deux applications gardent leurs titres et traductions pendant les extracti
 });
 
 test('K9b compare chaque extraction Angular à son catalogue et garde le refus des retraits', async () => {
-    const { messageDrifts, catalogPath } = await import(
+    const { messageDrifts, catalogPath, boundCatalog } = await import(
         'data:text/javascript;base64,' +
             Buffer.from(messagesCheck()).toString('base64')
     );
@@ -88,10 +88,31 @@ test('K9b compare chaque extraction Angular à son catalogue et garde le refus d
         ['app-deux', 'appdeux.lien'],
     ]) {
         const path = 'texts/catalog.' + app + '.json';
-        assert.equal(
-            catalogPath('texts/catalog.json', app, [{ genre: 'texts', path }]),
-            path
-        );
+        const uri = 'texts/catalog.json';
+        for (const old of [path, uri, 'texts/ancien.json']) {
+            const sources = [old, 'texts/commun.json'].map((path) => ({
+                genre: 'texts',
+                path,
+            }));
+            const read = async (name) => ({
+                kind: name === old ? 'message-catalog' : 'glossary',
+            });
+            const bound = await boundCatalog(sources, read);
+            assert.equal(
+                catalogPath(uri, app, bound),
+                old === uri ? uri : path
+            );
+            assert.equal(
+                catalogPath('texts/commun.json', app, bound),
+                'texts/commun.' + app + '.json'
+            );
+            await assert.rejects(
+                boundCatalog(sources, async () => ({
+                    kind: 'message-catalog',
+                })),
+                /TEXTS_CATALOG_AMBIGUOUS/
+            );
+        }
         const catalog = {
             messages: { [id]: { origin: 'code', source: 'Voir' } },
         };
