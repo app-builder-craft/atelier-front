@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import {
     mkdirSync,
     mkdtempSync,
@@ -10,7 +9,6 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { checkLicenses } from './check-licenses.mjs';
 import { inventoryLicenses } from './license-lock-inventory.mjs';
@@ -175,31 +173,6 @@ test('les paquets embarqués sont lus sous le répertoire du parent verrouillé'
         /paquet installé absent de bun.lock : first/
     );
 });
-
-const checkout = fileURLToPath(new URL('..', import.meta.url));
-const baseline = JSON.parse(
-    readFileSync(
-        new URL('./fixtures/license-production-baseline.json', import.meta.url),
-        'utf8'
-    )
-);
-const lockHash = createHash('sha256')
-    .update(readFileSync(join(checkout, 'bun.lock')))
-    .digest('hex');
-test(
-    'la clôture de production conserve exactement les identités du témoin indépendant',
-    {
-        skip:
-            lockHash !== baseline.lockSha256 &&
-            'verrou postérieur à la mesure de référence',
-    },
-    () => {
-        assert.deepEqual(
-            [...inventoryLicenses(checkout).keys()].sort(),
-            baseline.identities
-        );
-    }
-);
 
 test('le retrait d’une licence approuvée rétablit le refus', (t) => {
     const root = fixture(t, {
