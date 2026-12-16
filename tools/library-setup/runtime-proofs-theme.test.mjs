@@ -71,10 +71,36 @@ test('la qualification Material juge son propre anneau sans exiger le contour de
     );
 });
 
+function probeScript(html) {
+    const opening = '\n<script>\n';
+    const closing = '\n</script></body></html>';
+    const openingIndex = html.indexOf(opening);
+    const start = openingIndex + opening.length;
+    const end = html.length - closing.length;
+    assert(
+        openingIndex >= 0 &&
+            start < end &&
+            html.endsWith(closing) &&
+            html.indexOf('</script>', start) === end + 1,
+        'délimiteurs du script de la sonde invalides'
+    );
+    return html.slice(start, end);
+}
+
+test('la lecture de la sonde refuse les délimiteurs manquants ou prématurés', () => {
+    for (const malformed of [
+        '<body>\nvoid 0;\n</script></body></html>',
+        '<body>\n<script>\nvoid 0;\n</body></html>',
+        '<body>\n<script>\nvoid 0;</script>\n</script></body></html>',
+    ]) {
+        assert.throws(() => probeScript(malformed), /délimiteurs du script/);
+    }
+});
+
 function runProbe() {
     const html = browserProbeHtml('html { --mat-test: 1; }');
     const [, resultId] = /<pre id="([^"]+)"><\/pre>/.exec(html);
-    const [, script] = /<script>([\s\S]*?)<\/script>/.exec(html);
+    const script = probeScript(html);
     const window = new EventTarget();
     const result = { textContent: '' };
     const element = {
