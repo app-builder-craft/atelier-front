@@ -7,6 +7,7 @@ import {
     failureCode,
     failureDetails,
 } from '../public-contracts/native-diagnostic.mjs';
+import { repositoryRoot } from './validate-ir.mjs';
 import { reviewedCli } from '../public-contracts/native-product.mjs';
 import { runExternalApplicationCommand } from './core/application-workspace.mjs';
 import {
@@ -61,6 +62,34 @@ test('deux sorties auparavant identiques se distinguent dans SHELL_APPLY sans ex
                             },
                         },
                         run(options) {
+                            assert.equal(options.backend, 'macos');
+                            assert.equal(options.candidate, root);
+                            assert.equal(options.repository, repositoryRoot);
+                            assert.equal(
+                                options.hostExecutable,
+                                process.execPath
+                            );
+                            assert.equal(
+                                options.containerExecutable,
+                                '/usr/local/bin/node'
+                            );
+                            assert.equal(options.nxRoot, '.');
+                            assert.equal(options.allowSignals, true);
+                            assert.ok(options.policy);
+                            assert.equal(
+                                Object.hasOwn(options, 'extraEnv'),
+                                false
+                            );
+                            assert.equal(
+                                Object.hasOwn(options, 'appName'),
+                                false
+                            );
+                            assert.deepEqual(
+                                options.argv,
+                                args.map((arg) =>
+                                    arg.replace(root + '/', '{{candidate}}/')
+                                )
+                            );
                             assert.equal(options.profile, 'execution');
                             assert.equal(options.allowLoopback, false);
                             assert.equal(options.timeoutMs, 600000);
@@ -200,3 +229,35 @@ test('les cibles et les indices restent fermés, même avec une sortie antérieu
         { command: 'OTHER', exit: 'SIGNAL', hint: 'NONE' }
     );
 });
+
+for (const stream of ['stdout', 'stderr']) {
+    test(
+        'le milieu de ' +
+            stream +
+            ' conserve le diagnostic sans le texte du produit',
+        () => {
+            const padding = ' '.repeat(33000);
+            const args = ['nx', 'run', app + ':build:production'];
+            for (const marker of [
+                'exceeded maximum budget',
+                'exceeded \u001b[31mmaximum\u001b[0m budget',
+            ]) {
+                const value = 'private' + padding + marker + padding;
+                const error = new ProductCommandError(args, app, {
+                    status: 1,
+                    [stream]: value,
+                });
+                assert.deepEqual(readCommandDiagnostic(value + line(error)), {
+                    command: 'BUILD_PRODUCTION',
+                    exit: 'EXIT_1',
+                    hint: 'BUDGET',
+                });
+                assert.equal(JSON.stringify(error).includes('private'), false);
+                assert.equal(
+                    readCommandDiagnostic(line(error) + '❌ other\n'),
+                    undefined
+                );
+            }
+        }
+    );
+}

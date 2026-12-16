@@ -50,12 +50,25 @@ const hints = new Map([
 ]);
 const exits = new Set([1, 2, 125, 126, 127, 134, 137, 139, 143]);
 
-// La capture du processus est déjà bornée. Limiter aussi la copie utilisée
-// pour le diagnostic, en conservant le début et la fin de chaque flux.
-function sample(text = '') {
-    return text.length <= 65536
-        ? text
-        : text.slice(0, 32768) + '\n' + text.slice(-32768);
+// Le processus borne déjà chaque flux. Les lire séparément, sans les
+// concaténer ni retenir les sorties dans l'erreur. Garder l'ordre de priorité.
+function outputHint(stderr, stdout) {
+    let best = 'NONE';
+    for (const stream of [stderr, stdout]) {
+        if (!stream) continue;
+        const text =
+            stream.includes('\u001b') || stream.includes('\u009b')
+                ? stripVTControlCharacters(stream)
+                : stream;
+        for (const [name, pattern] of hints) {
+            if (name === best) break;
+            if (pattern.test(text)) {
+                best = name;
+                break;
+            }
+        }
+    }
+    return best;
 }
 
 export class ProductCommandError extends Error {
@@ -63,11 +76,7 @@ export class ProductCommandError extends Error {
         super(
             `external application: product command failed under confinement (code ${status ?? 'null'}${signal ? `, signal ${signal}` : ''})`
         );
-        const text = stripVTControlCharacters(
-            sample(stderr) + '\n' + sample(stdout)
-        );
-        const hint =
-            [...hints].find(([, pattern]) => pattern.test(text))?.[0] ?? 'NONE';
+        const hint = outputHint(stderr, stdout);
         this.diagnostic = [commandCode(argv, app), hint].join(' ');
     }
 }
@@ -93,9 +102,12 @@ const commands = new Set([
 // capture libre, même si une commande précédente imite le suffixe.
 export function readCommandDiagnostic(stderr) {
     if (typeof stderr !== 'string') return;
-    const tail = stderr.slice(-256);
+    // Le flux précédent peut se terminer sans saut de ligne.
+    const start = stderr.lastIndexOf('❌ ');
+    if (start < 0) return;
+    const tail = stderr.slice(start);
     const match =
-        /❌ external application: product command failed under confinement \(code (null|\d{1,3})(?:, signal (SIG[A-Z]+))?\) \[([A-Z_]+) ([A-Z_]+)\]\n?$/.exec(
+        /^❌ external application: product command failed under confinement \(code (null|\d{1,3})(?:, signal (SIG[A-Z]+))?\) \[([A-Z_]+) ([A-Z_]+)\]\n?$/.exec(
             tail
         );
     if (!match) return;
