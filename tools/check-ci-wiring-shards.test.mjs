@@ -212,7 +212,7 @@ test('tranches natives : famille complète admise ; tranche manquante, N différ
     );
 });
 
-test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs de ci.yml, chaque tranche lancée par un appel exact et bloquant ; formes fautives des revues A et B refusées', () => {
+test('tranches du moteur de l’étape B : la suite cœur entière, en trois jobs de ci.yml, chaque tranche lancée par un appel exact et bloquant ; formes fautives des revues A et B refusées', () => {
     const directory = new URL('../.github/workflows/', import.meta.url);
     // Workflows RÉELS du dépôt, relus à chaque appel (copie neuve).
     const workflows = () =>
@@ -229,14 +229,15 @@ test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs
     const shards = [
         'check:generator-platform:core:shard-1',
         'check:generator-platform:core:shard-2',
+        'check:generator-platform:core:shard-3',
     ];
-    // La famille des deux tranches est la commande de la suite cœur entière.
+    // La famille des trois tranches est la commande de la suite cœur entière.
     for (const [index, script] of shards.entries())
         assert.equal(
             scripts[script],
             scripts['check:generator-platform:core'].replace(
                 'node --test ',
-                `node --test --test-shard=${index + 1}/2 `
+                `node --test --test-shard=${index + 1}/${shards.length} `
             ),
             script
         );
@@ -250,17 +251,29 @@ test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs
                 )
         )
     );
-    // Une tranche par job : les deux tournent en parallèle, chacune sous le
+    // Une tranche par job : les trois tournent en parallèle, chacune sous le
     // délai de son job.
     assert.deepEqual(
         jobs.map(([id]) => id),
-        ['guardrails', 'generator-core-shard-2'],
+        ['guardrails', 'generator-core-shard-2', 'generator-core-shard-3'],
         'une tranche par job'
     );
     // Parade de la revue B (B-2), sur le modèle du câblage de
     // `check:session-browser` : chaque étape de tranche est un appel EXACT,
     // ni masqué ni conditionnel, dans un job ni toléré ni conditionnel.
-    for (const [, job] of jobs) {
+    for (const [index, [, job]] of jobs.entries()) {
+        assert.equal(job.needs, undefined, 'tranches indépendantes');
+        assert.deepEqual(
+            job.steps
+                .filter((step) =>
+                    shards.some((script) =>
+                        commandInvokes(step.run ?? '', 'bun run ' + script)
+                    )
+                )
+                .map((step) => step.run.trim()),
+            ['bun run ' + shards[index]],
+            'un seul appel de la tranche prévue par job'
+        );
         assert.equal(
             job['continue-on-error'],
             undefined,
@@ -321,6 +334,12 @@ test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs
     };
     for (const [label, script, change, expected] of [
         [
+            'tranche 3 conditionnelle',
+            shards[2],
+            (step) => (step.if = "github.event_name == 'push'"),
+            masked('ci.yml', jobOf(shards[2]), shards[2]),
+        ],
+        [
             'B : continue-on-error sur la tranche 2',
             shards[1],
             (step) => (step['continue-on-error'] = true),
@@ -349,26 +368,33 @@ test('tranches du moteur de l’étape B : la suite cœur entière, en deux jobs
             shardFamilyErrors(scripts, mutated(script, change)),
             [
                 expected,
-                unlaunched(family, shards.indexOf(script) + 1, 2, script),
+                unlaunched(
+                    family,
+                    shards.indexOf(script) + 1,
+                    shards.length,
+                    script
+                ),
             ],
             label
         );
-    const withoutSecond = Object.fromEntries(
-        Object.entries(scripts).filter(([name]) => name !== shards[1])
+    const onlyFirst = Object.fromEntries(
+        Object.entries(scripts).filter(
+            ([name]) => !shards.slice(1).includes(name)
+        )
     );
     for (const [label, definition] of [
         [
-            'A : forme à deux arguments, tranche 2 absente',
-            'node --test --test-shard 1/2 tools/generator-platform/*.test.mjs',
+            'A : forme à deux arguments, tranches 2 et 3 absentes',
+            'node --test --test-shard 1/3 tools/generator-platform/*.test.mjs',
         ],
         [
-            'A : NODE_OPTIONS, tranche 2 absente',
-            'NODE_OPTIONS=--test-shard=1/2 node --test tools/generator-platform/*.test.mjs',
+            'A : NODE_OPTIONS, tranches 2 et 3 absentes',
+            'NODE_OPTIONS=--test-shard=1/3 node --test tools/generator-platform/*.test.mjs',
         ],
     ])
         assert.deepEqual(
             shardFamilyErrors(
-                { ...withoutSecond, [shards[0]]: definition },
+                { ...onlyFirst, [shards[0]]: definition },
                 workflows()
             ),
             [nonCanonical(shards[0], definition)],
