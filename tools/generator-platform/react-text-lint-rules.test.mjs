@@ -77,11 +77,38 @@ test('K1 React : appels de route, attributs étalés et lettres Unicode sur une 
             '<div {...{"className": "panel"}}/>',
             '<p>{caption}</p>',
             '<p>{m["app.title"]()}</p>',
+            '<Route element={ok ? (ready ? <Navigate to="/a" /> : null) : null} />',
+            '<Route element={ok ? <Navigate to={ready ? "/a" : "/b"} /> : null} />',
+            '<Route element={ok ? (state === "ready" ? m["app.title"]() : null) : null} />',
+            '<Route element={ok ? null : ready ? String(m["app.title"]()) : null} />',
+            '<Route element={m["app.title"]() + name} />',
+            '<Route element={state !== `ready` ? m[`app.title`]() : null} />',
             '<Route element={ok ? <Navigate to="/a" /> : null} />',
             '<Route element={state === "ready" ? m.hello() : null} />',
             '<Link to="/a" prefetch="intent">{m.hello()}</Link>',
         ],
         [
+            ['<Route element={"Bonjour " + name} />', '"Bonjour "', message],
+            [
+                '<Route element={ok ? (ready ? String("Bonjour") : null) : null} />',
+                '"Bonjour"',
+                message,
+            ],
+            [
+                '<Route element={ok ? null : ready ? String(`保存`) : null} />',
+                '`保存`',
+                message,
+            ],
+            [
+                '<Route element={state === "ready" ? name + "保存" : <Navigate to="/a" />} />',
+                '"保存"',
+                message,
+            ],
+            [
+                '<Route element={<Field label={String("Nom")} />} />',
+                '"Nom"',
+                message,
+            ],
             ['<Route element={String("Bonjour")} />', '"Bonjour"', message],
             [
                 '<Route element={ok ? String("Bonjour") : null} />',
