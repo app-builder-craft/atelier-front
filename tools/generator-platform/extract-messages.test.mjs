@@ -4,9 +4,12 @@ import {
     extractMessages,
     parseExtractArguments,
 } from '../extract-messages.mjs';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { shellFixture } from './test-support/external-application-fixture.mjs';
+import {
+    shellFixture,
+    snapshotTree,
+} from './test-support/external-application-fixture.mjs';
 
 test('extraction sous plan relu du catalogue déclaré pour une application neuve', async (t) => {
     const fixture = await shellFixture(t);
@@ -19,6 +22,9 @@ test('extraction sous plan relu du catalogue déclaré pour une application neuv
         experienceId: fixture.shell.experienceId,
         appName: fixture.shell.appName,
     };
+    const libs = join(fixture.root, 'libs');
+    await mkdir(libs, { recursive: true });
+    const before = await snapshotTree(libs);
     const reviewed = await extractMessages({ ...options, dryRun: true });
     assert.ok(reviewed.added.includes('app.title'));
     await assert.rejects(readFile(path), { code: 'ENOENT' });
@@ -31,6 +37,7 @@ test('extraction sous plan relu du catalogue déclaré pour une application neuv
         await extractMessages({ ...options, expectedPlanId: reviewed.plan_id }),
         reviewed
     );
+    assert.deepEqual(await snapshotTree(libs), before);
     const catalog = JSON.parse(
         await readFile(join(fixture.root, reviewed.catalog_uri))
     );

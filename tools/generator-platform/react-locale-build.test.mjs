@@ -61,6 +61,10 @@ test('le build React localisé refuse vite.config.mts absent et repart après re
                 join(root, 'dist/apps/app', locale, 'index.html'),
                 'utf8'
             );
+            assert.match(
+                html,
+                /<meta\b[^>]*http-equiv="Content-Security-Policy"/i
+            );
             assert.ok(html.includes(`<html lang="${locale}"`), locale);
         }
     };
