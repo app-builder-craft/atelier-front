@@ -38,21 +38,58 @@ export function browserProbeHtml(compiledCss) {
 #unlayered { border-width: 7px; border-style: solid }
 </style></head><body>
 <button id="unlayered" class="mat-mdc-button">M</button>
+<button id="shell-focus">Focus</button>
 <div id="utility" class="text-[#123456]">T</div>
+<div id="theme-utility" class="text-primary">T</div>
+<div class="mat-mdc-snack-bar-container" id="snack">M</div>
 <pre id="${RESULT_ID}"></pre>
 <script>
-const html = getComputedStyle(document.documentElement);
-const button = getComputedStyle(document.getElementById('unlayered'));
-const utility = getComputedStyle(document.getElementById('utility'));
-const tokens = Array.from(document.styleSheets)
-    .flatMap((sheet) => { try { return Array.from(sheet.cssRules); } catch { return []; } })
-    .flatMap((rule) => (rule.style ? Array.from(rule.style) : []))
-    .filter((property) => property.startsWith('--mat-'));
-document.getElementById('${RESULT_ID}').textContent = JSON.stringify({
-    tokenCount: new Set(tokens).size,
-    tokenResolved: html.getPropertyValue(tokens[0] || '--absent').trim(),
-    unlayeredBorderWidth: button.borderTopWidth,
-    utilityColor: utility.color,
+// En mode --dump-dom, le script inline peut précéder l’activation du document.
+window.addEventListener('load', () => {
+    const html = getComputedStyle(document.documentElement);
+    const button = getComputedStyle(document.getElementById('unlayered'));
+    const utility = getComputedStyle(document.getElementById('utility'));
+    const tokens = Array.from(document.styleSheets)
+        .flatMap((sheet) => { try { return Array.from(sheet.cssRules); } catch { return []; } })
+        .flatMap((rule) => (rule.style ? Array.from(rule.style) : []))
+        .filter((property) => property.startsWith('--mat-'));
+    const root = document.documentElement;
+    const focus = document.getElementById('shell-focus');
+    const snack = document.getElementById('snack');
+    const resolve = (element, property) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(' + property + ')';
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+    };
+    focus.focus({ focusVisible: true });
+    const modes = Object.fromEntries(['light', 'dark'].map((mode) => {
+        root.style.colorScheme = mode;
+        const style = getComputedStyle(focus);
+        return [mode, {
+            primary: resolve(root, '--socle-color-primary'),
+            material: resolve(root, '--mat-sys-primary'),
+            tailwind: getComputedStyle(document.getElementById('theme-utility')).color,
+            focus: resolve(root, '--socle-color-focus'),
+            inverse: resolve(root, '--socle-color-inverse-primary'),
+            materialFocus: resolve(root, '--mat-focus-indicator-border-color'),
+            snackFocus: resolve(snack, '--mat-focus-indicator-border-color'),
+            matches: focus.matches(':focus-visible'),
+            outlineColor: style.outlineColor,
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineOffset: style.outlineOffset,
+        }];
+    }));
+    document.getElementById('${RESULT_ID}').textContent = JSON.stringify({
+        tokenCount: new Set(tokens).size,
+        tokenResolved: html.getPropertyValue(tokens[0] || '--absent').trim(),
+        unlayeredBorderWidth: button.borderTopWidth,
+        utilityColor: utility.color,
+        modes,
+    });
 });
 </script></body></html>`;
 }
@@ -91,6 +128,41 @@ export function assertBrowserCoexistence(raw) {
     return observed;
 }
 
+export function assertBrowserTheme(modes, { shellFocus = false } = {}) {
+    for (const mode of ['light', 'dark']) {
+        const item = modes?.[mode];
+        if (
+            !item?.primary ||
+            item.material !== item.primary ||
+            item.tailwind !== item.primary
+        )
+            fail(`couleur primaire Material/Tailwind non résolue en ${mode}`);
+        if (
+            !item.focus ||
+            !item.inverse ||
+            item.materialFocus !== item.focus ||
+            item.snackFocus !== item.inverse
+        )
+            fail(
+                `indicateur de focus Material ou snack-bar incorrect en ${mode}`
+            );
+        if (
+            shellFocus &&
+            (!item.matches ||
+                item.outlineStyle !== 'solid' ||
+                !(parseFloat(item.outlineWidth) >= 3) ||
+                item.outlineOffset !== '2px' ||
+                item.outlineColor !== item.focus)
+        )
+            fail(
+                `contour du focus de coque incorrect en ${mode} : ${JSON.stringify(item)}`
+            );
+    }
+    for (const token of ['primary', 'focus', 'inverse'])
+        if (modes.light[token] === modes.dark[token])
+            fail(`le jeton ${token} ne change pas avec le schéma`);
+}
+
 export function proveMaterialTailwindBrowser(context) {
     if (!context.browserExecutable) {
         fail('aucun moteur de rendu approvisionné pour cette acceptance');
@@ -105,7 +177,7 @@ export function proveMaterialTailwindBrowser(context) {
     if (existsSync(sourceProbe)) fail('fixture de coexistence déjà présente');
     writeFileSync(
         sourceProbe,
-        '<div class="text-[#123456]">preuve coexistence</div>\n',
+        '<div class="text-[#123456] text-primary">preuve coexistence</div>\n',
         { flag: 'wx' }
     );
     try {
@@ -145,7 +217,9 @@ export function proveMaterialTailwindBrowser(context) {
                 `moteur de rendu en échec (code ${result.status}) : ${result.stderr.slice(0, 500)}`
             );
         }
-        return assertBrowserCoexistence(result.stdout);
+        const observed = assertBrowserCoexistence(result.stdout);
+        assertBrowserTheme(observed.modes, { shellFocus: context.shellFocus });
+        return observed;
     } finally {
         if (existsSync(sourceProbe)) unlinkSync(sourceProbe);
         removeTree(output);

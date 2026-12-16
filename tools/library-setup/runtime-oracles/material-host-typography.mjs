@@ -131,6 +131,26 @@ export function hostTypographyProbeHtml(compiledCss) {
     if (compiledCss.includes('</style')) {
         fail('CSS compilé contenant une fermeture de balise style');
     }
+    const css = compiledCss.replace(
+        /(body\s*\{)([^{}]*)\}/g,
+        (_rule, start, declarations) => {
+            // La charte de base fixe une taille et une famille par défaut. Ces
+            // deux déclarations appartiennent à la coque, indépendamment de Material.
+            return (
+                start +
+                declarations
+                    .replace(
+                        /font-family\s*:\s*var\(--socle-font-family-plain\)\s*;?/g,
+                        ''
+                    )
+                    .replace(
+                        /font-size\s*:\s*var\(--socle-typography-body-medium-size\)\s*;?/g,
+                        ''
+                    ) +
+                '}'
+            );
+        }
+    );
     return `<!doctype html><html><head><style>
 html, body {
     font-family: "${HOST_FONT}", serif;
@@ -138,7 +158,7 @@ html, body {
     line-height: 31px;
     font-weight: 700;
 }
-</style><style>${compiledCss}</style></head><body>
+</style><style>${css}</style></head><body>
 <span id="${CHILD_ID}">preuve typographique</span>
 <pre id="${RESULT_ID}"></pre>
 <script>

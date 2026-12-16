@@ -1,3 +1,4 @@
+import { composedSession } from './session-protocol.mjs';
 // Lot 2, étape C, commit 11 (conception v1 § 4.4 point 1 ; v2 R2.1.5 ;
 // v3 V3.9 ligne 11 ; remise de l'étape C, L-11-1 à L-11-4) : le CLIENT sur
 // tout le contrat, zone du socle. Pour chaque opération des contrats CIBLES
@@ -444,10 +445,11 @@ export async function renderApplicationClient({
     );
     if (!Object.hasOwn(PIPELINES, profile) || !experience?.session)
         return undefined;
+    const config = composedSession(experience.session);
     const session = {
-        services: sessionServices(experience.session),
+        services: sessionServices(config),
         covered: new Set(
-            experience.session.protected_operations.map(
+            config.protected_operations.map(
                 (entry) => `${entry.contract_id}:${entry.operation_id}`
             )
         ),
@@ -499,6 +501,17 @@ export async function renderApplicationClient({
             }
         }
     const rendered = operations.filter((entry) => entry.status === 'rendered');
+    if (
+        config.logout_operation_ref &&
+        !rendered.some(
+            (entry) =>
+                entry.contract_id === config.logout_operation_ref.contract_id &&
+                entry.operation_id ===
+                    config.logout_operation_ref.operation_id &&
+                entry.verb === 'command'
+        )
+    )
+        throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     files['index.ts'] = rendered.length
         ? rendered
               .map(

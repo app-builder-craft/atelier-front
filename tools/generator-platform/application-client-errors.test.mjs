@@ -7,9 +7,12 @@
 // mémorisé pour le processus. Fichier à part : la mémoire du pipeline est
 // celle du processus, et ces cas doivent la trouver vide pour leur contrat.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { renderApplicationClient } from './core/application-client.mjs';
+import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { prepareFixture } from './test-support/external-application-fixture.mjs';
 import { writeExternalSessionDesign } from './test-support/external-session-fixture.mjs';
 import { emfile, injectPipelineFault } from './test-support/pipeline-fault.mjs';
@@ -21,6 +24,9 @@ async function clientCall(t, domain) {
         fixture.root,
         domain,
         (context) => addAllOperations(context, domain)
+    );
+    await bindSessionProtocols(input.design, (path) =>
+        readFile(join(fixture.root, path))
     );
     return () =>
         renderApplicationClient({

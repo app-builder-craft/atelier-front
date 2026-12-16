@@ -1,3 +1,5 @@
+import { bindApplicationTheme } from './core/application-theme.mjs';
+import { writeExternalTheme } from './test-support/external-application-fixture.mjs';
 // X0 (lot produit extérieur) : coque Angular avec session créée par
 // `create-app --target-root` dans deux produits fictifs indépendants.
 // Le runner injecté ne compile rien : la compilation, le build, le lint, les
@@ -357,9 +359,17 @@ test('X0 : la coque extérieure avec session porte son test de garde ; le mode a
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const data = await createApplicationSessionFixture({ domain });
         t.after(() => rm(data.root, { recursive: true, force: true }));
+        const themedDesign = {
+            ...data.design,
+            theme: { resolver_uri: 'descriptions/theme/theme.resolver.json' },
+        };
+        await writeExternalTheme(data.root, themedDesign, domain);
+        await bindApplicationTheme(themedDesign, (path) =>
+            readFile(join(data.root, path))
+        );
         const render = async (externalWorkspace) =>
             renderAngularPwaShell({
-                design: data.design,
+                design: externalWorkspace ? themedDesign : data.design,
                 experienceId: data.design.experiences[0].id,
                 appName: 'session-mode',
                 designPath: `design/${domain}.json`,
@@ -410,6 +420,11 @@ test('X0 : la coque extérieure avec session porte son test de garde ; le mode a
                         external,
                         `${socle}/${path.slice('src/app/session/'.length)}`
                     ),
+                    path
+                );
+            else if (path.startsWith('src/theme/'))
+                assert.ok(
+                    Object.hasOwn(external, `libs/session-mode-socle/${path}`),
                     path
                 );
             else if (page)

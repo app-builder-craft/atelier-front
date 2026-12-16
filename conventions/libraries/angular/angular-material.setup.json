@@ -66,12 +66,12 @@
   "static_invariants": [
     {
       "id": "m3-theme",
-      "description": "un thème M3 est défini dans les styles globaux via mat.theme()",
+      "description": "un thème M3 est déclaré dans les styles globaux",
       "footprint": true,
       "assert": {
         "file": "src/styles.scss",
         "kind": "file-matches",
-        "value": "mat\\.theme\\("
+        "value": "mat\\.theme\\(|@use\\s+[\\x27\\x22][^\\x27\\x22]*theme\\.material[\\x27\\x22]"
       }
     }
   ],

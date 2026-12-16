@@ -727,7 +727,8 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Job                                                        | Un rouge veut le plus souvent dire                                                                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Garde-fous socle                                           | un contrôle `check:…` a échoué ; le nom de l'étape le dit. « Format check » : lancer `bun run format`                                                                |
-| Moteur de l'étape B (tranche 2/2)                          | un test du moteur a échoué (seconde moitié des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`              |
+| Moteur de l'étape B (tranche 2/3)                          | un test du moteur a échoué (deuxième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`            |
+| Moteur de l'étape B (tranche 3/3)                          | un test du moteur a échoué (troisième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-3`           |
 | Publication durability (linux-ext4 / macos-apfs)           | une régression des publications transactionnelles du moteur                                                                                                          |
 | Library candidate isolation (linux-docker / macos-sandbox) | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                             |
 | Library integration (create-app → Material → Tailwind)     | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent          |
@@ -1056,3 +1057,7 @@ observé ; la conduite est la mise à jour à la main ci-dessous.
    fermer l'une des deux.
 6. Après la fusion, relance le workflow de fraîcheur à la main ; s'il est vert,
    ferme l'issue de suivi.
+
+## Fournir une charte et des logos
+
+Dans le dossier de conception du produit, déclarez le résolveur de charte et, si nécessaire, les logos SVG clair et sombre. La création vérifie le contraste et le profil statique des logos. Pour changer des couleurs ou un logo après création, relisez un plan `update-app --dry-run` avant de l’appliquer. Un refus comme `THEME_CONTRAST warning sur surface-container-low (light) : 1 < 4.5 (U4, WCAG 1.4.3)` indique la paire à corriger. Le [guide des sources communes](../etape-b/sources-communes-et-charte.md) donne les chemins et les commandes.

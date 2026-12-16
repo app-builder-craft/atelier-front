@@ -64,10 +64,17 @@ export async function createApp(
     return shell;
 }
 
-export async function updateProduct(t) {
+export async function updateProduct(t, { withLogo = false } = {}) {
     const fixture = await documentFixture(t, 'B');
     await installMetadataOnly(fixture.plan);
     await compileDocumentFixture(fixture);
+    if (withLogo) {
+        const path = join(fixture.root, fixture.designPath);
+        const design = JSON.parse(await readFile(path, 'utf8'));
+        design.theme.logo = { light_uri: THEME_LOGO };
+        await writeFile(path, JSON.stringify(design));
+        await writeFile(join(fixture.root, THEME_LOGO), themeLogo());
+    }
     const shell = await createApp(fixture);
     return { fixture, shell, request: fixture.backendRequests[0] };
 }
@@ -179,3 +186,29 @@ export const ownedSnapshot = (tree) =>
             !path.includes('.generation-lock') &&
             !/(^|\/)node_modules(\/|$)/.test(path)
     );
+
+export const THEME_DARK = 'descriptions/theme/equipment-hire/dark.tokens.json';
+export const THEME_LOGO = 'descriptions/theme/customer.svg';
+
+export function themeLogo(padding = '') {
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/>' +
+        padding +
+        '</svg>'
+    );
+}
+
+export async function editDarkTheme(fixture, { invalid = false } = {}) {
+    const path = join(fixture.root, THEME_DARK);
+    const tokens = JSON.parse(await readFile(path, 'utf8'));
+    if (invalid) {
+        tokens.color['on-background'].$value = tokens.color.background.$value;
+    } else {
+        const surface = tokens.color.surface.$value;
+        const next = Math.round(surface.components[0] * 255) ^ 1;
+        surface.components[0] = next / 255;
+        surface.hex =
+            '#' + next.toString(16).padStart(2, '0') + surface.hex.slice(3);
+    }
+    await writeFile(path, JSON.stringify(tokens));
+}

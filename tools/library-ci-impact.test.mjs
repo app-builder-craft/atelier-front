@@ -30,6 +30,14 @@ const NONE = {
 };
 
 describe('impact CI des preuves bibliothèque', () => {
+    it('inclut une modification limitée à la charte de référence', () => {
+        const result = classifyLibraryCiImpact([
+            'conventions/presentation/reference-theme/theme.css',
+        ]);
+        assert.equal(result.integration, true);
+        assert.equal(result.isolation, false);
+    });
+
     it('garde seulement le contrat rapide pour une PR applicative ou documentaire', () => {
         assert.deepEqual(
             classifyLibraryCiImpact([

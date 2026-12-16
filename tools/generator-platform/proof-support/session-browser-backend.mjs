@@ -12,6 +12,7 @@
 // - Modes : `normal` ; `expire` (toute opération protégée rend 401) ;
 //   `refuse-une` (la PREMIÈRE opération protégée suivante rend 403).
 // - Chaque requête est journalisée (méthode, chemin, Authorization).
+import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 import { USERS, userInputs } from './session-browser-pages.mjs';
@@ -84,6 +85,11 @@ export async function startBackend({
             return [`${entry.method} ${entry.path}`, role];
         })
     );
+    if (config.logout_operation_ref) {
+        const entry = operation('revoke');
+        assert.equal(entry.id, config.logout_operation_ref.operation_id);
+        routes.set(`${entry.method} ${entry.path}`, 'revoke');
+    }
     const inputs = userInputs(fixture.enterInput);
     const issued = new Map();
     const requests = [];
@@ -124,6 +130,8 @@ export async function startBackend({
             }
             if (!issued.has(authorization ?? '') || mode === 'expire')
                 return json(response, 401, { error: 'jeton' });
+            if (role === 'revoke' && mode === 'unavailable')
+                return json(response, 503, { error: 'indisponible' });
             if (mode === 'refuse-une') {
                 mode = 'normal';
                 return json(response, 403, { error: 'étape non franchie' });
@@ -140,7 +148,11 @@ export async function startBackend({
         port: server.address().port,
         requests,
         setMode: (next) => {
-            if (!['normal', 'expire', 'refuse-une'].includes(next))
+            if (
+                !['normal', 'expire', 'refuse-une', 'unavailable'].includes(
+                    next
+                )
+            )
                 throw new Error(`mode inconnu : ${next}`);
             mode = next;
         },

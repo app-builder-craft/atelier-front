@@ -156,14 +156,17 @@ const nodeRun = (root, argv) =>
     );
 
 // Oracles attendus par pile (v1 § 12.14 ligne 10 et § 12.10 avis 10).
+const COMMON_PAGE_ORACLES = [
+    'interface-lint',
+    'interface-lint',
+    'compile',
+    'interface-typecheck',
+    'interface-typecheck',
+    'interface-lint',
+];
 const PAGE_ORACLES = {
-    'angular-pwa': ['interface-lint', 'interface-lint', 'compile'],
-    'react-spa': [
-        'interface-lint',
-        'interface-lint',
-        'compile',
-        'interface-typecheck',
-    ],
+    'angular-pwa': COMMON_PAGE_ORACLES,
+    'react-spa': [...COMMON_PAGE_ORACLES, 'interface-typecheck'],
 };
 
 for (const profile of ['angular-pwa', 'react-spa'])

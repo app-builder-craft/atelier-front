@@ -39,7 +39,9 @@ async function detailDesign(t, domain) {
     const contract = structuredClone(fixture.contract);
     const design = structuredClone(fixture.design);
     addDetailPage({ contract, design }, domain);
-    externalDesign(design);
+    // Les tests directs ci-dessous exercent le contrat de routage 1.3.0.
+    design.schema_version = '1.3.0';
+    for (const reference of design.backend_contracts) delete reference.sha256;
     const [entry] = fixture.contracts.values();
     return {
         design,

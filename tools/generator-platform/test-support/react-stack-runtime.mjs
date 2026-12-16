@@ -70,7 +70,13 @@ import {
     writeExternalQueryDefinition,
     writeExternalSessionDesign,
 } from './external-session-fixture.mjs';
-import { addAllOperations, contractPath } from './session-client-fixture.mjs';
+import {
+    addAllOperations,
+    contractPath,
+    editSessionClientInputs,
+    probeOperation,
+    sessionCoverage,
+} from './session-client-fixture.mjs';
 
 // Dossier du banc dans le socle de chaque appli de la vue (jamais dans un
 // produit) : specs de pile et module de la fixture.
@@ -161,7 +167,8 @@ async function fixtureData(domain, product) {
 export async function createReactStackProduct(
     parent,
     domain,
-    profile = 'react-spa'
+    profile = 'react-spa',
+    revoke = false
 ) {
     const root = join(parent, domain);
     const workspace = workspaceOptions(root, [profile]);
@@ -170,11 +177,33 @@ export async function createReactStackProduct(
         ...workspace,
         expectedPlanId: plan.plan_id,
     });
-    const input = await writeExternalSessionDesign(root, domain, (context) =>
-        addAllOperations(context, domain)
+    const input = await writeExternalSessionDesign(
+        root,
+        domain,
+        (context) => addAllOperations(context, domain),
+        { logos: true }
     );
     await installMetadataOnly(plan);
     const shell = sessionShellOptions(input, profile);
+    if (revoke) {
+        await editSessionClientInputs(
+            { root, input },
+            domain,
+            ({ contract, protocol }) => {
+                const id = domain + '-revoke';
+                probeOperation(contract, domain + '-agree', id, (op) => {
+                    op.path = '/revoke';
+                });
+                protocol.protected_operations.push(
+                    ...sessionCoverage(contract, [id])
+                );
+                protocol.logout_operation_ref = {
+                    contract_id: contract.contract.id,
+                    operation_id: id,
+                };
+            }
+        );
+    }
     const created = await planExternalApplicationShell(shell);
     await publishExternalApplicationShell(
         { ...shell, expectedPlanId: created.plan_id },

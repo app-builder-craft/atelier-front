@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 import {
     lastWriters,
@@ -136,6 +138,51 @@ test('renommage du préfixe : égal à une création directe, deux fois, puis pu
     const b = await renameProduct(t, 'qz');
     const c = await renameProduct(t, 'rr');
     assert.deepEqual([a.prefix, b.prefix, c.prefix], ['ns', 'qz', 'rr']);
+    const fixed = async () => {
+        const theme = join(socleRoot(SESSION_APP), 'src/theme');
+        const logos = await Promise.all(
+            ['logo.svg', 'logo-dark.svg'].map((name) =>
+                readFile(join(a.apps, SESSION_APP, 'public', name))
+            )
+        );
+        assert.notDeepEqual(...logos);
+        const page = await readFile(join(a.root, a.freePage));
+        assert.ok(page.includes('var(--socle-color-primary)'));
+        const scheme = await readFile(
+            join(a.root, theme, 'color-scheme.ts'),
+            'utf8'
+        );
+        const source = ts.createSourceFile(
+            'color-scheme.ts',
+            scheme,
+            ts.ScriptTarget.Latest,
+            true
+        );
+        const reader = source.statements
+            .filter(
+                (node) =>
+                    (ts.isFunctionDeclaration(node) &&
+                        node.name?.text === 'readPreference') ||
+                    (ts.isVariableStatement(node) &&
+                        node.declarationList.declarations.some(
+                            (d) => d.name.getText(source) === 'preferenceKey'
+                        ))
+            )
+            .map((node) => node.getText(source))
+            .join('\n');
+        const storage = new Map([['socle-color-scheme-v1', 'dark']]);
+        const js = ts.transpileModule(reader, {
+            compilerOptions: { target: ts.ScriptTarget.ES2022 },
+        }).outputText;
+        assert.equal(
+            runInNewContext(js + '\nreadPreference()', {
+                localStorage: { getItem: (name) => storage.get(name) ?? null },
+            }),
+            'dark'
+        );
+        return { theme: await snapshotTree(join(a.root, theme)), logos, page };
+    };
+    const fixedBefore = await fixed();
     const original = await readManifest(a, SESSION_APP);
     const familiesBefore = await productFamilies(a);
 
@@ -307,6 +354,7 @@ test('renommage du préfixe : égal à une création directe, deux fois, puis pu
             ]);
             // P6 : l'auteur du manifeste de composition reste la composition ;
             // V5.3 : son dernier écrivain aussi (le renommage n'y touche plus).
+            assert.deepEqual(await fixed(), fixedBefore);
             const renamed = await readManifest(a, SESSION_APP);
             assert.equal(
                 publishingTool(renamed, compositionManifest(a)),

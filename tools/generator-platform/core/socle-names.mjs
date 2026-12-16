@@ -125,6 +125,12 @@ export const ALIAS_SCOPES = Object.freeze([
 
 // Noms fixes émis dans le produit, tels quels : lus par les tests
 // d'invariant (aucune famille de préfixe, chaîne du préfixe de banc absente).
+export const SOCLE_THEME_DIR = 'src/theme';
+export const SOCLE_COLOR_SCHEME_KEY = 'socle-color-scheme-v1';
+export const THEME_CSS_PREFIX = '--socle-';
+export const THEME_LOGO_LIGHT = 'public/logo.svg';
+export const THEME_LOGO_DARK = 'public/logo-dark.svg';
+
 export const FIXED_NAMES = Object.freeze([
     LIBS_ROOT,
     SOCLE_SUFFIX,
@@ -138,6 +144,11 @@ export const FIXED_NAMES = Object.freeze([
     SOCLE_COQUE_SCOPE,
     APPS_ROOT,
     SOCLE_SESSION_DIR,
+    SOCLE_THEME_DIR,
+    SOCLE_COLOR_SCHEME_KEY,
+    THEME_CSS_PREFIX,
+    THEME_LOGO_LIGHT,
+    THEME_LOGO_DARK,
     SOCLE_ACTIONS_DIR,
     SOCLE_QUERIES_DIR,
     SOCLE_PAGES_DIR,
