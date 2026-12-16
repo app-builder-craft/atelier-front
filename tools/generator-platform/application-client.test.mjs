@@ -14,6 +14,7 @@ import {
     pipelineRefusal,
     renderApplicationClient,
 } from './core/application-client.mjs';
+import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { planExternalApplicationShell } from './core/application-workspace.mjs';
 import { canonicalizeGeneratedFiles } from './core/canonicalize-generated.mjs';
 import {
@@ -46,6 +47,9 @@ async function product(t, domain, edit) {
             addAllOperations(context, domain);
             edit?.(context);
         }
+    );
+    await bindSessionProtocols(input.design, (path) =>
+        readFile(join(fixture.root, path))
     );
     return { ...fixture, input };
 }

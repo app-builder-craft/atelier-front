@@ -16,7 +16,15 @@
 // - le manifeste porte `sources` de même forme dans les deux modes.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+    cp,
+    mkdir,
+    readdir,
+    readFile,
+    rm,
+    symlink,
+    writeFile,
+} from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -71,6 +79,13 @@ const BOUND = [
     ['design', `${BASE}/brief.md`],
     ['contract', `${BASE}/backend.json`],
     ['contract', `${BASE}/declared.json`],
+    ['protocol', `${BASE}/session.protocol.json`],
+    ...[
+        'theme.resolver.json',
+        'base.tokens.json',
+        'light.tokens.json',
+        'dark.tokens.json',
+    ].map((name) => ['theme', `descriptions/theme/observatory/${name}`]),
 ];
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const STALE = (genre, path, app = APP) =>
@@ -89,7 +104,7 @@ test('P-M3d (create-app, L-2) : la liaison porte la fermeture par genre ; la con
     const design = JSON.parse(
         await readFile(join(product.root, product.shell.designPath), 'utf8')
     );
-    assert.equal(design.schema_version, '1.3.0');
+    assert.equal(design.schema_version, '1.4.0');
     assert.ok(
         design.backend_contracts.every(
             (reference) => !Object.hasOwn(reference, 'sha256')
@@ -315,10 +330,9 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     );
     const shape = (manifest) => ({
         keys: Object.keys(manifest).filter((key) => key !== 'ownership'),
-        sources: manifest.sources.map((entry) => [
-            entry.genre,
-            Object.keys(entry),
-        ]),
+        sources: manifest.sources
+            .filter((entry) => entry.genre !== 'theme')
+            .map((entry) => [entry.genre, Object.keys(entry)]),
         design: manifest.sources.some(
             (entry) =>
                 entry.genre === 'design' &&
@@ -326,6 +340,14 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
                 entry.sha256 === manifest.design_ref.sha256
         ),
     });
+    assert.equal(
+        external.sources.filter((entry) => entry.genre === 'theme').length,
+        4
+    );
+    assert.equal(
+        internal.sources.some((entry) => entry.genre === 'theme'),
+        false
+    );
     assert.deepEqual(shape(external), shape(internal));
     assert.equal(shape(internal).design, true);
     // Seule l'ORIGINE de l'empreinte du contrat diffère : déclarée en interne.
@@ -429,4 +451,38 @@ test('check-socle.mjs exécuté : usage, espace invérifiable et appli inconnue 
     );
     for (const result of [usage, own, unknown])
         assert.ok(!`${result.stdout}${result.stderr}`.includes(product.root));
+});
+
+test('les chemins de charte passent la garde commune des sources du produit', async (t) => {
+    const fixture = await shellFixture(t);
+    const designPath = join(fixture.root, fixture.shell.designPath);
+    const design = JSON.parse(await readFile(designPath, 'utf8'));
+    const resolver = design.theme.resolver_uri;
+    design.theme.resolver_uri = 'libs/theme.resolver.json';
+    await writeFile(designPath, JSON.stringify(design));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /input collides with reserved workspace namespace/
+    );
+    design.theme.resolver_uri = 'link/theme.resolver.json';
+    await symlink(
+        join(fixture.root, resolver, '..'),
+        join(fixture.root, 'link')
+    );
+    await writeFile(designPath, JSON.stringify(design));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /symbolic workspace entry/
+    );
+    await rm(join(fixture.root, 'link'));
+    design.theme.resolver_uri = resolver;
+    await writeFile(designPath, JSON.stringify(design));
+    const uri = join(fixture.root, resolver);
+    const body = JSON.parse(await readFile(uri, 'utf8'));
+    body.sets.base.sources[0].$ref = '../base.tokens.json';
+    await writeFile(uri, JSON.stringify(body));
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /THEME_RESOLVER_BASE/
+    );
 });

@@ -406,8 +406,14 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             assert.match(files[store], /inject\(SESSION_STORAGE_KEY\)/);
             // `localStorage` nulle part au lot 2 (le lot 3, commit 2, l'ouvre
             // à sa seule clé) ; ni IndexedDB, ni cookie, ni `cookieStore`.
+            for (const path of matching(/\blocalStorage\b/)) {
+                assert.match(path, /(?:^|\/)src\/theme\/color-scheme\.ts$/);
+                assert.match(
+                    files[path],
+                    /const preferenceKey = 'socle-color-scheme-v1'/
+                );
+            }
             for (const pattern of [
-                /\blocalStorage\b/,
                 /\bindexedDB\b/,
                 /\bdocument\s*\.\s*cookie\b/,
                 /\bcookieStore\b/,

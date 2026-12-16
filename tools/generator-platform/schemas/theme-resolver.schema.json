@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["version", "sets", "modifiers", "resolutionOrder"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": "2025.10" },
+    "$schema": {
+      "const": "https://www.designtokens.org/schemas/2025.10/resolver.json"
+    },
+    "$description": { "type": "string" },
+    "$extensions": { "type": "object" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "sets": {
+      "type": "object",
+      "required": ["base"],
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "object",
+          "required": ["sources"],
+          "additionalProperties": false,
+          "properties": {
+            "description": { "type": "string" },
+            "sources": { "const": [{ "$ref": "base.tokens.json" }] }
+          }
+        }
+      }
+    },
+    "modifiers": {
+      "type": "object",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "object",
+          "required": ["default", "contexts"],
+          "additionalProperties": false,
+          "properties": {
+            "description": { "type": "string" },
+            "default": { "const": "light" },
+            "contexts": {
+              "const": {
+                "light": [{ "$ref": "light.tokens.json" }],
+                "dark": [{ "$ref": "dark.tokens.json" }]
+              }
+            }
+          }
+        }
+      }
+    },
+    "resolutionOrder": {
+      "const": [{ "$ref": "#/sets/base" }, { "$ref": "#/modifiers/mode" }]
+    }
+  }
+}

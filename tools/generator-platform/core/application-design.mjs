@@ -1,3 +1,4 @@
+import { ROUTE_PARAMETER_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { absentTextError } from './absent-text.mjs';
@@ -314,7 +315,7 @@ function validateLoad(page, load, index, context, errors) {
         );
     if (!operation) return;
     // Lot 2, commit 10 (L-10-4) : liaison à un paramètre de route.
-    if (context.version === '1.3.0')
+    if (ROUTE_PARAMETER_DESIGN_VERSIONS.has(context.version))
         errors.push(
             ...pageRoutes.routeBindingErrors(page, load, operation, path)
         );
@@ -531,6 +532,7 @@ function validatePage(page, index, context, errors) {
 }
 
 export function validateApplicationDesign(design, schema, backendContracts) {
+    if (Object.hasOwn(design ?? {}, 'texts')) return ['TEXTS_UNSUPPORTED'];
     const errors = [...validateJsonSchema(design, schema)];
     if (!design || typeof design !== 'object' || Array.isArray(design))
         return errors;

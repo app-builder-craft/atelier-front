@@ -30,7 +30,8 @@ import {
 } from './external-application-fixture.mjs';
 import { FIXTURE_PREFIX } from './application-design-fixture.mjs';
 import { lot2SourcesDelta, nx24ShellDelta } from './nx24-shell-delta.mjs';
-import { SIGNATURE } from '../core/atelier-signature.mjs';
+import { wireShellTheme } from '../renderers/shell-theme-wiring.mjs';
+import { SIGNATURE_FILES, SIGNATURE } from '../core/atelier-signature.mjs';
 
 // Le renderer historique range ses métadonnées sous SA signature, lue dans sa
 // sortie (son unique manifeste d'appli), comme son préfixe implicite. Avant le
@@ -176,7 +177,80 @@ test('T13 : seuls les plugins natifs réellement déclarés sont des consommateu
     }
 });
 
-test('T16 : référence historique exhaustive et seul delta Nx24 qualifié', async (t) => {
+async function lot3ThemeDelta(profile, options, original) {
+    const files = { ...original, 'src/styles.scss': 'body { margin: 0; }\n' };
+    const index = profile === 'angular-pwa' ? 'src/index.html' : 'index.html';
+    files[index] = files[index].replace(
+        /^ *<meta name="theme-color"[^>]*>\n/m,
+        ''
+    );
+    wireShellTheme(files, { ...options, profile, externalWorkspace: false });
+    if (profile === 'react-spa') {
+        const anchor = '        reportCompressedSize: true,\n';
+        const vite = files['vite.config.mts'];
+        assert.equal(vite.split(anchor).length, 2);
+        // Delta du lot 3 : garder light-dark() sous le contrôle de color-scheme,
+        // sans l’abaissement vers la seule préférence système par Lightning CSS.
+        files['vite.config.mts'] = vite.replace(
+            anchor,
+            anchor +
+                '        // Le navigateur doit résoudre light-dark() selon le schéma du socle.\n' +
+                '        cssTarget: false,\n'
+        );
+    }
+    const changed = Object.fromEntries(
+        Object.entries(files).filter(
+            ([path, content]) => original[path] !== content
+        )
+    );
+    const allowed =
+        profile === 'angular-pwa'
+            ? [
+                  'project.json',
+                  'public/manifest.webmanifest',
+                  'src/app/app.config.ts',
+                  'src/index.html',
+              ]
+            : ['index.html', 'src/main.tsx', 'vite.config.mts'];
+    assert.deepEqual(
+        Object.keys(changed).sort(),
+        [
+            ...allowed,
+            'src/styles.scss',
+            'src/theme/color-scheme.ts',
+            'src/theme/theme.ts',
+        ].sort()
+    );
+    Object.assign(files, await canonicalizeGeneratedFiles(changed));
+    const manifestPath = SIGNATURE_FILES.appManifest;
+    const manifest = JSON.parse(files[manifestPath]);
+    manifest.generated_files = [
+        ...new Set([
+            ...manifest.generated_files.map(({ path }) => path),
+            ...Object.keys(changed),
+        ]),
+    ]
+        .sort()
+        .map((path) => ({
+            path,
+            bytes: Buffer.byteLength(files[path]),
+            sha256: hash(files[path]),
+        }));
+    manifest.tree_sha256 = hash(
+        manifest.generated_files
+            .map(({ path, sha256 }) => path + '\0' + sha256)
+            .join('\0')
+    );
+    Object.assign(
+        files,
+        await canonicalizeGeneratedFiles({
+            [manifestPath]: JSON.stringify(manifest, null, 2),
+        })
+    );
+    return files;
+}
+
+test('T16 : référence historique exhaustive et deltas qualifiés', async (t) => {
     const fixture = await shellFixture(t);
     for (const profile of ['angular-pwa', 'react-spa']) {
         const reference = await baselineRenderer(profile);
@@ -219,9 +293,11 @@ test('T16 : référence historique exhaustive et seul delta Nx24 qualifié', asy
         assert.throws(() => assert.deepEqual(actual, historical), {
             code: 'ERR_ASSERTION',
         });
-        // Deltas qualifiés : Nx24, puis le champ `sources` du lot 2.
-        const expected = await lot2SourcesDelta(
-            await nx24ShellDelta(profile, historical)
+        // Deltas qualifiés : Nx24, sources du lot 2 et charte du lot 3.
+        const expected = await lot3ThemeDelta(
+            profile,
+            options,
+            await lot2SourcesDelta(await nx24ShellDelta(profile, historical))
         );
         assert.deepEqual(actual, expected);
         assert.deepEqual(

@@ -2,6 +2,9 @@
 // (commandes, lectures, fichiers ; commits 7 à 9), sous la couverture de
 // session de ses opérations protégées. Crochet `edit` d'une conception
 // extérieure (`writeExternalSessionDesign`). Aucune donnée réelle.
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import {
     addEntityCommands,
     entityProtectedOperations,
@@ -11,6 +14,20 @@ import { addEntityFiles } from './session-file-fixture.mjs';
 
 export const contractPath = (domain) =>
     `descriptions/session-${domain}/backend.json`;
+
+export async function editSessionClientInputs({ root, input }, domain, change) {
+    const contractFile = join(root, contractPath(domain));
+    const protocolFile = join(
+        root,
+        input.design.experiences[0].session.protocol_ref.snapshot_uri
+    );
+    const contract = JSON.parse(await readFile(contractFile, 'utf8'));
+    const protocol = JSON.parse(await readFile(protocolFile, 'utf8'));
+    change({ contract, protocol });
+    const json = (value) => JSON.stringify(value, null, 2) + '\n';
+    await writeFile(contractFile, json(contract));
+    await writeFile(protocolFile, json(protocol));
+}
 
 export function addAllOperations({ contract, design }, domain) {
     addEntityFiles(

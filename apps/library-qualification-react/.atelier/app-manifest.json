@@ -7,6 +7,44 @@
     "path": "designs/library-qualification-bench.application-design.json",
     "sha256": "407ebd68edaf374961f84833f6b8c908a7eb351f15f9dcd9e211f7788c0bea93"
   },
+  "sources": [
+    {
+      "genre": "design",
+      "path": "designs/library-qualification-bench.application-design.json",
+      "sha256": "407ebd68edaf374961f84833f6b8c908a7eb351f15f9dcd9e211f7788c0bea93",
+      "bytes": 5480
+    },
+    {
+      "genre": "design",
+      "path": "examples/application-conception-proof/project-brief.md",
+      "sha256": "6fd33d825b0f5cee9d91e6e4f931c02272f1ac0e8f474fa86f231abadd163c10",
+      "bytes": 454
+    },
+    {
+      "genre": "contract",
+      "path": "examples/application-conception-proof/reference-api.backend-contract.json",
+      "sha256": "2b0f07548aa3c0896dd586314be1dc44b731c3b995afceb9972977a54280998b",
+      "bytes": 3184
+    },
+    {
+      "genre": "contract",
+      "path": "examples/application-conception-proof/reference-api.postman.json",
+      "sha256": "de9d17a8dbce5e70951cd5af7a393a1e180e11c448955590b8f4c42d0a9c5998",
+      "bytes": 1319
+    },
+    {
+      "genre": "contract",
+      "path": "examples/application-conception-proof/target-api.backend-contract.json",
+      "sha256": "0fff1a803c3980182fdcdf2ab4e64e63ec5d46d7df610fe53d24614c2afad901",
+      "bytes": 4192
+    },
+    {
+      "genre": "contract",
+      "path": "examples/application-conception-proof/target-api.definition.json",
+      "sha256": "e71783ce47c5398ce89ee83b9f5f7ff9faa7042bcc2b0f81ebe3466bc7029bda",
+      "bytes": 2321
+    }
+  ],
   "experience_id": "visitor-web",
   "generated_files": [
     {
@@ -26,8 +64,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 668,
-      "sha256": "a0b85d905d66b468cc1f966ceececaae63e6844f3811ab84f728689484612a0a"
+      "bytes": 860,
+      "sha256": "3cf1df35ff6809f773b2e33f5377eadf750868d5ea0e91f6416058cb74b9cc93"
     },
     {
       "path": "project.json",
@@ -66,13 +104,23 @@
     },
     {
       "path": "src/main.tsx",
-      "bytes": 450,
-      "sha256": "f19a27d13b1d12e08028990148ecf6813930106c27a2c3916dfbb27a2f1045cb"
+      "bytes": 537,
+      "sha256": "c12039891690c23d04967735116db9447e76556df63f12d34bbaa08c167bdcc8"
     },
     {
       "path": "src/styles.scss",
-      "bytes": 177,
-      "sha256": "c767a4c3638dccd4e7fe96a871c36a278201246aeff87c52c6a9c3e45a4ec6d4"
+      "bytes": 24,
+      "sha256": "535edfaf1983951a8c055f0a80a93ea571ce13b755c14755567274a5a75bb84c"
+    },
+    {
+      "path": "src/theme/color-scheme.ts",
+      "bytes": 1964,
+      "sha256": "0819a276b0db37b6d47b80a44ff6f8f9503e59c3e35e6450b30cfc3fcecb3eac"
+    },
+    {
+      "path": "src/theme/theme.ts",
+      "bytes": 5015,
+      "sha256": "4c4726bf1f9c75cb59fad73c3dbd6b27c70a575392edbec68185f1eb72db930e"
     },
     {
       "path": "tsconfig.app.json",
@@ -91,9 +139,9 @@
     },
     {
       "path": "vite.config.mts",
-      "bytes": 1144,
-      "sha256": "e7a376999e27cc4c42733879913117e3b5c092a289921f1d123b94ad7ff5341a"
+      "bytes": 1250,
+      "sha256": "3f15d489269f4b05466a6887b4293e79add15e0b7c760b56ed66acbf289e89e8"
     }
   ],
-  "tree_sha256": "8e29cfc245592e12b58b713dff0fc905de5479e703f1db7567cb878a66c745c5"
+  "tree_sha256": "31137490d136780c24cccfc8de848469e89fcc1987fa9371f0a46dd1297d14be"
 }

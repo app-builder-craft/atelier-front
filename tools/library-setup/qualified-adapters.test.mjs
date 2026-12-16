@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import {
     applyQualifiedAdapter,
     qualifiedAdapterDescriptor,
+    REFERENCE_THEME_DIR,
 } from './qualified-adapters.mjs';
 import { scaffoldTailwind } from '../scaffold-tailwind-core.mjs';
 import {
@@ -103,11 +104,9 @@ function fixture(t, { libraries = [] } = {}) {
         'tools/scaffold-tailwind-core.mjs',
         'tools/scaffold-tailwind-core.mjs'
     );
-    copy(
-        root,
-        'conventions/presentation/tailwind-theme.css',
-        'conventions/presentation/tailwind-theme.css'
-    );
+    cpSync(join(ROOT, REFERENCE_THEME_DIR), join(root, REFERENCE_THEME_DIR), {
+        recursive: true,
+    });
     copy(
         root,
         'tools/library-setup/qualified-adapters.mjs',
@@ -154,6 +153,11 @@ function reactFixture(t, { libraries = [] } = {}) {
         'apps/demo/src/main.tsx',
         "import { App } from './app/app';\nimport './styles.scss';\n\nvoid App;\n"
     );
+    put(
+        root,
+        'apps/demo/index.html',
+        '<html><head></head><body></body></html>'
+    );
     put(root, 'apps/demo/src/styles.scss', ':root { color: navy; }\n');
     put(
         root,
@@ -162,12 +166,14 @@ function reactFixture(t, { libraries = [] } = {}) {
     );
     for (const path of [
         'conventions/libraries/react/tailwind.template.css',
-        'conventions/presentation/tailwind-theme.css',
         'tools/library-setup/qualified-adapters.mjs',
         'tools/scaffold-tailwind-core.mjs',
     ]) {
         copy(root, path, path);
     }
+    cpSync(join(ROOT, REFERENCE_THEME_DIR), join(root, REFERENCE_THEME_DIR), {
+        recursive: true,
+    });
     return root;
 }
 
@@ -183,6 +189,7 @@ function manifest(root) {
 test('Material ajoute un thème plateforme sans perdre les styles humains', (t) => {
     const root = fixture(t);
     applyQualifiedAdapter({
+        themeDir: REFERENCE_THEME_DIR,
         workspace: root,
         app: 'demo',
         platform: 'angular',
@@ -193,20 +200,24 @@ test('Material ajoute un thème plateforme sans perdre les styles humains', (t) 
         join(root, 'apps/demo/src/styles.scss'),
         'utf8'
     );
-    assert.match(styles, /@use '@angular\/material' as mat/);
-    assert.match(styles, /plain-family: system-ui/);
+    assert.match(styles, /@use '[^']*reference-theme\/theme\.material'/);
     assert.match(styles, /body \{ color: navy; \}/);
-    assert.match(
-        styles,
-        /body \{\n {4}color-scheme: light;\n {4}background-color: var\(--mat-sys-surface\);\n {4}color: var\(--mat-sys-on-surface\);\n {4}margin: 0;\n {4}height: 100%;\n\}/
+    const project = JSON.parse(
+        readFileSync(join(root, 'apps/demo/project.json'), 'utf8')
     );
-    assert.doesNotMatch(styles, /font:\s*var\(--mat-sys-body-medium\)/);
+    assert.equal(
+        project.targets.build.options.styles.filter(
+            (path) => path === REFERENCE_THEME_DIR + '/theme.css'
+        ).length,
+        1
+    );
     assert.deepEqual(manifest(root).libraries, ['angular-material']);
 });
 
 test('Tailwind dérive les fichiers relus et câble exactement l’app cible', (t) => {
     const root = fixture(t);
     applyQualifiedAdapter({
+        themeDir: REFERENCE_THEME_DIR,
         workspace: root,
         app: 'demo',
         platform: 'angular',
@@ -233,41 +244,62 @@ test('Tailwind dérive les fichiers relus et câble exactement l’app cible', (
     assert.deepEqual(manifest(root).libraries, ['tailwind']);
 });
 
-test('Tailwind React emploie le plugin Vite officiel et garde SCSS séparé', (t) => {
-    const root = reactFixture(t);
-    applyQualifiedAdapter({
-        workspace: root,
-        app: 'demo',
-        platform: 'react',
-        library: 'tailwind',
-        track: {
-            packages: {
-                tailwindcss: '4.3.3',
-                '@tailwindcss/vite': '4.3.3',
+for (const linked of [true, false])
+    test(`Tailwind React : plugin officiel, SCSS séparé, charte unique (lien existant : ${linked})`, (t) => {
+        const root = reactFixture(t);
+        const href = `../../${REFERENCE_THEME_DIR}/theme.css`;
+        const index = 'apps/demo/index.html';
+        const original = `<head>\n    <link rel="stylesheet"\n        href="${href}" />\n</head>`;
+        if (linked) put(root, index, original);
+        applyQualifiedAdapter({
+            themeDir: REFERENCE_THEME_DIR,
+            workspace: root,
+            app: 'demo',
+            platform: 'react',
+            library: 'tailwind',
+            track: {
+                packages: {
+                    tailwindcss: '4.3.3',
+                    '@tailwindcss/vite': '4.3.3',
+                },
             },
-        },
+        });
+
+        const css = readFileSync(
+            join(root, 'apps/demo/src/tailwind.css'),
+            'utf8'
+        );
+        const main = readFileSync(join(root, 'apps/demo/src/main.tsx'), 'utf8');
+        const vite = readFileSync(
+            join(root, 'apps/demo/vite.config.mts'),
+            'utf8'
+        );
+        assert.ok(css.startsWith(signedComment('4.3.3')), css.split('\n')[0]);
+        assert.match(css, /@import 'tailwindcss' source\(none\)/);
+        assert.match(css, /@source '\.\/'/);
+        const html = readFileSync(join(root, index), 'utf8');
+        assert.equal(html.split(`href="${href}"`).length, 2);
+        if (linked) assert.equal(html, original);
+        assert.doesNotMatch(main, /theme\.css/);
+        assert.match(main, /tailwind\.css';\nimport '\.\/styles\.scss'/);
+        assert.match(vite, /from '@tailwindcss\/vite'/);
+        assert.match(vite, /plugins: \[tailwindcss\(\), react\(\)\]/);
+        assert.deepEqual(manifest(root).libraries, ['tailwind']);
+
+        const descriptor = qualifiedAdapterDescriptor(
+            root,
+            'react',
+            'tailwind'
+        );
+        assert.equal(descriptor.id, 'react/tailwind@1');
     });
-
-    const css = readFileSync(join(root, 'apps/demo/src/tailwind.css'), 'utf8');
-    const main = readFileSync(join(root, 'apps/demo/src/main.tsx'), 'utf8');
-    const vite = readFileSync(join(root, 'apps/demo/vite.config.mts'), 'utf8');
-    assert.ok(css.startsWith(signedComment('4.3.3')), css.split('\n')[0]);
-    assert.match(css, /@import 'tailwindcss' source\(none\)/);
-    assert.match(css, /@source '\.\/'/);
-    assert.match(main, /tailwind\.css';\nimport '\.\/styles\.scss'/);
-    assert.match(vite, /from '@tailwindcss\/vite'/);
-    assert.match(vite, /plugins: \[tailwindcss\(\), react\(\)\]/);
-    assert.deepEqual(manifest(root).libraries, ['tailwind']);
-
-    const descriptor = qualifiedAdapterDescriptor(root, 'react', 'tailwind');
-    assert.equal(descriptor.id, 'react/tailwind@1');
-});
 
 // La commande `scaffold-tailwind` (Angular) écrit à l'octet le CSS signé de
 // l'adaptateur qualifié : un seul commentaire, deux écrivains.
 test('scaffold-tailwind Angular écrit le CSS signé de l’adaptateur qualifié', (t) => {
     const scaffolded = fixture(t);
     scaffoldTailwind({
+        themeDir: REFERENCE_THEME_DIR,
         repository: scaffolded,
         app: 'demo',
         platform: 'angular',
@@ -275,6 +307,7 @@ test('scaffold-tailwind Angular écrit le CSS signé de l’adaptateur qualifié
     });
     const adapted = fixture(t);
     applyQualifiedAdapter({
+        themeDir: REFERENCE_THEME_DIR,
         workspace: adapted,
         app: 'demo',
         platform: 'angular',
@@ -315,6 +348,7 @@ for (const [label, plugins, expectedPlugins] of [
             `import react from '@vitejs/plugin-react';\n${readyImport}import { defineConfig } from 'vite';\n\nexport default defineConfig({\n    plugins: [${plugins}],\n});\n`
         );
         applyQualifiedAdapter({
+            themeDir: REFERENCE_THEME_DIR,
             workspace: root,
             app: 'demo',
             platform: 'react',
@@ -345,6 +379,7 @@ for (const [occurrences, declarations] of [
         assert.throws(
             () =>
                 applyQualifiedAdapter({
+                    themeDir: REFERENCE_THEME_DIR,
                     workspace: root,
                     app: 'demo',
                     platform: 'react',
@@ -373,6 +408,7 @@ test('les conflits et la dérive d’une entrée qualifiée échouent fermés', 
     assert.throws(
         () =>
             applyQualifiedAdapter({
+                themeDir: REFERENCE_THEME_DIR,
                 workspace: root,
                 app: 'demo',
                 platform: 'angular',
@@ -398,6 +434,7 @@ test('les conflits et la dérive d’une entrée qualifiée échouent fermés', 
 function generatedAngularTailwindCss(t, track) {
     const root = fixture(t);
     applyQualifiedAdapter({
+        themeDir: REFERENCE_THEME_DIR,
         workspace: root,
         app: 'demo',
         platform: 'angular',
@@ -456,4 +493,30 @@ test('le marquage généré suit la version de la piste (sinon la comparaison ne
     assert.ok(current.startsWith(signedComment(version)));
     assert.ok(previous.startsWith(signedComment(older)));
     assert.notEqual(current, previous);
+});
+
+test('themeDir est obligatoire et tous ses fichiers scellent le descripteur Material', (t) => {
+    const root = fixture(t);
+    assert.throws(
+        () =>
+            applyQualifiedAdapter({
+                workspace: root,
+                app: 'demo',
+                platform: 'angular',
+                library: 'angular-material',
+            }),
+        /themeDir/
+    );
+    const before = qualifiedAdapterDescriptor(
+        root,
+        'angular',
+        'angular-material'
+    );
+    const path = join(REFERENCE_THEME_DIR, 'theme.material.scss');
+    put(root, path, readFileSync(join(root, path), 'utf8') + '\n');
+    assert.notEqual(
+        qualifiedAdapterDescriptor(root, 'angular', 'angular-material')
+            .digest_sha256,
+        before.digest_sha256
+    );
 });

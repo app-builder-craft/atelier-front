@@ -102,6 +102,7 @@ const INTEGRATION_POLICY_INPUTS = [
     'tools/generator-platform/core/action-authorization.mjs',
 ];
 const INTEGRATION_PREFIXES = Object.freeze([
+    'conventions/presentation/',
     'conventions/libraries/',
     'designs/',
     'examples/application-conception-proof/',
