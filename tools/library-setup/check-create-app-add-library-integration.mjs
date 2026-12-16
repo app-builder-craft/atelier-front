@@ -6,8 +6,10 @@ import {
     existsSync,
     lstatSync,
     mkdtempSync,
+    mkdirSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +22,12 @@ import {
     signatureName,
     INTERNAL,
 } from '../generator-platform/core/atelier-signature.mjs';
+
+import { selectSandboxBackend, runConfined } from './sandbox.mjs';
+import { provisionBrowser } from './browser-provisioning.mjs';
+import { loadResolutionPolicy } from './resolution-policy.mjs';
+import { projectOutputPath } from './runtime-oracles/support.mjs';
+import { proveMaterialTailwindBrowser } from './runtime-oracles/material-tailwind-browser.mjs';
 
 const SOURCE = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
 const APP = 'library-composition-proof';
@@ -193,7 +201,7 @@ function assertFinalState(repository, baseCommit) {
     assertClean(repository, 'dépôt après la gate finale');
 }
 
-function main() {
+async function main() {
     assertClean(SOURCE, 'dépôt source');
     const temporaryRoot = mkdtempSync(
         join(realpathSync(tmpdir()), signatureName('create-app-library-'))
@@ -316,6 +324,45 @@ function main() {
         );
         assertLibraryResult(repository, tailwind, 'tailwind');
 
+        const { policy, errors } = loadResolutionPolicy(repository);
+        if (errors.length) fail(errors.join(' ; '));
+        const backend = selectSandboxBackend();
+        const browser = await provisionBrowser({
+            policy,
+            backend,
+            extractionRoot: join(temporaryRoot, 'browser'),
+        });
+        const cache = join(temporaryRoot, 'cache');
+        const home = join(temporaryRoot, 'home');
+        for (const directory of [cache, home])
+            mkdirSync(directory, { mode: 0o700 });
+        // create-app a déjà construit la coque dans ce clone jetable.
+        // La sonde doit construire à neuf, avec sa source Tailwind dédiée.
+        const output = projectOutputPath(repository, APP);
+        if (output !== join(repository, 'dist', 'apps', APP))
+            fail('chemin de sortie de la coque inattendu');
+        if (existsSync(output)) {
+            if (
+                realpathSync(output) !== output ||
+                !lstatSync(output).isDirectory()
+            )
+                fail('sortie de publication de la coque non régulière');
+            renameSync(output, join(temporaryRoot, 'publication-build'));
+        }
+        proveMaterialTailwindBrowser({
+            workspace: repository,
+            repository: SOURCE,
+            app: APP,
+            shellFocus: true,
+            policy,
+            backend,
+            cache,
+            home,
+            browserExecutable: browser.executable,
+            browserRoot: browser.root,
+            run: runConfined,
+        });
+
         console.error('[6/6] état publié, gate et historique');
         assertFinalState(repository, baseCommit);
         const gitDirectory = git(repository, [
@@ -346,7 +393,7 @@ function main() {
 }
 
 try {
-    main();
+    await main();
 } catch (error) {
     console.error(`❌ ${error.message}`);
     process.exitCode = 1;

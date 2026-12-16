@@ -48,6 +48,7 @@ const PAGES = Object.fromEntries(
 );
 
 test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
+    assert.ok(CHROMIUM_CASES.includes('RV4'));
     const named = [
         ...CHROMIUM_CASES,
         ...ALL_ENGINE_CASES,
@@ -59,7 +60,7 @@ test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa ra
         assert.ok(ALL_ENGINE_CASES.includes(name), `${name} hors des moteurs`);
     assert.equal(
         expectedResults(STACKS, ['chromium', 'firefox', 'webkit']),
-        2 * (CHROMIUM_CASES.length + 3 * ALL_ENGINE_CASES.length),
+        2 * (CHROMIUM_CASES.length + 3 + 3 * ALL_ENGINE_CASES.length),
         'compte des résultats'
     );
     assert.equal(
@@ -349,4 +350,57 @@ test('câblage : script exact, gate obligatoire hors check:all, étape de CI apr
     );
     assert.equal(steps[proof].if, undefined, 'jouée à chaque exécution');
     assert.equal(steps[proof]['continue-on-error'], undefined);
+});
+
+test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de révocation', async (t) => {
+    const domain = 'observatory';
+    const data = await createApplicationSessionFixture({ domain });
+    t.after(() => rm(data.root, { recursive: true, force: true }));
+    const config = sessionRenderConfiguration(
+        data.design,
+        data.design.experiences[0]
+    );
+    const operation_id = domain + '-revoke';
+    config.logout_operation_ref = {
+        operation_id,
+        contract_id: data.contract.contract.id,
+    };
+    data.contract.operations.push({
+        id: operation_id,
+        method: 'POST',
+        path: '/revoke',
+    });
+    const backend = await startBackend({
+        domain,
+        contract: data.contract,
+        config,
+        fixture: data,
+        host: '127.0.0.1',
+    });
+    t.after(() => backend.close());
+    const revoke = () =>
+        call(backend.port, 'POST', '/revoke', {
+            authorization: 'Bearer jeton-un',
+        });
+    assert.equal((await revoke()).status, 401);
+    const enter = data.contract.operations.find(
+        (entry) => entry.id === domain + '-enter'
+    );
+    assert.equal(
+        (
+            await call(backend.port, 'POST', enter.path, {
+                body: userInputs(data.enterInput).un,
+            })
+        ).status,
+        200
+    );
+    for (const [mode, status] of [
+        ['normal', 200],
+        ['unavailable', 503],
+        ['expire', 401],
+    ]) {
+        backend.setMode(mode);
+        assert.equal((await revoke()).status, status);
+        assert.equal(backend.requests.at(-1).role, 'revoke');
+    }
 });

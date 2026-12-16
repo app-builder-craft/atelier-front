@@ -63,6 +63,11 @@ import {
     workspaceOptions,
 } from './test-support/external-application-fixture.mjs';
 
+const withExternalPrefix = (design, prefix) => ({
+    ...design,
+    design: { ...design.design, identity: { prefix } },
+});
+
 const INVALID = ['q', 'abcdefg', 'Qz', 'q-z', '1q', '', undefined, 7];
 
 test('formes du préfixe : une seule source, motif fermé', () => {
@@ -339,7 +344,7 @@ test('produit extérieur : le préfixe n’a qu’une source, l’espace ; une c
         const designPath = `descriptions/${name}.application-design.json`;
         await writeFile(
             join(fixture.root, designPath),
-            `${JSON.stringify(withProductPrefix(fixture.input.design, prefix), null, 2)}\n`,
+            `${JSON.stringify(withExternalPrefix(fixture.input.design, prefix), null, 2)}\n`,
             { flag: 'wx' }
         );
         return { ...fixture.shell, designPath };
@@ -359,11 +364,11 @@ test('produit extérieur : le préfixe n’a qu’une source, l’espace ; une c
 test('produit extérieur : la compilation d’une conception qui déclare identity.prefix est refusée, même refus nommé', async (t) => {
     const fixture = await documentFixture(t, 'A');
     await compileDocumentFixture(fixture);
-    // Conception 1.2.0 qui porte le préfixe scellé, compilée dans le produit.
+    // Conception extérieure courante qui porte à tort le préfixe scellé.
     const sourcePath = `${fixture.prefix}/design-source-declaring.json`;
     await writeFile(
         join(fixture.root, sourcePath),
-        `${JSON.stringify(withProductPrefix(fixture.design, FIXTURE_PREFIX), null, 2)}\n`,
+        `${JSON.stringify(withExternalPrefix(fixture.design, FIXTURE_PREFIX), null, 2)}\n`,
         { flag: 'wx' }
     );
     const before = await snapshotTree(fixture.root);

@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { rm } from 'node:fs/promises';
+import test from 'node:test';
+
+import {
+    sessionStoreConfiguration,
+    wireAngularRevocation,
+    wireReactRevocation,
+} from './renderers/session-revocation-renderer.mjs';
+import { sessionRenderConfiguration } from './core/application-design-session.mjs';
+import {
+    bindSessionProtocols,
+    composeSession,
+    composedSession,
+    protocolPaths,
+} from './core/session-protocol.mjs';
+import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import { externalizeSession } from './test-support/session-protocol-fixture.mjs';
+
+for (const domain of ['observatory', 'equipment-hire']) {
+    test(`composition de session identique à l’octet pour ${domain}`, async (t) => {
+        const fixture = await createApplicationSessionFixture({ domain });
+        t.after(() => rm(fixture.root, { recursive: true, force: true }));
+        const { design } = fixture;
+        const [experience] = design.experiences;
+        const before = JSON.stringify(
+            sessionRenderConfiguration(design, experience)
+        );
+        const { document, path } = externalizeSession(
+            design,
+            'descriptions/session/session.protocol.json'
+        );
+        assert.throws(() => protocolPaths(design), /SESSION_PROTOCOL_VERSION/);
+        design.schema_version = '1.4.0';
+        assert.deepEqual(protocolPaths(design), [path]);
+        assert.throws(
+            () => composedSession(experience.session),
+            /SESSION_PROTOCOL_UNCOMPOSED/
+        );
+        const protocol = structuredClone(document);
+        protocol.producer.operation_ref.operation_id = 'wrong-operation';
+        assert.throws(
+            () => composeSession(design, experience.session, protocol),
+            /SESSION_PROTOCOL_OPERATION/
+        );
+        const missing = {
+            ...experience.session,
+            stages: experience.session.stages.slice(1),
+        };
+        assert.throws(
+            () => composeSession(design, missing, document),
+            /SESSION_PROTOCOL_STAGES/
+        );
+        experience.session.protocol_ref.sha256 = '0'.repeat(64);
+        assert.throws(
+            () => protocolPaths(design),
+            /SESSION_PROTOCOL_REFERENCE/
+        );
+        delete experience.session.protocol_ref.sha256;
+        await bindSessionProtocols(design, async (uri) => {
+            assert.equal(uri, path);
+            return Buffer.from(JSON.stringify(document));
+        });
+        assert.equal(
+            JSON.stringify(sessionRenderConfiguration(design, experience)),
+            before
+        );
+    });
+}
+
+test('la révocation est absente sans déclaration et appelle une seule source sous finally dans chaque pile', () => {
+    const layout = { socle: '@socle/app', coque: '@socle-coque/app' };
+    const operation = { contract_id: 'example', operation_id: 'close-session' };
+    const angular = `import { filter } from 'rxjs';
+    imports: [RouterOutlet]
+    logout(): void { this.session.clear(); void this.router.navigateByUrl(this.session.nextPath(), { replaceUrl: true }); }`;
+    const react = `    const session = useApplicationSession();
+    onClick={() => session.clear()}`;
+    assert.equal(wireAngularRevocation(angular, undefined, layout), angular);
+    assert.equal(wireReactRevocation(react, undefined, layout), react);
+    const ng = wireAngularRevocation(angular, operation, layout);
+    const rx = wireReactRevocation(react, operation, layout);
+    assert.match(ng, /client\.closeSession\.CloseSessionSource/);
+    assert.equal([...ng.matchAll(/revocation\.execute\(\)/g)].length, 1);
+    assert.equal(
+        [...rx.matchAll(/CloseSessionSource\(socle\)\.submit\(\)/g)].length,
+        1
+    );
+    for (const text of [ng, rx])
+        assert.match(
+            text,
+            /finally \{\s+if \(.*identity\(\) === identity[^\n]*clear\(\)/
+        );
+});
+
+test('RV4 : configuration du magasin inchangée, référence conservée pour l’empreinte', () => {
+    const plain = { storage: 'tab', logout_label: 'Fin' };
+    const declared = {
+        ...plain,
+        logout_operation_ref: {
+            contract_id: 'example',
+            operation_id: 'revoke',
+        },
+    };
+    for (const config of [plain, declared])
+        assert.equal(
+            JSON.stringify(sessionStoreConfiguration(config)),
+            JSON.stringify(plain)
+        );
+    assert.equal(declared.logout_operation_ref.operation_id, 'revoke');
+});

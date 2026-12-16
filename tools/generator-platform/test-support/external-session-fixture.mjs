@@ -1,3 +1,4 @@
+import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
@@ -8,6 +9,7 @@ import {
 } from './application-session-fixture.mjs';
 import {
     externalDesign,
+    writeExternalTheme,
     hash,
     TOOLS_ROOT,
 } from './external-application-fixture.mjs';
@@ -30,7 +32,12 @@ export const INTERNAL_MODULE_SPECIFIER = new RegExp(
 // must produce its own outputs from the product inputs alone.
 // `edit` (facultatif) modifie le contrat et la conception AVANT leur empreinte ;
 // absent, les octets sont ceux d'avant (X5 C5).
-export async function writeExternalSessionDesign(root, domain, edit) {
+export async function writeExternalSessionDesign(
+    root,
+    domain,
+    edit,
+    { logos = false } = {}
+) {
     const data = await createApplicationSessionFixture({ domain });
     try {
         const base = `descriptions/session-${domain}`;
@@ -56,8 +63,34 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             ...design.backend_contracts[0],
             snapshot_uri: paths.contract,
         };
-        externalDesign(design);
+        externalDesign(design, domain);
+        const themePaths = await writeExternalTheme(root, design, domain);
+        if (logos) {
+            design.theme.logo = {};
+            for (const mode of ['light', 'dark']) {
+                const path = join(
+                    dirname(design.theme.resolver_uri),
+                    mode + '.svg'
+                );
+                design.theme.logo[mode + '_uri'] = path;
+                const svg = await readFile(
+                    new URL('./themes/logo/logo.svg', import.meta.url),
+                    'utf8'
+                );
+                await writeFile(
+                    join(root, path),
+                    svg.replace('<circle', '<circle id="' + mode + '"'),
+                    { flag: 'wx' }
+                );
+                themePaths.push(path);
+            }
+        }
+        const protocol = externalizeSession(
+            design,
+            `${base}/session.protocol.json`
+        );
         const files = [
+            [protocol.path, json(protocol.document)],
             [paths.source, sourceBytes],
             [paths.brief, briefBytes],
             [paths.contract, contractBytes],
@@ -74,7 +107,7 @@ export async function writeExternalSessionDesign(root, domain, edit) {
             root,
             design,
             designPath: paths.design,
-            inputPaths: files.map(([path]) => path).sort(),
+            inputPaths: [...files.map(([path]) => path), ...themePaths].sort(),
             experienceId: experience.id,
             entryPage: page(experience.entry_page_id),
             landingPage: page(experience.session.landing_page_id),

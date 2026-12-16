@@ -202,12 +202,36 @@ export async function prepareFixture(t, profiles) {
 }
 
 // Lot 2, commit 3 (V3.3) : forme EXTÉRIEURE d'une conception : version
-// 1.3.0, aucune empreinte de contrat (elle vit dans la liaison de l'appli).
-export function externalDesign(design) {
-    design.schema_version = '1.3.0';
+// 1.4.0, aucune empreinte de contrat (elle vit dans la liaison de l'appli).
+export function externalDesign(design, domain = 'observatory') {
+    design.schema_version = '1.4.0';
+    design.theme = {
+        resolver_uri: `descriptions/theme/${domain}/theme.resolver.json`,
+    };
     for (const reference of design.backend_contracts ?? [])
         delete reference.sha256;
     return design;
+}
+
+export async function writeExternalTheme(root, design, domain = 'observatory') {
+    const directory = resolve(root, design.theme.resolver_uri, '..');
+    await mkdir(directory, { recursive: true });
+    const names = [
+        'theme.resolver.json',
+        'base.tokens.json',
+        'light.tokens.json',
+        'dark.tokens.json',
+    ];
+    return Promise.all(
+        names.map(async (name) => {
+            const bytes = await readFile(
+                new URL(`./themes/${domain}/${name}`, import.meta.url)
+            );
+            const path = join(directory, name);
+            await writeFile(path, bytes);
+            return relative(root, path);
+        })
+    );
 }
 
 export async function writeExternalDesign(root, sharedSource) {
@@ -218,6 +242,7 @@ export async function writeExternalDesign(root, sharedSource) {
         'descriptions'
     );
     const design = externalDesign(fixture.design);
+    await writeExternalTheme(root, design);
     design.design.title = 'Laboratoire des shells natifs';
     design.experiences[0].offline_policy = 'none';
     design.pages[0].title = 'Accueil fictif';

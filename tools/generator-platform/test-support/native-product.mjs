@@ -1,3 +1,4 @@
+import { bindApplicationTheme } from '../core/application-theme.mjs';
 // Produits fictifs écrits sur disque pour les preuves natives LÉGÈRES des
 // frontières (lot 2) : l'espace rendu, deux applis d'un profil, leurs
 // amorces, le verrou de l'atelier (Nx y lit les dépendances externes) et les
@@ -12,7 +13,7 @@ import {
     symlink,
     writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { renderAngularPwaShell } from '../renderers/angular-pwa-shell-renderer.mjs';
@@ -23,7 +24,11 @@ import {
     FIXTURE_PREFIX,
 } from './application-design-fixture.mjs';
 import { createApplicationSessionFixture } from './application-session-fixture.mjs';
-import { fixtureParent, TOOLS_ROOT } from './external-application-fixture.mjs';
+import {
+    externalDesign,
+    fixtureParent,
+    TOOLS_ROOT,
+} from './external-application-fixture.mjs';
 
 export const run = promisify(execFile);
 
@@ -81,10 +86,16 @@ export async function nativeProduct(
     if (session)
         t.after(() => rm(session.root, { recursive: true, force: true }));
     const render = angular ? renderAngularPwaShell : renderReactSpaShell;
-    for (const [appName, design] of [
+    for (const [appName, unbound] of [
         ['app', session?.design ?? plain],
         ['other', plain],
     ]) {
+        const design = externalDesign(structuredClone(unbound), domain);
+        await bindApplicationTheme(design, (path) =>
+            readFile(
+                new URL(`./themes/${domain}/${basename(path)}`, import.meta.url)
+            )
+        );
         const output = await render({
             design,
             experienceId: design.experiences[0].id,

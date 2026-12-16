@@ -1,4 +1,8 @@
 import {
+    assertShellThemeColors,
+    wireShellTheme,
+} from './shell-theme-wiring.mjs';
+import {
     canonicalPagePath,
     rankedPages,
     routeParameters,
@@ -462,6 +466,8 @@ export default defineConfig(() => ({
         outDir: '../../dist/${root}',
         emptyOutDir: true,
         reportCompressedSize: true,
+        // Le navigateur doit résoudre light-dark() selon le schéma du socle.
+        cssTarget: false,
         commonjsOptions: { transformMixedEsModules: true },
     },
 ${viteTestSection(root, appName)}}));
@@ -585,20 +591,7 @@ export function App() {
         'src/app/app.routes.tsx': renderRoutes(pages, entryPage, layout),
         'src/app/access-policy.tsx': accessPolicy(forms),
         'src/app/access-policy.spec.ts': accessPolicySpec(),
-        'src/styles.scss': `:root {
-    color-scheme: light;
-    font-family: system-ui, sans-serif;
-}
-
-body {
-    margin: 0;
-}
-
-:focus-visible {
-    outline: 3px solid #005fcc;
-    outline-offset: 3px;
-}
-`,
+        'src/styles.scss': 'body { margin: 0; }\n',
     };
     if (experience.session) {
         // Session gardée dans l'onglet dès la naissance du socle React
@@ -637,6 +630,13 @@ body {
             pageContract(design, experience, page, designPath, designSha256)
         );
     }
+    const theme = wireShellTheme(files, {
+        profile: 'react-spa',
+        appName,
+        design,
+        externalWorkspace,
+        alias: layout?.coque,
+    });
     if (externalWorkspace) {
         // V3.4 point 7 : la coque résout les deux alias par l'option native de
         // Vite (le greffon `nxViteTsPaths()` est inerte à la version installée).
@@ -678,8 +678,10 @@ body {
             designSha256,
             sources,
             client: client?.files,
+            theme,
         });
     }
+    if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(
         Object.fromEntries(
             Object.entries(files).map(([path, content]) => [

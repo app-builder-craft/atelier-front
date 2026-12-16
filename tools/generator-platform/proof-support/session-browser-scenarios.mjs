@@ -8,6 +8,8 @@
 // test.mjs`), tous deux nommés ici sans être joués.
 import assert from 'node:assert/strict';
 
+import { proveBrowserTheme } from './session-browser-theme.mjs';
+import { revocationCases } from './session-browser-revocation.mjs';
 import { PAGE_TITLES } from './session-browser-pages.mjs';
 
 const READY_MS = 15_000;
@@ -26,6 +28,8 @@ export const CHROMIUM_CASES = Object.freeze([
     'S9',
     'S10',
     'S13',
+    'THÈME',
+    'RV4',
 ]);
 export const MEASURES = Object.freeze(['S5-b', 'S5 bis']);
 export const NOT_PLAYED = Object.freeze({
@@ -86,6 +90,8 @@ export function sessionCases({
     key,
     backend,
     logoutLabel,
+    profile,
+    logos,
     other,
     menu,
     // Borne de l'enregistrement de l'onglet (décision T-B1 de l'étape B),
@@ -99,6 +105,14 @@ export function sessionCases({
     const enterCalls = () =>
         backend.requests.filter((entry) => entry.role === 'enter').length;
     return {
+        ...revocationCases({
+            origin,
+            key,
+            backend,
+            logoutLabel,
+            login,
+            expectPage,
+        }),
         async S1(browser) {
             const context = await browser.newContext();
             try {
@@ -591,6 +605,7 @@ export function sessionCases({
             }
         },
         // Aucun autre stockage (V3.7.10 point 2, V4.7 point 9).
+        THÈME: (browser) => proveBrowserTheme(browser, origin, profile, logos),
         async S10(browser) {
             const context = await browser.newContext();
             try {
@@ -614,7 +629,14 @@ export function sessionCases({
                         !all.includes('jeton-un'),
                         `${when} : jeton hors du stockage de session`
                     );
-                    assert.deepEqual(seen.local, [], `${when} : localStorage`);
+                    assert.ok(
+                        seen.local.every(
+                            ([name, value]) =>
+                                name === 'socle-color-scheme-v1' &&
+                                ['system', 'light', 'dark'].includes(value)
+                        ),
+                        `${when} : localStorage`
+                    );
                     assert.equal(seen.cookie, '', `${when} : cookie`);
                     assert.deepEqual(seen.databases, [], `${when} : IndexedDB`);
                     assert.ok(
