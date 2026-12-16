@@ -669,7 +669,12 @@ export async function publishExternalApplicationShell(
         externalFailure('external creation requires a reviewed plan');
     if (!/^[a-z][a-z0-9-]*$/.test(options.appName ?? ''))
         externalFailure('invalid app name');
-    const run = dependencies.run ?? runExternalApplicationCommand;
+    const run =
+        dependencies.run ??
+        ((command, args, root) =>
+            runExternalApplicationCommand(command, args, root, {
+                appName: options.appName,
+            }));
     const phase = dependencies.phase ?? (() => undefined);
     // Injectable pour éprouver un arrêt à chaque échange de racine.
     const swap = dependencies.rename ?? renameAndSync;

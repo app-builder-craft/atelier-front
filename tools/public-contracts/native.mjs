@@ -12,7 +12,7 @@ import { projectVariant } from './project-variants.mjs';
 import { measureProduct, measurePlan } from './product.mjs';
 import { explainRefusal, allowedCauses } from './causes.mjs';
 import { checkCell, validateMatrix } from './plan.mjs';
-import { failureCode } from './native-diagnostic.mjs';
+import { failureDetails } from './native-diagnostic.mjs';
 import assert from 'node:assert/strict';
 
 const options = measurementOptions(process.argv.slice(2));
@@ -118,7 +118,7 @@ for (const [contract, raw] of documents) {
         } catch (error) {
             errors.push(variant);
             entry.stage = stage;
-            entry.error = failureCode(error);
+            Object.assign(entry, failureDetails(stage, error));
         } finally {
             entry.duration_ms = Math.round(performance.now() - started);
             entry.peak_rss_kib = process.resourceUsage().maxRSS;

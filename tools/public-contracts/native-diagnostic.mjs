@@ -1,3 +1,18 @@
+import { readCommandDiagnostic } from '../generator-platform/core/product-command-error.mjs';
+
+export function failureDetails(stage, error) {
+    if (stage === 'SHELL_APPLY' && error?.code === 1 && !error.signal) {
+        const details = readCommandDiagnostic(error.stderr);
+        if (details) {
+            const code = ['TYPESCRIPT', 'ESLINT'].includes(details.hint)
+                ? 'PUBLIC_COMMAND_' + details.hint
+                : 'PUBLIC_COMMAND_FAILED';
+            return { error: code, ...details };
+        }
+    }
+    return { error: failureCode(error) };
+}
+
 // Ne jamais recopier une exception, même préfixée PUBLIC_, ni la sortie
 // d'un outil du produit. Seuls les codes connus quittent la mesure.
 const codes = new Set([

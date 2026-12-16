@@ -11,6 +11,7 @@ import {
     publicApplicationShellResult,
     publishApplicationShell,
 } from './generator-platform/core/application-shell-publication.mjs';
+import { commandSuffix } from './generator-platform/core/product-command-error.mjs';
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 import { loadJson, repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -168,7 +169,7 @@ if (
             external && !known
                 ? 'Création extérieure refusée ; inspecter les entrées localement.'
                 : error.message;
-        console.error(`❌ ${message}`);
+        console.error(`❌ ${message}${commandSuffix(error)}`);
         process.exitCode = 1;
     });
 }
