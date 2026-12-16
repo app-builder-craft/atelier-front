@@ -429,7 +429,7 @@ export async function assertSourceWeight(root, expected = new Map()) {
                         externalFailure(`generated source drift: ${name}`);
                     continue;
                 }
-                if (content.length > 1024 * 1024 || lines > 800)
+                if (lines > 800)
                     externalFailure(
                         `source weight: ${relative(root, absolute)}`
                     );

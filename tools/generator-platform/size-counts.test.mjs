@@ -193,3 +193,36 @@ test('un motif long valide demeure une contrainte, les bornes de domaine restent
         }).length
     );
 });
+
+import { productSourceWeight } from './renderers/product-source-weight.mjs';
+import { resolve } from 'node:path';
+test('T16 : la zone libre est bornée en lignes dans les deux contrôles', async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'source-lines-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const { sources } = await import(
+        'data:text/javascript;base64,' +
+            Buffer.from(
+                `
+ import {readFile,readdir} from 'node:fs/promises';
+ import {resolve} from 'node:path';
+ import assert from 'node:assert/strict';
+ const root=${JSON.stringify(root)}, ignored=new Set();
+ export ${productSourceWeight()}
+ `
+            ).toString('base64')
+    );
+    const path = resolve(root, 'free.ts');
+    for (const check of [
+        () => assertSourceWeight(root, new Map()),
+        () => sources(root, [], new Map()),
+    ]) {
+        for (const lines of [1, 800, 801]) {
+            const content =
+                '//' + 'é'.repeat(524288) + '\n' + '//\n'.repeat(lines - 1);
+            await writeFile(path, content);
+            if (lines === 801)
+                await assert.rejects(check, /source weight|Poids source/);
+            else await check();
+        }
+    }
+});

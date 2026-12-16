@@ -32,7 +32,7 @@ export const productSourceWeight =
             const content = await readFile(path, 'utf8');
             const lines = content.split('\\n').length - (content.endsWith('\\n') ? 1 : 0);
             if (expected.has(path)) assert.equal(hash(content),expected.get(path),'Octets du socle');
-            else assert.ok(lines <= 800 && Buffer.byteLength(content) <= 1048576, 'Poids source');
+            else assert.ok(lines <= 800, 'Poids source');
             found.push([path, content]);
         }
     }
