@@ -14,7 +14,15 @@ const ignoredAttributes = [
     ]),
 ].sort();
 
-const letters = '[A-Za-zÀ-ÖØ-öø-ÿŒœŸ]';
+export const LETTER_PATTERN = '/\\p{L}/u';
+
+// Seuls les opérandes directs d'une comparaison sont techniques.
+// Une concaténation ou une branche de ternaire peut fournir le libellé.
+const comparison = 'Binary[operation=/^(?:===|!==|==|!=|<|<=|>|>=)$/]';
+const literal = `LiteralPrimitive[value=${LETTER_PATTERN}]:not(${comparison} > LiteralPrimitive)`;
+const template = `TemplateLiteralElement[text=${LETTER_PATTERN}]:not(${comparison} > TemplateLiteral > TemplateLiteralElement)`;
+const block =
+    ':matches(IfBlockBranch[expressionAlias], ForLoopBlock) > *.expression';
 
 const restriction = (selector, message) => ({ selector, message });
 
@@ -37,19 +45,23 @@ export const TEXT_RULES = Object.freeze({
     },
     angularHtml: [
         restriction(
-            `LetDeclaration LiteralPrimitive[value=/${letters}/]`,
+            `${block} :matches(${literal}, ${template})`,
+            'Traduire le texte littéral du bloc.'
+        ),
+        restriction(
+            `LetDeclaration ${literal}`,
             'Traduire le texte littéral déclaré.'
         ),
         restriction(
-            `:matches(BoundText, LetDeclaration, BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/]) TemplateLiteralElement[text=/${letters}/]`,
+            `:matches(BoundText, LetDeclaration, BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/]) ${template}`,
             'Traduire le texte du littéral de gabarit.'
         ),
         restriction(
-            `BoundText LiteralPrimitive[value=/${letters}/]`,
+            `BoundText ${literal}`,
             'Traduire le texte littéral interpolé.'
         ),
         restriction(
-            `BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/] LiteralPrimitive[value=/${letters}/]`,
+            `BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/] ${literal}`,
             'Traduire le libellé littéral lié.'
         ),
     ],

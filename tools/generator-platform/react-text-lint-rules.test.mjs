@@ -1,3 +1,4 @@
+import { checkInterfaceTexts } from './test-support/text-lint-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Linter } from 'eslint';
@@ -63,4 +64,44 @@ test('le catalogue est exigé pour le texte JSX, les libellés et les emplacemen
             ),
             invalid
         );
+});
+
+test('K1 React : appels de route, attributs étalés et lettres Unicode sur une interface rendue', async (t) => {
+    const message = 'Utiliser un message du catalogue pour le texte visible.';
+    await checkInterfaceTexts(
+        t,
+        'react-spa',
+        [
+            '<div {...{className:"panel"}}/>',
+            '<div {...{className:`panel`}}/>',
+            '<div {...{"className": "panel"}}/>',
+            '<p>{caption}</p>',
+            '<p>{m["app.title"]()}</p>',
+            '<Route element={ok ? <Navigate to="/a" /> : null} />',
+            '<Route element={state === "ready" ? m.hello() : null} />',
+            '<Link to="/a" prefetch="intent">{m.hello()}</Link>',
+        ],
+        [
+            ['<Route element={String("Bonjour")} />', '"Bonjour"', message],
+            [
+                '<Route element={ok ? String("Bonjour") : null} />',
+                '"Bonjour"',
+                message,
+            ],
+            [
+                '<Route element={ok ? null : String(`保存`)} />',
+                '`保存`',
+                message,
+            ],
+            ['<p>مرحبا</p>', 'مرحبا', message],
+            ['<button aria-label="保存"/>', '"保存"', message],
+            ['<p>{String("Привет")}</p>', '"Привет"', message],
+            [
+                '<button {...{className:"panel","aria-label":"Fermer"}}/>',
+                '"Fermer"',
+                message,
+            ],
+            ['<p>{name + "保存"}</p>', '"保存"', message],
+        ]
+    );
 });
