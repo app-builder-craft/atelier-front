@@ -3,6 +3,11 @@
 const patterns = [
     [
         'query',
+        'LIST_QUERY_GET_BODY',
+        /^\$\.operations\[0\]\.operation_ref: GET\/HEAD query cannot use a body$/,
+    ],
+    [
+        'query',
         'LIST_QUERY_MODEL_CYCLE',
         /^LIST_QUERY_CONFORMANCE_UNSYNTHESIZABLE: field \S+ forms a model cycle [a-z0-9._-]+$/,
     ],

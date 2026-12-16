@@ -17,11 +17,26 @@ import {
     record,
 } from '../generator-platform/proof-support/external-application-runtime.mjs';
 
-export async function qualifyBundles(session, plan, profile, report, id) {
+export async function qualifyBundles(
+    session,
+    plan,
+    profile,
+    report,
+    id,
+    mark = () => undefined
+) {
     const app = plan.app_name;
     const root = plan.root;
     const read = (path) => readFile(join(root, path), 'utf8');
     const native = (target, project = app, flags = []) => {
+        mark(
+            {
+                lint: 'BUNDLE_LINT',
+                typecheck: 'BUNDLE_TYPECHECK',
+                test: 'BUNDLE_TEST',
+                'build:production': 'BUNDLE_BUILD',
+            }[target] ?? 'BUNDLE_COMPILE'
+        );
         const start = performance.now();
         const args = [...targetArguments(plan, target, project), ...flags];
         record(
@@ -58,6 +73,7 @@ export async function qualifyBundles(session, plan, profile, report, id) {
     const socle = JSON.parse(await read(socleRoot(app) + '/project.json'));
     // Pour React, typecheck et test sont inférés. Contrôler le graphe
     // effectif en plus des déclarations de chaque project.json.
+    mark('BUNDLE_GRAPH');
     const [nx] = targetArguments(plan, 'lint');
     for (const project of [ui, socle]) {
         const result = record(
@@ -121,6 +137,7 @@ export async function qualifyBundles(session, plan, profile, report, id) {
                 app,
                 angular ? ['--stats-json'] : []
             );
+            mark('BUNDLE_INSPECT');
             const dist = join(root, 'dist/apps', app);
             const names = await readdir(dist, { recursive: true });
             let result;
@@ -153,6 +170,7 @@ export async function qualifyBundles(session, plan, profile, report, id) {
                 ([, chunk]) => chunk.modules.length
             );
             assert.equal(pages.length, 1);
+            mark('BUNDLE_PAGE');
             checkPage(result, pages[0][0], op.module.split('/')[0]);
             sizes.push({
                 target: name,

@@ -428,3 +428,167 @@ test('C9 conserve les usages de lecture et de commande du même modèle', () => 
     assert.equal(sample.get('op-1'), 'op-1');
     assert.ok(!sample.has('op-23'));
 });
+
+import { validateListQueryV2Definition } from './core/list-query-v2.mjs';
+import { pipelineRefusal } from './core/application-client.mjs';
+import { projectVariant } from '../public-contracts/project-variants.mjs';
+import { SIGNATURE } from './core/atelier-signature.mjs';
+import { failureCode } from '../public-contracts/native-diagnostic.mjs';
+import { reviewedCli } from '../public-contracts/native-product.mjs';
+
+test('Stripe C conserve le refus du corps GET et G retire uniquement le corps vide', () => {
+    const doc = {
+        [SIGNATURE.openapiExtension + 'contract']: {
+            lifecycle: 'reference',
+            authority: 'observational',
+        },
+        paths: {
+            '/things': {
+                get: {
+                    requestBody: {
+                        content: {
+                            'application/json': {
+                                schema: { type: 'object', properties: {} },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    };
+    const operation = {
+        id: 'read',
+        method: 'GET',
+        responses: [
+            {
+                status: 200,
+                outcome: 'success',
+                body: { media_type: 'application/json', model_id: 'item' },
+            },
+        ],
+    };
+    const validate = (variant) => {
+        const { document } = projectVariant(doc, variant);
+        const body = document.paths['/things'].get.requestBody;
+        return validateListQueryV2Definition(
+            {
+                backend_contract: {
+                    uri: 'data.json',
+                    id: 'demo',
+                    version: '1',
+                    sha256: 'digest',
+                },
+                operations: [
+                    {
+                        id: 'read',
+                        operation_ref: { operation_id: 'read' },
+                        success_response_status: 200,
+                        result: { kind: 'object' },
+                        read_model: { fields: [] },
+                    },
+                ],
+            },
+            {
+                contract: { id: 'demo', version: '1' },
+                operations: [{ ...operation, request: { body } }],
+                models: [{ id: 'item', kind: 'object', fields: [] }],
+            },
+            { backendContractSha256: 'digest' }
+        );
+    };
+    const errors = validate('stripe-c');
+    assert.equal(errors.length, 1);
+    const refusal = pipelineRefusal(
+        new Error('invalid definition\n' + errors[0]),
+        operation,
+        '/product'
+    ).message;
+    assert.deepEqual(explainRefusal(refusal), {
+        stage: 'query',
+        cause: 'LIST_QUERY_GET_BODY',
+    });
+    assert.deepEqual(validate('stripe-g'), []);
+    for (const changed of [
+        refusal.replace('[0]', '[1]'),
+        refusal.replace('GET/HEAD', 'POST'),
+        refusal + ' INPUT_TOO_LARGE',
+    ])
+        assert.throws(() => explainRefusal(changed), /PUBLIC_UNKNOWN_CAUSE/);
+    doc.paths['/things'].get.requestBody.content[
+        'application/json'
+    ].schema.properties.id = { type: 'string' };
+    assert.throws(() => validate('stripe-g'), /PUBLIC_PROJECTION_NONEMPTY_GET/);
+});
+
+test('les diagnostics natifs ne recopient ni valeurs, ni codes fournis par une erreur', () => {
+    const err = (message, props = {}) =>
+        Object.assign(new Error(message), props);
+    for (const [error, code] of [
+        [null, 'PUBLIC_UNEXPECTED_FAILURE'],
+        [err('PUBLIC_PRIVATE_TOKEN'), 'PUBLIC_UNEXPECTED_FAILURE'],
+        [err('PUBLIC_ENTITY_CHANGED /private/value'), 'PUBLIC_ENTITY_CHANGED'],
+        [err('PUBLIC_UNKNOWN_CAUSE secret'), 'PUBLIC_UNKNOWN_CAUSE'],
+        [err('PUBLIC_METRICS'), 'PUBLIC_METRICS'],
+        [err('PUBLIC_METRICS secret'), 'PUBLIC_UNEXPECTED_FAILURE'],
+        [err('secret', { stderr: 'secret' }), 'PUBLIC_CLI_FAILED'],
+        [
+            err('secret', {
+                stderr: 'error TS2322: secret\nexternal application: product command failed under confinement',
+            }),
+            'PUBLIC_COMMAND_TYPESCRIPT',
+        ],
+        [
+            err('secret', { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }),
+            'PUBLIC_CLI_BUFFER',
+        ],
+        [err('secret', { signal: 'SIGKILL' }), 'PUBLIC_PROCESS_KILLED'],
+    ])
+        assert.equal(failureCode(error), code);
+});
+
+test('les deux CLI distinguent revue, comparaison, application et résultat sans exécuter le produit', async () => {
+    const id = 'a'.repeat(64);
+    for (const [name, apply, kind] of [
+        ['prepare-application-workspace', '--apply', 'WORKSPACE'],
+        ['create-app', '--expect-plan', 'SHELL'],
+    ]) {
+        for (const fault of ['REVIEW', 'COMPARE', 'APPLY', 'RESULT', null]) {
+            const stages = [];
+            const calls = [];
+            const run = () =>
+                reviewedCli(
+                    name,
+                    [],
+                    apply,
+                    id,
+                    (s) => stages.push(s),
+                    async (_node, [, flag, plan]) => {
+                        calls.push([flag, plan]);
+                        if (stages.at(-1) === kind + '_' + fault)
+                            throw new Error('private');
+                        const bad =
+                            fault ===
+                            (flag === '--dry-run' ? 'COMPARE' : 'RESULT');
+                        return {
+                            stdout: JSON.stringify({
+                                plan_id: bad ? 'b'.repeat(64) : id,
+                            }),
+                        };
+                    }
+                );
+            if (fault) await assert.rejects(run);
+            else await run();
+            const sequence = ['REVIEW', 'COMPARE', 'APPLY', 'RESULT'];
+            assert.deepEqual(
+                stages,
+                sequence
+                    .slice(0, sequence.indexOf(fault ?? 'RESULT') + 1)
+                    .map((s) => kind + '_' + s)
+            );
+            assert.deepEqual(calls, [
+                ['--dry-run', undefined],
+                ...(['COMPARE', 'REVIEW'].includes(fault) ? [] : [[apply, id]]),
+            ]);
+        }
+    }
+});

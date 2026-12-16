@@ -12,6 +12,7 @@ import { projectVariant } from './project-variants.mjs';
 import { measureProduct, measurePlan } from './product.mjs';
 import { explainRefusal, allowedCauses } from './causes.mjs';
 import { checkCell, validateMatrix } from './plan.mjs';
+import { failureCode } from './native-diagnostic.mjs';
 import assert from 'node:assert/strict';
 
 const options = measurementOptions(process.argv.slice(2));
@@ -37,6 +38,10 @@ for (const [contract, raw] of documents) {
         const native = variant === 'github-q' || variant === 'stripe-j';
         const entry = { contract, variant, native, status: 'failed' };
         cells.push(entry);
+        let stage = 'PROJECTION';
+        const mark = (name) => {
+            stage = name;
+        };
         try {
             const transformed = projectVariant(projection.document, variant);
             let canonical, report;
@@ -46,27 +51,33 @@ for (const [contract, raw] of documents) {
                         session,
                         profile,
                         variant,
-                        transformed.document
+                        transformed.document,
+                        mark
                     );
+                mark('MEASURE_PLAN');
                 const sample = await measurePlan(shell, product, plan, elapsed);
                 ({ canonical, report } = sample);
                 entry.plan = sample.metrics;
                 entry.contract_bytes = product.bytes;
+                mark('BUNDLES');
                 entry.bundles = await qualifyBundles(
                     session,
                     plan,
                     profile,
                     report,
-                    contract
+                    contract,
+                    mark
                 );
             } else {
                 const sample = await measureProduct(
                     transformed.document,
-                    profile
+                    profile,
+                    mark
                 );
                 ({ canonical, report } = sample);
                 entry.plan = sample.metrics;
             }
+            mark('OPERATIONS');
             const facts = measureOperations({
                 raw,
                 projection: projection.report,
@@ -88,6 +99,7 @@ for (const [contract, raw] of documents) {
                     )
                 ).map(([key, rows]) => [key, rows.length])
             );
+            mark('RATCHET');
             if (native)
                 assert.deepEqual(
                     checkCell(
@@ -105,9 +117,8 @@ for (const [contract, raw] of documents) {
             entry.status = 'passed';
         } catch (error) {
             errors.push(variant);
-            entry.error = /^PUBLIC_[A-Z_]+$/.test(error.message)
-                ? error.message
-                : 'PUBLIC_NATIVE_FAILURE';
+            entry.stage = stage;
+            entry.error = failureCode(error);
         } finally {
             entry.duration_ms = Math.round(performance.now() - started);
             entry.peak_rss_kib = process.resourceUsage().maxRSS;

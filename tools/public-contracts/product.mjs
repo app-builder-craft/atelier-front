@@ -165,7 +165,12 @@ const compiler = fileURLToPath(
     new URL('../compile-backend-contract.mjs', import.meta.url)
 );
 
-export async function compileProjection(root, document) {
+export async function compileProjection(
+    root,
+    document,
+    mark = () => undefined
+) {
+    mark('CONTRACT_INPUT');
     const source = 'publics/source.json';
     const snapshot = 'publics/backend.json';
     await mkdir(join(root, 'publics'));
@@ -183,11 +188,14 @@ export async function compileProjection(root, document) {
         '--out',
         snapshot,
     ];
+    mark('CONTRACT_REVIEW');
     const { stdout } = await run(process.execPath, [...args, '--dry-run']);
     const plan = JSON.parse(stdout);
     if (!/^[a-f0-9]{64}$/.test(plan.plan_id))
         throw new Error('PUBLIC_PUBLICATION_PLAN');
+    mark('CONTRACT_APPLY');
     await run(process.execPath, [...args, '--apply', plan.plan_id]);
+    mark('CONTRACT_VERIFY');
     const bytes = await readFile(join(root, snapshot));
     if (createHash('sha256').update(bytes).digest('hex') !== plan.output_sha256)
         throw new Error('PUBLIC_PUBLICATION_DIGEST');
@@ -216,7 +224,12 @@ export async function bindProduct(root, profile, { canonical, snapshot }) {
     return sessionShellOptions(input, profile);
 }
 
-export async function measureProduct(document, profile) {
+export async function measureProduct(
+    document,
+    profile,
+    mark = () => undefined
+) {
+    mark('FIXTURE');
     const cleanup = [];
     try {
         const fixture = await prepareFixture(
@@ -224,11 +237,14 @@ export async function measureProduct(document, profile) {
             [profile]
         );
         await installMetadataOnly(fixture.plan);
-        const product = await compileProjection(fixture.root, document);
+        const product = await compileProjection(fixture.root, document, mark);
+        mark('BIND');
         const options = await bindProduct(fixture.root, profile, product);
+        mark('SHELL_PLAN');
         const start = performance.now();
         const plan = await planExternalApplicationShell(options);
         const elapsed = Math.round(performance.now() - start);
+        mark('MEASURE_PLAN');
         return await measurePlan(options, product, plan, elapsed);
     } finally {
         for (const fn of cleanup.reverse()) await fn();

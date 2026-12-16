@@ -18,23 +18,46 @@ import {
 import { bindProduct, compileProjection } from './product.mjs';
 
 const execute = promisify(execFile);
-async function reviewedCli(name, args, apply, expected) {
+export async function reviewedCli(
+    name,
+    args,
+    apply,
+    expected,
+    mark,
+    invoke = execute
+) {
+    const workspace = name === 'prepare-application-workspace';
+    assert.ok(workspace || name === 'create-app');
+    assert.equal(apply, workspace ? '--apply' : '--expect-plan');
     const script = join(TOOLS_ROOT, 'tools', name + '.mjs');
     const call = async (flags) => {
-        const { stdout } = await execute(
+        const { stdout } = await invoke(
             process.execPath,
             [script, ...args, ...flags],
             { cwd: TOOLS_ROOT, maxBuffer: 64 * 1024 ** 2 }
         );
         return JSON.parse(stdout);
     };
+    mark(workspace ? 'WORKSPACE_REVIEW' : 'SHELL_REVIEW');
     const review = await call(['--dry-run']);
+    mark(workspace ? 'WORKSPACE_COMPARE' : 'SHELL_COMPARE');
     assert.match(review.plan_id, /^[a-f0-9]{64}$/);
     assert.equal(review.plan_id, expected);
-    return call([apply, review.plan_id]);
+    mark(workspace ? 'WORKSPACE_APPLY' : 'SHELL_APPLY');
+    const result = await call([apply, review.plan_id]);
+    mark(workspace ? 'WORKSPACE_RESULT' : 'SHELL_RESULT');
+    assert.equal(result.plan_id, review.plan_id);
+    return result;
 }
 
-export async function createNativeProduct(session, profile, variant, document) {
+export async function createNativeProduct(
+    session,
+    profile,
+    variant,
+    document,
+    mark = () => undefined
+) {
+    mark('WORKSPACE_PLAN');
     const root = join(session.root, variant);
     const options = workspaceOptions(root, [profile]);
     const workspace = await planApplicationWorkspace(options);
@@ -51,12 +74,16 @@ export async function createNativeProduct(session, profile, variant, document) {
             options.reviewOwner,
         ],
         '--apply',
-        workspace.plan_id
+        workspace.plan_id,
+        mark
     );
     assert.equal(prepared.status, 'prepared');
+    mark('INSTALL');
     await installRealPackages(session, workspace);
-    const product = await compileProjection(root, document);
+    const product = await compileProjection(root, document, mark);
+    mark('BIND');
     const shell = await bindProduct(root, profile, product);
+    mark('SHELL_PLAN');
     const start = performance.now();
     const plan = await planExternalApplicationShell(shell);
     const elapsed = Math.round(performance.now() - start);
@@ -64,9 +91,11 @@ export async function createNativeProduct(session, profile, variant, document) {
         'create-app',
         createAppArguments(shell),
         '--expect-plan',
-        plan.plan_id
+        plan.plan_id,
+        mark
     );
     assert.equal(result.status, 'created');
+    mark('VERIFY_TREES');
     await verifyPlanTrees(plan);
     return { plan, product, shell, elapsed };
 }
