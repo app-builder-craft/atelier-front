@@ -35,63 +35,89 @@ applications différentes**. Il n'est lié à aucune application particulière.
 
 ## 3. Étape B : des produits extérieurs
 
-L'atelier produit des **produits Angular extérieurs**. Un produit vit dans sa
-propre racine physique, hors de l'atelier, avec ses propres outils installés.
+L'atelier génère des **produits extérieurs**. Chaque produit vit dans sa propre
+racine physique, hors de l'atelier, avec ses propres outils installés. Pour
+chaque application, le projet choisit **Angular** (`angular-pwa`) ou **React**
+(`react-spa`). Les options disponibles dépendent du profil choisi.
 
-La chaîne de l'étape B :
+Le projet doit fournir un **contrat serveur (OpenAPI ou équivalent)**. Il décrit
+les opérations, les données et les réponses du serveur. La conception de
+l'application précise comment les utiliser. Si le contrat est incomplet, faire
+valider les éléments manquants avant de générer les fonctions concernées.
 
-1. `prepare:application-workspace` prépare la racine du produit ;
-2. `compile:backend-contract` et `compile:application-design` compilent les
-   contrats du produit (`--target-root`) ;
-3. `create-app --target-root` crée la coque de l'application ;
+### De la conception à la page
+
+1. `prepare:application-workspace` prépare la racine du produit.
+2. `compile:backend-contract` compile le contrat serveur et
+   `compile:application-design` compile la conception de l'application.
+3. `create-app --target-root <racine>` crée la coque. Indiquer la conception
+   (`--design`), l'expérience (`--experience`), l'application (`--app`) et le
+   profil choisi (`--profile`). Demander le plan avec `--dry-run`. Après
+   relecture, remplacer cette option par `--expect-plan <plan_id>` en conservant
+   les autres arguments. La coque fournit le relais nginx et la politique de
+   sécurité.
 4. `generate:list-query` et `generate:action-request` génèrent les lectures et
-   les actions ;
-5. `compile:page-execution-plan` et `generate:page-composition` composent une
-   page ;
-6. la session, le relais nginx et la politique de sécurité sont fournis par la
-   coque.
+   les actions prévues par les contrats.
+5. `compile:page-execution-plan` établit le plan d'exécution de la page.
+   `generate:page-composition` génère dans le socle la logique qui coordonne les
+   lectures et les actions de ce plan et expose leur état à l'interface.
 
-L'atelier ne réalise plus l'interface d'une page : le bon de travail et la
-grammaire fermée sont retirés
-([ADR 0104](./docs/adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de
-la grammaire héritée »).
-
-Chaque commande lit les entrées du produit, publie sous plan relu
-(`--dry-run`, puis `--apply <plan_id>`) et refuse toute sortie hors du produit.
-Le protocole détaillé est dans
+Les commandes doivent lire les entrées du produit et refuser toute sortie hors
+de sa racine. Publier après relecture du plan. Pour la compilation des contrats
+et la génération de la composition, remplacer `--dry-run` par
+`--apply <plan_id>`. Le protocole détaillé est dans
 [`docs/etape-b/external-application-creation.md`](./docs/etape-b/external-application-creation.md).
 Le runbook des commandes est
 [`docs/proprietaire/produit.md`](./docs/proprietaire/produit.md).
 
-Le job CI requis **External application shells** prouve cette chaîne sur deux
-produits fictifs (`observatory`, `equipment-hire`) et sur des produits A et B
-indépendants.
+Le job CI requis **External application shells** exerce notamment la création
+des coques Angular et React sur deux produits fictifs indépendants
+(`observatory` et `equipment-hire`). Chaque preuve ne couvre que les capacités
+exercées sur son profil.
 
 ## 4. Une interface libre, dans un cadre fourni
 
-L'IA est libre d'écrire l'interface d'une page. Cette liberté s'exerce dans un
+L'IA écrit l'interface de la page dans `libs/<app>-interface`. Elle choisit la
+présentation et les interactions selon la conception validée. Elle utilise le
 **cadre d'éléments fourni** par l'atelier :
 
-- les lectures, actions et compositions générées ;
+- les lectures, actions et compositions générées dans le socle ;
 - la session, les jetons de service et les erreurs fournis par la coque ;
-- les primitives officielles de la pile (Angular, CDK, Material si qualifié).
+- les primitives officielles de la pile choisie et les bibliothèques qualifiées
+  pour elle.
+
+La composition ne définit pas la présentation de la page. Le bon de travail et
+la grammaire fermée ont été retirés
+([ADR 0104](./docs/adr/0104-retrait-de-la-grammaire-heritee.md)).
 
 L'IA n'invente jamais une règle métier, une permission, un endpoint ou une
 donnée. Une inconnue reste visible et bloque seulement ce qu'elle concerne.
 
 ## 5. Protections minimales
 
-Toute contribution à l'atelier et tout produit généré passent ces protections :
+Toute contribution à l'atelier et tout produit généré passent les protections
+ci-dessous. Vérifier séparément chaque pile concernée.
 
-| Protection       | Preuve minimale                                              |
-| ---------------- | ------------------------------------------------------------ |
-| build            | compilation et `ngc --strictTemplates` sans erreur            |
-| lint             | ESLint sans avertissement                                    |
-| tests            | tests unitaires et tests de l'étape B verts                  |
-| licences         | dépendances de production permissives (`check:licenses`)     |
-| smoke navigateur | coque servie et ouverte dans un vrai navigateur              |
-| aucun secret     | `check:secrets` (gitleaks) vert ; aucun secret dans Git      |
-| aucune donnée    | aucune donnée d'application dans l'atelier (§ 2)             |
+- **Angular** : compiler le socle et l'interface avec `ngc` et `strictTemplates`
+  activé dans la configuration TypeScript.
+- **React** : exécuter les cibles Nx `<app>-socle:typecheck` et
+  `<app>-interface:typecheck` pour vérifier les types avec TypeScript.
+
+Pour chaque application, vérifier le lint des trois projets, la construction de
+la coque avec `<app>:build:production` et les tests des projets qui portent la
+cible `test`. Le test React
+[`react-socle-native.test.mjs`](./tools/generator-platform/react-socle-native.test.mjs)
+exécute notamment `<app>-socle:test` pour une application avec session.
+
+| Protection       | Preuve minimale                                          |
+| ---------------- | -------------------------------------------------------- |
+| build            | compilation et contrôles de types de la pile sans erreur |
+| lint             | ESLint sans avertissement                                |
+| tests            | tests unitaires et tests de l'étape B verts              |
+| licences         | dépendances de production permissives (`check:licenses`) |
+| smoke navigateur | coque servie et ouverte dans un vrai navigateur          |
+| aucun secret     | `check:secrets` (gitleaks) vert ; aucun secret dans Git  |
+| aucune donnée    | aucune donnée d'application dans l'atelier (§ 2)         |
 
 Une gate, un hook ou une revue ne se contourne jamais (`--no-verify`, fusion
 forcée, baisse silencieuse d'exigence). Un test vert ne prouve que ce qu'il

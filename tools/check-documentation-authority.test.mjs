@@ -64,6 +64,73 @@ test('chaque élément de la charte est exigé, même découpé par la mise en f
     }
 });
 
+for (const stack of ['Angular', 'React']) {
+    test(`la charte et le README doivent chacun annoncer ${stack}`, () => {
+        const documents = readAuthorityDocuments();
+        for (const key of ['authority', 'readme']) {
+            const altered = documents[key].replaceAll(stack, '—');
+            assert.notEqual(altered, documents[key]);
+            rejects(
+                { ...documents, [key]: altered },
+                new RegExp(
+                    key === 'readme'
+                        ? `README[.]md doit annoncer ${stack}`
+                        : `nommer le profil ${stack}`
+                )
+            );
+        }
+    });
+}
+
+test('le README ne peut pas réduire une pile à la coque', () => {
+    const documents = readAuthorityDocuments();
+    for (const claim of [
+        'Angular de la coque aux pages, React pour la coque seulement.',
+        'React : **coque**\nseulement.',
+        'Angular uniquement pour la coque.',
+    ])
+        rejects(
+            { ...documents, readme: documents.readme + '\n' + claim },
+            /README\.md.*coque/
+        );
+});
+
+test('la charte conserve le contrat serveur et les contrôles propres à chaque pile', () => {
+    const documents = readAuthorityDocuments();
+    for (const [term, diagnostic] of [
+        ['doit fournir', /contrat serveur/],
+        ['OpenAPI', /contrat serveur/],
+        ['strictTemplates', /strictTemplates/],
+        ['<app>-socle:typecheck', /socle:typecheck/],
+        ['<app>-interface:typecheck', /interface:typecheck/],
+        ['<app>:build:production', /build:production/],
+        ['<app>-socle:test', /socle:test/],
+    ])
+        rejects(
+            {
+                ...documents,
+                authority: documents.authority.replaceAll(term, '—'),
+            },
+            diagnostic
+        );
+});
+
+test('la charte exige le plan relu pour create-app en mode extérieur', () => {
+    const documents = readAuthorityDocuments();
+    for (const flag of [
+        '--dry-run',
+        '--expect-plan <plan_id>',
+        '--target-root',
+    ])
+        rejects(
+            {
+                ...documents,
+                authority: documents.authority.replaceAll(flag, '--apply'),
+            },
+            /create-app/
+        );
+});
+
 test('README et AGENTS doivent router vers la charte', () => {
     const documents = readAuthorityDocuments();
     for (const key of ['readme', 'agents'])
