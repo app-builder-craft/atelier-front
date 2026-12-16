@@ -627,7 +627,7 @@ test('adoption : bornes de volume et de structure avant projection', async (t) =
     );
 });
 
-test('adoption : 17 capsules admises, budget cumulé de deux Mio respecté', async (t) => {
+test('T18 : adoption de 17 capsules au-delà de deux Mio, refus au budget inférieur', async (t) => {
     for (const count of [17, 16]) {
         const data = await adoptionFixture(t);
         const referenceDefinition = definition();
@@ -638,7 +638,7 @@ test('adoption : 17 capsules admises, budget cumulé de deux Mio respecté', asy
         );
         const capsule = Buffer.concat([
             bytes,
-            Buffer.alloc(65536 - bytes.length, ' '),
+            Buffer.alloc((count === 17 ? 65537 : 65536) - bytes.length, ' '),
         ]);
         const basis = compileStructuredBackendDefinition({
             definition: referenceDefinition,
@@ -663,13 +663,13 @@ test('adoption : 17 capsules admises, budget cumulé de deux Mio respecté', asy
             await writeFile(join(data.root, source.snapshot_uri), capsule);
         }
         const canonical = Buffer.from(serializeCanonicalBackendContract(basis));
-        const basisBytes =
-            count === 16
-                ? Buffer.concat([
-                      canonical,
-                      Buffer.alloc(1048576 - canonical.length, ' '),
-                  ])
-                : canonical;
+        const basisBytes = Buffer.concat([
+            canonical,
+            Buffer.alloc(
+                (count === 16 ? 1048576 : 1048577) - canonical.length,
+                ' '
+            ),
+        ]);
         await writeFile(
             join(data.root, data.adoptionDefinition.basis.snapshot_uri),
             basisBytes
@@ -681,15 +681,13 @@ test('adoption : 17 capsules admises, budget cumulé de deux Mio respecté', asy
             version: '1.0.1',
         };
         await data.writeAdoption();
-        const plan = () =>
-            withInputBudget(resolveInputBudget({ bytes: 2097152 }), () =>
+        const plan = (bytes) =>
+            withInputBudget(resolveInputBudget({ bytes }), () =>
                 planStructuredBackendPublication(data.adoptionOptions)
             );
-        if (count === 17) {
-            await assert.doesNotReject(plan);
-        } else {
-            await assert.rejects(plan, /INPUT_TOO_LARGE/);
-        }
+        if (count === 17)
+            assert.match((await plan(3 * 1024 ** 2)).plan_id, /^[a-f0-9]{64}$/);
+        await assert.rejects(plan(2097152), /INPUT_TOO_LARGE/);
         await assert.rejects(
             () => readFile(join(data.root, data.adoptionOptions.outputPath)),
             /ENOENT/

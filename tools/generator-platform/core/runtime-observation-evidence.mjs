@@ -251,15 +251,18 @@ function unique(entries, key) {
         fail('OBS_IDENTITY');
 }
 
+// La forme logique et les contraintes physiques de l'hôte sont distinctes.
+export function observationRootPath(targetRoot) {
+    return (
+        typeof targetRoot === 'string' &&
+        isAbsolute(targetRoot) &&
+        resolve(targetRoot) === targetRoot &&
+        targetRoot !== sep
+    );
+}
 async function context(targetRoot) {
     try {
-        if (
-            typeof targetRoot !== 'string' ||
-            !isAbsolute(targetRoot) ||
-            resolve(targetRoot) !== targetRoot ||
-            targetRoot === sep
-        )
-            fail('OBS_ROOT');
+        if (!observationRootPath(targetRoot)) fail('OBS_ROOT');
         const toolsRoot = await realpath(repositoryRoot);
         await assertPhysicalPath(targetRoot);
         if (
