@@ -3,7 +3,7 @@ const name = /[A-Za-z_][A-Za-z0-9_]*/y;
 const word = /[A-Za-z_][A-Za-z0-9_-]*/y;
 const exact = /=-?[0-9]+/y;
 const space = /[ \t\r\n]*/y;
-const markup = /<\/?[A-Za-z][^<>]*>|<!--|<![A-Za-z]|<\?/;
+const markup = /<[A-Za-z/!?]/;
 
 function refuse(code, position) {
     throw new Error(`${code} ${position}`);
@@ -12,6 +12,8 @@ function refuse(code, position) {
 export function parseIcuMessage(text) {
     if (typeof text !== 'string') refuse('ICU_SYNTAX', 0);
     if (text.includes('#')) refuse('ICU_POUND', text.indexOf('#'));
+    const control = /(?!\n)[\p{Cc}\p{Bidi_Control}]/u.exec(text);
+    if (control) refuse('ICU_CONTROL', control.index);
     const tag = markup.exec(text);
     if (tag) refuse('ICU_MARKUP', tag.index);
     const escape = /'(?=[{}])/.exec(text);
