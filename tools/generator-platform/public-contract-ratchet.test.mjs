@@ -346,3 +346,54 @@ test('C9 détecte une copie des modèles dans une opération ou un modèle manqu
             /PUBLIC_ENTITY_CHANGED/
         );
 });
+
+import { projectActionGraphField } from '../generator-platform/core/action-request-result-graph.mjs';
+test('D6 : chaque cause de champ et de valeur arrive séparément dans le rapport', () => {
+    const string = { kind: 'primitive', name: 'string' };
+    const field = { name: 'a', required: true, nullable: false, type: string };
+    const cases = [
+        [null, 'FIELDOBJECT'],
+        [{ name: '' }, 'FIELDNAME'],
+        [{ required: null }, 'FIELDREQUIRED'],
+        [{ nullable: null }, 'FIELDNULLABLE'],
+        [{ allowed_values: 'a' }, 'ENUMARRAY'],
+        [{ allowed_values: [] }, 'ENUMEMPTY'],
+        [
+            { type: { kind: 'model', model_id: 'x' }, allowed_values: ['a'] },
+            'ENUMPRIMITIVE',
+        ],
+        [
+            { type: { ...string, name: 'null' }, allowed_values: ['a'] },
+            'ENUMNULL',
+        ],
+        [{ allowed_values: [{}] }, 'ENUMSCALAR'],
+        [{ allowed_values: [1] }, 'ENUMTYPE'],
+        [
+            { type: { ...string, name: 'integer' }, allowed_values: [1.5] },
+            'ENUMINTEGER',
+        ],
+        [
+            { type: { ...string, name: 'number' }, allowed_values: [Infinity] },
+            'ENUMFINITE',
+        ],
+    ];
+    const cell = fixture('react-spa', 'stripe-j');
+    for (const [patch, code] of cases) {
+        const cause = 'AR_GRAPH_' + code;
+        assert.throws(
+            () =>
+                projectActionGraphField(
+                    patch === null ? null : { ...field, ...patch }
+                ),
+            { message: cause }
+        );
+        const reason = explainRefusal(cause);
+        assert.deepEqual(reason, { stage: 'command', cause });
+        Object.assign(cell.rows[0], reason);
+        assert.deepEqual(checkCell(cell, allowedCauses).refusals, [
+            JSON.stringify(['op-0', 'command', cause]),
+        ]);
+    }
+    for (const old of ['AR_GRAPH_FIELDSHAPE', 'AR_GRAPH_ENUMVALUE'])
+        assert.throws(() => explainRefusal(old), /UNKNOWN_CAUSE/);
+});

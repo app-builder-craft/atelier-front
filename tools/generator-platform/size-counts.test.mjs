@@ -71,7 +71,7 @@ test('4481 modèles, 211 atteints, 105 champs et 599 valeurs traversent le graph
     );
     assert.throws(
         () => projectActionGraphField({ ...field, allowed_values: [{}] }),
-        /AR_GRAPH_ENUMVALUE/
+        /AR_GRAPH_ENUMSCALAR/
     );
 });
 test('lecture des observations à 257 clés longues et 32769 nœuds', () => {

@@ -164,13 +164,10 @@ function constraintsFor(field) {
 }
 
 export function projectActionGraphField(field) {
-    if (
-        !plain(field) ||
-        !fieldName(field.name) ||
-        typeof field.required !== 'boolean' ||
-        typeof field.nullable !== 'boolean'
-    )
-        fail('AR_GRAPH_FIELDSHAPE');
+    if (!plain(field)) fail('AR_GRAPH_FIELDOBJECT');
+    if (!fieldName(field.name)) fail('AR_GRAPH_FIELDNAME');
+    if (typeof field.required !== 'boolean') fail('AR_GRAPH_FIELDREQUIRED');
+    if (typeof field.nullable !== 'boolean') fail('AR_GRAPH_FIELDNULLABLE');
     if (field.format !== undefined && field.format !== 'email')
         fail('AR_GRAPH_FORMATKIND');
     if (
@@ -180,26 +177,22 @@ export function projectActionGraphField(field) {
         fail('AR_GRAPH_FORMATTYPE');
     const constraints = constraintsFor(field);
     if (field.allowed_values !== undefined) {
-        if (
-            !Array.isArray(field.allowed_values) ||
-            field.allowed_values.length === 0 ||
-            field.type?.kind !== 'primitive' ||
-            field.type.name === 'null' ||
-            field.allowed_values.some(
-                (value) =>
-                    !['string', 'number', 'boolean'].includes(typeof value) ||
-                    typeof value !==
-                        (['integer', 'number'].includes(field.type.name)
-                            ? 'number'
-                            : field.type.name === 'uuid'
-                              ? 'string'
-                              : field.type.name) ||
-                    (field.type.name === 'integer' &&
-                        !Number.isInteger(value)) ||
-                    (typeof value === 'number' && !Number.isFinite(value))
-            )
-        )
-            fail('AR_GRAPH_ENUMVALUE');
+        if (!Array.isArray(field.allowed_values)) fail('AR_GRAPH_ENUMARRAY');
+        if (!field.allowed_values.length) fail('AR_GRAPH_ENUMEMPTY');
+        if (field.type?.kind !== 'primitive') fail('AR_GRAPH_ENUMPRIMITIVE');
+        const type = field.type.name;
+        if (type === 'null') fail('AR_GRAPH_ENUMNULL');
+        const expected =
+            type === 'integer' ? 'number' : type === 'uuid' ? 'string' : type;
+        for (const value of field.allowed_values) {
+            if (!['string', 'number', 'boolean'].includes(typeof value))
+                fail('AR_GRAPH_ENUMSCALAR');
+            if (typeof value !== expected) fail('AR_GRAPH_ENUMTYPE');
+            if (typeof value === 'number' && !Number.isFinite(value))
+                fail('AR_GRAPH_ENUMFINITE');
+            if (type === 'integer' && !Number.isInteger(value))
+                fail('AR_GRAPH_ENUMINTEGER');
+        }
     }
     return {
         name: field.name,
