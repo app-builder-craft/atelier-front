@@ -4,7 +4,7 @@ import {
     extractMessages,
     parseExtractArguments,
 } from '../extract-messages.mjs';
-import { readFile, rename } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { shellFixture } from './test-support/external-application-fixture.mjs';
 
@@ -22,6 +22,11 @@ test('extraction sous plan relu du catalogue déclaré pour une application neuv
     const reviewed = await extractMessages({ ...options, dryRun: true });
     assert.ok(reviewed.added.includes('app.title'));
     await assert.rejects(readFile(path), { code: 'ENOENT' });
+    await assert.rejects(
+        extractMessages({ ...options, expectedPlanId: '0'.repeat(64) }),
+        /EXTRACT_PLAN_STALE/
+    );
+    await assert.rejects(readFile(path), { code: 'ENOENT' });
     assert.deepEqual(
         await extractMessages({ ...options, expectedPlanId: reviewed.plan_id }),
         reviewed
@@ -34,6 +39,14 @@ test('extraction sous plan relu du catalogue déclaré pour une application neuv
         fixture.input.design.design.title
     );
     assert.equal(catalog.messages['socle.document.title'].origin, 'conception');
+    const designPath = join(fixture.root, options.designPath);
+    const design = JSON.parse(await readFile(designPath));
+    design.texts.catalog_uri = 'libs/catalog.json';
+    await writeFile(designPath, JSON.stringify(design));
+    await assert.rejects(
+        extractMessages({ ...options, dryRun: true }),
+        /document collides with a reserved workspace namespace/
+    );
     assert.throws(
         () =>
             parseExtractArguments([

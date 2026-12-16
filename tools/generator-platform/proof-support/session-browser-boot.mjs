@@ -90,10 +90,16 @@ export async function assertBootBeforeApplication(
         );
         const logo = boot.locator('img');
         if (await logo.count()) {
-            await page.waitForFunction(
-                () =>
-                    document.querySelector('.socle-boot img')?.naturalWidth > 0
-            );
+            await page.waitForFunction(() => {
+                const img = document.querySelector('.socle-boot img');
+                return (
+                    img?.naturalWidth > 0 &&
+                    (!document.querySelector('.socle-boot source') ||
+                        new URL(img.currentSrc).pathname.endsWith(
+                            '/logo-dark.svg'
+                        ))
+                );
+            });
         } else {
             await boot.locator('.socle-boot__indicator').waitFor();
         }
