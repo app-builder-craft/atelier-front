@@ -1,3 +1,4 @@
+import { INPUT_DEPTH_LIMIT, withInputBudget } from './input-budget-options.mjs';
 import { parseInputJson } from './input-limits.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -6,10 +7,19 @@ import { safeRelativePath } from './external-application-paths.mjs';
 import { sha256 } from './generation-manifest.mjs';
 import { observationInputPrimitives } from './runtime-observation-evidence.mjs';
 
-const schema = observationInputPrimitives.parseSchema(
-    readFileSync(
-        new URL('../schemas/session-protocol.schema.json', import.meta.url)
-    )
+// Le schéma livré avec l’atelier est chargé avant les options de la CLI.
+// Son budget interne ne s’applique jamais au protocole du produit.
+const schema = withInputBudget(
+    { bytes: 512 * 1024, depth: INPUT_DEPTH_LIMIT },
+    () =>
+        observationInputPrimitives.parseSchema(
+            readFileSync(
+                new URL(
+                    '../schemas/session-protocol.schema.json',
+                    import.meta.url
+                )
+            )
+        )
 );
 const compositions = new WeakMap();
 const seal = new WeakMap();

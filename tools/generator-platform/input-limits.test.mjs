@@ -1,8 +1,12 @@
+import { repositoryRoot } from './validate-ir.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { validDocument } from './fixtures/openapi-test-document.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import {
     checkJsonDepth,
     readBoundedDocument,
@@ -135,3 +139,59 @@ test('un flux qui grandit est arrêté au premier octet excédentaire', async ()
     );
     assert.equal(calls, 2);
 });
+
+function cli(cwd, name, bytes, ...args) {
+    const script = fileURLToPath(new URL(`../${name}.mjs`, import.meta.url));
+    const result = spawnSync(process.execPath, [script, ...args], {
+        cwd,
+        encoding: 'utf8',
+        env: { ...process.env, [toolEnv('MAX_INPUT_BYTES')]: String(bytes) },
+    });
+    assert.ifError(result.error);
+    return result;
+}
+
+test('budget avant import : seule la définition consomme les octets du produit', async (t) => {
+    const root = await mkdtemp(join(repositoryRoot, 'budget-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const doc = JSON.stringify(validDocument());
+    await writeFile(join(root, 'small.json'), doc);
+    const n = Buffer.byteLength(doc);
+    const plan = (bytes, ...options) =>
+        cli(
+            root,
+            'compile-backend-contract',
+            bytes,
+            ...options,
+            '--dry-run',
+            '--definition',
+            relative(repositoryRoot, join(root, 'small.json')),
+            '--out',
+            relative(repositoryRoot, join(root, 'result.json')),
+            '--adapter',
+            'openapi'
+        );
+    const override = plan(n - 1, '--max-input-bytes', String(n));
+    assert.equal(override.status, 0, override.stderr);
+    const exact = plan(n);
+    assert.equal(exact.status, 0, exact.stderr);
+    assert.equal(override.stdout, exact.stdout);
+    const over = plan(n - 1);
+    assert.notEqual(over.status, 0);
+    assert.match(
+        over.stderr,
+        new RegExp(`INPUT_TOO_LARGE .*small[.]json ${n} > ${n - 1}`)
+    );
+    assert.match(plan('').stderr, /requires a positive safe integer/);
+});
+
+for (const [name, usage] of [
+    ['create-app', /--design.*requis/],
+    ['update-app', /--target-root.*requis/],
+]) {
+    test(`budget avant import : ${name} atteint ses arguments métier`, () => {
+        const result = cli(tmpdir(), name, 1632, '--max-input-bytes', '1633');
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, usage);
+    });
+}
