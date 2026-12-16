@@ -1,6 +1,6 @@
 # Langues du produit
 
-Le catalogue et le glossaire vivent dans `descriptions/texts/` dans le produit. La conception les désigne avec `texts.catalog_uri` et, si le projet en fournit un, `texts.glossary_uri`. Le propriétaire fournit la langue source, valide les langues cibles, le ton et les termes, puis valide les traductions. Le catalogue garde la description, l’origine et le texte source de chaque message. Chaque traduction conserve dans `based_on` le texte source qu’elle traduit.
+Chaque application a son propre catalogue et ses traductions. Les catalogues et le glossaire vivent dans `descriptions/texts/` dans le produit. La conception les désigne avec `texts.catalog_uri` et, si le projet en fournit un, `texts.glossary_uri`. Le propriétaire fournit la langue source, valide les langues cibles, le ton et les termes, puis valide les traductions. Le catalogue garde la description, l’origine et le texte source de chaque message. Chaque traduction conserve dans `based_on` le texte source qu’elle traduit.
 
 ## Textes d’une page
 
@@ -16,6 +16,8 @@ bun run extract:messages -- --target-root "<racine-produit>" --expect-plan "<pla
 bun run update-app -- --target-root "<racine-produit>" --dry-run
 bun run update-app -- --target-root "<racine-produit>" --expect-plan "<plan-mise-a-jour>"
 ```
+
+Pour une application publiée, ajouter `--app "<nom>"` aux deux commandes d’extraction pour limiter la modification à son catalogue. Sans sélection, la commande traite les applications publiées dans l’ordre de leur nom. Le plan indique le chemin et les changements pour chacune. Une erreur pendant les écritures peut laisser les premiers catalogues mis à jour. Dans ce cas, refaire une simulation.
 
 Pour préparer un catalogue avant la création, ajouter à chaque commande d’extraction `--design "<conception.json>" --experience "<id>" --app "<nom>" --profile angular-pwa` ou utiliser `react-spa`. Refaire le plan si l’entrée a changé depuis la simulation. Ajouter une langue ultérieurement dans `target_locales`, traduire tout le catalogue pour cette langue, puis passer par les deux commandes `update-app`.
 
@@ -43,3 +45,5 @@ Une conception extérieure sans catalogue est refusée avec `TEXTS_MISSING`. Un 
 Angular construit les versions localisées dans la cible `bundle`. La cible de production `build` écrit le titre traduit dans chaque page d’entrée. Le serveur de développement Angular sert la langue source. React construit une sortie Vite par langue. La cible Nx transmet `VITE_LOCALE` par son option `env` en mode production. Le relais choisit une langue pour les adresses sans préfixe et redirige en 302. Les chemins localisés gardent leur propre politique de cache.
 
 Le sélecteur de langue s’affiche pendant l’authentification et conserve le chemin. Le contrôle d’apparence reste disponible sur toutes les pages. L’écran de démarrage utilise deux gris fixes. Il suit le schéma système jusqu’à ce que l’application applique la préférence mémorisée. [Charte du client](../adr/0113-charte-du-client.md), [Langues du produit](../adr/0114-langues-du-produit.md), [Écran de démarrage](../adr/0115-ecran-de-demarrage.md).
+
+Avec `texts.catalog_uri` égal à `descriptions/texts/catalog.json`, une extraction avant création pour `portail` prépare `descriptions/texts/catalog.portail.json`. Traduire le fichier annoncé dans `catalog_uri` par le plan. La création l’utilise en priorité. Si le catalogue est fourni directement à l’emplacement déclaré sans extraction préalable, la première application peut le lier. Pour une autre application de la même conception, préparer son catalogue avant sa création. Le diagnostic `TEXTS_CATALOG_SHARED` signale une tentative de réutilisation du même fichier.

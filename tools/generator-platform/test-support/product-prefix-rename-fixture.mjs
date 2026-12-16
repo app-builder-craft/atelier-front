@@ -3,6 +3,7 @@
 // `observatory`), sa commande, son plan de page et sa composition (lot 2,
 // V5.3 : valeurs d'exemple fixes, indépendantes du préfixe) ; une coque
 // Angular et une coque React sans session. Le runner injecté ne compile rien.
+import { prepareAppCatalogs } from './message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -127,6 +128,10 @@ export async function renameProduct(t, prefix, { shells = true } = {}) {
     );
     if (shells) {
         const input = await writeExternalDesign(root);
+        await prepareAppCatalogs(root, input.design, [
+            ...SHELL_APPS.map(([app]) => app),
+            'late-app',
+        ]);
         for (const [appName, profile] of SHELL_APPS)
             await publishWith(
                 planExternalApplicationShell,

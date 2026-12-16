@@ -52,6 +52,7 @@ import { appManifestPath } from '../renderers/external-product-layout.mjs';
 import { LIBS_ROOT } from './socle-names.mjs';
 import { resolveDesignDigests, sourcePaths } from './application-sources.mjs';
 import {
+    applicationDesign,
     inputFilePath,
     ownedFiles,
     ownedProductContext,
@@ -345,7 +346,11 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // fermeture (ses empreintes sont lues au rendu, après la garde : une
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
-            JSON.parse((await read(options.designPath)).toString('utf8')),
+            await applicationDesign(
+                context.productRoot,
+                JSON.parse((await read(options.designPath)).toString('utf8')),
+                options.appName
+            ),
             { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
@@ -382,10 +387,13 @@ export async function renderProductShell(options) {
         externalFailure('unsupported shell profile');
     inputFilePath(designPath);
     const designBytes = await readProductFile(productRoot, designPath);
+    const declared = JSON.parse(designBytes.toString('utf8'));
     // V3.3 : empreintes de contrat résolues UNE fois, à l'entrée (extérieur :
     // aucune dans la conception ; liaison de l'appli existante, sinon octets).
     const { design } = await resolveDesignDigests(
-        JSON.parse(designBytes.toString('utf8')),
+        await applicationDesign(productRoot, declared, appName, {
+            checkOwnership: true,
+        }),
         {
             mode: 'external',
             binding: options.binding ?? [],
@@ -406,7 +414,9 @@ export async function renderProductShell(options) {
             ).toString('utf8')
         );
     const errors = await validateApplicationDesignWithDependencies({
-        design,
+        // Le nom de la coque peut contenir la pile technique. Le contrôle
+        // de neutralité porte sur les URI déclarées par l'auteur.
+        design: { ...design, texts: declared.texts },
         workspaceRoot: productRoot,
         applicationDesignSchema:
             options.applicationDesignSchema ??
