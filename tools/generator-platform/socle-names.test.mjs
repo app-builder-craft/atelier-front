@@ -131,3 +131,14 @@ test('alias : étoile remplacée partout, nom inséré tel quel, une seule déri
         assert.equal(coqueSpecifiers(name).pages, interfaceAlias(name), name);
     }
 });
+
+test('les noms de localisation sont fixes', () => {
+    for (const name of [
+        'src/i18n',
+        'socle.document.title',
+        'document-title.json',
+        'document-title.mjs',
+        'document-title.d.mts',
+    ])
+        assert.ok(FIXED_NAMES.includes(name), name);
+});

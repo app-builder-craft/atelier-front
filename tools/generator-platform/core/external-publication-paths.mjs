@@ -2,7 +2,6 @@
 // sortie et lecture exacte des fichiers possédés, partagés par la commande
 // (X2), le plan et la composition de page (X3) sans cycle d'import.
 import { posix } from 'node:path';
-import { SOCLE_TEXTS_DIR } from '../renderers/external-product-texts.mjs';
 
 import {
     externalFailure,
@@ -20,6 +19,7 @@ import {
     SOCLE_QUERIES_DIR,
     SOCLE_SESSION_DIR,
     socleRoot,
+    SOCLE_TEXTS_DIR,
 } from './socle-names.mjs';
 
 export const ACTION_REQUEST_TOOL = 'generate:action-request';

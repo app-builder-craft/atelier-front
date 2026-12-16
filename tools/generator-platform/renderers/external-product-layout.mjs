@@ -56,6 +56,7 @@ import {
     socleCoqueAlias,
     socleLibraryName,
     socleRoot,
+    DOCUMENT_TITLE_MODULE,
 } from '../core/socle-names.mjs';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -391,7 +392,7 @@ export default ts.config(
     {
         files: ['vite.config.mts'],
         rules: {
-            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/document-title.mjs')])},
+            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/' + DOCUMENT_TITLE_MODULE)])},
         },
     },`
             : '';

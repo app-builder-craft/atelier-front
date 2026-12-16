@@ -1,3 +1,8 @@
+import {
+    SOCLE_TEXTS_DIR,
+    DOCUMENT_TITLE_DATA,
+    DOCUMENT_TITLE_MODULE,
+} from '../core/socle-names.mjs';
 import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 
@@ -35,8 +40,8 @@ export function adaptReactLocales(files, project, app, catalog) {
         options: { command: 'node -e "void 0"', forwardAllArgs: false },
     };
     const titleModule =
-        '../../' + SIGNATURE_FILES.support + '/document-title.mjs';
-    const titles = `../../libs/${app}-socle/src/i18n/document-title.json`;
+        '../../' + SIGNATURE_FILES.support + '/' + DOCUMENT_TITLE_MODULE;
+    const titles = `../../libs/${app}-socle/${SOCLE_TEXTS_DIR}/${DOCUMENT_TITLE_DATA}`;
     const relativeOutput = `../../dist/apps/${app}/`;
     const noScript = catalog.messages['socle.noscript'];
     const escape = (value) =>

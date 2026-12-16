@@ -17,6 +17,8 @@ import {
     SERVICE_WORKER_POLICY,
     socleCoqueAlias,
     socleLibraryName,
+    DOCUMENT_TITLE_MODULE,
+    DOCUMENT_TITLE_TYPES,
 } from '../core/socle-names.mjs';
 import {
     EXTERNAL_CSP_HEADER_PATH,
@@ -478,9 +480,9 @@ export default [
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
         'AGENTS.md':
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n',
-        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/document-title.mjs`]:
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
-        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/document-title.d.mts`]:
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:
             'export function insertDocumentTitle(html: string, titles: Record<string, string>, locale: string): string;\n',
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`]:
             productCheck(),

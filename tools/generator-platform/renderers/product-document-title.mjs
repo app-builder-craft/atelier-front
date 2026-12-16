@@ -1,3 +1,4 @@
+import { SOCLE_TEXTS_DIR, DOCUMENT_TITLE_DATA } from '../core/socle-names.mjs';
 export function insertDocumentTitle(html, titles, locale) {
     if (!Object.hasOwn(titles, locale))
         throw new Error('DOCUMENT_TITLE_LOCALE_MISSING ' + locale);
@@ -40,7 +41,7 @@ async function main(argv) {
         !/^[a-z][a-z0-9-]*$/.test(argv[1]) || argv[3] !== 'dist/apps/' + argv[1] + '/browser')
         throw new Error('DOCUMENT_TITLE_USAGE');
     const [, app, , dist] = argv;
-    const data = JSON.parse(await readFile('libs/' + app + '-socle/src/i18n/document-title.json', 'utf8'));
+    const data = JSON.parse(await readFile('libs/' + app + '-socle/${SOCLE_TEXTS_DIR}/${DOCUMENT_TITLE_DATA}', 'utf8'));
     const outputs = [];
     for (const [locale, title] of Object.entries(data)) {
         if (!/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/.test(locale))

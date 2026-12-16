@@ -7,8 +7,7 @@ import { clearTranslations, loadTranslations } from '@angular/localize';
 import ts from 'typescript';
 import { build } from 'vite';
 import { sessionComposition } from './test-support/session-composition-texts.mjs';
-import { SOCLE_TEXTS_DIR } from './renderers/external-product-texts.mjs';
-import { socleRoot } from './core/socle-names.mjs';
+import { SOCLE_TEXTS_DIR, socleRoot } from './core/socle-names.mjs';
 
 const id = 'socle.error.establish';
 const expected = {
