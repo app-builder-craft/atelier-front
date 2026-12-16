@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -63,41 +63,45 @@ async function stability(options, canonical, report, files, prefix) {
         JSON.stringify({ ...canonical, operations }) + '\n',
         { flag: 'wx' }
     );
-    await bindSessionProtocols(design, read);
-    await bindApplicationTexts(design, read);
-    const reduced = await renderApplicationClient({
-        ...options,
-        design,
-        productRoot: root,
-    });
-    const paths = new Set();
-    for (const entry of reduced.report.operations) {
-        if (entry.contract_id !== id) continue;
-        if (
-            entry.status !== 'rendered' ||
-            keep.get(entry.operation_id) !== entry.module
-        )
-            throw new Error('PUBLIC_ENTITY_GROUP ' + entry.operation_id);
-        keep.delete(entry.operation_id);
-        paths.add(entry.module + '.ts');
-        paths.add(entry.module + '.contract.spec.ts');
+    try {
+        await bindSessionProtocols(design, read);
+        await bindApplicationTexts(design, read);
+        const reduced = await renderApplicationClient({
+            ...options,
+            design,
+            productRoot: root,
+        });
+        const paths = new Set();
+        for (const entry of reduced.report.operations) {
+            if (entry.contract_id !== id) continue;
+            if (
+                entry.status !== 'rendered' ||
+                keep.get(entry.operation_id) !== entry.module
+            )
+                throw new Error('PUBLIC_ENTITY_GROUP ' + entry.operation_id);
+            keep.delete(entry.operation_id);
+            paths.add(entry.module + '.ts');
+            paths.add(entry.module + '.contract.spec.ts');
+        }
+        if (keep.size) throw new Error('PUBLIC_ENTITY_MISSING');
+        const folder = 'models/' + clientFileName(id) + '/';
+        const models = Object.keys(reduced.files).filter(
+            (path) => path.startsWith(folder) && path !== folder + '_runtime.ts'
+        );
+        for (const path of models) paths.add(path);
+        const full = Object.fromEntries(
+            [...paths].map((path) => [path, files[prefix + path]])
+        );
+        return {
+            small: operations.length,
+            large: canonical.operations.length,
+            operations: (paths.size - models.length) / 2,
+            models: models.length,
+            ...compareEntities(full, reduced.files, paths),
+        };
+    } finally {
+        await unlink(join(root, reference.snapshot_uri));
     }
-    if (keep.size) throw new Error('PUBLIC_ENTITY_MISSING');
-    const folder = 'models/' + clientFileName(id) + '/';
-    const models = Object.keys(reduced.files).filter(
-        (path) => path.startsWith(folder) && path !== folder + '_runtime.ts'
-    );
-    for (const path of models) paths.add(path);
-    const full = Object.fromEntries(
-        [...paths].map((path) => [path, files[prefix + path]])
-    );
-    return {
-        small: operations.length,
-        large: canonical.operations.length,
-        operations: (paths.size - models.length) / 2,
-        models: models.length,
-        ...compareEntities(full, reduced.files, paths),
-    };
 }
 
 const run = promisify(execFile);
@@ -169,34 +173,38 @@ export async function measureProduct(document, profile) {
         const start = performance.now();
         const plan = await planExternalApplicationShell(options);
         const elapsed = Math.round(performance.now() - start);
-        const reports = Object.entries(plan.files).filter(([path]) =>
-            path.endsWith('/client-report.json')
-        );
-        if (reports.length !== 1) throw new Error('PUBLIC_PRODUCT_REPORT');
-        const report = JSON.parse(reports[0][1]);
-        const proof = await stability(
-            options,
-            product.canonical,
-            report,
-            plan.files,
-            reports[0][0].slice(0, -'client-report.json'.length)
-        );
-        return {
-            canonical: product.canonical,
-            report,
-            metrics: {
-                stability: proof,
-                plan_ms: elapsed,
-                contract_bytes: product.bytes,
-                files: Object.keys(plan.files).length,
-                output_bytes: Object.values(plan.files).reduce(
-                    (sum, file) => sum + Buffer.byteLength(file),
-                    0
-                ),
-                peak_rss_kib: process.resourceUsage().maxRSS,
-            },
-        };
+        return await measurePlan(options, product, plan, elapsed);
     } finally {
         for (const fn of cleanup.reverse()) await fn();
     }
+}
+
+export async function measurePlan(options, product, plan, elapsed) {
+    const reports = Object.entries(plan.files).filter(([path]) =>
+        path.endsWith('/client-report.json')
+    );
+    if (reports.length !== 1) throw new Error('PUBLIC_PRODUCT_REPORT');
+    const report = JSON.parse(reports[0][1]);
+    const proof = await stability(
+        options,
+        product.canonical,
+        report,
+        plan.files,
+        reports[0][0].slice(0, -'client-report.json'.length)
+    );
+    return {
+        canonical: product.canonical,
+        report,
+        metrics: {
+            stability: proof,
+            plan_ms: elapsed,
+            contract_bytes: product.bytes,
+            files: Object.keys(plan.files).length,
+            output_bytes: Object.values(plan.files).reduce(
+                (sum, file) => sum + Buffer.byteLength(file),
+                0
+            ),
+            peak_rss_kib: process.resourceUsage().maxRSS,
+        },
+    };
 }

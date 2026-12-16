@@ -57,7 +57,9 @@ export async function createNativeProduct(session, profile, variant, document) {
     await installRealPackages(session, workspace);
     const product = await compileProjection(root, document);
     const shell = await bindProduct(root, profile, product);
+    const start = performance.now();
     const plan = await planExternalApplicationShell(shell);
+    const elapsed = Math.round(performance.now() - start);
     const result = await reviewedCli(
         'create-app',
         createAppArguments(shell),
@@ -66,5 +68,5 @@ export async function createNativeProduct(session, profile, variant, document) {
     );
     assert.equal(result.status, 'created');
     await verifyPlanTrees(plan);
-    return { plan, product };
+    return { plan, product, shell, elapsed };
 }

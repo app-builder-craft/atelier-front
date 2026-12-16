@@ -9,7 +9,7 @@ import { measureOperations, measurementOptions } from './measure.mjs';
 import { readSources } from './sample.mjs';
 import { projectContract } from './project.mjs';
 import { projectVariant } from './project-variants.mjs';
-import { measureProduct } from './product.mjs';
+import { measureProduct, measurePlan } from './product.mjs';
 import { explainRefusal, allowedCauses } from './causes.mjs';
 import { checkCell, validateMatrix } from './plan.mjs';
 import assert from 'node:assert/strict';
@@ -41,18 +41,16 @@ for (const [contract, raw] of documents) {
             const transformed = projectVariant(projection.document, variant);
             let canonical, report;
             if (native) {
-                const { plan, product } = await createNativeProduct(
-                    session,
-                    profile,
-                    variant,
-                    transformed.document
-                );
-                canonical = product.canonical;
-                const reports = Object.entries(plan.files).filter(([name]) =>
-                    name.endsWith('/client-report.json')
-                );
-                assert.equal(reports.length, 1);
-                report = JSON.parse(reports[0][1]);
+                const { plan, product, shell, elapsed } =
+                    await createNativeProduct(
+                        session,
+                        profile,
+                        variant,
+                        transformed.document
+                    );
+                const sample = await measurePlan(shell, product, plan, elapsed);
+                ({ canonical, report } = sample);
+                entry.plan = sample.metrics;
                 entry.contract_bytes = product.bytes;
                 entry.bundles = await qualifyBundles(
                     session,
@@ -93,7 +91,13 @@ for (const [contract, raw] of documents) {
             if (native)
                 assert.deepEqual(
                     checkCell(
-                        { ...facts, profile, contract, variant },
+                        {
+                            ...facts,
+                            profile,
+                            contract,
+                            variant,
+                            metrics: entry.plan,
+                        },
                         allowedCauses
                     ),
                     proposed[profile + '/' + variant]

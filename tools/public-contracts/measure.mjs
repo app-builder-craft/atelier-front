@@ -4,6 +4,7 @@ import {
     compileOpenApiBackendContract,
     selectedOpenApiPrimitives,
 } from '../generator-platform/adapters/openapi-adapter.mjs';
+import { normalizeNullSchema } from '../generator-platform/adapters/openapi-null.mjs';
 import { SIGNATURE } from '../generator-platform/core/atelier-signature.mjs';
 import { operationKeys, reconcileOperations } from './project-variants.mjs';
 
@@ -120,12 +121,28 @@ export function measureNulls(document) {
         if (!node || typeof node !== 'object') continue;
         for (const value of Object.values(node))
             if (value && typeof value === 'object') stack.push(value);
-        if (node.type === 'null') counts.pure++;
+        // Isoler le type des autres difficultés de représentation du schéma.
+        if (node.type === 'null') {
+            const normalized = normalizeNullSchema(
+                { type: node.type },
+                '#/type'
+            );
+            if (normalized.type !== 'null' || normalized.nullable !== true)
+                throw new Error('PUBLIC_NULL_PURE');
+            counts.pure++;
+        }
         if (!Array.isArray(node.type) || !node.type.includes('null')) continue;
         if (
             node.type.length === 2 &&
             node.type.filter((type) => type !== 'null').length === 1
         ) {
+            const expected = node.type.find((type) => type !== 'null');
+            const normalized = selectedOpenApiPrimitives.schemaBaseType(
+                { type: node.type },
+                '#/type'
+            );
+            if (normalized.type !== expected || normalized.nullable !== true)
+                throw new Error('PUBLIC_NULL_PAIR');
             counts.pairs++;
             continue;
         }

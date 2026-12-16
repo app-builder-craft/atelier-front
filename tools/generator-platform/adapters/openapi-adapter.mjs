@@ -723,6 +723,7 @@ export function compileOpenApiBackendContract({
 // R1 composes these native projections after bounded input/identity checks.
 // The historical full-contract compiler retains its existing behavior.
 export const selectedOpenApiPrimitives = Object.freeze({
+    schemaBaseType,
     projectModels,
     projectRequest,
     projectSecurity,
