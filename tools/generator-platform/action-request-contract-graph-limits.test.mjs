@@ -10,6 +10,7 @@ import test from 'node:test';
 import { computeExternalAngularActionRequestTarget } from './action-request-v2-targets.mjs';
 import {
     ACTION_RESULT_GRAPH_LIMITS,
+    actionGraphTypeAtPointer,
     CONTRACT_GRAPH_LIMITS,
     parseContractGraph,
 } from './core/action-request-result-graph.mjs';
@@ -111,5 +112,35 @@ test('observation et contrat partagent le budget de profondeur', () => {
                 documentBytes: 16,
             }),
         /INPUT_TOO_LARGE/
+    );
+});
+
+test('G3 : la résolution accepte 500 modèles, refuse le 501e et distingue un cycle', () => {
+    const resolve = (length) => {
+        const chain = Array.from({ length }, (_, index) => ({
+            id: 'm' + index,
+            kind: 'object',
+            fields: [
+                {
+                    name: 'f',
+                    type:
+                        index + 1 === length
+                            ? { kind: 'primitive', name: 'string' }
+                            : { kind: 'model', model_id: 'm' + (index + 1) },
+                },
+            ],
+        }));
+        return actionGraphTypeAtPointer(chain, 'm0', '/f'.repeat(length));
+    };
+    assert.equal(resolve(500).type.name, 'string');
+    assert.throws(() => resolve(501), /AR_GRAPH_RESOLUTIONLIMIT/);
+    const cycle = ['m0', 'm1'].map((id, index) => ({
+        id,
+        kind: 'scalar',
+        type: { kind: 'model', model_id: 'm' + (1 - index) },
+    }));
+    assert.throws(
+        () => actionGraphTypeAtPointer(cycle, 'm0', '/f'),
+        /AR_GRAPH_CYCLE/
     );
 });
