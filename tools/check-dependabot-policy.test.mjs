@@ -638,6 +638,8 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'tools/nginx-relay-constants.mjs',
         'tools/check-library-setup-deps.mjs',
         'tools/nx-migration-plan.mjs',
+        'tools/ci-action-versions.mjs',
+        '.github/workflows/ci.yml',
         'tools/nx-migration-outcome.mjs',
         'tools/nx-migration-qualification-guard.mjs',
         'tools/macos-runner-rerun-workflow.mjs',
