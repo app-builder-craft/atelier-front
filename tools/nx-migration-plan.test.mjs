@@ -599,6 +599,7 @@ test('la vraie collecte YAML conserve deux restes, les octets des prompts et les
         'macos-runner-rerun-workflow.mjs',
         'macos-runner-rerun.mjs',
         'check-workflow-privileges.mjs',
+        'ci-action-versions.mjs',
         'audit-exceptions.mjs',
         'runtime-version-workflow.mjs',
     ])

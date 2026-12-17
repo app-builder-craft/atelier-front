@@ -12,14 +12,14 @@ const show = (value) => JSON.stringify(value) ?? 'rien';
 export const CI_WORKFLOW = 'ci.yml';
 export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
 
-// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// `{ 'actions/checkout': 'actions/checkout@<sha40>', … }`, ou une erreur par action
 // que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
 // nomme, dans le message, le workflow qui dépend de ces versions.
-export function ciActionVersions(ci, consumer) {
+export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
     const versions = {};
     const errors = [];
     const jobs = isMapping(ci?.jobs) ? Object.values(ci.jobs) : [];
-    for (const action of VERSIONED_ACTIONS) {
+    for (const action of actions) {
         const found = new Set();
         for (const job of jobs)
             for (const step of Array.isArray(job?.steps) ? job.steps : [])
@@ -28,7 +28,8 @@ export function ciActionVersions(ci, consumer) {
                     step.uses.startsWith(`${action}@`)
                 )
                     found.add(step.uses);
-        if (found.size === 1) versions[action] = [...found][0];
+        if (found.size === 1 && !found.has(`${action}@`))
+            versions[action] = [...found][0];
         else
             errors.push(
                 `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
