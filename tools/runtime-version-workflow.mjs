@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { parse } from 'yaml';
-
 // Contrat des étapes natives de runtime, partagé avec les gardes et leurs
 // mutants. Node et Bun ne sont lus que depuis `.nvmrc` et `package.json`.
 export const expr = (text) => '$' + '{{ ' + text + ' }}';
@@ -31,46 +28,14 @@ export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
                     step.uses.startsWith(`${action}@`)
                 )
                     found.add(step.uses);
-        if (found.size === 1) versions[action] = [...found][0];
+        if (found.size === 1 && !found.has(`${action}@`))
+            versions[action] = [...found][0];
         else
             errors.push(
                 `${CI_WORKFLOW} : une seule version de ${action} attendue (source des versions ${consumer}), trouvé ${show([...found].sort())}`
             );
     }
     return { versions, errors };
-}
-
-function workflowActionVersions(file, consumer, actions) {
-    const workflow = parse(
-        readFileSync(
-            new URL('../.github/workflows/' + file, import.meta.url),
-            'utf8'
-        )
-    );
-    const result = ciActionVersions(workflow, consumer, actions);
-    return {
-        ...result,
-        errors: result.errors.map((message) => message.replace(/^[^:]+/, file)),
-    };
-}
-
-function downloadArtifactVersion(consumer) {
-    return workflowActionVersions('security-overrides-repair.yml', consumer, [
-        'actions/download-artifact',
-    ]);
-}
-
-export function nxActionVersions() {
-    const consumer = 'du workflow Nx';
-    const ci = workflowActionVersions(CI_WORKFLOW, consumer, [
-        ...VERSIONED_ACTIONS,
-        'oven-sh/setup-bun',
-    ]);
-    const download = downloadArtifactVersion(consumer);
-    return {
-        versions: { ...ci.versions, ...download.versions },
-        errors: [...ci.errors, ...download.errors],
-    };
 }
 
 export function runtimeAssertion(
