@@ -63,6 +63,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseAllDocuments, parse as parseYaml } from 'yaml';
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
 import { workflowAuditViolations } from './audit-exceptions.mjs';
 import { rerunWorkflowErrors } from './macos-runner-rerun-workflow.mjs';
 import { CI_WORKFLOW } from './runtime-version-workflow.mjs';
@@ -564,6 +565,7 @@ async function main() {
     }
     const violations = [
         ...checkWorkflows(workflows),
+        ...workflowActionVersionContentErrors(workflows),
         ...nginxFollowupContentErrors(workflows),
         ...runtime,
     ];
