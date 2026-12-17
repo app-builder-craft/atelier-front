@@ -406,6 +406,16 @@ test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de r
     }
 });
 
+test('RV1 : diagnostic fermé des trois attentes et restauration du contexte', async () => {
+    const labels = [
+        'RV1/success/login',
+        'RV1/success/dashboard',
+        'RV1/success/return',
+    ];
+    await checkRevocationDiagnostic('RV1', labels, 'page.waitForFunction');
+    await checkRevocationDiagnostic('RV1', labels, 'locator.waitFor');
+});
+
 test('RV2 : diagnostic fermé des six attentes et restauration du contexte', async () => {
     const labels = [
         'RV2/network/login',
@@ -415,11 +425,15 @@ test('RV2 : diagnostic fermé des six attentes et restauration du contexte', asy
         'RV2/server/dashboard',
         'RV2/server/return',
     ];
-    // Le témoin sans échec traverse les deux modes. Injecter ensuite la même
-    // erreur à chaque attente du titre, comme dans le journal de la CI.
-    for (const stop of [0, 1, 2, 3, 4, 5, 6]) {
+    await checkRevocationDiagnostic('RV2', labels, 'locator.waitFor');
+    await checkRevocationDiagnostic('RV2', labels, 'page.waitForFunction');
+});
+
+async function checkRevocationDiagnostic(scenario, labels, method) {
+    // Parcours complet puis une panne par étape, sur chacune des deux attentes.
+    for (let stop = 0; stop <= labels.length; stop++) {
         const cause = new Error(
-            'locator.waitFor: Timeout 15000ms exceeded.\nDétail privé'
+            method + ': Timeout 15000ms exceeded.\nDétail privé'
         );
         let waits = 0;
         let closed = 0;
@@ -448,15 +462,19 @@ test('RV2 : diagnostic fermé des six attentes et restauration du contexte', asy
                     },
                     async waitFor({ timeout }) {
                         assert.equal(timeout, 15_000);
-                        if (++waits === stop) throw cause;
+                        if (++waits === stop && method === 'locator.waitFor')
+                            throw cause;
                     },
-                    async waitForFunction(_, title) {
+                    async waitForFunction(_, title, { timeout }) {
+                        assert.equal(timeout, 15_000);
                         assert.equal(
                             title,
                             waits % 3 === 2
                                 ? PAGE_TITLES.dashboard
                                 : PAGE_TITLES.enter
                         );
+                        if (waits === stop && method === 'page.waitForFunction')
+                            throw cause;
                     },
                     async evaluate() {
                         return connected ? 'fixture' : null;
@@ -491,14 +509,20 @@ test('RV2 : diagnostic fermé des six attentes et restauration du contexte', asy
                                             assert.equal(reason, 'failed'),
                                     });
                                 } else {
-                                    assert.equal(mode, 'unavailable');
+                                    assert.equal(
+                                        mode,
+                                        scenario === 'RV1'
+                                            ? 'normal'
+                                            : 'unavailable'
+                                    );
                                     backend.requests.push({
                                         role: 'revoke',
                                         authorization: 'Bearer jeton-un',
                                     });
                                     handlers.response({
                                         url,
-                                        status: () => 503,
+                                        status: () =>
+                                            scenario === 'RV1' ? 200 : 503,
                                     });
                                 }
                             },
@@ -515,20 +539,20 @@ test('RV2 : diagnostic fermé des six attentes et restauration du contexte', asy
                 };
             },
         };
-        const { RV2 } = sessionCases({
+        const run = sessionCases({
             backend,
             logoutLabel: 'Sortir',
             origin: 'https://fixture.invalid',
-        });
-        if (!stop) await RV2(browser);
+        })[scenario];
+        if (!stop) await run(browser);
         else
-            await assert.rejects(RV2(browser), (error) => {
+            await assert.rejects(run(browser), (error) => {
                 assert.equal(error.message, labels[stop - 1]);
                 assert.equal(error.cause, cause);
                 return true;
             });
-        assert.equal(waits, stop || 6);
-        assert.equal(closed, stop && stop <= 3 ? 1 : 2);
+        assert.equal(waits, stop || labels.length);
+        assert.equal(closed, Math.ceil((stop || labels.length) / 3));
         assert.equal(mode, 'normal');
     }
-});
+}

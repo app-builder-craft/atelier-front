@@ -14,6 +14,8 @@ export function revocationCases({
         // Le journal ne garde que la première ligne. Les détails Playwright
         // restent dans la cause, sans exposer de données de session.
         const at = (step) => (cause) => {
+            if (mode === 'success')
+                throw new Error(`RV1/success/${step}`, { cause });
             if (mode !== 'network' && mode !== 'server') throw cause;
             throw new Error(`RV2/${mode}/${step}`, { cause });
         };
