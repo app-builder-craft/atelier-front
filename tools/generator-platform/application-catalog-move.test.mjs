@@ -34,6 +34,35 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
         beta: original.replace(/\.json$/, '.beta.json'),
     };
     const saved = {};
+    const ids = ['app.title', 'socle.document.title'];
+    async function checkDestinations(written) {
+        await assert.rejects(readFile(join(root, fresh)), { code: 'ENOENT' });
+        for (const name of names) {
+            assert.deepEqual(
+                await readFile(join(root, old[name])),
+                saved[name]
+            );
+            const path = join(root, destination(name));
+            if (!written.includes(name)) {
+                await assert.rejects(readFile(path), { code: 'ENOENT' });
+                continue;
+            }
+            const { messages } = JSON.parse(await readFile(path));
+            const originalMessages = JSON.parse(saved[name]).messages;
+            for (const id of ids) {
+                assert.equal(
+                    messages[id].source,
+                    'Titre ' + name,
+                    name + ' ' + id
+                );
+                assert.deepEqual(
+                    messages[id].translations,
+                    originalMessages[id].translations,
+                    name + ' ' + id + ' translations'
+                );
+            }
+        }
+    }
     const plan = (args) =>
         extractMessages({ targetRoot, ...args, dryRun: true });
     const apply = (args, review) =>
@@ -51,8 +80,8 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
         );
         const path = join(root, old[appName]);
         const catalog = JSON.parse(await readFile(path));
-        catalog.messages['app.title'].translations.en.message =
-            'Application ' + appName;
+        for (const id of ids)
+            catalog.messages[id].translations.en.message = id + ' ' + appName;
         await writeFile(path, JSON.stringify(catalog));
         saved[appName] = await readFile(path);
         const creation = await planExternalApplicationShell(options);
@@ -79,9 +108,14 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
     await unlink(join(root, fresh));
     const group = await plan({});
     assert.deepEqual(
-        group.applications.map((a) => a.catalog_uri),
-        names.map(destination)
+        group.applications.map((a) => [a.app_name, a.catalog_uri]),
+        names.map((name) => [name, destination(name)])
     );
+    await checkDestinations([]);
+    assert.deepEqual(await apply({}, group), group);
+    await checkDestinations(names);
+    // Repartir des mêmes sources sans destination pour les appels individuels.
+    for (const name of names) await unlink(join(root, destination(name)));
     const alpha = { appName: 'alpha' };
     const reviewed = await plan(alpha);
     const first = join(root, destination('alpha'));
@@ -99,7 +133,10 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
     await assert.rejects(apply(alpha, reviewed), /EXTRACT_PLAN_STALE/);
     await assert.rejects(readFile(first), { code: 'ENOENT' });
     await writeFile(join(root, original), saved.alpha);
-    await apply(alpha, await plan(alpha));
+    const single = await plan(alpha);
+    assert.equal(single.catalog_uri, destination('alpha'));
+    assert.deepEqual(await apply(alpha, single), single);
+    await checkDestinations(['alpha']);
     const before = await readFile(first);
     const beta = {
         appName: 'beta',
@@ -108,22 +145,16 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
     };
     const second = await plan(beta);
     assert.equal(second.catalog_uri, destination('beta'));
-    await apply(beta, second);
+    assert.deepEqual(await apply(beta, second), second);
+    await checkDestinations(names);
     assert.deepEqual(await readFile(first), before);
     await apply({}, await plan({}));
-    await assert.rejects(readFile(join(root, fresh)), { code: 'ENOENT' });
+    await checkDestinations(names);
     await assert.rejects(planApplicationUpdate(options), /K7/);
     for (const name of names) {
         const path = join(root, destination(name));
         const catalog = JSON.parse(await readFile(path));
-        assert.deepEqual(await readFile(join(root, old[name])), saved[name]);
-        const title = catalog.messages['app.title'];
-        assert.equal(title.source, 'Titre ' + name);
-        assert.deepEqual(
-            title.translations,
-            JSON.parse(saved[name]).messages['app.title'].translations
-        );
-        for (const id of ['app.title', 'socle.document.title']) {
+        for (const id of ids) {
             const entry = catalog.messages[id];
             entry.translations.en = {
                 message: 'Title ' + name,

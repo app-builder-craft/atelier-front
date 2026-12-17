@@ -65,7 +65,20 @@ test('deux applications gardent leurs titres et traductions pendant les extracti
         second.design.title
     );
     await publish({ ...shell, designPath, appName });
-    await extract({ targetRoot: root, appName: shell.appName });
+    const checkTitles = async (file, saved) => {
+        const { messages } = JSON.parse(await readFile(file));
+        const expected = JSON.parse(saved).messages;
+        for (const id of ['app.title', 'socle.document.title']) {
+            assert.equal(messages[id].source, expected[id].source);
+            assert.deepEqual(
+                messages[id].translations,
+                expected[id].translations
+            );
+        }
+    };
+    const single = await extract({ targetRoot: root, appName: shell.appName });
+    assert.equal(single.catalog_uri, input.design.texts.catalog_uri);
+    await checkTitles(first, before);
     assert.deepEqual(await readFile(path), bytes);
     const all = await extract({ targetRoot: root });
     assert.deepEqual(
@@ -73,9 +86,11 @@ test('deux applications gardent leurs titres et traductions pendant les extracti
         [appName, shell.appName]
     );
     assert.deepEqual(
-        JSON.parse(await readFile(first)).messages['app.title'].translations,
-        JSON.parse(before).messages['app.title'].translations
+        all.applications.map((a) => a.catalog_uri),
+        [plan.catalog_uri, input.design.texts.catalog_uri]
     );
+    await checkTitles(first, before);
+    await checkTitles(path, bytes);
 });
 
 test('K9b compare chaque extraction Angular à son catalogue et garde le refus des retraits', async () => {
