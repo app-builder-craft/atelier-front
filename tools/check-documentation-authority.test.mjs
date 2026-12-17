@@ -64,6 +64,140 @@ test('chaque élément de la charte est exigé, même découpé par la mise en f
     }
 });
 
+for (const stack of ['Angular', 'React']) {
+    test(`la charte et le README doivent chacun annoncer ${stack}`, () => {
+        const documents = readAuthorityDocuments();
+        for (const key of ['authority', 'readme']) {
+            const altered = documents[key].replaceAll(stack, '—');
+            assert.notEqual(altered, documents[key]);
+            rejects(
+                { ...documents, [key]: altered },
+                new RegExp(
+                    key === 'readme'
+                        ? `README[.]md doit annoncer ${stack}`
+                        : `nommer le profil ${stack}`
+                )
+            );
+        }
+    });
+}
+
+test('le choix de pile vaut pour chaque application', () => {
+    const documents = readAuthorityDocuments();
+    for (const key of ['authority', 'readme']) {
+        const text = documents[key].replace(/\s+/g, ' ');
+        for (const altered of [
+            text.replace(/ou (\*\*)?React/, 'et $1React'),
+            text.replace('Pour chaque application', 'Pour chaque produit'),
+        ]) {
+            assert.notEqual(altered, text);
+            rejects({ ...documents, [key]: altered }, /choix par application/);
+        }
+    }
+});
+
+test('le contrat obligatoire et la composition des deux piles figurent dès l’introduction', () => {
+    const documents = readAuthorityDocuments();
+    const text = documents.readme.replace(/\s+/g, ' ');
+    for (const [claim, replacement, diagnostic] of [
+        [
+            'un contrat serveur (OpenAPI ou équivalent) est obligatoire',
+            'un contrat serveur facultatif suffit',
+            /contrat serveur/,
+        ],
+        ['est obligatoire', 'est facultatif', /contrat serveur/],
+        ['Les deux piles permettent', 'Seul Angular permet', /composition/],
+        ['et la composition des pages', '', /composition/],
+    ]) {
+        const readme = text.replace(claim, replacement);
+        assert.notEqual(readme, text);
+        rejects({ ...documents, readme }, diagnostic);
+    }
+    rejects(
+        {
+            ...documents,
+            readme: documents.readme + '\nLe contrat serveur est facultatif.',
+        },
+        /contrat serveur/
+    );
+    const displaced = '# Atelier\n\n## Guide\n' + documents.readme;
+    for (const diagnostic of [
+        /contrat serveur/,
+        /composition/,
+        /choix par application/,
+    ])
+        rejects({ ...documents, readme: displaced }, diagnostic);
+});
+
+test('le README ne peut pas réduire une pile à la coque', () => {
+    const documents = readAuthorityDocuments();
+    for (const claim of [
+        'Angular de la coque aux pages, React pour la coque seulement.',
+        'React se limite à la coque.',
+        'React : **coque**\nseulement.',
+        'Angular uniquement pour la coque.',
+    ])
+        rejects(
+            { ...documents, readme: documents.readme + '\n' + claim },
+            /README\.md.*coque/
+        );
+});
+
+test('une affirmation contraire reste interdite après une introduction correcte', () => {
+    const documents = readAuthorityDocuments();
+    for (const key of ['authority', 'readme']) {
+        for (const [claim, diagnostic] of [
+            ['React se limite à la coque.', /coque/],
+            ['React est **limité**\nà la coque.', /coque/],
+            ['Le contrat serveur est facultatif.', /contrat serveur/],
+            [
+                'Le contrat serveur (OpenAPI ou équivalent) est facultatif.',
+                /contrat serveur/,
+            ],
+        ])
+            rejects(
+                { ...documents, [key]: documents[key] + '\n' + claim },
+                diagnostic
+            );
+    }
+});
+
+test('la charte conserve le contrat serveur et les contrôles propres à chaque pile', () => {
+    const documents = readAuthorityDocuments();
+    for (const [term, diagnostic] of [
+        ['doit fournir', /contrat serveur/],
+        ['OpenAPI', /contrat serveur/],
+        ['strictTemplates', /strictTemplates/],
+        ['<app>-socle:typecheck', /socle:typecheck/],
+        ['<app>-interface:typecheck', /interface:typecheck/],
+        ['<app>:build:production', /build:production/],
+        ['<app>-socle:test', /socle:test/],
+    ])
+        rejects(
+            {
+                ...documents,
+                authority: documents.authority.replaceAll(term, '—'),
+            },
+            diagnostic
+        );
+});
+
+test('la charte exige le plan relu pour create-app en mode extérieur', () => {
+    const documents = readAuthorityDocuments();
+    for (const flag of [
+        '--dry-run',
+        '--expect-plan <plan_id>',
+        '--target-root',
+    ])
+        rejects(
+            {
+                ...documents,
+                authority: documents.authority.replaceAll(flag, '--apply'),
+            },
+            /create-app/
+        );
+});
+
 test('README et AGENTS doivent router vers la charte', () => {
     const documents = readAuthorityDocuments();
     for (const key of ['readme', 'agents'])
