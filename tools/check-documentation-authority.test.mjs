@@ -143,6 +143,25 @@ test('le README ne peut pas réduire une pile à la coque', () => {
         );
 });
 
+test('une affirmation contraire reste interdite après une introduction correcte', () => {
+    const documents = readAuthorityDocuments();
+    for (const key of ['authority', 'readme']) {
+        for (const [claim, diagnostic] of [
+            ['React se limite à la coque.', /coque/],
+            ['React est **limité**\nà la coque.', /coque/],
+            ['Le contrat serveur est facultatif.', /contrat serveur/],
+            [
+                'Le contrat serveur (OpenAPI ou équivalent) est facultatif.',
+                /contrat serveur/,
+            ],
+        ])
+            rejects(
+                { ...documents, [key]: documents[key] + '\n' + claim },
+                diagnostic
+            );
+    }
+});
+
 test('la charte conserve le contrat serveur et les contrôles propres à chaque pile', () => {
     const documents = readAuthorityDocuments();
     for (const [term, diagnostic] of [

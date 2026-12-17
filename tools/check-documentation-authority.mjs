@@ -122,8 +122,7 @@ export function collectAuthorityViolations(documents) {
     if (
         !intro.includes(
             'un contrat serveur (OpenAPI ou équivalent) est obligatoire.'
-        ) ||
-        /contrat serveur (?:est )?facultatif/i.test(readme)
+        )
     )
         violations.push(
             'README.md doit exiger le contrat serveur dès l’introduction'
@@ -136,12 +135,25 @@ export function collectAuthorityViolations(documents) {
         violations.push(
             'README.md doit annoncer la composition sur les deux piles'
         );
-    if (
-        /se limite à la coque|coque (?:seulement|uniquement)|(?:uniquement|seulement) (?:pour )?la coque/i.test(
-            readme
+    for (const [file, text] of [
+        [AUTHORITY_FILES.authority, charter],
+        [AUTHORITY_FILES.readme, readme],
+    ]) {
+        if (
+            /contrat serveur(?: \(OpenAPI ou équivalent\))? (?:est )?facultatif\b/i.test(
+                text
+            )
         )
-    )
-        violations.push('README.md ne doit pas limiter une pile à la coque');
+            violations.push(
+                `${file} ne doit pas rendre le contrat serveur facultatif`
+            );
+        if (
+            /se limite à la coque|(?:Angular|React) (?:est )?limitée? à la coque|coque (?:seulement|uniquement)|(?:uniquement|seulement) (?:pour )?la coque/i.test(
+                text
+            )
+        )
+            violations.push(`${file} ne doit pas limiter une pile à la coque`);
+    }
 
     // Isoler l'étape de création : les autres commandes peuvent employer --apply.
     const creation =
