@@ -128,9 +128,11 @@ function assertConditionalDeepJob(job, output, command, versions) {
 
     for (const candidate of job.steps.filter(
         (item) =>
-            item.uses === versions['oven-sh/setup-bun'] ||
+            item.uses?.startsWith('oven-sh/setup-bun@') ||
             item.run?.includes('bun install --frozen-lockfile')
     )) {
+        if (candidate.uses?.startsWith('oven-sh/setup-bun@'))
+            assert.equal(candidate.uses, versions['oven-sh/setup-bun']);
         assert.equal(
             candidate.if,
             expected,

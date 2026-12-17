@@ -12,7 +12,7 @@ const show = (value) => JSON.stringify(value) ?? 'rien';
 export const CI_WORKFLOW = 'ci.yml';
 export const VERSIONED_ACTIONS = ['actions/checkout', 'actions/setup-node'];
 
-// `{ 'actions/checkout': 'actions/checkout@v7', … }`, ou une erreur par action
+// `{ 'actions/checkout': 'actions/checkout@<sha40>', … }`, ou une erreur par action
 // que ci.yml emploie en plusieurs versions (ou n'emploie pas). `consumer`
 // nomme, dans le message, le workflow qui dépend de ces versions.
 export function ciActionVersions(ci, consumer, actions = VERSIONED_ACTIONS) {
