@@ -13,16 +13,22 @@ function securityFixture() {
             `^${minimum}`,
         ])
     );
+    const packages = Object.fromEntries(
+        Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(([name, version]) => [
+            name,
+            [`${name}@${version}`],
+        ])
+    );
+    for (const [name, minimum] of Object.entries(SECURITY_OVERRIDE_MINIMUMS)) {
+        packages[`blocker-${name}`] = [
+            `blocker-${name}@1.0.0`,
+            '',
+            { optionalDependencies: { [name]: `<${minimum}` } },
+        ];
+    }
     return {
         pkg: { devDependencies: {}, overrides },
-        lock: {
-            overrides: { ...overrides },
-            packages: Object.fromEntries(
-                Object.entries(SECURITY_OVERRIDE_MINIMUMS).map(
-                    ([name, version]) => [name, [`${name}@${version}`]]
-                )
-            ),
-        },
+        lock: { overrides: { ...overrides }, packages },
     };
 }
 
@@ -87,11 +93,21 @@ test('REFERENCE refuse un autre nom et une référence sans dépendance directe'
 test('REFERENCE refuse le caret désaligné de la PR322 même si le lock le satisfait', () => {
     const { pkg, lock } = overrideFixture('vite', '^8.3.4', '8.3.5');
     pkg.devDependencies.vite = '^8.3.5';
+    const literal = securityResolutionPolicyErrors(pkg, lock).join('\n');
+    assert.match(literal, /surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée/);
+    assert.match(literal, /inscrire vite dans SECURITY_OVERRIDE_MINIMUMS/);
+    pkg.overrides.vite = '^8.3.5';
+    lock.overrides.vite = '^8.3.5';
     assert.match(
         securityResolutionPolicyErrors(pkg, lock).join('\n'),
-        /doit reprendre exactement devDependencies.vite/
+        /surcharge hors SECURITY_OVERRIDE_MINIMUMS refusée/
     );
-    pkg.overrides.vite = '^8.3.5';
+    pkg.overrides.vite = '$vite';
+    lock.overrides.vite = '^8.3.4';
+    assert.match(
+        securityResolutionPolicyErrors(pkg, lock).join('\n'),
+        /ne matérialise pas exactement overrides.vite/
+    );
     lock.overrides.vite = '^8.3.5';
     assert.deepEqual(securityResolutionPolicyErrors(pkg, lock), []);
 });
