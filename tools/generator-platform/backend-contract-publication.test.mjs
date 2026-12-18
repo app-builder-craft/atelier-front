@@ -597,10 +597,13 @@ test('adoption CLI : les rejets de définition/base/décision restent bornés, s
 
 test('adoption : bornes de volume et de structure avant projection', async (t) => {
     const data = await adoptionFixture(t);
+    // Le même budget doit d'abord admettre le cumul des fichiers possédés.
+    const owned = data.plan.manifest.files.reduce((n, f) => n + f.bytes, 0);
+    let consumed = 0;
     for (const [selected, limit] of [
-        ['definition', 65536],
-        ['basis', 1048576],
-        ['decision', 65536],
+        ['definition', owned],
+        ['basis', Math.max(owned, 1048576)],
+        ['decision', owned],
     ]) {
         const path =
             selected === 'definition'
@@ -609,13 +612,17 @@ test('adoption : bornes de volume et de structure avant projection', async (t) =
         const original = await readFile(join(data.root, path));
         await writeFile(
             join(data.root, path),
-            '{"PRIVATE_SENTINEL":' + ' '.repeat(limit)
+            '{"PRIVATE_SENTINEL":'.padEnd(limit + 1)
         );
         const result = adoptionCli(data, ['--max-input-bytes', String(limit)]);
         assert.equal(result.status, 1);
         assert.equal(result.stdout, '');
-        assert.match(result.stderr, /^INPUT_TOO_LARGE/);
+        assert.equal(
+            result.stderr,
+            `INPUT_TOO_LARGE ${limit + 1} > ${limit - consumed}; --max-input-bytes\n`
+        );
         await writeFile(join(data.root, path), original);
+        consumed += original.length;
     }
     await writeFile(
         join(data.root, data.adoptionOptions.definitionPath),

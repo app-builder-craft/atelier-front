@@ -9,6 +9,38 @@ import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 const fieldName = (node) =>
     ts.isComputedPropertyName(node) ? node.expression.text : node.text;
 
+// Les diagnostics des sélecteurs ESLint s’adressent au développeur.
+// Continuer à parcourir le fichier et les autres propriétés de la règle.
+function lintDiagnostic(path, node) {
+    if (
+        !/^(?:apps\/[^/]+|libs\/[^/]+-interface)\/eslint\.config\.mjs$/.test(
+            path
+        ) ||
+        !ts.isPropertyAssignment(node) ||
+        !ts.isStringLiteral(node.initializer)
+    )
+        return false;
+    const entry = node.parent;
+    if (
+        !entry.properties.some(
+            (p) =>
+                ts.isPropertyAssignment(p) &&
+                fieldName(p.name) === 'selector' &&
+                ts.isStringLiteral(p.initializer)
+        )
+    )
+        return false;
+    const list = entry.parent;
+    if (!ts.isArrayLiteralExpression(list) || !ts.isSpreadElement(list.parent))
+        return false;
+    const rule = list.parent.parent;
+    return (
+        ts.isArrayLiteralExpression(rule) &&
+        ts.isPropertyAssignment(rule.parent) &&
+        fieldName(rule.parent.name) === 'no-restricted-syntax'
+    );
+}
+
 export function inventory(files, catalog) {
     const ids = new Set();
     function register(id, source, where) {
@@ -160,7 +192,7 @@ export function inventory(files, catalog) {
                   ? fieldName(node.name)
                   : undefined;
             const sink =
-                target === 'message' ||
+                (target === 'message' && !lintDiagnostic(path, node)) ||
                 target === 'textContent' ||
                 (ts.isCallExpression(node) &&
                     node.expression.kind === ts.SyntaxKind.SuperKeyword &&

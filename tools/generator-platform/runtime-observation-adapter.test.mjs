@@ -236,16 +236,21 @@ test('R1 exact snapshots, physical paths and byte limits precede parsing', async
     await rejected(fixture, 'OBS_FILE');
     await unlink(p);
     await fixture.write();
-    const large = Buffer.alloc(65537, 65);
+    // Le cumul possédé passe à égalité, seule l'annotation dépasse.
+    const limit = fixture.plan.manifest.files.reduce((n, f) => n + f.bytes, 0);
+    const large = Buffer.alloc(limit + 1, 65);
     await writeFile(p, large);
     fixture.documents.mapping.annotations.sha256 = hash(large);
     await writeFile(
         join(fixture.root, fixture.mappingPath),
         JSON.stringify(fixture.documents.mapping)
     );
-    await withInputBudget(resolveInputBudget({ bytes: 65536 }), () =>
-        assert.rejects(compile(fixture), (e) =>
-            observationDiagnostic(e).startsWith('INPUT_TOO_LARGE')
+    await withInputBudget(resolveInputBudget({ bytes: limit }), () =>
+        assert.rejects(
+            compile(fixture),
+            (e) =>
+                observationDiagnostic(e) ===
+                `INPUT_TOO_LARGE ${large.length} > ${limit}; --max-input-bytes`
         )
     );
 });
