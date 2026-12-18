@@ -392,11 +392,11 @@ test('rejette une contrainte incompatible, inversée ou une expression invalide'
     assert.match(errors, /minimum: incompatible with declared type/);
 });
 
-test('borne la taille des expressions régulières métier avant leur analyse', () => {
+test('analyse les expressions régulières métier de plus de 512 caractères', () => {
     const contract = validContract();
     contract.models[0].fields[0].constraints = { pattern: 'a'.repeat(513) };
     const errors = validateBackendContract(contract, schema).join('\n');
-    assert.match(errors, /must contain at most 512 chars/);
+    assert.equal(errors, '');
 });
 
 test('vérifie les snapshots de provenance octet par octet', async () => {
@@ -511,4 +511,23 @@ test('closed kind tables never treat inherited Object names as model/type varian
     value.models[0].kind = 'toString';
     assert.doesNotThrow(() => validateBackendContract(value, schema));
     assert.ok(validateBackendContract(value, schema).length);
+});
+
+test('les tags exigent la version 1.2 et une version inconnue reste refusée', () => {
+    const contract = validContract();
+    contract.operations[0].tags = ['Public'];
+    for (const version of ['1.0.0', '1.1.0']) {
+        contract.schema_version = version;
+        assert.match(
+            validateBackendContract(contract, schema).join(' '),
+            /tags require backend-contract 1.2.0/
+        );
+    }
+    contract.schema_version = '1.2.0';
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+    contract.schema_version = '1.3.0';
+    assert.match(
+        validateBackendContract(contract, schema).join(' '),
+        /schema_version/
+    );
 });

@@ -263,7 +263,7 @@ test('Docker est sans shell, sans réseau en exécution et utilise une image dig
         observed = { executable, argv, options };
         return { status: 0, stdout: '', stderr: '', signal: null };
     };
-    const result = runConfined({
+    const options = {
         backend: 'docker',
         profile: 'execution',
         ...value,
@@ -272,7 +272,23 @@ test('Docker est sans shell, sans réseau en exécution et utilise une image dig
         argv: ['script.mjs'],
         policy,
         spawn,
-    });
+    };
+    const maximum = 15 * 60_000;
+    assert.throws(
+        () => runConfined({ ...options, timeoutMs: maximum + 1 }),
+        /timeout/
+    );
+    const result = runConfined({ ...options, timeoutMs: maximum });
+    assert.equal(observed.options.timeout, maximum);
+    assert.equal(observed.options.maxBuffer, 64 * 1024 * 1024);
+    for (const [option, expected] of [
+        ['--pids-limit', '128'],
+        ['--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=128m'],
+    ]) {
+        const index = observed.argv.indexOf(option);
+        assert.notEqual(index, -1, option);
+        assert.equal(observed.argv[index + 1], expected, option);
+    }
     assert.equal(result.status, 0);
     assert.equal(observed.executable, 'docker');
     assert.equal(observed.options.shell, false);

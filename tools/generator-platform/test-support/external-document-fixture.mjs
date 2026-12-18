@@ -1,6 +1,10 @@
+import {
+    writeExternalTexts,
+    prepareAppCatalogs,
+} from './message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
 
@@ -67,6 +71,17 @@ export function assertShellRouteDeclarations(text, profile, pages) {
         angular ? ts.ScriptKind.TS : ts.ScriptKind.TSX
     );
     assert.equal(source.parseDiagnostics.length, 0);
+    const constants = new Map();
+    for (const statement of source.statements) {
+        if (
+            !ts.isVariableStatement(statement) ||
+            !(statement.declarationList.flags & ts.NodeFlags.Const)
+        )
+            continue;
+        for (const entry of statement.declarationList.declarations)
+            if (ts.isIdentifier(entry.name))
+                constants.set(entry.name.text, entry.initializer);
+    }
     const routes = [];
     const attribute = (node, name) =>
         node.attributes.properties.find(
@@ -113,7 +128,12 @@ export function assertShellRouteDeclarations(text, profile, pages) {
                 if (guarded) {
                     const policy = attribute(content.openingElement, 'policy');
                     assert.ok(policy && ts.isJsxExpression(policy));
-                    access = accessPolicy(policy.expression);
+                    let value = policy.expression;
+                    if (value && ts.isIdentifier(value))
+                        value = constants.get(value.text);
+                    if (value && ts.isAsExpression(value))
+                        value = value.expression;
+                    access = accessPolicy(value);
                 }
                 routes.push({ path, access, guarded });
             }
@@ -133,6 +153,10 @@ export function assertShellRouteDeclarations(text, profile, pages) {
         assert.equal(matches[0].guarded, page.access.mode !== 'public');
     }
     return routes;
+}
+
+function documentAppName(kind, profile) {
+    return `ext03a-${kind.toLowerCase()}-${profile}`;
 }
 
 export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
@@ -239,12 +263,28 @@ export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
     // Lot 2, commit 3 (V3.3) : forme EXTÉRIEURE de la conception (1.3.0,
     // aucune empreinte de contrat) ; ce n'est pas une variante de fixture.
     externalDesign(design, kind === 'B' ? 'equipment-hire' : 'observatory');
+    // EXT03a et X0 partagent un produit et un domaine, mais leurs titres
+    // et leurs pages diffèrent. Chaque conception garde ses propres textes.
+    design.texts.catalog_uri = `${prefix}/texts/catalog.json`;
+    design.texts.glossary_uri = `${prefix}/texts/glossary.json`;
     await writeExternalTheme(
         root,
         design,
         kind === 'B' ? 'equipment-hire' : 'observatory'
     );
+    await writeExternalTexts(
+        root,
+        design,
+        kind === 'B' ? 'equipment-hire' : 'observatory'
+    );
     if (shell) {
+        await prepareAppCatalogs(
+            root,
+            design,
+            ['angular-pwa', 'react-spa'].map((profile) =>
+                documentAppName(kind, profile)
+            )
+        );
         // Explicit technical fixture variant for the common four-cell shell
         // proof. Original document compilation retains shell-only. React's
         // refusal of that original policy is tested separately, never bypassed.
@@ -378,8 +418,22 @@ export async function compileDocumentFixture(fixture) {
 // Opt-in native cell only, on an existing owned and actually installed product.
 // No prepare/install, metadata-only fixture or backend API call.
 // CI supplies only its real confined runner; the standalone CLI remains available.
+export function nativeDocumentRunLabels(plan, replay = false) {
+    const labels = nativeRunLabels(plan);
+    return replay
+        ? labels.filter((label) => label !== 'native-compiler')
+        : labels;
+}
+
 export async function proveNativeDocumentCell(root, cell, prepared = {}) {
     assert.ok(NATIVE_CELLS.includes(cell));
+    const replay = prepared.replay === true;
+    if (replay)
+        assert.equal(
+            typeof prepared.run,
+            'function',
+            'Le rejeu exige un runner natif explicite.'
+        );
     const [kind, profile] = cell.split('/');
     const fixture =
         prepared.fixture ??
@@ -387,7 +441,7 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
     assert.equal(fixture.root, root);
     assert.equal(fixture.kind, kind);
     const compiled = await compileDocumentFixture(fixture);
-    const appName = `ext03a-${kind.toLowerCase()}-${profile}`;
+    const appName = documentAppName(kind, profile);
     const options = {
         workspaceRoot: TOOLS_ROOT,
         targetRoot: root,
@@ -399,6 +453,20 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
         backendContractSchema: fixture.backendContractSchema,
     };
     const plan = await planExternalApplicationShell(options);
+    const present = await stat(plan.outputAbsolute).then(
+        (info) => info.isDirectory(),
+        (error) => {
+            if (error.code === 'ENOENT') return false;
+            throw error;
+        }
+    );
+    assert.equal(
+        present,
+        replay,
+        replay
+            ? 'Rejeu sans coque publiée.'
+            : 'Création fraîche : coque déjà publiée.'
+    );
     // CI #48 : la cellule nomme son appel natif en échec dans la liste du plan.
     prepared.onPlan?.(plan);
     const args = [
@@ -423,8 +491,11 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
             { ...options, expectedPlanId: plan.plan_id },
             { run: prepared.run }
         );
-        assert.equal(publication.recovered, false);
-        result = { status: 'created', plan_id: publication.plan.plan_id };
+        assert.equal(publication.recovered, replay);
+        result = {
+            status: replay ? 'replayed' : 'created',
+            plan_id: publication.plan.plan_id,
+        };
         applied = { mode: 'native-confined-publication', status: 0 };
     } else {
         applied = runDocumentCli(
@@ -469,6 +540,6 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
             routes,
         },
         // C-B2 : appels du runner attendus de cette création.
-        native_labels: nativeRunLabels(plan),
+        native_labels: nativeDocumentRunLabels(plan, replay),
     };
 }

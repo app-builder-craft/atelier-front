@@ -1,3 +1,11 @@
+import { checkPlannedSourceWeight } from './generated-source-ownership.mjs';
+import { inputBudget } from './input-budget-options.mjs';
+import { parseInputJson } from './input-limits.mjs';
+import { withContractReads } from './contract-read-cache.mjs';
+import {
+    normalizeWorkspaceOptions,
+    manifestSchema,
+} from './application-workspace-options.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -9,6 +17,7 @@ import {
     renderApplicationWorkspace,
 } from '../renderers/application-workspace-renderer.mjs';
 import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
+import { compileLibraryCandidates as compileCandidates } from './application-candidate-compiler.mjs';
 import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
@@ -20,7 +29,6 @@ import {
 import {
     assertPhysicalPath,
     assertSourcePath,
-    assertSourceWeight,
     externalApplicationContext,
     externalFailure,
     fileArtifacts,
@@ -47,6 +55,7 @@ import { appManifestPath } from '../renderers/external-product-layout.mjs';
 import { LIBS_ROOT } from './socle-names.mjs';
 import { resolveDesignDigests, sourcePaths } from './application-sources.mjs';
 import {
+    applicationDesign,
     inputFilePath,
     ownedFiles,
     ownedProductContext,
@@ -71,37 +80,6 @@ export {
 } from './application-workspace-toolchain.mjs';
 
 const MANIFEST = EXTERNAL_WORKSPACE_SIGNATURE.manifest;
-function normalizeWorkspaceOptions(options) {
-    if (
-        !Array.isArray(options.profiles) ||
-        !options.profiles.length ||
-        new Set(options.profiles).size !== options.profiles.length ||
-        options.profiles.some(
-            (profile) => !['angular-pwa', 'react-spa'].includes(profile)
-        )
-    )
-        externalFailure('explicit unique profiles required');
-    if (
-        !/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(
-            options.githubRepository ?? ''
-        ) ||
-        !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(options.reviewOwner ?? '')
-    )
-        externalFailure('GitHub repository and review owner required');
-    return [...options.profiles].sort();
-}
-
-async function manifestSchema(toolsRoot) {
-    return JSON.parse(
-        (
-            await readProductFile(
-                toolsRoot,
-                'tools/generator-platform/schemas/application-workspace-manifest.schema.json'
-            )
-        ).toString('utf8')
-    );
-}
-
 async function workspaceSnapshot(context, options, profiles) {
     const marker = resolve(context.productRoot, MANIFEST);
     if (!(await pathExists(marker)))
@@ -167,13 +145,11 @@ export function workspacePlanId({
 }
 
 export async function planApplicationWorkspace(options, internal = {}) {
-    return planWorkspace(options, false, internal);
+    return withContractReads(() => planWorkspace(options, false, internal));
 }
 
-// Compilation only: neighbours may be sources without becoming dependencies.
-// `options.command` : la commande AUTRICE (lot 2, commit 3, V3.2).
 export async function planCompilationWorkspace(options) {
-    return planWorkspace(options, true);
+    return withContractReads(() => planWorkspace(options, true));
 }
 
 async function planWorkspace(options, documentSources, internal = {}) {
@@ -371,7 +347,11 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // fermeture (ses empreintes sont lues au rendu, après la garde : une
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
-            JSON.parse((await read(options.designPath)).toString('utf8')),
+            await applicationDesign(
+                context.productRoot,
+                parseInputJson(await read(options.designPath), 'design'),
+                options.appName
+            ),
             { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
@@ -408,10 +388,13 @@ export async function renderProductShell(options) {
         externalFailure('unsupported shell profile');
     inputFilePath(designPath);
     const designBytes = await readProductFile(productRoot, designPath);
+    const declared = parseInputJson(designBytes, 'design');
     // V3.3 : empreintes de contrat résolues UNE fois, à l'entrée (extérieur :
     // aucune dans la conception ; liaison de l'appli existante, sinon octets).
     const { design } = await resolveDesignDigests(
-        JSON.parse(designBytes.toString('utf8')),
+        await applicationDesign(productRoot, declared, appName, {
+            checkOwnership: true,
+        }),
         {
             mode: 'external',
             binding: options.binding ?? [],
@@ -432,7 +415,9 @@ export async function renderProductShell(options) {
             ).toString('utf8')
         );
     const errors = await validateApplicationDesignWithDependencies({
-        design,
+        // Le nom de la coque peut contenir la pile technique. Le contrôle
+        // de neutralité porte sur les URI déclarées par l'auteur.
+        design: { ...design, texts: declared.texts },
         workspaceRoot: productRoot,
         applicationDesignSchema:
             options.applicationDesignSchema ??
@@ -504,9 +489,10 @@ export async function renamedWorkspaceManifest(manifest, prefix) {
     return { manifest: next, text };
 }
 
-// `internal.transaction` : la création elle-même, sous verrou, qui relit son
-// plan pendant sa transaction (lot 2, V5.2).
 export async function planExternalApplicationShell(options, internal = {}) {
+    return withContractReads(() => planShell(options, internal));
+}
+async function planShell(options, internal) {
     const workspace = await readOwnedWorkspace(options, internal);
     const profile = options.profile ?? 'angular-pwa';
     if (!workspace.profiles.includes(profile))
@@ -553,7 +539,9 @@ export async function planExternalApplicationShell(options, internal = {}) {
         design: options.designPath,
         profile,
     };
-    const planId = sha256(stableStringify(binding));
+    const planId = sha256(
+        stableStringify({ ...binding, input_budget: inputBudget() })
+    );
     return {
         plan_id: planId,
         app_name: options.appName,
@@ -587,29 +575,8 @@ export async function planExternalApplicationShell(options, internal = {}) {
     };
 }
 
-// Lot 2 (L-14) : avant tout échange, chaque candidat de BIBLIOTHÈQUE est
-// compilé seul par son propre `tsconfig.lib.json`, sans émettre (ngc en
-// Angular, `strictTemplates` ; tsc en React). La coque, dont les alias visent
-// les racines définitives, est compilée après l'échange par sa construction.
-export async function compileLibraryCandidates(plan, trees, run) {
-    const angular = plan.profile === 'angular-pwa';
-    for (const tree of trees) {
-        if (!tree.root.startsWith(`${LIBS_ROOT}/`)) continue;
-        await run(
-            process.execPath,
-            [
-                installedBin(
-                    plan,
-                    angular ? '@angular/compiler-cli' : 'typescript',
-                    angular ? 'ngc' : 'tsc'
-                ),
-                '-p',
-                resolve(tree.parent, tree.candidate, 'tsconfig.lib.json'),
-                '--noEmit',
-            ],
-            plan.root
-        );
-    }
+export function compileLibraryCandidates(plan, trees, run) {
+    return compileCandidates(plan, trees, run, installedBin);
 }
 
 // Arbres d'une transaction égaux à l'octet à leur contenu attendu, à leur
@@ -685,7 +652,12 @@ export async function publishExternalApplicationShell(
         externalFailure('external creation requires a reviewed plan');
     if (!/^[a-z][a-z0-9-]*$/.test(options.appName ?? ''))
         externalFailure('invalid app name');
-    const run = dependencies.run ?? runExternalApplicationCommand;
+    const run =
+        dependencies.run ??
+        ((command, args, root) =>
+            runExternalApplicationCommand(command, args, root, {
+                appName: options.appName,
+            }));
     const phase = dependencies.phase ?? (() => undefined);
     // Injectable pour éprouver un arrêt à chaque échange de racine.
     const swap = dependencies.rename ?? renameAndSync;
@@ -732,7 +704,7 @@ export async function publishExternalApplicationShell(
                 ],
                 plan.root
             );
-            await assertSourceWeight(plan.root);
+            await checkPlannedSourceWeight(plan);
             await recheck();
             await verifyTransactionTrees(trees);
         };

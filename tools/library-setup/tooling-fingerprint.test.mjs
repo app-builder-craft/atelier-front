@@ -133,7 +133,7 @@ test('une source commune sémantique périme toutes les pistes', (t) => {
         material: digest(root, 'angular-material'),
         tailwind: digest(root, 'tailwind'),
     };
-    append(root, 'tools/library-setup/sandbox.mjs');
+    append(root, 'tools/generator-platform/core/schema-keywords.mjs');
     assert.notEqual(digest(root, 'angular-material'), before.material);
     assert.notEqual(digest(root, 'tailwind'), before.tailwind);
 });

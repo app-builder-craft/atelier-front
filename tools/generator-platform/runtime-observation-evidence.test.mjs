@@ -1,3 +1,7 @@
+import {
+    resolveInputBudget,
+    withInputBudget,
+} from './core/input-budget-options.mjs';
 import assert from 'node:assert/strict';
 import {
     readFile,
@@ -14,7 +18,6 @@ import { parseArgs } from '../inspect-runtime-observations.mjs';
 import {
     inspectRuntimeObservations,
     observationDiagnostic,
-    OBSERVATION_LIMITS,
     resolveObservationPointer,
 } from './core/runtime-observation-evidence.mjs';
 import { sha256, stableStringify } from './core/generation-manifest.mjs';
@@ -533,52 +536,57 @@ test('parser and file diagnostics never expose malformed-input sentinels', async
     assert.equal(observationDiagnostic(new Error(SENTINEL)), 'OBS_INTERNAL');
 });
 
-test('bounds reject before parsing and before recursive schema validation', async (t) => {
+test('les grands jeux de faits restent liés à la projection complète', async (t) => {
     const fixture = await observationFixture(t);
+    const docs = observationDocuments();
+    const source = docs.projections[0];
+    const template = source.operations[0].cases[0];
+    const wide = {
+        kind: 'object',
+        fields: Array.from({ length: 33 }, (_, i) => ({
+            name: 'field' + i,
+            shape: { kind: 'null' },
+        })),
+    };
+    for (let i = 0; i < 9; i++) {
+        const op = { ...source.operations[0], id: 'op-' + i, cases: [] };
+        source.operations.push(op);
+        for (let j = 0; j < 17; j++) {
+            const entry = { ...template, id: 'case-' + j, shape: wide };
+            op.cases.push(entry);
+            docs.selection.facts.push({
+                id: 'fact-' + i + '-' + j,
+                source_id: source.source_id,
+                operation_id: op.id,
+                case_id: entry.id,
+                pointer:
+                    '/operations/' +
+                    (source.operations.length - 1) +
+                    '/cases/' +
+                    j +
+                    '/shape',
+                expected: wide,
+            });
+        }
+    }
+    await fixture.write(docs);
+    const report = await inspect(fixture);
+    assert.equal(report.facts.length, 158);
     const path = join(fixture.root, fixture.selectionPath);
-    await writeFile(path, SENTINEL);
-    await truncate(path, OBSERVATION_LIMITS.documentBytes + 1);
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    rejectedCli(
-        inspectionCli(fixture.root, fixture.selectionPath),
-        'OBS_LIMIT'
-    );
-    await writeFile(
-        path,
-        '{"x":' + '['.repeat(25) + '0' + ']'.repeat(25) + '}'
-    );
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    await writeFile(path, json({ x: 'x'.repeat(1025) }));
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    const tooMany = observationDocuments();
-    tooMany.selection.facts = Array.from({ length: 65 }, (_, index) => ({
-        ...tooMany.selection.facts[0],
-        id: 'fact-' + index,
-        expected: { kind: 'null' },
-    }));
-    await fixture.write(tooMany);
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    const tooWide = observationDocuments();
-    const shape = tooWide.projections[0].operations[0].cases[0].shape.items[0];
-    shape.fields = Array.from({ length: 33 }, (_, index) => ({
-        name: 'field' + index,
-        shape: { kind: 'null' },
-    }));
-    await fixture.write(tooWide);
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    await fixture.write(observationDocuments());
-    assert.equal((await inspect(fixture)).facts.length, 5);
+    await withInputBudget(resolveInputBudget({ bytes: 2000000 }), async () => {
+        await truncate(path, 2000001);
+        await assert.rejects(inspect(fixture), (e) =>
+            observationDiagnostic(e).startsWith('INPUT_TOO_LARGE')
+        );
+    });
+    await fixture.write(docs);
     const marker = join(fixture.root, SIGNATURE_FILES.workspaceManifest);
-    const original = await readFile(marker);
-    await truncate(marker, OBSERVATION_LIMITS.markerBytes + 1);
-    await rejectedCore(fixture, 'OBS_LIMIT');
-    await writeFile(marker, original);
-    const source = join(
-        fixture.root,
-        fixture.documents.selection.sources[0].path
-    );
-    await truncate(source, OBSERVATION_LIMITS.documentBytes + 1);
-    await rejectedCore(fixture, 'OBS_LIMIT');
+    await truncate(marker, 2000001);
+    await withInputBudget(resolveInputBudget({ bytes: 2000000 }), async () => {
+        await assert.rejects(inspect(fixture), (e) =>
+            observationDiagnostic(e).startsWith('INPUT_TOO_LARGE')
+        );
+    });
 });
 
 test('physical roots, traversal, symbolic leaves/ancestors and ownership drift', async (t) => {

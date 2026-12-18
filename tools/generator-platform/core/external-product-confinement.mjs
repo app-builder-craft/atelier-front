@@ -14,6 +14,7 @@ import {
     runConfined,
     selectSandboxBackend,
 } from '../../library-setup/sandbox.mjs';
+import { ProductCommandError } from './product-command-error.mjs';
 import { signatureName } from './atelier-signature.mjs';
 import { externalFailure } from './external-application-paths.mjs';
 
@@ -75,6 +76,7 @@ export async function runConfinedProductCommand(
     root,
     {
         workspaceRoot,
+        appName,
         backend,
         run = runConfined,
         output = process.stderr,
@@ -97,6 +99,7 @@ export async function runConfinedProductCommand(
         const cache = join(scratch, 'cache');
         await mkdir(home, { mode: 0o700 });
         await mkdir(cache, { mode: 0o700 });
+        const argv = args.map((argument) => tokenized(argument, product));
         const result = run({
             backend: backend ?? selectSandboxBackend(),
             profile: 'execution',
@@ -106,7 +109,7 @@ export async function runConfinedProductCommand(
             repository: workspaceRoot,
             hostExecutable: command,
             containerExecutable: '/usr/local/bin/node',
-            argv: args.map((argument) => tokenized(argument, product)),
+            argv,
             policy: loaded.policy,
             // Aucun `extraEnv` : le backend Docker ne l'applique pas encore
             // (défaut connu de sandbox.mjs, lot séparé). Les deux backends
@@ -120,9 +123,7 @@ export async function runConfinedProductCommand(
         if (result.stdout) output.write(result.stdout);
         if (result.stderr) output.write(result.stderr);
         if (result.status !== 0)
-            externalFailure(
-                `product command failed under confinement (code ${result.status ?? 'null'}${result.signal ? `, signal ${result.signal}` : ''})`
-            );
+            throw new ProductCommandError(argv, appName, result);
         return result;
     } finally {
         await rm(scratch, { recursive: true, force: true });

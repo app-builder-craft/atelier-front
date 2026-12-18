@@ -30,7 +30,6 @@ export function checkThemeDesign(design, mode) {
     } else if (mode === 'internal' && Object.hasOwn(design, 'theme')) {
         externalFailure(`INTERNAL_DESIGN_THEME ${design.theme?.resolver_uri}`);
     }
-    if (Object.hasOwn(design, 'texts')) externalFailure('TEXTS_UNSUPPORTED');
 }
 
 export function applicationThemePaths(design) {

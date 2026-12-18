@@ -4,6 +4,7 @@
 // module de session et React remplacés par des bouchons ; un socle factice
 // pilote la session (époque, connexion) et retient chaque requête du
 // transport, dont le test décide la réponse.
+import { operationModule, requestJson } from './fake-json-transport.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -61,12 +62,17 @@ const transpile = (source) =>
 async function loadModules(t, files) {
     const root = await mkdtemp(join(tmpdir(), 'react-read-'));
     t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(join(root, 'operation-access.mjs'), operationModule);
     await writeFile(join(root, 'session.mjs'), SESSION_STUB);
     await writeFile(join(root, 'react.mjs'), REACT_STUB);
     const modules = {};
     for (const [path, content] of Object.entries(files)) {
         const name = path.replace(/^src\//, '').replace(/\.ts$/, '');
         const code = transpile(content)
+            .replace(
+                /from (['"])@fixture\/session\/operation-access\1/g,
+                "from './operation-access.mjs'"
+            )
             .replace(/from (['"])@fixture\/session\1/g, "from './session.mjs'")
             .replace(/from (['"])react\1/g, "from './react.mjs'")
             .replace(/from (['"])\.\/([^'"]+?)\1/g, (_, quote, target) =>
@@ -121,6 +127,7 @@ export function fakeSocle({ connected = true, endpoints = undefined } = {}) {
     };
     const calls = [];
     const transport = {
+        requestJson,
         request(url, init) {
             return new Promise((resolve, reject) => {
                 const call = { url, init, resolve, reject, aborted: false };

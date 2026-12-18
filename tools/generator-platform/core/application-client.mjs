@@ -1,3 +1,6 @@
+import { operationDomains } from './client-domains.mjs';
+import { clientModules } from '../renderers/client-model-modules.mjs';
+import { boundApplicationTexts } from './application-texts.mjs';
 import { composedSession } from './session-protocol.mjs';
 // Lot 2, étape C, commit 11 (conception v1 § 4.4 point 1 ; v2 R2.1.5 ;
 // v3 V3.9 ligne 11 ; remise de l'étape C, L-11-1 à L-11-4) : le CLIENT sur
@@ -24,6 +27,9 @@ import {
     sessionEndpointToken,
     sessionServices,
 } from '../renderers/angular-application-session-renderer.mjs';
+import { parseContractGraph } from './backend-contract-reader.mjs';
+import { verifyBackendContractSnapshots } from './backend-contract.mjs';
+import { withContractReads } from './contract-read-cache.mjs';
 import { MULTIPART } from './backend-contract-files.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import { readProductFile } from './external-application-paths.mjs';
@@ -144,6 +150,7 @@ function readDefinition(operation, contract, reference, id) {
         parameter_ref: { name: parameter.name, in: parameter.in },
     }));
     return {
+        itemId: item?.id,
         unread: (item?.fields ?? [])
             .filter((field) => !fields.includes(field))
             .map((field) => field.name),
@@ -350,7 +357,8 @@ async function renderOperation(
     session,
     productRoot,
     id,
-    profile
+    profile,
+    localized
 ) {
     const { contract, reference } = backend;
     const read = operation.method === 'GET';
@@ -372,16 +380,13 @@ async function renderOperation(
             `service ${operation.service_id} has no session endpoint`
         );
     const token = sessionEndpointToken(operation.service_id);
-    const { definition, unread } = (read ? readDefinition : commandDefinition)(
-        operation,
-        contract,
-        reference,
-        id
-    );
+    const { definition, unread, itemId } = (
+        read ? readDefinition : commandDefinition
+    )(operation, contract, reference, id);
     const document = Buffer.from(JSON.stringify(definition));
     // Le profil est dans la clé : une même définition rendue par les deux
     // piles dans un même processus ne relit jamais la sortie de l'autre.
-    const key = sha256(`${profile}\0${token}\0${document}`);
+    const key = sha256(`${profile}\0${localized}\0${token}\0${document}`);
     if (!PIPELINE_MEMO.has(key))
         PIPELINE_MEMO.set(
             key,
@@ -393,6 +398,7 @@ async function renderOperation(
                     definitionPath: resolve(productRoot, `${id}.client.json`),
                     definitionDocument: document,
                     artifactRoot: productRoot,
+                    localized,
                 },
                 profile
             ).catch((error) => ({
@@ -401,7 +407,12 @@ async function renderOperation(
         );
     const { files, refusal } = PIPELINE_MEMO.get(key);
     if (refusal) throw new ClientRefusal(refusal);
-    return { verb: read ? 'read' : 'command', unread, files: { ...files } };
+    return {
+        verb: read ? 'read' : 'command',
+        unread,
+        itemId,
+        files: { ...files },
+    };
 }
 
 // Contrats cibles de la conception, triés par identifiant : octets lus dans
@@ -411,14 +422,24 @@ async function targetContracts(productRoot, design) {
     for (const entry of design.backend_contracts ?? []) {
         if (entry.role !== 'target') continue;
         const bytes = await readProductFile(productRoot, entry.snapshot_uri);
-        const contract = JSON.parse(bytes.toString('utf8'));
+        const digest = sha256(bytes);
+        if (Object.hasOwn(entry, 'sha256') && entry.sha256 !== digest)
+            throw new Error(
+                `backend contract digest mismatch: ${entry.snapshot_uri}`
+            );
+        const contract = parseContractGraph(bytes, productRoot);
+        const errors = await verifyBackendContractSnapshots(
+            contract,
+            productRoot
+        );
+        if (errors.length) throw new Error(errors.join('\n'));
         backends.push({
             contract,
             reference: {
                 uri: entry.snapshot_uri,
                 id: contract.contract.id,
                 version: contract.contract.version,
-                sha256: sha256(bytes),
+                sha256: digest,
             },
         });
     }
@@ -433,7 +454,10 @@ const byId = (left, right) => (left.id < right.id ? -1 : 1);
 // l'étape D, commit 12) ; sans session, aucun point d'accès lié.
 // Rend `{ files, report }`, chemins relatifs au dossier du client, ou
 // `undefined`.
-export async function renderApplicationClient({
+export async function renderApplicationClient(options) {
+    return withContractReads(() => renderClient(options));
+}
+async function renderClient({
     productRoot,
     appName,
     design,
@@ -457,7 +481,10 @@ export async function renderApplicationClient({
     const files = {};
     const operations = [];
     const owners = new Map();
-    for (const backend of await targetContracts(productRoot, design))
+    const groups = new Map();
+    for (const backend of await targetContracts(productRoot, design)) {
+        const domains = operationDomains(backend.contract.operations);
+        const modules = clientModules(backend.contract);
         for (const operation of [...backend.contract.operations].sort(byId)) {
             const id = clientId(operation.id);
             const entry = {
@@ -466,6 +493,9 @@ export async function renderApplicationClient({
                 client_id: id,
             };
             try {
+                const domain = domains.get(operation.id);
+                if (domain.refusal)
+                    refuse(domain.refusal, operation, 'cannot derive group');
                 if (owners.has(id))
                     refuse(
                         'CLIENT_ID_COLLISION',
@@ -479,10 +509,18 @@ export async function renderApplicationClient({
                     session,
                     productRoot,
                     id,
-                    profile
+                    profile,
+                    Boolean(boundApplicationTexts(design))
                 );
-                for (const [path, content] of Object.entries(rendered.files))
-                    files[`${id}/${path}`] = content;
+                const location = modules.add(
+                    id,
+                    domain.name,
+                    rendered.files,
+                    rendered.itemId
+                );
+                if (!groups.has(domain.name)) groups.set(domain.name, []);
+                groups.get(domain.name).push({ id, location });
+                entry.module = location;
                 operations.push({
                     ...entry,
                     verb: rendered.verb,
@@ -500,6 +538,24 @@ export async function renderApplicationClient({
                 });
             }
         }
+        for (const [path, content] of Object.entries(modules.finish())) {
+            if (Object.hasOwn(files, path))
+                throw new Error('CLIENT_MODULE_COLLISION ' + path);
+            files[path] = content;
+        }
+    }
+    for (const [group, entries] of groups) {
+        files[group + '/index.ts'] = entries
+            .map(
+                ({ id, location }) =>
+                    'export * as ' +
+                    camel(id) +
+                    " from './" +
+                    location.slice(group.length + 1) +
+                    "';\n"
+            )
+            .join('');
+    }
     const rendered = operations.filter((entry) => entry.status === 'rendered');
     if (
         config.logout_operation_ref &&
@@ -512,14 +568,6 @@ export async function renderApplicationClient({
         )
     )
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
-    files['index.ts'] = rendered.length
-        ? rendered
-              .map(
-                  (entry) =>
-                      `export * as ${camel(entry.client_id)} from './${entry.client_id}/src';\n`
-              )
-              .join('')
-        : 'export {};\n';
     const report = {
         schema_version: '1.0.0',
         kind: 'socle-client-report',

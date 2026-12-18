@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// X4-config, preuves 8 et 10, et politique `<p>-sw` : la coque construite par
+import { outputLocales } from './proof-support/output-paths.mjs';
+import { localizeRelay } from './renderers/angular-external-delivery.mjs';
+// X4-config, preuves 8 et 10, et politique `socle-sw` : la coque construite par
 // la preuve native, servie par le relais nginx, ouverte par son Chromium.
 //   10 : Trusted Types et politique exacte en en-tête, meta présente, aucune
 //        violation au chargement ;
@@ -7,7 +9,7 @@
 //        nouveau document au rechargement ; cache conforme à la variante
 //        déclarée par la conception de la coque (table fermée) ; hors ligne,
 //        serveur réellement arrêté, document servi par le service worker ;
-//   <p>-sw : seconde création refusée, nom hors liste refusé ; innerHTML et
+//   socle-sw : seconde création refusée, nom hors liste refusé ; innerHTML et
 //        new Worker par chaîne toujours bloqués.
 //   form-action : une soumission native de même origine est bloquée et
 //        signalée par chaque politique livrée qui porte `form-action 'none'`,
@@ -37,6 +39,7 @@ import {
     HOST_CONF,
     get,
     relayFixture,
+    relayIndexPath,
     stage,
     stopRelay,
     withRelay,
@@ -47,6 +50,7 @@ import {
     signatureName,
 } from './core/atelier-signature.mjs';
 import { sealedProductPrefix } from './core/application-workspace-root.mjs';
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import { productForms } from './core/product-identity.mjs';
 import {
     externalCspHeader,
@@ -144,7 +148,7 @@ export async function runShellBrowserChecks(
     launched,
     origin,
     server,
-    { expectation, files, api, prefix, profile }
+    { expectation, files, api, prefix, profile, locale }
 ) {
     // Noms au préfixe du produit servi : caches, politique, CSP.
     const forms = productForms(prefix);
@@ -152,6 +156,8 @@ export async function runShellBrowserChecks(
     // Lot 2, étape D, commit 13 : vérifications du profil de la coque.
     const routed = routedSelector(profile);
     const angular = profile === 'angular-pwa';
+    const localePath = locale ? '/' + locale : '';
+    const entry = origin + localePath + '/';
     const context = await launched.newContext();
     await context.addInitScript((name) => {
         const violations = [];
@@ -170,7 +176,24 @@ export async function runShellBrowserChecks(
     let servedHeader;
     try {
         await check('10-trusted-types-on-nginx', async () => {
-            const response = await page.goto(origin + '/');
+            if (locale) {
+                const bare = await context.request.get(
+                    origin + localePath + '?from=probe&n=1',
+                    {
+                        maxRedirects: 0,
+                        headers: {
+                            'Accept-Language': locale === 'fr' ? 'en' : 'fr',
+                        },
+                    }
+                );
+                assert.equal(bare.status(), 302);
+                const redirect = new URL(bare.headers().location, origin);
+                assert.equal(
+                    redirect.pathname + redirect.search,
+                    localePath + '/?from=probe&n=1'
+                );
+            }
+            const response = await page.goto(entry);
             servedHeader = response.headers()['content-security-policy'];
             assert.equal(response.status(), 200);
             assert.equal(servedHeader, externalCspHeader(prefix, profile));
@@ -205,8 +228,8 @@ export async function runShellBrowserChecks(
                     READY_TIMEOUT_MS
                 );
                 assert.deepEqual(registration, {
-                    scope: origin + '/',
-                    script: origin + '/sw.js',
+                    scope: entry,
+                    script: entry + 'sw.js',
                 });
                 assert.deepEqual(await violations(), []);
             });
@@ -234,7 +257,7 @@ export async function runShellBrowserChecks(
                 );
                 assert.deepEqual(await violations(), []);
             });
-            await check(`${forms.kebab}sw-policy-closed`, async () => {
+            await check(`${SERVICE_WORKER_POLICY}-policy-closed`, async () => {
                 const outcome = await page.evaluate(
                     (names) => {
                         const attempt = (name) => {
@@ -251,7 +274,7 @@ export async function runShellBrowserChecks(
                         };
                     },
                     {
-                        duplicate: `${forms.kebab}sw`,
+                        duplicate: `${SERVICE_WORKER_POLICY}`,
                         unlisted: `${forms.kebab}other`,
                     }
                 );
@@ -347,9 +370,21 @@ export async function runShellBrowserChecks(
                         ])
                     )
                 );
-                expectation.cache(cached, files, forms);
+                const normalized = locale
+                    ? cached.map(([name, paths]) => [
+                          name.endsWith(entry)
+                              ? name.slice(0, -entry.length)
+                              : name,
+                          paths.map((path) =>
+                              path.startsWith(localePath + '/')
+                                  ? path.slice(localePath.length)
+                                  : path
+                          ),
+                      ])
+                    : cached;
+                expectation.cache(normalized, files, forms);
                 await server.stop();
-                const response = await page.goto(origin + '/');
+                const response = await page.goto(entry);
                 assert.equal(response?.status(), 200);
                 assert.equal(
                     response?.fromServiceWorker(),
@@ -420,15 +455,26 @@ export async function fromProofRoot(root) {
             if (!variant) continue;
             const { profile } = EXPECTATIONS[variant];
             const build = join(dist, app, ...BUILDS[profile].under);
-            const files = await readdir(build).catch(() => []);
-            if (!files.includes(BUILDS[profile].marker)) continue;
-            shells.push({
-                app: `${product}/${app}`,
-                build,
-                variant,
-                profile,
-                prefix: await sealedProductPrefix(join(root, product)),
-            });
+            const marker = BUILDS[profile].marker;
+            const topLevel = await readdir(build).catch(() => []);
+            const locales = topLevel.includes(marker)
+                ? [undefined]
+                : await outputLocales(build).catch(() => []);
+            const prefix = await sealedProductPrefix(join(root, product));
+            for (const locale of locales) {
+                const files = await readdir(join(build, locale ?? '')).catch(
+                    () => []
+                );
+                if (!files.includes(BUILDS[profile].marker)) continue;
+                shells.push({
+                    app: `${product}/${app}${locale ? '/' + locale : ''}`,
+                    build,
+                    variant,
+                    profile,
+                    prefix,
+                    ...(locale ? { locale, locales } : {}),
+                });
+            }
         }
     }
     const browsers = (await readdir(join(root, 'browser'), { recursive: true }))
@@ -446,9 +492,9 @@ export async function fromProofRoot(root) {
 // Le relais sert-il le nouveau document ? Le partage de fichiers de Docker
 // Desktop (macOS) propage une écriture avec un court délai ; sous Linux, la
 // première lecture suffit. Borné : au-delà, la preuve échoue.
-async function waitServed(port, expected) {
+async function waitServed(port, expected, path = '/index.html') {
     for (let attempt = 0; attempt < 50; attempt += 1) {
-        if ((await get(port, '/index.html')).body === expected) return;
+        if ((await get(port, path)).body === expected) return;
         await new Promise((done) => setTimeout(done, 200));
     }
     throw new Error('nouveau document non servi par le relais');
@@ -460,6 +506,8 @@ export async function runRelayBrowserChecks({
     variant,
     profile,
     prefix,
+    locale,
+    locales,
     mutateServiceWorker = false,
     weaken,
 }) {
@@ -467,18 +515,32 @@ export async function runRelayBrowserChecks({
     // son dossier nginx et son filtre doivent être ceux du build.
     assert.equal(EXPECTATIONS[variant]?.profile, profile);
     const { files, table } = await relayFixture({ prefix, profile });
+    if (locale) {
+        const source = locales.includes('fr') ? 'fr' : locales[0];
+        const templates = { 'default.conf.template': files.template };
+        localizeRelay(
+            templates,
+            {
+                source_locale: source,
+                target_locales: locales.filter((name) => name !== source),
+            },
+            prefix
+        );
+        files.template = templates['default.conf.template'];
+    }
     const root = await mkdtemp(join(tmpdir(), signatureName('nginx-browser-')));
     try {
         await stage(root, files, { prefix });
         await rm(join(root, 'html'), { recursive: true, force: true });
         await cp(build, join(root, 'html'), { recursive: true });
-        const index = join(root, 'html', 'index.html');
-        const builtFiles = await readdir(join(root, 'html'));
+        const directory = join(root, 'html', locale ?? '');
+        const index = join(directory, 'index.html');
+        const builtFiles = await readdir(directory);
         // Contre-mutation : un service worker qui met /api/ en cache.
         if (mutateServiceWorker)
             await writeFile(
-                join(root, 'html', 'sw.js'),
-                (await readFile(join(root, 'html', 'sw.js'), 'utf8')) +
+                join(directory, 'sw.js'),
+                (await readFile(join(directory, 'sw.js'), 'utf8')) +
                     SW_CACHES_API
             );
         // Contre-mutations d'une directive des politiques livrées : la copie
@@ -509,7 +571,11 @@ export async function runRelayBrowserChecks({
                                     await readFile(index, 'utf8')
                                 );
                                 await writeFile(index, next);
-                                await waitServed(port, next);
+                                await waitServed(
+                                    port,
+                                    next,
+                                    relayIndexPath(locale)
+                                );
                             },
                             stop: async () => stopRelay(relay),
                         },
@@ -519,13 +585,14 @@ export async function runRelayBrowserChecks({
                             api: table[0].path,
                             prefix,
                             profile,
+                            locale,
                         }
                     );
                 } finally {
                     await launched.close();
                 }
             },
-            { prefix }
+            { prefix, locale }
         );
     } finally {
         await rm(root, { recursive: true, force: true });

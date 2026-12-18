@@ -1,3 +1,4 @@
+import { checkPlannedSourceWeight } from './generated-source-ownership.mjs';
 // ADR-0103 : seule voie pour changer l'inventaire d'une application extérieure.
 // Même modèle que create-app : plan relu, verrou, candidats, binaires du
 // produit, échange atomique, contrôles natifs et retour arrière exact. Lot 2
@@ -32,7 +33,6 @@ import { escapeRegExp } from './atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import { repositoryRoot } from '../validate-ir.mjs';
 import {
-    assertSourceWeight,
     externalApplicationContext,
     externalFailure,
     fileArtifacts,
@@ -418,7 +418,7 @@ export async function publishApplicationPublication(
                 ],
                 plan.root
             );
-            await assertSourceWeight(plan.root);
+            await checkPlannedSourceWeight(plan);
             await verifyTransactionTrees(trees);
             const after = await readOwnedWorkspace(options, internal);
             if (after.plan_id !== plan.workspace.plan_id)

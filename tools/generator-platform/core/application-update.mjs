@@ -1,3 +1,5 @@
+import { assertRetainedOperations } from './published-session.mjs';
+import { inputBudget } from './input-budget-options.mjs';
 // Lot 2, commit 6c (cadrage § 20 ; conception v2 R2.1, v3 V3.5 c et g, V3.6
 // point 4, v5 C-B3) : plan d'`update-app`, la mise à jour d'une appli sous
 // plan. Portée : TOUT le produit, sans `--app` (v2 R2.1.1) ; une seule
@@ -258,6 +260,11 @@ async function planApp(workspace, name, rendered) {
             seeds[path] = content;
         }
     const renderedManifest = JSON.parse(renderedManifestText);
+    await assertRetainedOperations(
+        { manifest: renderedManifest, productRoot },
+        current,
+        writers
+    );
     const fields = Object.fromEntries(
         Object.entries(renderedManifest).filter(
             ([key]) => !INVENTORY_FIELDS.has(key)
@@ -402,7 +409,9 @@ export async function planApplicationUpdate(
     if (apps.every((app) => app.status === 'current'))
         externalFailure('update without change');
     const binding = updateBinding({ workspace, installation, apps });
-    const planId = sha256(stableStringify(binding));
+    const planId = sha256(
+        stableStringify({ ...binding, input_budget: inputBudget() })
+    );
     for (const app of apps) {
         if (app.status !== 'updated') continue;
         app.record = {

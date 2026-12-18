@@ -63,7 +63,6 @@
               "module": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^(?:[@A-Za-z0-9][@A-Za-z0-9._/-]*|(?:\\./|(?:\\.\\./){1,8})[A-Za-z0-9][A-Za-z0-9._/-]*)$"
               },
               "token": {
@@ -81,7 +80,6 @@
             "module": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 256,
               "pattern": "^(?:[@A-Za-z0-9][@A-Za-z0-9._/-]*|(?:\\./|(?:\\.\\./){1,8})[A-Za-z0-9][A-Za-z0-9._/-]*)$"
             },
             "token": {

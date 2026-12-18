@@ -1,3 +1,4 @@
+export const TAB_SESSION_MAX_CHARS = 2621440;
 // Lot 2, commit 4 : session gardée dans l'onglet (cadrage § 22 ; conception
 // v3 V3.7, v4 V4.7). Fonctions PURES de la projection, rendues à la suite du
 // module `session.projection.ts` du socle (même portée : `own`, `pointer`,
@@ -7,7 +8,7 @@ export function renderTabSessionProjection() {
     return `// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
-    if (typeof value !== 'string' || !value || value.length > 8192 || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
+    if (typeof value !== 'string' || !value || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
     return value;
 }
 // Session gardée dans l'onglet (cadrage § 22) : la PROJECTION exacte de la
@@ -16,7 +17,7 @@ export function sessionToken(value: unknown): string {
 // stockage de session d'une origine ; au-delà, rien n'est écrit (mémoire
 // seule) et une valeur lue est effacée sans être analysée.
 export const TAB_SESSION_VERSION = 1;
-export const TAB_SESSION_MAX_CHARS = 2621440;
+export const TAB_SESSION_MAX_CHARS = ${TAB_SESSION_MAX_CHARS};
 export const TAB_SESSION_KEY_FAMILY = '-session-v1:';
 const TAB_SESSION_FIELDS: readonly string[] = Object.freeze(['acknowledged', 'app', 'config', 'menu', 'paths', 'permissions', 'stages', 'token', 'v']);
 export interface TabSession {

@@ -5,6 +5,7 @@
 // de session factice et React réduit aux hooks de la façade ; le socle factice
 // enregistre \`url\` et \`init\` de chaque appel et rend des \`Response\`
 // natives.
+import { operationModule, requestJson } from './fake-json-transport.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,6 +73,7 @@ export async function loadReactCommand(t, model) {
     });
     const root = await mkdtemp(join(tmpdir(), 'react-command-'));
     t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(join(root, 'operation-access.mjs'), operationModule);
     await writeFile(join(root, 'session.mjs'), SESSION_STUB);
     await writeFile(join(root, 'react.mjs'), REACT_STUB);
     for (const [path, content] of Object.entries(rendered.files)) {
@@ -81,6 +83,10 @@ export async function loadReactCommand(t, model) {
             target,
             transpile(content)
                 .replace(/from '(\.\/[^']+)'/g, "from '$1.mjs'")
+                .replace(
+                    /from (['"])@fixture\/session\/operation-access\1/g,
+                    "from '../operation-access.mjs'"
+                )
                 .replaceAll("from '@fixture/session'", "from '../session.mjs'")
                 .replaceAll("from 'react'", "from '../react.mjs'")
         );
@@ -118,6 +124,7 @@ export function fakeSocle(respond, { endpoints } = {}) {
             connected: () => true,
         },
         transport: {
+            requestJson,
             async request(url, init) {
                 calls.push({ url, init });
                 return respond({ url, init, index: calls.length });

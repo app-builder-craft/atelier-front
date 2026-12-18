@@ -1,3 +1,4 @@
+import { prepareAppCatalogs } from './message-catalog-fixture.mjs';
 // Produit fictif avec une coque Angular avec session, pour les publications
 // extérieures sous plan (ADR-0103). Le runner injecté ne compile rien.
 import assert from 'node:assert/strict';
@@ -37,6 +38,7 @@ export async function sessionApp(t, domain, edit, profile = 'angular-pwa') {
     const fixture = await prepareFixture(t);
     const input = await writeExternalSessionDesign(fixture.root, domain, edit);
     await installMetadataOnly(fixture.plan);
+    await prepareAppCatalogs(fixture.root, input.design, ['other']);
     const shell = sessionShellOptions(input, profile);
     const plan = await planExternalApplicationShell(shell);
     await publishExternalApplicationShell(

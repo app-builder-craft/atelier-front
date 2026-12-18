@@ -91,11 +91,8 @@ function resolveMutation(
                 graphAction
             );
         } catch (error) {
-            errors.push(
-                /^AR_GRAPH_[A-Z]+$/.test(error.message)
-                    ? error.message
-                    : 'AR_GRAPH_SCHEMA'
-            );
+            if (!/^AR_GRAPH_[A-Z]+$/.test(error.message)) throw error;
+            errors.push(error.message);
             return undefined;
         }
     }
@@ -377,8 +374,11 @@ export function validateActionRequestV2Definition(
     // Les refus d'une commande sur une entité existante restent NOMMÉS.
     return graphMode && errors.length
         ? [
-              errors.find((code) => NAMED_COMMAND_REFUSALS.has(code)) ??
-                  'AR_GRAPH_DEFINITION',
+              errors.find(
+                  (code) =>
+                      /^AR_GRAPH_[A-Z]+$/.test(code) ||
+                      NAMED_COMMAND_REFUSALS.has(code)
+              ) ?? 'AR_GRAPH_DEFINITION',
           ]
         : errors;
 }

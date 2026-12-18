@@ -1,12 +1,14 @@
 // Identité du produit : préfixe DÉCLARÉ et SCELLÉ, et SOURCE UNIQUE des formes
 // qui en dérivent (noms que le produit expose comme les siens : variables
-// d'exploitation du relais, chemins et variables nginx, politique Trusted
-// Types et caches du service worker, propriété globale du navigateur).
+// d'exploitation du relais, chemins et variables nginx, caches du service
+// worker, propriété globale du navigateur).
 //
 // Aucun renderer n'écrit une forme en dur : il reçoit `productForms(prefixe)`.
 // Le préfixe d'un produit extérieur est un champ déclaré de son espace
 // (`identity.prefix`, scellé par `workspace_id`) ; celui d'un banc interne est
 // porté par sa conception (`design.identity.prefix`, schéma 1.2.0).
+
+import { SERVICE_WORKER_POLICY } from './socle-names.mjs';
 
 // 2 à 6 caractères, minuscule ou chiffre, une lettre en tête.
 export const PREFIX_PATTERN = /^[a-z][a-z0-9]{1,5}$/;
@@ -131,7 +133,7 @@ export function prefixRefusals(
 // test « un seul préfixe » et de la contre-preuve du renommage.
 const FAMILY_PREFIX = '([a-z][a-z0-9]{1,5})';
 export const PRODUCT_NAME_FAMILIES = Object.freeze({
-    'politique du service worker': `\\b${FAMILY_PREFIX}-sw\\b`,
+    'politique du service worker': `\\b(?!${SERVICE_WORKER_POLICY}\\b)${FAMILY_PREFIX}-sw\\b`,
     'caches du service worker': `\\b${FAMILY_PREFIX}-(?:shell|session-static)-v1\\b`,
     // Lot 2, cadrage § 22 : clé de la session gardée dans l'onglet,
     // `<p>-session-v1:<app>`, rendue par la coque seule (V3.7.2).

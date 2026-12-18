@@ -1,3 +1,8 @@
+import {
+    resolvePageReference,
+    boundPageSession,
+} from './core/page-session-reference.mjs';
+import { renderOperationAccess } from './renderers/session-operation-access.mjs';
 import { createHash } from 'node:crypto';
 import {
     readBoundedPageFile,
@@ -238,6 +243,13 @@ async function resolveCompositionNodes(plan, artifactRoot, capabilities) {
     if (digest(pageContractDocument) !== plan.source.page_contract.sha256) {
         fail('page contract document hash is stale');
     }
+    const pageContract = observationIO.parse(pageContractDocument);
+    const sessionResolution = await resolvePageReference(
+        pageContractDocument,
+        (path) => readRegularArtifact(artifactRoot, path)
+    );
+    if (sessionResolution && plan.schema_version !== '1.1.0')
+        fail('PAGE_SESSION_VERSION');
     const nodes = [...plan.query_nodes, ...plan.command_nodes];
     const documents = new Map();
     const artifacts = new Map();
@@ -286,6 +298,7 @@ async function resolveCompositionNodes(plan, artifactRoot, capabilities) {
         );
         const values = [...artifacts.values()];
         const expected = compilePageExecutionPlan({
+            sessionResolution,
             pageContract: {
                 uri: plan.source.page_contract.uri,
                 sha256: digest(pageContractDocument),
@@ -305,13 +318,24 @@ async function resolveCompositionNodes(plan, artifactRoot, capabilities) {
     }
     return {
         resolved,
-        pageContract: observationIO.parse(pageContractDocument),
+        pageContract: {
+            ...pageContract,
+            experience: {
+                ...pageContract.experience,
+                session: boundPageSession(
+                    pageContract,
+                    digest(pageContractDocument),
+                    sessionResolution
+                ),
+            },
+        },
     };
 }
 
 async function sessionHostTypecheckFiles(bindings, nodes, pageContract) {
     const support = await renderSessionHostSupport();
     support['session.projection.ts'] = renderSessionProjection();
+    support['operation-access.ts'] = renderOperationAccess(true);
     support['service-endpoints.ts'] = renderSessionEndpointTokens(
         pageContract.experience.session
     );

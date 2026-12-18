@@ -31,7 +31,7 @@ Exemple `i18n` :
 | Plateforme | `native`                                      | `packages`          |
 | ---------- | --------------------------------------------- | ------------------- |
 | Angular    | attributs `i18n` / `i18n-*` et `$localize`    | `@angular/localize` |
-| React      | hook `useTranslation` de react-i18next        | `react-i18next`     |
+| React      | fonctions de messages typées du socle        | catalogue du produit |
 | Kotlin     | ressources `strings.xml` + `stringResource()` | —                   |
 | Swift      | String Catalogs + `LocalizedStringKey`        | —                   |
 

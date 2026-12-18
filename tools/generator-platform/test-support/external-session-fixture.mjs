@@ -1,3 +1,7 @@
+import {
+    prepareAppCatalogs,
+    writeExternalTexts,
+} from './message-catalog-fixture.mjs';
 import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -64,6 +68,11 @@ export async function writeExternalSessionDesign(
             snapshot_uri: paths.contract,
         };
         externalDesign(design, domain);
+        await writeExternalTexts(root, design, domain);
+        const textPaths = [
+            design.texts.catalog_uri,
+            design.texts.glossary_uri,
+        ].filter(Boolean);
         const themePaths = await writeExternalTheme(root, design, domain);
         if (logos) {
             design.theme.logo = {};
@@ -107,7 +116,11 @@ export async function writeExternalSessionDesign(
             root,
             design,
             designPath: paths.design,
-            inputPaths: [...files.map(([path]) => path), ...themePaths].sort(),
+            inputPaths: [
+                ...files.map(([path]) => path),
+                ...textPaths,
+                ...themePaths,
+            ].sort(),
             experienceId: experience.id,
             entryPage: page(experience.entry_page_id),
             landingPage: page(experience.session.landing_page_id),
@@ -130,6 +143,20 @@ export function sessionShellOptions(input, profile = 'angular-pwa') {
         appName: `session-${input.domain}`,
         profile,
     };
+}
+
+// X0 publie les deux coques dans le même produit, chacune avec son catalogue.
+export async function prepareSessionShells(input) {
+    const angular = sessionShellOptions(input);
+    const react = {
+        ...sessionShellOptions(input, 'react-spa'),
+        appName: `${angular.appName}-react`,
+    };
+    await prepareAppCatalogs(input.root, input.design, [
+        angular.appName,
+        react.appName,
+    ]);
+    return { angular, react };
 }
 
 export function createAppArguments(options) {

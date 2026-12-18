@@ -1,3 +1,8 @@
+import { parseInputJson } from './input-limits.mjs';
+import {
+    COMMAND_ERROR_IDS,
+    renderSocleErrorTexts,
+} from '../renderers/socle-error-texts.mjs';
 // X3 : `generate:page-composition --target-root`. La composition d'une page
 // est rendue depuis son plan publié, recompilé à l'identique depuis l'état
 // courant de l'application, par la pile de l'appli (lot 2, étape D, commit
@@ -51,6 +56,7 @@ import {
     ACTION_REQUEST_TOOL,
     actionOutputRoot,
     COMPOSITION_SESSION_MODULE,
+    COMPOSITION_MESSAGES_MODULE,
     compositionActionModule,
     compositionQueryModule,
     LIST_QUERY_TOOL,
@@ -133,8 +139,9 @@ async function consumedQuery(app, node, modelPath, stack) {
     if (!match || publishingTool(app.manifest, modelPath) !== LIST_QUERY_TOOL)
         externalFailure(`page load ${node.id} has no published read`);
     const queryId = match[1];
-    const model = JSON.parse(
-        (await ownedAppFile(app, modelPath)).toString('utf8')
+    const model = parseInputJson(
+        await ownedAppFile(app, modelPath),
+        'page model'
     );
     const query = model.queries.find(
         (candidate) => candidate.id === node.primitive_ref.operation_id
@@ -150,7 +157,18 @@ async function consumedQuery(app, node, modelPath, stack) {
         module: SESSION_MODULE,
         token,
     });
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const files = await canonicalizeGeneratedFiles(
+        localized && stack.query === renderReactExternalListQuery
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.read'],
+                  '../../../i18n/messages'
+              )
+            : rendered.files
+    );
     await assertPublished(
         app,
         files,
@@ -220,8 +238,9 @@ async function consumedCommand(app, node, modelPath, stack) {
     )
         externalFailure(`page command ${node.id} has no published command`);
     const actionId = match[1];
-    const model = JSON.parse(
-        (await ownedAppFile(app, modelPath)).toString('utf8')
+    const model = parseInputJson(
+        await ownedAppFile(app, modelPath),
+        'page model'
     );
     const operation = model.actions.find(
         (candidate) => candidate.id === node.primitive_ref.operation_id
@@ -241,7 +260,20 @@ async function consumedCommand(app, node, modelPath, stack) {
         { services: { [serviceId]: { module: SESSION_MODULE, token } } },
         EXTERNAL_COMPOSITION_COMMAND_OPTIONS
     );
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const files = await canonicalizeGeneratedFiles(
+        localized
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  COMMAND_ERROR_IDS,
+                  stack.command === renderReactActionRequestV2
+                      ? '../../../i18n/messages'
+                      : undefined
+              )
+            : rendered.files
+    );
     await assertPublished(
         app,
         files,
@@ -299,7 +331,7 @@ async function renderExternalPageComposition(options, internal = {}) {
             'page execution plan is not published; run compile:page-execution-plan'
         );
     const planDocument = await ownedAppFile(app, planPath);
-    const plan = JSON.parse(planDocument.toString('utf8'));
+    const plan = parseInputJson(planDocument, 'page plan');
     const [, ...modelPaths] = assertPlanReferences(plan, owned);
     // Références : lectures d'abord, puis commandes (assertPlanReferences).
     const queryPaths = modelPaths.slice(0, plan.query_nodes.length);
@@ -404,7 +436,20 @@ async function renderExternalPageComposition(options, internal = {}) {
         path.startsWith('src/')
             ? `${base.slice(GENERATED.length)}/${path}`
             : path;
-    const canonical = await canonicalizeGeneratedFiles(rendered.files);
+    const localized = app.manifest.sources?.some(
+        ({ genre }) => genre === 'texts'
+    );
+    const canonical = await canonicalizeGeneratedFiles(
+        localized
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.establish'],
+                  stack.composition === renderReactPageComposition
+                      ? COMPOSITION_MESSAGES_MODULE
+                      : undefined
+              )
+            : rendered.files
+    );
     const files = {};
     const bindings = {};
     for (const [path, content] of Object.entries(canonical)) {

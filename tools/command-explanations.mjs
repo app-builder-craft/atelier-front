@@ -14,6 +14,7 @@ const explanations = {
         runbook: RUNBOOK,
         invocations: [
             'bun run create-app --design <design.json> --experience <id> --app <nom>',
+            'bun run create-app --design <design.json> --experience <id> --app <nom> --dry-run --max-input-bytes <octets> --max-input-depth <niveaux>',
             'bun run create-app --design <design.json> --experience <id> --app <nom> --dry-run',
             'bun run create-app --design <design.json> --experience <id> --app <nom> --expect-plan <plan_id>',
             'bun run create-app --design <design.json> --experience <id> --app <nom> --profile react-spa',

@@ -10,6 +10,7 @@ import test from 'node:test';
 import { computeExternalAngularActionRequestTarget } from './action-request-v2-targets.mjs';
 import {
     ACTION_RESULT_GRAPH_LIMITS,
+    actionGraphTypeAtPointer,
     CONTRACT_GRAPH_LIMITS,
     parseContractGraph,
 } from './core/action-request-result-graph.mjs';
@@ -79,47 +80,22 @@ async function paddedTarget(t, passes) {
     };
 }
 
-test('contrat adopté au-delà du budget d’une observation : accepté par la cible extérieure', async (t) => {
-    const padded = await paddedTarget(t, 1);
-    assert.ok(padded.tokens > OBSERVATION_LIMITS.nodes, String(padded.tokens));
-    assert.ok(
-        padded.tokens < CONTRACT_GRAPH_LIMITS.nodes,
-        String(padded.tokens)
-    );
-    const target = await padded.compute();
-    assert.equal(typeof target.files['src/index.ts'], 'string');
+test('les deux cardinalités historiques traversent la cible extérieure', async (t) => {
+    for (const [factor, former] of [
+        [1, 4096],
+        [4, 32768],
+    ]) {
+        const padded = await paddedTarget(t, factor);
+        assert.ok(padded.tokens > former);
+        assert.equal(
+            typeof (await padded.compute()).files['src/index.ts'],
+            'string'
+        );
+    }
 });
-
-test('contrat au-delà du budget de contrat : refusé', async (t) => {
-    const padded = await paddedTarget(t, 4);
-    assert.ok(
-        padded.tokens > CONTRACT_GRAPH_LIMITS.nodes,
-        String(padded.tokens)
-    );
-    await assert.rejects(padded.compute(), /OBS_LIMIT|AR_GRAPH_LIMIT/);
-});
-
-test('budgets : contrat dérivé du graphe, observation inchangée', () => {
-    assert.deepEqual(
-        {
-            depth: CONTRACT_GRAPH_LIMITS.depth,
-            nodes: CONTRACT_GRAPH_LIMITS.nodes,
-            stringLength: CONTRACT_GRAPH_LIMITS.stringLength,
-            width: CONTRACT_GRAPH_LIMITS.width,
-        },
-        {
-            depth: ACTION_RESULT_GRAPH_LIMITS.depth,
-            nodes: ACTION_RESULT_GRAPH_LIMITS.runtimeNodes,
-            stringLength: ACTION_RESULT_GRAPH_LIMITS.runtimeString,
-            width: ACTION_RESULT_GRAPH_LIMITS.runtimeArray,
-        }
-    );
-    assert.equal(OBSERVATION_LIMITS.nodes, 4096);
-    assert.equal(OBSERVATION_LIMITS.depth, 24);
-    assert.equal(OBSERVATION_LIMITS.stringLength, 1024);
-    assert.equal(OBSERVATION_LIMITS.documentBytes, 65536);
-    // Une observation de plus de 4570 nœuds reste refusée ; le même document
-    // passe comme contrat (largeur ≤ 2048, budget inchangé).
+test('observation et contrat partagent le budget de profondeur', () => {
+    assert.equal(OBSERVATION_LIMITS.depth, CONTRACT_GRAPH_LIMITS.depth);
+    assert.equal(ACTION_RESULT_GRAPH_LIMITS.depth, CONTRACT_GRAPH_LIMITS.depth);
     const document = Buffer.from(
         JSON.stringify({
             groups: Array.from({ length: 50 }, () =>
@@ -127,13 +103,44 @@ test('budgets : contrat dérivé du graphe, observation inchangée', () => {
             ),
         })
     );
-    assert.throws(() => io.parse(document), /OBS_LIMIT/);
+    assert.equal(io.parse(document).groups.flat().length, 4600);
     assert.equal(parseContractGraph(document).groups.flat().length, 4600);
     assert.throws(
         () =>
-            parseContractGraph(
-                Buffer.alloc(CONTRACT_GRAPH_LIMITS.documentBytes + 1, ' ')
-            ),
-        /AR_GRAPH_LIMIT/
+            parseContractGraph(Buffer.alloc(17), process.cwd(), {
+                ...CONTRACT_GRAPH_LIMITS,
+                documentBytes: 16,
+            }),
+        /INPUT_TOO_LARGE/
+    );
+});
+
+test('G3 : la résolution accepte 500 modèles, refuse le 501e et distingue un cycle', () => {
+    const resolve = (length) => {
+        const chain = Array.from({ length }, (_, index) => ({
+            id: 'm' + index,
+            kind: 'object',
+            fields: [
+                {
+                    name: 'f',
+                    type:
+                        index + 1 === length
+                            ? { kind: 'primitive', name: 'string' }
+                            : { kind: 'model', model_id: 'm' + (index + 1) },
+                },
+            ],
+        }));
+        return actionGraphTypeAtPointer(chain, 'm0', '/f'.repeat(length));
+    };
+    assert.equal(resolve(500).type.name, 'string');
+    assert.throws(() => resolve(501), /AR_GRAPH_RESOLUTIONLIMIT/);
+    const cycle = ['m0', 'm1'].map((id, index) => ({
+        id,
+        kind: 'scalar',
+        type: { kind: 'model', model_id: 'm' + (1 - index) },
+    }));
+    assert.throws(
+        () => actionGraphTypeAtPointer(cycle, 'm0', '/f'),
+        /AR_GRAPH_CYCLE/
     );
 });

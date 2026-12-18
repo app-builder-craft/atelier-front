@@ -13,11 +13,16 @@
 // (L'entrée réservée à la coque refusée par l'ESLint du produit est éprouvée
 // avec les frontières natives du commit 2, `external-library-frontiers.test.mjs`.)
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 import ts from 'typescript';
 
+import {
+    pageMarkup,
+    qualifyAngularTemplate,
+} from './proof-support/external-application-checks.mjs';
 import {
     nativeEnv,
     nativeProduct,
@@ -93,12 +98,9 @@ test(
     '^typecheck : la construction de la coque dépend de la vérification de types de ses bibliothèques (graphe des tâches Nx)',
     { timeout: 240_000 },
     async (t) => {
-        // Angular à session : la coque importe le socle et l'interface ;
-        // React sans session : l'interface seule (aucune arête vers le socle).
-        for (const [profile, libraries] of [
-            ['angular-pwa', ['app-interface', 'app-socle']],
-            ['react-spa', ['app-interface']],
-        ]) {
+        // Même sans session, la coque React importe m et LOCALE du socle.
+        const libraries = ['app-interface', 'app-socle'];
+        for (const profile of ['angular-pwa', 'react-spa']) {
             const { root } = await nativeProduct(t, profile);
             const { stdout } = await run(
                 process.execPath,
@@ -135,3 +137,63 @@ test(
         }
     }
 );
+
+test('la mutation du gabarit Angular extérieur est refusée par ngc', async (t) => {
+    const { root, files } = await nativeProduct(t, 'angular-pwa', {
+        session: false,
+    });
+    const seeds = Object.fromEntries(
+        Object.entries(files).filter(([path]) =>
+            path.startsWith('libs/app-interface/src/pages/')
+        )
+    );
+    const compiler = join(root, 'node_modules/@angular/compiler-cli');
+    const { bin } = JSON.parse(
+        await readFile(join(compiler, 'package.json'), 'utf8')
+    );
+    const session = { lines: [], save: async () => undefined };
+    const plan = { seeds, profile: 'angular-pwa' };
+    await qualifyAngularTemplate(session, root, plan, async () => {
+        const result = await run(
+            process.execPath,
+            [
+                join(compiler, bin.ngc),
+                '-p',
+                'apps/app/tsconfig.app.json',
+                '--noEmit',
+            ],
+            { cwd: root, env: nativeEnv(root) }
+        ).catch((error) => error);
+        const status = result instanceof Error ? result.code : 0;
+        if (status !== 0) {
+            assert.match(
+                result.stdout + result.stderr,
+                /page\.component\.html/
+            );
+            assert.match(
+                result.stdout + result.stderr,
+                /missingTemplateMember/
+            );
+        }
+        return { status, stdout: result.stdout, stderr: result.stderr };
+    });
+    assert.equal(session.lines.length, 3);
+    assert.match(session.lines[1], /page\.component\.html\/red exit=1$/);
+});
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`T18 ${profile} : le titre masqué appartient à la page rendue`, async (t) => {
+        const { files } = await nativeProduct(t, profile, { session: false });
+        const seeds = Object.fromEntries(
+            Object.entries(files).filter(([path]) =>
+                path.startsWith('libs/app-interface/src/pages/')
+            )
+        );
+        const path = pageMarkup({ profile, seeds });
+        assert.match(
+            path,
+            profile === 'angular-pwa' ? /page\.component\.html$/ : /page\.tsx$/
+        );
+        assert.match(seeds[path], /<h1[ >]/);
+    });
+}

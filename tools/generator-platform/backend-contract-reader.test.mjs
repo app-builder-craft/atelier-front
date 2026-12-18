@@ -4,15 +4,18 @@
 // contrats légitimes passent.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { validateApplicationDesignWithDependencies } from './core/application-design.mjs';
-import { CONTRACT_GRAPH_LIMITS } from './core/backend-contract-reader.mjs';
+import {
+    withInputBudget,
+    resolveInputBudget,
+} from './core/input-budget-options.mjs';
 import { compileListQueryV2ExecutionModel } from './core/list-query-v2-compiler.mjs';
 import { computeExternalAngularListQueryTarget } from './list-query-v2-targets.mjs';
-import { repositoryRoot } from './validate-ir.mjs';
+import { fixtureParent } from './test-support/external-application-fixture.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 
 const fixture = (name) =>
@@ -21,52 +24,9 @@ const fixture = (name) =>
     );
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
-// Même décompte que le préflight du lecteur borné.
-function tokens(text) {
-    let quoted = false;
-    let escaped = false;
-    let count = 0;
-    for (const char of text) {
-        if (quoted) {
-            if (!escaped && char === '"') quoted = false;
-            else if (escaped) escaped = false;
-            else if (char === '\\') escaped = true;
-        } else if (char === '"') {
-            quoted = true;
-            count++;
-        } else if ('{[,:'.includes(char)) count++;
-    }
-    return count;
-}
-
-// Contrat légitime dont chaque liste `evidence` est démultipliée jusqu'à
-// dépasser le budget de nœuds d'un contrat.
-function oversized(contract) {
-    for (const factor of [16, 32, 64, 128, 256]) {
-        const copy = structuredClone(contract);
-        const grow = (node) => {
-            if (Array.isArray(node)) node.forEach(grow);
-            else if (node && typeof node === 'object')
-                for (const [key, value] of Object.entries(node))
-                    if (key === 'evidence' && Array.isArray(value))
-                        node[key] = Array.from(
-                            { length: factor },
-                            () => value
-                        ).flat();
-                    else grow(value);
-        };
-        grow(copy);
-        const text = JSON.stringify(copy, null, 2) + '\n';
-        // Au-delà du budget de nœuds, sous le plafond d'octets : le refus vient
-        // bien du budget de nœuds.
-        if (
-            tokens(text) > CONTRACT_GRAPH_LIMITS.nodes &&
-            Buffer.byteLength(text) < CONTRACT_GRAPH_LIMITS.documentBytes
-        )
-            return text;
-    }
-    return assert.fail('aucun facteur ne dépasse le budget de nœuds');
-}
+const oversized = (contract) => JSON.stringify(contract) + ' '.repeat(65536);
+const underBudget = (work) =>
+    withInputBudget(resolveInputBudget({ bytes: 65536 }), work);
 
 test('compilateur list-query v2 : contrat au-delà du budget refusé', async () => {
     const definition = await fixture('users-list.v2.definition.json');
@@ -74,37 +34,36 @@ test('compilateur list-query v2 : contrat au-delà du budget refusé', async () 
     definition.backend_contract.sha256 = sha(text);
     assert.throws(
         () =>
-            compileListQueryV2ExecutionModel({
-                definition,
-                backendContractDocument: Buffer.from(text),
-                backendContractUri: definition.backend_contract.uri,
-            }),
-        /backend contract is not readable within limits \(OBS_LIMIT\)/
+            underBudget(() =>
+                compileListQueryV2ExecutionModel({
+                    definition,
+                    backendContractDocument: Buffer.from(text),
+                    backendContractUri: definition.backend_contract.uri,
+                })
+            ),
+        /INPUT_TOO_LARGE/
     );
 });
 
 test('cible list-query v2 : contrat au-delà du budget refusé', async (t) => {
-    const directory = new URL(
-        `./.stack-test-runtime/contract-reader-${process.pid}/`,
-        import.meta.url
-    );
-    await mkdir(directory, { recursive: true });
-    t.after(() => rm(directory, { recursive: true, force: true }));
+    const directory = await fixtureParent(t);
     const definition = await fixture('users-list.v2.definition.json');
     const text = oversized(await fixture('users-list.backend-contract.json'));
-    await writeFile(new URL('contract.json', directory), text);
-    definition.backend_contract.uri = `tools/generator-platform/.stack-test-runtime/contract-reader-${process.pid}/contract.json`;
+    await writeFile(join(directory, 'contract.json'), text);
+    definition.backend_contract.uri = 'contract.json';
     definition.backend_contract.sha256 = sha(text);
-    const definitionPath = new URL('definition.json', directory);
+    const definitionPath = join(directory, 'definition.json');
     await writeFile(definitionPath, JSON.stringify(definition));
     // Le refus vient de la lecture de la CIBLE, avant le compilateur.
     await assert.rejects(
-        computeExternalAngularListQueryTarget({
-            definitionPath: definitionPath.pathname,
-            artifactRoot: repositoryRoot,
-            hostBindings: () => assert.fail('aucun rendu avant la lecture'),
-        }),
-        /^Error: invalid active backend contract:\nbackend contract is not readable within limits \(OBS_LIMIT\)/
+        underBudget(() =>
+            computeExternalAngularListQueryTarget({
+                definitionPath,
+                artifactRoot: directory,
+                hostBindings: () => assert.fail('aucun rendu avant la lecture'),
+            })
+        ),
+        /INPUT_TOO_LARGE/
     );
 });
 
@@ -119,18 +78,16 @@ test('validation de conception : contrat cible au-delà du budget refusé', asyn
     const text = oversized(JSON.parse(await readFile(path, 'utf8')));
     await writeFile(path, text);
     reference.sha256 = sha(text);
-    const errors = await validateApplicationDesignWithDependencies({
-        design,
-        workspaceRoot: data.root,
-        applicationDesignSchema: data.schemas['application-design'],
-        backendContractSchema: data.schemas['backend-contract'],
-    });
+    const errors = await underBudget(() =>
+        validateApplicationDesignWithDependencies({
+            design,
+            workspaceRoot: data.root,
+            applicationDesignSchema: data.schemas['application-design'],
+            backendContractSchema: data.schemas['backend-contract'],
+        })
+    );
     assert.ok(
-        errors.some((error) =>
-            /backend contract is not readable within limits \(OBS_LIMIT\)/.test(
-                error
-            )
-        ),
+        errors.some((error) => /INPUT_TOO_LARGE/.test(error)),
         errors.join('\n')
     );
 });

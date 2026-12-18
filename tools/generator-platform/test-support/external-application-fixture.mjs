@@ -1,3 +1,4 @@
+import { writeExternalTexts } from './message-catalog-fixture.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -205,6 +206,10 @@ export async function prepareFixture(t, profiles) {
 // 1.4.0, aucune empreinte de contrat (elle vit dans la liaison de l'appli).
 export function externalDesign(design, domain = 'observatory') {
     design.schema_version = '1.4.0';
+    design.texts = {
+        catalog_uri: `descriptions/texts/${domain}/catalog.json`,
+        glossary_uri: `descriptions/texts/${domain}/glossary.json`,
+    };
     design.theme = {
         resolver_uri: `descriptions/theme/${domain}/theme.resolver.json`,
     };
@@ -242,11 +247,16 @@ export async function writeExternalDesign(root, sharedSource) {
         'descriptions'
     );
     const design = externalDesign(fixture.design);
+    // Les coques sans session ne doivent pas écraser le catalogue de session
+    // du domaine observatory dans un produit à plusieurs applications.
+    design.texts.catalog_uri = 'descriptions/texts/shells/catalog.json';
+    design.texts.glossary_uri = 'descriptions/texts/shells/glossary.json';
     await writeExternalTheme(root, design);
     design.design.title = 'Laboratoire des shells natifs';
     design.experiences[0].offline_policy = 'none';
     design.pages[0].title = 'Accueil fictif';
     design.pages[1].title = 'Page réservée fictive';
+    await writeExternalTexts(root, design, 'observatory');
     if (sharedSource) {
         const path = join(root, sharedSource.path);
         await mkdir(resolve(path, '..'), { recursive: true });

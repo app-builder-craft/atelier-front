@@ -4,6 +4,7 @@
 // C-B3) : une publication écrit le manifeste dans la coque et ses sorties
 // dans le SOCLE ; sa transaction porte sur ces deux racines, avec un journal
 // à côté du produit ; l'inventaire est relatif au produit.
+import { prepareAppCatalogs } from './test-support/message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -163,10 +164,9 @@ test('X1 : ajout et remplacement déclarés acceptés, sous plan, sur deux produ
             (await readManifest(product)).ownership.publications.length,
             2
         );
-        await planExternalApplicationShell({
-            ...product.shell,
-            appName: `${product.shell.appName}-b`,
-        });
+        const appName = `${app}-b`;
+        await prepareAppCatalogs(product.root, product.input.design, [appName]);
+        await planExternalApplicationShell({ ...product.shell, appName });
         assert.deepEqual(await snapshotTree(TOOLS_ROOT), workshopBefore);
     }
 });

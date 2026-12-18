@@ -1,8 +1,10 @@
+import { externalAngularSeed } from './angular-external-texts.mjs';
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
     wireShellTheme,
 } from './shell-theme-wiring.mjs';
-import { createHash } from 'node:crypto';
+import { sha256 } from '../core/generation-manifest.mjs';
 
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
@@ -18,6 +20,7 @@ import {
     renderExternalConnectivitySpec,
     renderExternalSessionNavigationSpec,
 } from './angular-external-shell-renderer.mjs';
+import { sessionReference } from '../core/page-session-reference.mjs';
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import {
     angularRouterProvider,
@@ -29,10 +32,6 @@ import {
     coqueSpecifiers,
     externalShellProduct,
 } from './external-product-layout.mjs';
-
-function sha256(content) {
-    return createHash('sha256').update(content).digest('hex');
-}
 
 function json(value) {
     return `${JSON.stringify(value, null, 2)}\n`;
@@ -255,7 +254,7 @@ export function pageContract(
     designSha256
 ) {
     return {
-        schema_version: '1.0.0',
+        schema_version: experience.session ? '1.1.0' : '1.0.0',
         kind: 'page-realization-contract',
         design_ref: { path: designPath, sha256: designSha256 },
         design: {
@@ -269,7 +268,7 @@ export function pageContract(
             offline_policy: experience.offline_policy,
             audience_ids: experience.audience_ids,
             ...(experience.session
-                ? { session: sessionRenderConfiguration(design, experience) }
+                ? { session_ref: sessionReference(design, experience) }
                 : {}),
         },
         backend_contracts: design.backend_contracts,
@@ -626,10 +625,13 @@ self.addEventListener('fetch', (event) => {
 `,
     };
     for (const page of pages) {
-        files[`src/app/pages/${page.id}/page.component.ts`] = placeholderPage(
-            page,
-            Boolean(experience.session)
-        );
+        const pageFile = placeholderPage(page, Boolean(experience.session));
+        const directory = `src/app/pages/${page.id}/`;
+        const seeds = boundApplicationTexts(design)
+            ? externalAngularSeed(pageFile)
+            : { 'page.component.ts': pageFile };
+        for (const [path, content] of Object.entries(seeds))
+            files[directory + path] = content;
         files[`${SIGNATURE_FILES.pages}/${page.id}.json`] = json(
             pageContract(design, experience, page, designPath, designSha256)
         );
@@ -701,6 +703,7 @@ self.addEventListener('fetch', (event) => {
             profile: 'angular-pwa',
             files,
             appName,
+            prefix,
             pages,
             experience,
             designPath,
@@ -708,6 +711,7 @@ self.addEventListener('fetch', (event) => {
             sources,
             client: client?.files,
             theme,
+            texts: boundApplicationTexts(design),
         });
     if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(

@@ -4,6 +4,7 @@ import { writeExternalTheme } from './test-support/external-application-fixture.
 // `create-app --target-root` dans deux produits fictifs indépendants.
 // Le runner injecté ne compile rien : la compilation, le build, le lint, les
 // tests et le navigateur réels sont prouvés par check:external-application-shells.
+import { prepareAppCatalogs } from './test-support/message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -29,7 +30,10 @@ import {
     relayEnvshPath,
 } from './renderers/external-relay-renderer.mjs';
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
-import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import {
+    createApplicationSessionFixture,
+    assertEntrySession,
+} from './test-support/application-session-fixture.mjs';
 import {
     hash,
     installMetadataOnly,
@@ -129,15 +133,13 @@ test('X0 : deux produits fictifs planifient une coque Angular avec session, sans
                 `path: ['"]\\*\\*['"], redirectTo: ['"]${product.input.reconnectPage.path}['"]`
             )
         );
-        const entry = JSON.parse(
+        const id = product.input.entryPage.id;
+        await assertEntrySession(
+            product.root,
             plan.files[
-                `${coque(plan.app_name)}/${SIGNATURE_FILES.pages}/${product.input.entryPage.id}.json`
-            ]
-        );
-        assert.equal(entry.experience.session.storage, 'tab');
-        assert.equal(
-            entry.experience.session.producer.page_id,
-            product.input.entryPage.id
+                `${coque(plan.app_name)}/${SIGNATURE_FILES.pages}/${id}.json`
+            ],
+            id
         );
     }
     assert.notEqual(plans[0].plan_id, plans[1].plan_id);
@@ -308,6 +310,9 @@ test('X0 : un fichier ajouté à la main dans la coque avec session bloque toute
     ]) {
         await t.test(path, async (child) => {
             const product = await sessionProduct(child, 'equipment-hire');
+            await prepareAppCatalogs(product.root, product.input.design, [
+                'session-equipment-hire-second',
+            ]);
             const plan = await planExternalApplicationShell(product.shell);
             await publishExternalApplicationShell(
                 { ...product.shell, expectedPlanId: plan.plan_id },
@@ -336,6 +341,9 @@ test('X0 : un fichier ajouté à la main dans la coque avec session bloque toute
     }
     await t.test('fichier possédé du socle modifié', async (child) => {
         const product = await sessionProduct(child, 'equipment-hire');
+        await prepareAppCatalogs(product.root, product.input.design, [
+            'session-equipment-hire-second',
+        ]);
         const plan = await planExternalApplicationShell(product.shell);
         await publishExternalApplicationShell(
             { ...product.shell, expectedPlanId: plan.plan_id },

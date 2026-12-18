@@ -14,7 +14,6 @@
       }
     },
     "group": {
-      "$ref": "#/$defs/metadata",
       "type": "object",
       "patternProperties": {
         "^[a-z][a-z0-9-]*$": {
@@ -28,7 +27,15 @@
           ]
         }
       },
-      "unevaluatedProperties": false
+      "additionalProperties": false,
+      "properties": {
+        "$description": {
+          "$ref": "#/$defs/metadata/properties/$description"
+        },
+        "$extensions": {
+          "$ref": "#/$defs/metadata/properties/$extensions"
+        }
+      }
     },
     "token": {
       "oneOf": [
