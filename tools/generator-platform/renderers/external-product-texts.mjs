@@ -1,9 +1,13 @@
+import {
+    SOCLE_TEXTS_DIR,
+    DOCUMENT_TITLE_ID,
+    DOCUMENT_TITLE_DATA,
+} from '../core/socle-names.mjs';
 import { renderReactMessages } from './react-messages-renderer.mjs';
 import { sha256 } from '../core/generation-manifest.mjs';
 import { parseIcuMessage } from '../core/icu-message.mjs';
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n';
-export const SOCLE_TEXTS_DIR = 'src/i18n';
 
 function angularMessage(tree) {
     return tree
@@ -57,9 +61,9 @@ export function externalProductTexts(profile, texts) {
             )
         ),
     };
-    const title = catalog.messages['socle.document.title'];
+    const title = catalog.messages[DOCUMENT_TITLE_ID];
     if (title)
-        files[SOCLE_TEXTS_DIR + '/document-title.json'] = json({
+        files[SOCLE_TEXTS_DIR + '/' + DOCUMENT_TITLE_DATA] = json({
             [catalog.source_locale]: title.source,
             ...Object.fromEntries(
                 catalog.target_locales.map((locale) => [

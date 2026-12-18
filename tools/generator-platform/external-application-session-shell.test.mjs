@@ -4,6 +4,7 @@ import { writeExternalTheme } from './test-support/external-application-fixture.
 // `create-app --target-root` dans deux produits fictifs indépendants.
 // Le runner injecté ne compile rien : la compilation, le build, le lint, les
 // tests et le navigateur réels sont prouvés par check:external-application-shells.
+import { prepareAppCatalogs } from './test-support/message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -309,6 +310,9 @@ test('X0 : un fichier ajouté à la main dans la coque avec session bloque toute
     ]) {
         await t.test(path, async (child) => {
             const product = await sessionProduct(child, 'equipment-hire');
+            await prepareAppCatalogs(product.root, product.input.design, [
+                'session-equipment-hire-second',
+            ]);
             const plan = await planExternalApplicationShell(product.shell);
             await publishExternalApplicationShell(
                 { ...product.shell, expectedPlanId: plan.plan_id },
@@ -337,6 +341,9 @@ test('X0 : un fichier ajouté à la main dans la coque avec session bloque toute
     }
     await t.test('fichier possédé du socle modifié', async (child) => {
         const product = await sessionProduct(child, 'equipment-hire');
+        await prepareAppCatalogs(product.root, product.input.design, [
+            'session-equipment-hire-second',
+        ]);
         const plan = await planExternalApplicationShell(product.shell);
         await publishExternalApplicationShell(
             { ...product.shell, expectedPlanId: plan.plan_id },

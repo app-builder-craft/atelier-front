@@ -1,4 +1,7 @@
-import { writeExternalTexts } from './message-catalog-fixture.mjs';
+import {
+    prepareAppCatalogs,
+    writeExternalTexts,
+} from './message-catalog-fixture.mjs';
 import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -140,6 +143,20 @@ export function sessionShellOptions(input, profile = 'angular-pwa') {
         appName: `session-${input.domain}`,
         profile,
     };
+}
+
+// X0 publie les deux coques dans le même produit, chacune avec son catalogue.
+export async function prepareSessionShells(input) {
+    const angular = sessionShellOptions(input);
+    const react = {
+        ...sessionShellOptions(input, 'react-spa'),
+        appName: `${angular.appName}-react`,
+    };
+    await prepareAppCatalogs(input.root, input.design, [
+        angular.appName,
+        react.appName,
+    ]);
+    return { angular, react };
 }
 
 export function createAppArguments(options) {

@@ -39,6 +39,7 @@ import {
     capturedRecord,
     MEASURES,
     NOT_PLAYED,
+    sessionCases,
 } from './proof-support/session-browser-scenarios.mjs';
 import {
     createApplicationSessionFixture,
@@ -555,3 +556,154 @@ test('capturedRecord : échec de démarrage décrit sans rejeu ni contenu des r�
     assert.equal(navigations, 1);
     assert.ok(closed);
 });
+
+test('RV1 : diagnostic fermé des trois attentes et restauration du contexte', async () => {
+    const labels = [
+        'RV1/success/login',
+        'RV1/success/dashboard',
+        'RV1/success/return',
+    ];
+    await checkRevocationDiagnostic('RV1', labels, 'page.waitForFunction');
+    await checkRevocationDiagnostic('RV1', labels, 'locator.waitFor');
+});
+
+test('RV2 : diagnostic fermé des six attentes et restauration du contexte', async () => {
+    const labels = [
+        'RV2/network/login',
+        'RV2/network/dashboard',
+        'RV2/network/return',
+        'RV2/server/login',
+        'RV2/server/dashboard',
+        'RV2/server/return',
+    ];
+    await checkRevocationDiagnostic('RV2', labels, 'locator.waitFor');
+    await checkRevocationDiagnostic('RV2', labels, 'page.waitForFunction');
+});
+
+async function checkRevocationDiagnostic(scenario, labels, method) {
+    // Parcours complet puis une panne par étape, sur chacune des deux attentes.
+    for (let stop = 0; stop <= labels.length; stop++) {
+        const cause = new Error(
+            method + ': Timeout 15000ms exceeded.\nDétail privé'
+        );
+        let waits = 0;
+        let closed = 0;
+        let mode = 'normal';
+        const backend = {
+            requests: [],
+            setMode(value) {
+                mode = value;
+            },
+        };
+        const browser = {
+            async newContext() {
+                let connected = false;
+                let intercept;
+                const handlers = {};
+                const page = {
+                    async goto(url) {
+                        assert.equal(url, 'https://fixture.invalid/');
+                    },
+                    locator(selector) {
+                        assert.equal(selector, 'section h1');
+                        return this;
+                    },
+                    first() {
+                        return this;
+                    },
+                    async waitFor({ timeout }) {
+                        assert.equal(timeout, 15_000);
+                        if (++waits === stop && method === 'locator.waitFor')
+                            throw cause;
+                    },
+                    async waitForFunction(_, title, { timeout }) {
+                        assert.equal(timeout, 15_000);
+                        assert.equal(
+                            title,
+                            waits % 3 === 2
+                                ? PAGE_TITLES.dashboard
+                                : PAGE_TITLES.enter
+                        );
+                        if (waits === stop && method === 'page.waitForFunction')
+                            throw cause;
+                    },
+                    async evaluate() {
+                        return connected ? 'fixture' : null;
+                    },
+                    on(event, fn) {
+                        handlers[event] = fn;
+                    },
+                    async route(_, fn) {
+                        intercept = fn;
+                    },
+                    async waitForLoadState(state) {
+                        assert.equal(state, 'networkidle');
+                    },
+                    getByRole(_, { name }) {
+                        return {
+                            async click() {
+                                if (name === 'Utilisateur un') {
+                                    connected = true;
+                                    return;
+                                }
+                                assert.equal(name, 'Sortir');
+                                connected = false;
+                                const url = () =>
+                                    'https://fixture.invalid/revoke';
+                                handlers.request({
+                                    resourceType: () => 'fetch',
+                                    url,
+                                });
+                                if (intercept) {
+                                    await intercept({
+                                        abort: (reason) =>
+                                            assert.equal(reason, 'failed'),
+                                    });
+                                } else {
+                                    assert.equal(
+                                        mode,
+                                        scenario === 'RV1'
+                                            ? 'normal'
+                                            : 'unavailable'
+                                    );
+                                    backend.requests.push({
+                                        role: 'revoke',
+                                        authorization: 'Bearer jeton-un',
+                                    });
+                                    handlers.response({
+                                        url,
+                                        status: () =>
+                                            scenario === 'RV1' ? 200 : 503,
+                                    });
+                                }
+                            },
+                        };
+                    },
+                };
+                return {
+                    async newPage() {
+                        return page;
+                    },
+                    async close() {
+                        closed++;
+                    },
+                };
+            },
+        };
+        const run = sessionCases({
+            backend,
+            logoutLabel: 'Sortir',
+            origin: 'https://fixture.invalid',
+        })[scenario];
+        if (!stop) await run(browser);
+        else
+            await assert.rejects(run(browser), (error) => {
+                assert.equal(error.message, labels[stop - 1]);
+                assert.equal(error.cause, cause);
+                return true;
+            });
+        assert.equal(waits, stop || labels.length);
+        assert.equal(closed, Math.ceil((stop || labels.length) / 3));
+        assert.equal(mode, 'normal');
+    }
+}

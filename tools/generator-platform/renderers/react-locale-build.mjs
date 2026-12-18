@@ -1,3 +1,9 @@
+import {
+    SOCLE_TEXTS_DIR,
+    DOCUMENT_TITLE_DATA,
+    DOCUMENT_TITLE_MODULE,
+} from '../core/socle-names.mjs';
+import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 
 export function adaptReactLocales(files, project, app, catalog) {
@@ -34,22 +40,24 @@ export function adaptReactLocales(files, project, app, catalog) {
         options: { command: 'node -e "void 0"', forwardAllArgs: false },
     };
     const titleModule =
-        '../../' + SIGNATURE_FILES.support + '/document-title.mjs';
-    const titles = `../../libs/${app}-socle/src/i18n/document-title.json`;
+        '../../' + SIGNATURE_FILES.support + '/' + DOCUMENT_TITLE_MODULE;
+    const titles = `../../libs/${app}-socle/${SOCLE_TEXTS_DIR}/${DOCUMENT_TITLE_DATA}`;
     const relativeOutput = `../../dist/apps/${app}/`;
     const noScript = catalog.messages['socle.noscript'];
     const escape = (value) =>
         Array.from(value, (char) => '&#' + char.codePointAt(0) + ';').join('');
-    files['index.html'] = files['index.html']
-        .replace(/<html lang="[^"]+">/, '<html lang="%VITE_LOCALE%">')
-        .replace(/<title>[^<]*<\/title>/, '<title></title>')
-        .replace('<base href="/" />', '<base href="/%VITE_LOCALE%/" />');
+    files['index.html'] = replaceSequence(files['index.html'], [
+        [/<html lang="[^"]+">/, '<html lang="%VITE_LOCALE%">'],
+        [/<title>[^<]*<\/title>/, '<title></title>'],
+        ['<base href="/" />', '<base href="/%VITE_LOCALE%/" />'],
+    ]);
     if (noScript) {
         const warning = (locale) =>
             locale === catalog.source_locale
                 ? noScript.source
                 : noScript.translations[locale].message;
-        files['index.html'] = files['index.html'].replace(
+        files['index.html'] = replaceExactly(
+            files['index.html'],
             /<noscript>.*?<\/noscript>/s,
             '<noscript>' +
                 locales
@@ -62,7 +70,8 @@ export function adaptReactLocales(files, project, app, catalog) {
         );
     }
     if (files['public/icon.svg'])
-        files['public/icon.svg'] = files['public/icon.svg'].replace(
+        files['public/icon.svg'] = replaceExactly(
+            files['public/icon.svg'],
             / aria-label="[^"]*"/,
             ''
         );
@@ -78,18 +87,19 @@ const documentTitle = {
     } },
 };
 ` +
-        files['vite.config.mts']
-            .replace(
+        replaceSequence(files['vite.config.mts'], [
+            [
                 /export default defineConfig\([^\n]*?=> \(\{/,
                 (opening) =>
                     opening +
-                    "\n    base: '/' + locale + '/',\n    define: { 'import.meta.env.VITE_LOCALE': JSON.stringify(locale) },"
-            )
-            .replace('plugins: [react()', 'plugins: [documentTitle, react()')
-            .replace(
+                    "\n    base: '/' + locale + '/',\n    define: { 'import.meta.env.VITE_LOCALE': JSON.stringify(locale) },",
+            ],
+            ['plugins: [react()', 'plugins: [documentTitle, react()'],
+            [
                 `outDir: '../../dist/apps/${app}',`,
-                `outDir: '${relativeOutput}' + locale,`
-            );
+                `outDir: '${relativeOutput}' + locale,`,
+            ],
+        ]);
     files['src/app/route-title.tsx'] = `import { useEffect } from 'react';
 
 export function RouteTitle({ value }: { value: string }) {
@@ -97,7 +107,8 @@ export function RouteTitle({ value }: { value: string }) {
     return null;
 }
 `;
-    files['src/main.tsx'] = files['src/main.tsx'].replace(
+    files['src/main.tsx'] = replaceExactly(
+        files['src/main.tsx'],
         '<BrowserRouter>',
         '<BrowserRouter basename={"/" + LOCALE}>'
     );

@@ -29,6 +29,7 @@ import {
 } from './core/application-workspace.mjs';
 import { applicationProjectRoots } from './core/application-native-controls.mjs';
 import { qualifyInlineDirective } from './proof-support/external-application-checks.mjs';
+import { prepareAppCatalogs } from './test-support/message-catalog-fixture.mjs';
 import { shellFixture } from './test-support/external-application-fixture.mjs';
 import {
     nativeEnv,
@@ -571,7 +572,9 @@ for (const profile of ['angular-pwa', 'react-spa'])
         };
         assertDeclared('eslint.config.mjs', before);
         assert.ok(imported.has('@nx/eslint-plugin'), [...imported].join());
-        for (const appName of ['alpha', 'beta', 'gamma']) {
+        const apps = ['alpha', 'beta', 'gamma'];
+        await prepareAppCatalogs(fixture.root, fixture.input.design, apps);
+        for (const appName of apps) {
             const options = { ...fixture.shell, appName };
             const plan = await planExternalApplicationShell(options);
             // Le plan n'écrit que les trois racines de l'appli.

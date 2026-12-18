@@ -63,6 +63,7 @@ import {
     socleCoqueAlias,
     socleLibraryName,
     socleRoot,
+    DOCUMENT_TITLE_MODULE,
 } from '../core/socle-names.mjs';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -377,7 +378,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(interfaceLayer, imports)}
+    },${frontiers}${angularTextLintGroups(layer, imports)}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -390,7 +391,7 @@ export default ts.config(
     {
         files: ['vite.config.mts'],
         rules: {
-            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/document-title.mjs')])},
+            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/' + DOCUMENT_TITLE_MODULE)])},
         },
     },`
             : '';

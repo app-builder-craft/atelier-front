@@ -1,3 +1,4 @@
+import { adaptReactLocales } from './renderers/react-locale-build.mjs';
 import assert from 'node:assert/strict';
 import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,6 +61,10 @@ test('le build React localisé refuse vite.config.mts absent et repart après re
                 join(root, 'dist/apps/app', locale, 'index.html'),
                 'utf8'
             );
+            assert.match(
+                html,
+                /<meta\b[^>]*http-equiv="Content-Security-Policy"/i
+            );
             assert.ok(html.includes(`<html lang="${locale}"`), locale);
         }
     };
@@ -77,4 +82,25 @@ test('le build React localisé refuse vite.config.mts absent et repart après re
         missing.output,
         /failed to load config from [^\r\n]*vite\.config\.mts/
     );
+});
+
+test('les trois langues du catalogue déterminent les dépendances Vite', () => {
+    const files = {
+        'index.html': '<html lang="fr"><title></title><base href="/" />',
+        'vite.config.mts':
+            "export default defineConfig(() => ({ plugins: [react()], outDir: '../../dist/apps/app',",
+        'src/main.tsx': '<BrowserRouter>',
+    };
+    const project = { targets: { build: { options: {} } } };
+    adaptReactLocales(files, project, 'app', {
+        source_locale: 'fr',
+        target_locales: ['en', 'de'],
+        messages: {},
+    });
+    assert.deepEqual(project.targets.build.dependsOn, [
+        'bundle-fr',
+        'bundle-en',
+        'bundle-de',
+    ]);
+    assert.equal(project.targets['bundle-de'].options.env.VITE_LOCALE, 'de');
 });

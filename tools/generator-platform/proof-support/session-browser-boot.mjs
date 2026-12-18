@@ -1,11 +1,37 @@
 import assert from 'node:assert/strict';
 
+export async function assertNoScriptVisible(browser, origin, locale) {
+    const context = await browser.newContext({
+        javaScriptEnabled: false,
+        serviceWorkers: 'block',
+    });
+    try {
+        const page = await context.newPage();
+        await page.goto(origin + '/' + locale + '/');
+        const warning = page.locator(`noscript p[lang="${locale}"]`);
+        await warning.waitFor({ state: 'visible' });
+        assert.ok((await warning.innerText()).trim(), 'noscript ' + locale);
+        assert.ok(
+            await warning.evaluate((node) => {
+                const { x, y, width, height } = node.getBoundingClientRect();
+                return node.contains(
+                    document.elementFromPoint(x + width / 2, y + height / 2)
+                );
+            }),
+            'noscript masqué ' + locale
+        );
+    } finally {
+        await context.close();
+    }
+}
+
 export async function assertBootBeforeApplication(
     browser,
     origin,
     locale,
     title
 ) {
+    await assertNoScriptVisible(browser, origin, locale);
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     let release;
@@ -64,10 +90,16 @@ export async function assertBootBeforeApplication(
         );
         const logo = boot.locator('img');
         if (await logo.count()) {
-            await page.waitForFunction(
-                () =>
-                    document.querySelector('.socle-boot img')?.naturalWidth > 0
-            );
+            await page.waitForFunction(() => {
+                const img = document.querySelector('.socle-boot img');
+                return (
+                    img?.naturalWidth > 0 &&
+                    (!document.querySelector('.socle-boot source') ||
+                        new URL(img.currentSrc).pathname.endsWith(
+                            '/logo-dark.svg'
+                        ))
+                );
+            });
         } else {
             await boot.locator('.socle-boot__indicator').waitFor();
         }

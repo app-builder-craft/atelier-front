@@ -1,3 +1,4 @@
+import { DOCUMENT_TITLE_ID } from './socle-names.mjs';
 import { parseIcuMessage } from './icu-message.mjs';
 import { messageCatalogErrors } from './message-catalog.mjs';
 import { SOCLE_MESSAGES } from './socle-messages.mjs';
@@ -11,7 +12,7 @@ const definition = (description, source) => ({
 export function designMessages(design, experience) {
     const messages = {
         ...SOCLE_MESSAGES,
-        'socle.document.title': definition(
+        [DOCUMENT_TITLE_ID]: definition(
             'Titre du document',
             design.design.title
         ),
@@ -93,7 +94,7 @@ export function mergeMessages(catalog, messageSets) {
 }
 
 export function assertPlainDocumentTitle(catalog) {
-    const title = catalog.messages['socle.document.title'];
+    const title = catalog.messages[DOCUMENT_TITLE_ID];
     if (!title) return;
     for (const [locale, text] of [
         [catalog.source_locale, title.source],

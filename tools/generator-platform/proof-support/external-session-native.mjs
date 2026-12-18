@@ -26,7 +26,7 @@ import { runDocumentCli } from '../test-support/external-document-fixture.mjs';
 import {
     createAppArguments,
     INTERNAL_MODULE_SPECIFIER,
-    sessionShellOptions,
+    prepareSessionShells,
     writeExternalSessionDesign,
 } from '../test-support/external-session-fixture.mjs';
 import { fileMutation } from './external-application-checks.mjs';
@@ -42,7 +42,7 @@ export async function publishNativeSessionShell(session, root, domain) {
     const input = await writeExternalSessionDesign(root, domain, undefined, {
         logos: domain === 'observatory',
     });
-    const options = sessionShellOptions(input);
+    const { angular: options, react } = await prepareSessionShells(input);
     const plan = await planExternalApplicationShell(options);
     const preview = record(
         session,
@@ -58,10 +58,6 @@ export async function publishNativeSessionShell(session, root, domain) {
     // session gardée dans l'onglet) est planifiée, même plan en API et en
     // CLI, sans écriture. Commit 13 : sous son propre nom d'appli, à côté de
     // la coque Angular, puis créée après elle.
-    const react = {
-        ...sessionShellOptions(input, 'react-spa'),
-        appName: `${options.appName}-react`,
-    };
     const reactPlan = await planExternalApplicationShell(react);
     const reactPreview = record(
         session,

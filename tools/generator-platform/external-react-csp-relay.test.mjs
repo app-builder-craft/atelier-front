@@ -54,7 +54,7 @@ import {
 } from './test-support/external-application-fixture.mjs';
 import {
     SESSION_FIXTURE_DOMAINS,
-    sessionShellOptions,
+    prepareSessionShells,
     writeExternalSessionDesign,
 } from './test-support/external-session-fixture.mjs';
 
@@ -433,11 +433,7 @@ test('X0 : coque React à session créée à côté de la coque Angular, sous un
     const fixture = await prepareFixture(t);
     const input = await writeExternalSessionDesign(fixture.root, 'observatory');
     await installMetadataOnly(fixture.plan);
-    const angular = sessionShellOptions(input);
-    const react = {
-        ...sessionShellOptions(input, 'react-spa'),
-        appName: `${angular.appName}-react`,
-    };
+    const { angular, react } = await prepareSessionShells(input);
     const early = await planExternalApplicationShell(react);
     const angularPlan = await planExternalApplicationShell(angular);
     const run = () => undefined;

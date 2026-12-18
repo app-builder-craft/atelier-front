@@ -38,7 +38,11 @@ import { signatureName } from './core/atelier-signature.mjs';
 import { queryExecutionModelPath } from './core/external-publication-paths.mjs';
 import { relayEnvshPath } from './core/external-application-paths.mjs';
 import { sampleResponse } from './core/list-query-conformance.mjs';
-import { SOCLE_QUERIES_DIR, socleRoot } from './core/socle-names.mjs';
+import {
+    DOCUMENT_TITLE_ID,
+    SOCLE_QUERIES_DIR,
+    socleRoot,
+} from './core/socle-names.mjs';
 import { stage, withRelay } from './check-nginx-relay.mjs';
 import {
     ALL_ENGINE_CASES,
@@ -137,7 +141,7 @@ export async function prepareStack(
         const catalog = JSON.parse(
             await readFile(join(product.root, design.texts.catalog_uri), 'utf8')
         );
-        const title = catalog.messages['socle.document.title'];
+        const title = catalog.messages[DOCUMENT_TITLE_ID];
         const localizedTitles = { [catalog.source_locale]: title.source };
         for (const locale of catalog.target_locales)
             localizedTitles[locale] = title.translations[locale].message;

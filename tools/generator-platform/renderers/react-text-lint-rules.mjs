@@ -1,8 +1,7 @@
 import { routerTextAttributes } from './react-router-text-attributes.mjs';
-import { TEXT_RULES } from './text-lint-rules.mjs';
+import { LETTER_PATTERN, TEXT_RULES } from './text-lint-rules.mjs';
 
 const ignoredAttributes = TEXT_RULES.angularTemplate.ignoreAttributes;
-const letters = '[A-Za-zÀ-ÖØ-öø-ÿŒœŸ]';
 const restriction = (selector, message) => ({ selector, message });
 
 const jsxSpelling = (name) =>
@@ -26,28 +25,34 @@ export function reactTextRules(navigation = routerTextAttributes()) {
         ...tokens.keys(),
     ];
     const banned = `JSXAttribute[name.name!=/^(?:${regexNames(whitelist)}|on[A-Z]\\w*|data-[\\w-]+)$/i]`;
-    const text = `Literal[value=/${letters}/]`;
-    const template = `TemplateElement[value.raw=/${letters}/]`;
-    const exclusions =
-        'BinaryExpression[operator=/^(?:===|!==|==|!=|<|<=|>|>=)$/] > Literal, CallExpression > Literal.arguments, MemberExpression > Literal.property, Property > Literal.key, TSLiteralType > Literal, [value=/^(?:true|false)$/]';
+    const text = `Literal[value=${LETTER_PATTERN}]`;
+    const template = `TemplateElement[value.raw=${LETTER_PATTERN}]`;
+    const comparison =
+        'BinaryExpression[operator=/^(?:===|!==|==|!=|<|<=|>|>=)$/]';
+    const technical = `${comparison} > Literal, MemberExpression > Literal.property, Property > Literal.key, TSLiteralType > Literal`;
+    const exclusions = `${technical}, [value=/^(?:true|false)$/]`;
     const container =
         ':matches(JSXElement, JSXFragment) > JSXExpressionContainer';
     const directSlot = `JSXAttribute[name.name=/^(?:${regexNames(slots)})$/]`;
     const nestedSlot = directSlot + ' > JSXExpressionContainer';
-    const condition =
-        nestedSlot + ' > :matches(ConditionalExpression, LogicalExpression)';
+    // Suivre les expressions du slot quelle que soit leur profondeur.
+    // Les attributs JSX internes (dont Navigate.to) ont leurs propres règles.
+    const innerAttribute = `${nestedSlot} :matches(JSXAttribute:not(${directSlot}), JSXSpreadAttribute)`;
+    const technicalTemplate = `:matches(${comparison} > TemplateLiteral, MemberExpression > TemplateLiteral.property, Property > TemplateLiteral.key, TSLiteralType > TemplateLiteral) > TemplateElement`;
+    const classProperty =
+        'JSXSpreadAttribute > ObjectExpression > Property:matches([computed=false][key.name="className"], [key.value="className"])';
     const selectors = [
-        `JSXText[value=/${letters}/]`,
+        `JSXSpreadAttribute ${text}:not(${exclusions}, ${classProperty} > Literal.value)`,
+        `JSXSpreadAttribute ${template}:not(${classProperty} > TemplateLiteral.value > TemplateElement)`,
+        `JSXText[value=${LETTER_PATTERN}]`,
         `${container} ${text}:not(${exclusions}, JSXAttribute Literal)`,
-        `${container} ${template}:not(JSXAttribute TemplateElement, CallExpression > TemplateLiteral.arguments > TemplateElement)`,
+        `${container} ${template}:not(JSXAttribute TemplateElement)`,
         `${banned} > ${text}:not([value=/^(?:true|false)$/])`,
         `${banned} > JSXExpressionContainer ${text}:not(${exclusions})`,
-        `${banned} > JSXExpressionContainer ${template}:not(CallExpression > TemplateLiteral.arguments > TemplateElement)`,
+        `${banned} > JSXExpressionContainer ${template}`,
         `${directSlot} > ${text}`,
-        `${nestedSlot} > ${text}`,
-        `${nestedSlot} > TemplateLiteral > ${template}`,
-        `${condition} > ${text}`,
-        `${condition} > TemplateLiteral > ${template}`,
+        `${nestedSlot} ${text}:not(${technical}, JSXAttribute > Literal, ${innerAttribute} Literal)`,
+        `${nestedSlot} ${template}:not(${technicalTemplate}, ${innerAttribute} TemplateElement)`,
         ...[...paths]
             .sort()
             .map(

@@ -1,3 +1,4 @@
+import { boundCatalog, catalogPath } from '../core/application-catalog.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 
 function messageDrifts(arb, catalog) {
@@ -29,7 +30,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 ${messageDrifts.toString()}
-export { messageDrifts };
+${catalogPath.toString()}
+${boundCatalog.toString()}
+export { messageDrifts, catalogPath, boundCatalog };
 
 async function check(app) {
     const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -37,7 +40,8 @@ async function check(app) {
     if (!/^[a-z][a-z0-9-]*$/.test(app ?? '')) throw new Error('MESSAGE_CHECK_APP');
     const manifest = await readJson('apps/' + app + '/${SIGNATURE_FILES.appManifest}');
     const design = await readJson(manifest.design_ref.path);
-    const catalog = await readJson(design.texts.catalog_uri);
+    const bound = await boundCatalog(manifest.sources, readJson);
+    const catalog = await readJson(catalogPath(design.texts.catalog_uri, app, bound));
     const tmp = join(root, 'tmp');
     await mkdir(tmp, { recursive: true });
     if (!(await lstat(tmp)).isDirectory()) throw new Error('MESSAGE_CHECK_TMP');

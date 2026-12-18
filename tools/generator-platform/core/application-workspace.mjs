@@ -2,6 +2,10 @@ import { checkPlannedSourceWeight } from './generated-source-ownership.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { parseInputJson } from './input-limits.mjs';
 import { withContractReads } from './contract-read-cache.mjs';
+import {
+    normalizeWorkspaceOptions,
+    manifestSchema,
+} from './application-workspace-options.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -51,6 +55,7 @@ import { appManifestPath } from '../renderers/external-product-layout.mjs';
 import { LIBS_ROOT } from './socle-names.mjs';
 import { resolveDesignDigests, sourcePaths } from './application-sources.mjs';
 import {
+    applicationDesign,
     inputFilePath,
     ownedFiles,
     ownedProductContext,
@@ -75,37 +80,6 @@ export {
 } from './application-workspace-toolchain.mjs';
 
 const MANIFEST = EXTERNAL_WORKSPACE_SIGNATURE.manifest;
-function normalizeWorkspaceOptions(options) {
-    if (
-        !Array.isArray(options.profiles) ||
-        !options.profiles.length ||
-        new Set(options.profiles).size !== options.profiles.length ||
-        options.profiles.some(
-            (profile) => !['angular-pwa', 'react-spa'].includes(profile)
-        )
-    )
-        externalFailure('explicit unique profiles required');
-    if (
-        !/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(
-            options.githubRepository ?? ''
-        ) ||
-        !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(options.reviewOwner ?? '')
-    )
-        externalFailure('GitHub repository and review owner required');
-    return [...options.profiles].sort();
-}
-
-async function manifestSchema(toolsRoot) {
-    return JSON.parse(
-        (
-            await readProductFile(
-                toolsRoot,
-                'tools/generator-platform/schemas/application-workspace-manifest.schema.json'
-            )
-        ).toString('utf8')
-    );
-}
-
 async function workspaceSnapshot(context, options, profiles) {
     const marker = resolve(context.productRoot, MANIFEST);
     if (!(await pathExists(marker)))
@@ -373,7 +347,11 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // fermeture (ses empreintes sont lues au rendu, après la garde : une
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
-            parseInputJson(await read(options.designPath), 'design'),
+            await applicationDesign(
+                context.productRoot,
+                parseInputJson(await read(options.designPath), 'design'),
+                options.appName
+            ),
             { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
@@ -410,10 +388,13 @@ export async function renderProductShell(options) {
         externalFailure('unsupported shell profile');
     inputFilePath(designPath);
     const designBytes = await readProductFile(productRoot, designPath);
+    const declared = parseInputJson(designBytes, 'design');
     // V3.3 : empreintes de contrat résolues UNE fois, à l'entrée (extérieur :
     // aucune dans la conception ; liaison de l'appli existante, sinon octets).
     const { design } = await resolveDesignDigests(
-        parseInputJson(designBytes, 'design'),
+        await applicationDesign(productRoot, declared, appName, {
+            checkOwnership: true,
+        }),
         {
             mode: 'external',
             binding: options.binding ?? [],
@@ -434,7 +415,9 @@ export async function renderProductShell(options) {
             ).toString('utf8')
         );
     const errors = await validateApplicationDesignWithDependencies({
-        design,
+        // Le nom de la coque peut contenir la pile technique. Le contrôle
+        // de neutralité porte sur les URI déclarées par l'auteur.
+        design: { ...design, texts: declared.texts },
         workspaceRoot: productRoot,
         applicationDesignSchema:
             options.applicationDesignSchema ??

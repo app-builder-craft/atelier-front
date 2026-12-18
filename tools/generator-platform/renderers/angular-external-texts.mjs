@@ -1,3 +1,4 @@
+import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
 import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 
 const html = (text) =>
@@ -22,9 +23,9 @@ export function adaptAngularExternalTexts(files, project, texts, pages) {
             translations[locale] ? [[locale, translations[locale].message]] : []
         ),
     ];
-    files['src/index.html'] = files['src/index.html']
-        .replace(/<html lang="[^"]+">/, `<html lang="${language}">`)
-        .replace(
+    files['src/index.html'] = replaceSequence(files['src/index.html'], [
+        [/<html lang="[^"]+">/, `<html lang="${language}">`],
+        [
             /<noscript>.*?<\/noscript>/s,
             '<noscript>' +
                 entries
@@ -33,21 +34,25 @@ export function adaptAngularExternalTexts(files, project, texts, pages) {
                             `<p lang="${locale}">${html(text)}</p>`
                     )
                     .join('') +
-                '</noscript>'
-        );
+                '</noscript>',
+        ],
+    ]);
     const boot = SOCLE_MESSAGES['socle.boot.failed'];
-    files['src/main.ts'] = files['src/main.ts'].replace(
+    files['src/main.ts'] = replaceExactly(
+        files['src/main.ts'],
         JSON.stringify(boot.source).replace(/^"|"$/g, "'"),
         templateMessage('socle.boot.failed', boot.description, boot.source)
     );
     if (files['public/icon.svg'])
-        files['public/icon.svg'] = files['public/icon.svg'].replace(
+        files['public/icon.svg'] = replaceExactly(
+            files['public/icon.svg'],
             / aria-label="[^"]*"/,
             ''
         );
     const routes = files['src/app/app.routes.ts'];
     const byId = new Map(pages.map((page) => [page.id, page.title]));
-    files['src/app/app.routes.ts'] = routes.replace(
+    files['src/app/app.routes.ts'] = replaceExactly(
+        routes,
         /loadComponent: [^\n]*?page_[a-f0-9]{16}[^\n]*/g,
         (line) => {
             const id = /page_[a-f0-9]{16}/.exec(line)[0];
@@ -61,7 +66,8 @@ export function adaptAngularExternalTexts(files, project, texts, pages) {
                       ', ' +
                       line
                 : line;
-        }
+        },
+        pages.length
     );
     project.i18n = { ...project.i18n, sourceLocale: language };
 }
@@ -72,43 +78,45 @@ export function markAngularSessionApp(source, title, logout) {
         ['Navigation', 'socle.navigation.open'],
     ];
     for (const [text, id] of entries)
-        source = source.replace(
+        source = replaceExactly(
+            source,
             '>' + text + '</',
             ` i18n="${SOCLE_MESSAGES[id].description}@@${id}">${text}</`
         );
-    return source
-        .replace(/^import \{ SESSION_CONFIGURATION \} from .+;\n/m, '')
-        .replace(
+    return replaceSequence(source, [
+        [/^import \{ SESSION_CONFIGURATION \} from .+;\n/m, ''],
+        [
             'aria-label="Navigation principale"',
-            'i18n-aria-label="Nom de la navigation@@socle.navigation.label" aria-label="Navigation principale"'
-        )
-        .replace(
+            'i18n-aria-label="Nom de la navigation@@socle.navigation.label" aria-label="Navigation principale"',
+        ],
+        [
             'readonly title = ' + JSON.stringify(title),
             'readonly title = ' +
-                templateMessage('app.title', 'Nom visible du produit', title)
-        )
-        .replace(
+                templateMessage('app.title', 'Nom visible du produit', title),
+        ],
+        [
             'readonly logoutLabel = SESSION_CONFIGURATION.logout_label',
             'readonly logoutLabel = ' +
-                templateMessage('app.logout', 'Bouton de déconnexion', logout)
-        );
+                templateMessage('app.logout', 'Bouton de déconnexion', logout),
+        ],
+    ]);
 }
 
 export function externalAngularSeed(source) {
     const match = / {4}template: `([\s\S]*?)`,/.exec(source);
     if (!match) throw new Error('ANGULAR_PAGE_TEMPLATE_MISSING');
     return {
-        'page.component.ts': source.replace(
+        'page.component.ts': replaceExactly(
+            source,
             match[0],
             "    templateUrl: './page.component.html',"
         ),
         'page.component.html':
-            match[1]
-                .trim()
-                .replace(
-                    /@@page_[a-f0-9]{16}\.pending/,
-                    '@@socle.page.pending'
-                ) + '\n',
+            replaceExactly(
+                match[1].trim(),
+                /@@page_[a-f0-9]{16}\.pending/,
+                '@@socle.page.pending'
+            ) + '\n',
     };
 }
 

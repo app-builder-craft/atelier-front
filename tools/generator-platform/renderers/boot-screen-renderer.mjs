@@ -1,3 +1,4 @@
+import { replaceExactly } from './replace-exactly.mjs';
 import {
     BOOT_SCREEN as names,
     BOOT_SCREEN_GRAYS as grays,
@@ -29,6 +30,9 @@ function stylesheet() {
 @keyframes boot-zone { from { opacity: .06; } to { opacity: .12; } }
 @keyframes boot-logo { from { opacity: .84; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
 @keyframes boot-rotate { to { transform: rotate(1turn); } }
+@media (scripting: none) {
+    .${names.root} { display: none; }
+}
 @media (prefers-color-scheme: dark) {
     .${names.root} { background: ${grays.dark}; --boot-zone: ${grays.light}; }
 }
@@ -46,7 +50,8 @@ export function wireBootScreen(files, profile, project, root) {
     const block = markup(files);
     if (!files[index].includes(shell))
         throw new Error('BOOT_SCREEN_ROOT ' + index);
-    files[index] = files[index].replace(
+    files[index] = replaceExactly(
+        files[index],
         shell,
         shell.replace('></', '>' + block + '</')
     );
@@ -54,7 +59,8 @@ export function wireBootScreen(files, profile, project, root) {
     if (angular)
         project.targets.bundle.options.styles.splice(1, 0, root + '/' + css);
     else
-        files['src/main.tsx'] = files['src/main.tsx'].replace(
+        files['src/main.tsx'] = replaceExactly(
+            files['src/main.tsx'],
             "import './styles.scss';",
             `import './${names.stylesheet}';\nimport './styles.scss';`
         );

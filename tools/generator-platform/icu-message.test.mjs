@@ -50,3 +50,31 @@ test('nomme chaque refus du sous-ensemble commun', () => {
             source
         );
 });
+
+test('refuse les amorces de balisage imbriquées, contrôles et marques bidi', () => {
+    for (const tag of ['<h1 ', '</', '<!', '<?'])
+        assert.throws(
+            () =>
+                parseIcuMessage(
+                    '{n, plural, other {' + tag + '{v, select, other {x}}}}'
+                ),
+            /ICU_MARKUP/
+        );
+    for (const control of [
+        '\0',
+        '\t',
+        '\r',
+        '\u007f',
+        '\u0085',
+        '\u061c',
+        '\u200f',
+        '\u202e',
+        '\u2066',
+        '\u2069',
+    ])
+        assert.throws(
+            () => parseIcuMessage('Prix ' + control + '10'),
+            /ICU_CONTROL 5/
+        );
+    assert.doesNotThrow(() => parseIcuMessage('a < b\nc > d'));
+});

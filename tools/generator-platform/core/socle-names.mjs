@@ -137,7 +137,18 @@ export const THEME_CSS_PREFIX = '--socle-';
 export const THEME_LOGO_LIGHT = 'public/logo.svg';
 export const THEME_LOGO_DARK = 'public/logo-dark.svg';
 
+export const SOCLE_TEXTS_DIR = 'src/i18n';
+export const DOCUMENT_TITLE_ID = 'socle.document.title';
+export const DOCUMENT_TITLE_DATA = 'document-title.json';
+export const DOCUMENT_TITLE_MODULE = 'document-title.mjs';
+export const DOCUMENT_TITLE_TYPES = 'document-title.d.mts';
+
 export const FIXED_NAMES = Object.freeze([
+    SOCLE_TEXTS_DIR,
+    DOCUMENT_TITLE_ID,
+    DOCUMENT_TITLE_DATA,
+    DOCUMENT_TITLE_MODULE,
+    DOCUMENT_TITLE_TYPES,
     LIBS_ROOT,
     SOCLE_SUFFIX,
     INTERFACE_SUFFIX,

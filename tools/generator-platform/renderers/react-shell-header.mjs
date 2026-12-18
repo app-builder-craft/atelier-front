@@ -1,3 +1,4 @@
+import { replaceExactly } from './replace-exactly.mjs';
 import { socleCoqueAlias } from '../core/socle-names.mjs';
 
 export function wireReactHeader(files, app, catalog, session) {
@@ -12,8 +13,9 @@ export function wireReactHeader(files, app, catalog, session) {
     files[path] =
         "import { ShellControls } from './shell-controls';\n" +
         (session
-            ? files[path].replace('</header>', picker + '</header>')
-            : files[path].replace(
+            ? replaceExactly(files[path], '</header>', picker + '</header>')
+            : replaceExactly(
+                  files[path],
                   'return <AppRoutes />;',
                   'return <><header>' + picker + '</header><AppRoutes /></>;'
               ));

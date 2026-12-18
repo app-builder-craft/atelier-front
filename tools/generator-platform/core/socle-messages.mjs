@@ -1,7 +1,7 @@
 const definition = (description, source) =>
     Object.freeze({ description, source, origin: 'socle' });
 
-export const SOCLE_MESSAGES = Object.freeze({
+const react = {
     'socle.access.denied.title': definition(
         'Titre du refus d’accès',
         'Accès refusé'
@@ -10,6 +10,9 @@ export const SOCLE_MESSAGES = Object.freeze({
         'Corps du refus d’accès',
         'Vous ne disposez pas des droits nécessaires pour consulter cette page.'
     ),
+};
+
+const shared = {
     'socle.error.read': definition(
         'Erreur de lecture',
         'La lecture ne peut pas être effectuée.'
@@ -17,6 +20,10 @@ export const SOCLE_MESSAGES = Object.freeze({
     'socle.error.session': definition(
         'Erreur de session',
         'La session ne peut pas être utilisée.'
+    ),
+    'socle.error.establish': definition(
+        'Échec de l’établissement de la session',
+        'La session ne peut pas être établie.'
     ),
     'socle.error.pending': definition(
         'Commande déjà en cours',
@@ -29,10 +36,6 @@ export const SOCLE_MESSAGES = Object.freeze({
     'socle.noscript': definition(
         'Avertissement JavaScript indisponible',
         'JavaScript est nécessaire pour utiliser cette application.'
-    ),
-    'socle.boot.failed': definition(
-        'Erreur de démarrage',
-        'L’application n’a pas pu démarrer.'
     ),
     'socle.page.pending': definition(
         'État de réalisation',
@@ -52,4 +55,24 @@ export const SOCLE_MESSAGES = Object.freeze({
         'Nom de la navigation',
         'Navigation principale'
     ),
+};
+
+const angular = {
+    'socle.boot.failed': definition(
+        'Erreur de démarrage',
+        'L’application n’a pas pu démarrer.'
+    ),
+};
+
+// Le catalogue livré reste commun. L’inventaire vérifie chaque pile
+// selon les sites qu’elle rend (A2 Angular, A10 et A11 React).
+export const SOCLE_MESSAGES = Object.freeze({
+    ...react,
+    ...shared,
+    ...angular,
+});
+
+export const SOCLE_MESSAGES_BY_PROFILE = Object.freeze({
+    'angular-pwa': Object.freeze({ ...shared, ...angular }),
+    'react-spa': Object.freeze({ ...shared, ...react }),
 });

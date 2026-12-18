@@ -8,6 +8,7 @@ test('le démarrage reste dans la racine et utilise une feuille externe dédiée
     const files = {
         'src/index.html': '<app-root></app-root>',
         'public/logo.svg': '<svg />',
+        'public/logo-dark.svg': '<svg />',
     };
     const options = { styles: ['theme.css', 'src/styles.scss'] };
     const colors = wireBootScreen(
@@ -21,6 +22,11 @@ test('le démarrage reste dans la racine et utilise une feuille externe dédiée
         /<app-root><div class="socle-boot" aria-hidden="true">/
     );
     assert.match(files['src/index.html'], /src="logo.svg"/);
+    assert.ok(
+        files['src/index.html'].includes(
+            '<source media="(prefers-color-scheme: dark)" srcset="logo-dark.svg"'
+        )
+    );
     assert.doesNotMatch(files['src/index.html'], /<style|<script| style=/);
     const css = options.styles[1];
     assert.equal(css, 'apps/demo/src/boot-screen.css');
@@ -54,6 +60,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             'apps/demo'
         );
         const css = files['src/boot-screen.css'];
+        assert.match(
+            css,
+            /@media \(scripting: none\)\s*\{\s*\.socle-boot\s*\{\s*display: none;/
+        );
         const [normal, reduced] = css.split(
             '@media (prefers-reduced-motion: reduce)'
         );

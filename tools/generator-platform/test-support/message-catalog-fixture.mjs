@@ -1,5 +1,6 @@
+import { catalogPath } from '../core/application-catalog.mjs';
 import { designMessages } from '../core/message-merge.mjs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 export function messageFixture(domain) {
@@ -43,6 +44,7 @@ export function fullMessageFixture(design, domain) {
             'You do not have permission to view this page.',
         'socle.error.read': 'The request could not be read.',
         'socle.error.session': 'This session could not be used.',
+        'socle.error.establish': 'The session could not be established.',
         'app.logout': 'Sign out',
     };
     for (const experience of design.experiences)
@@ -86,4 +88,15 @@ export async function writeExternalTexts(root, design, domain) {
         await mkdir(dirname(path), { recursive: true });
         await writeFile(path, JSON.stringify(data) + '\n');
     }
+}
+
+// Deux coques du même banc partent avec les mêmes traductions,
+// puis chaque application lit et met à jour son propre fichier.
+export async function prepareAppCatalogs(root, design, apps) {
+    const uri = design.texts.catalog_uri;
+    const bytes = await readFile(join(root, uri));
+    for (const app of apps)
+        await writeFile(join(root, catalogPath(uri, app)), bytes, {
+            flag: 'wx',
+        });
 }

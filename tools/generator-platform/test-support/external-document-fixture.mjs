@@ -1,4 +1,7 @@
-import { writeExternalTexts } from './message-catalog-fixture.mjs';
+import {
+    writeExternalTexts,
+    prepareAppCatalogs,
+} from './message-catalog-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile, stat } from 'node:fs/promises';
@@ -152,6 +155,10 @@ export function assertShellRouteDeclarations(text, profile, pages) {
     return routes;
 }
 
+function documentAppName(kind, profile) {
+    return `ext03a-${kind.toLowerCase()}-${profile}`;
+}
+
 export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
     assert.ok(DOCUMENT_CASES.includes(kind));
     const marker = JSON.parse(
@@ -271,6 +278,13 @@ export async function writeDocumentInputs(root, kind, { shell = false } = {}) {
         kind === 'B' ? 'equipment-hire' : 'observatory'
     );
     if (shell) {
+        await prepareAppCatalogs(
+            root,
+            design,
+            ['angular-pwa', 'react-spa'].map((profile) =>
+                documentAppName(kind, profile)
+            )
+        );
         // Explicit technical fixture variant for the common four-cell shell
         // proof. Original document compilation retains shell-only. React's
         // refusal of that original policy is tested separately, never bypassed.
@@ -427,7 +441,7 @@ export async function proveNativeDocumentCell(root, cell, prepared = {}) {
     assert.equal(fixture.root, root);
     assert.equal(fixture.kind, kind);
     const compiled = await compileDocumentFixture(fixture);
-    const appName = `ext03a-${kind.toLowerCase()}-${profile}`;
+    const appName = documentAppName(kind, profile);
     const options = {
         workspaceRoot: TOOLS_ROOT,
         targetRoot: root,
