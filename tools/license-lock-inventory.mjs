@@ -81,7 +81,13 @@ function installedManifest(root, directory, name) {
         const real = realpathSync(file);
         if (!isInside(root, real))
             throw new Error(`dépendance hors workspace : ${name}`);
-        return { path: real, manifest: JSON.parse(readFileSync(real, 'utf8')) };
+        return {
+            path: real,
+            manifest: JSON.parse(readFileSync(real, 'utf8')),
+            fallback:
+                lookup === join(root, 'node_modules') ||
+                lookup === join(root, 'node_modules', '.bun', 'node_modules'),
+        };
     }
     return null;
 }
@@ -98,7 +104,7 @@ function compareLockedEdges(records, identity) {
     return edges(records[0], false);
 }
 
-function verifyResolution(lock, name, spec, manifest, peer) {
+function resolutionSpec(lock, name, spec) {
     const override = lock.overrides?.[name];
     let effective = typeof override === 'string' ? override : spec;
     if (typeof effective !== 'string')
@@ -116,6 +122,10 @@ function verifyResolution(lock, name, spec, manifest, peer) {
         expectedName = at > 0 ? alias.slice(0, at) : alias;
         effective = at > 0 ? alias.slice(at + 1) : '*';
     }
+    return { expectedName, effective };
+}
+
+function verifyResolution(name, { expectedName, effective }, manifest, peer) {
     const range = semver.validRange(effective);
     if (
         manifest.name !== expectedName ||
@@ -125,6 +135,40 @@ function verifyResolution(lock, name, spec, manifest, peer) {
             `résolution locale incompatible : ${name} (${effective}) → ${manifest.name}@${manifest.version}`
         );
     }
+}
+
+function linuxLibc() {
+    if (process.platform !== 'linux') return undefined;
+    const report = process.report.getReport();
+    const glibc = /^\d+\.\d+/.test(report.header?.glibcVersionRuntime ?? '');
+    const musl = report.sharedObjects?.some((path) =>
+        /(?:^|\/)(?:ld-musl-|libc\.musl-)[^/]+\.so\.1$/.test(path)
+    );
+    if (glibc && !musl) return 'glibc';
+    if (musl && !glibc) return 'musl';
+    return undefined;
+}
+
+function excludedLibcFallback(records, { expectedName, effective }, manifest) {
+    if (
+        !semver.valid(effective) ||
+        manifest.name !== expectedName ||
+        manifest.version === effective ||
+        !records.has(`${manifest.name}@${manifest.version}`)
+    ) {
+        return false;
+    }
+    const expected = records.get(`${expectedName}@${effective}`);
+    if (!expected?.length) return false;
+    const libc = expected[0].metadata.libc;
+    if (
+        (libc !== 'glibc' && libc !== 'musl') ||
+        !expected.every(({ metadata }) => metadata.libc === libc)
+    ) {
+        return false;
+    }
+    const host = linuxLibc();
+    return host !== undefined && host !== libc;
 }
 
 export function inventoryLicenses(
@@ -168,7 +212,20 @@ export function inventoryLicenses(
                     throw new Error(`workspace inattendu pour ${name}`);
                 continue;
             }
-            verifyResolution(lock, name, spec, manifest, peer);
+            const resolution = resolutionSpec(lock, name, spec);
+            // Un paquet absent du graphe local peut être trouvé dans le
+            // répertoire de repli de Bun. Ignorer ce seul lien optionnel quand
+            // la version verrouillée est exclue par la libc de cette machine.
+            if (
+                optional &&
+                !peer &&
+                !workspaces.has(from) &&
+                installed.fallback &&
+                excludedLibcFallback(records, resolution, manifest)
+            ) {
+                continue;
+            }
+            verifyResolution(name, resolution, manifest, peer);
             if (visited.has(path)) continue;
             visited.add(path);
             const identity = `${manifest.name}@${manifest.version}`;

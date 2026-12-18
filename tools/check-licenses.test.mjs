@@ -5,6 +5,7 @@ import {
     readFileSync,
     writeFileSync,
     rmSync,
+    symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -112,6 +113,153 @@ test('le verrou distingue transitives, pairs, optionnelles et développement', (
         [...inventoryLicenses(root, { includeDev: true }).keys()],
         ['app@1.0.0', 'dev@1.0.0', 'peer@1.0.0', 'sub-package@1.0.0']
     );
+});
+
+const binding = '@fixture/binding';
+const fallback = `.bun/node_modules/${binding}`;
+const local = `.bun/driver-new/node_modules/${binding}`;
+
+function linuxFixture(
+    t,
+    {
+        installed = {},
+        required = false,
+        spec = '1.2.19',
+        metadata = { libc: 'musl' },
+        extra = {},
+    } = {}
+) {
+    const root = fixture(t, {
+        rootEdges: {
+            dependencies: {
+                'driver-old': 'npm:driver@1.2.15',
+                'driver-new': 'npm:driver@1.2.19',
+            },
+        },
+        packages: {
+            'driver-old': [
+                'driver-old@npm:driver@1.2.15',
+                '',
+                { optionalDependencies: { [binding]: '1.2.15' } },
+            ],
+            'driver-new': [
+                'driver-new@npm:driver@1.2.19',
+                '',
+                {
+                    [required ? 'dependencies' : 'optionalDependencies']: {
+                        [binding]: spec,
+                    },
+                },
+            ],
+            [binding]: [`${binding}@1.2.15`, '', { os: 'linux', cpu: 'x64' }],
+            [`driver-new/${binding}`]: [
+                `${binding}@1.2.19`,
+                '',
+                { os: 'linux', cpu: 'x64', ...metadata },
+            ],
+            ...extra,
+        },
+        installed: {
+            '.bun/driver-old/node_modules/driver': { version: '1.2.15' },
+            '.bun/driver-new/node_modules/driver': { version: '1.2.19' },
+            [fallback]: { version: '1.2.15' },
+            ...installed,
+        },
+    });
+    for (const alias of ['driver-old', 'driver-new']) {
+        symlinkSync(
+            `.bun/${alias}/node_modules/driver`,
+            join(root, 'node_modules', alias),
+            'dir'
+        );
+    }
+    return root;
+}
+
+function mockLinux(t, getReport) {
+    const original = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { ...original, value: 'linux' });
+    t.after(() => Object.defineProperty(process, 'platform', original));
+    t.mock.method(process.report, 'getReport', getReport);
+}
+
+const glibc = { header: { glibcVersionRuntime: '2.39' }, sharedObjects: [] };
+
+test('Linux glibc ignore le repli sur une option musl exclue et inventorie son paquet depuis son autre parent', (t) => {
+    mockLinux(t, () => glibc);
+    const root = linuxFixture(t);
+    assert.deepEqual(
+        [...inventoryLicenses(root).keys()],
+        [`${binding}@1.2.15`, 'driver@1.2.15', 'driver@1.2.19']
+    );
+    write(root, `node_modules/${fallback}/package.json`, {
+        name: binding,
+        version: '1.2.15',
+        license: 'GPL-3.0-only',
+    });
+    assert.deepEqual(checkLicenses(root, permitted).failures, [
+        `${binding}@1.2.15 — GPL-3.0-only (production)`,
+    ]);
+});
+
+test('une option musl applicable ou une libc indéterminée ne masque pas un repli incompatible', (t) => {
+    let report = { header: {}, sharedObjects: ['/lib/ld-musl-x86_64.so.1'] };
+    mockLinux(t, () => report);
+    const root = linuxFixture(t);
+    assert.throws(
+        () => inventoryLicenses(root),
+        /résolution locale incompatible/
+    );
+    report = { header: {}, sharedObjects: [] };
+    assert.throws(
+        () => inventoryLicenses(root),
+        /résolution locale incompatible/
+    );
+    report = { header: {}, sharedObjects: ['/lib/ld-musl-x86_64.so.1'] };
+    const gnu = linuxFixture(t, { metadata: { libc: 'glibc' } });
+    assert.equal(inventoryLicenses(gnu).has(`${binding}@1.2.15`), true);
+});
+
+test('une contrainte libc absente ou ambiguë et un paquet obligatoire conservent le refus', (t) => {
+    mockLinux(t, () => glibc);
+    for (const options of [
+        { metadata: {} },
+        {
+            extra: {
+                [`other/${binding}`]: [
+                    `${binding}@1.2.19`,
+                    '',
+                    { os: 'linux', cpu: 'x64' },
+                ],
+            },
+        },
+        { required: true },
+        { spec: '^1.2.19' },
+        { installed: { [fallback]: { version: '1.2.16' } } },
+        { installed: { [fallback]: { name: '@fixture/autre' } } },
+    ]) {
+        assert.throws(
+            () => inventoryLicenses(linuxFixture(t, options)),
+            /résolution locale incompatible/
+        );
+    }
+});
+
+test('une liaison locale présente est toujours validée et sa licence contrôlée', (t) => {
+    mockLinux(t, () => glibc);
+    const wrong = linuxFixture(t, {
+        installed: { [local]: { version: '1.2.15' } },
+    });
+    assert.throws(
+        () => inventoryLicenses(wrong),
+        /résolution locale incompatible/
+    );
+    const present = linuxFixture(t, {
+        installed: { [local]: { version: '1.2.19', license: 'GPL-3.0-only' } },
+    });
+    assert.deepEqual(checkLicenses(present, permitted).failures, [
+        `${binding}@1.2.19 — GPL-3.0-only (production)`,
+    ]);
 });
 
 test('mutant : inventaire vide', (t) => {
