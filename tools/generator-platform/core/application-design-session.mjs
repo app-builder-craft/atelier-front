@@ -1,3 +1,4 @@
+import { inputBudget } from './input-budget-options.mjs';
 import { composedSession } from './session-protocol.mjs';
 import { SESSION_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import {
@@ -29,12 +30,7 @@ const fail = () => {
 // Rend `null`, ou la raison du refus.
 const PLACEHOLDER_SEGMENT = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 export function operationPathRefusal(value, declared = []) {
-    if (
-        typeof value !== 'string' ||
-        value.length > 512 ||
-        !value.startsWith('/') ||
-        value.split('/').length > 33
-    )
+    if (typeof value !== 'string' || !value.startsWith('/'))
         return 'not-canonical';
     const names = new Set(declared);
     if (value === '/') return names.size ? 'missing-parameter' : null;
@@ -85,10 +81,7 @@ export function sessionRoutePath(value) {
 
 export function canonicalSessionPath(value) {
     return typeof value === 'string' &&
-        value.length <= 512 &&
-        (value === '/' ||
-            /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(value)) &&
-        value.split('/').length <= 33
+        (value === '/' || /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/.test(value))
         ? value
         : null;
 }
@@ -192,7 +185,7 @@ function menuBinding(graph, rootId, session) {
     while (id) {
         if (
             seen.has(id) ||
-            seen.size >= 32 ||
+            seen.size >= inputBudget().depth ||
             models.get(id)?.kind !== 'object'
         )
             fail();
@@ -226,14 +219,12 @@ export function resolveApplicationSession(design, experience, contracts) {
         !SESSION_DESIGN_VERSIONS.has(design.schema_version) ||
         experience.channel !== 'web' ||
         experience.offline_policy !== 'none' ||
-        session.storage !== 'tab' ||
-        design.pages.length > 64
+        session.storage !== 'tab'
     )
         fail();
     const pages = new Map(design.pages.map((page) => [page.id, page]));
     const allowed = new Set(experience.page_ids);
-    if (allowed.size !== experience.page_ids.length || allowed.size > 64)
-        fail();
+    if (allowed.size !== experience.page_ids.length) fail();
     for (const id of allowed)
         if (!sessionRoutePath(pages.get(id)?.path)) fail();
     const connection = producerBinding(

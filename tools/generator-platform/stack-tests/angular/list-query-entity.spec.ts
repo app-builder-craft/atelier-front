@@ -4,6 +4,7 @@
 // page désignée par pointeurs ; Bearer de la session à l'adresse instanciée
 // (décision T-C2) ; une valeur de chemin refusée par R0 n'émet aucune
 // requête.
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
     HttpTestingController,
@@ -184,7 +185,10 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             expect(request.request.headers.get('Authorization')).toBe(
                 'Bearer fixture-token-value'
             );
-            request.flush(wrap(reads.inspect.envelope, bodies.inspect));
+            flushResponse(
+                request,
+                wrap(reads.inspect.envelope, bodies.inspect)
+            );
             await settle();
             expect(read.state()).toBe('success');
             const record = read.record() as Readonly<Record<string, unknown>>;
@@ -219,7 +223,7 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             expect(request.request.headers.get('Authorization')).toBe(
                 'Bearer fixture-token-value'
             );
-            request.flush(wrap(reads.browse.envelope, bodies.browse));
+            flushResponse(request, wrap(reads.browse.envelope, bodies.browse));
             await settle();
             expect(read.state()).toBe('success');
             expect(read.items().length).toBe(1);
@@ -245,7 +249,10 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             expect(request.request.headers.get('Authorization')).toBe(
                 'Bearer fixture-token-value'
             );
-            request.flush(wrap(reads.history.envelope, bodies.history));
+            flushResponse(
+                request,
+                wrap(reads.history.envelope, bodies.history)
+            );
             await settle();
             expect(read.state()).toBe('success');
             expect(read.items().length).toBe(1);

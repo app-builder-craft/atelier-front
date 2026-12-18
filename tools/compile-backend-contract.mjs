@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import {
+    extractInputBudget,
+    withInputBudget,
+} from './generator-platform/core/input-budget-options.mjs';
 import { pathToFileURL } from 'node:url';
 import { observationDiagnostic } from './generator-platform/core/runtime-observation-evidence.mjs';
 
@@ -15,6 +19,17 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
+    let parsed;
+    try {
+        parsed = extractInputBudget(argv);
+    } catch (error) {
+        fail(error.message);
+    }
+    const options = parseCommandArgs(parsed.args);
+    Object.defineProperty(options, 'inputBudget', { value: parsed.budget });
+    return options;
+}
+function parseCommandArgs(argv) {
     const options = { dryRun: false };
     const seen = new Set();
     const valueOptions = new Set([
@@ -101,6 +116,9 @@ export function parseArgs(argv) {
 
 export async function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv);
+    return withInputBudget(options.inputBudget, () => runCommand(options));
+}
+async function runCommand(options) {
     const backendContractSchema = await loadJson(
         new URL(
             './generator-platform/schemas/backend-contract.schema.json',
@@ -132,6 +150,8 @@ export async function main(argv = process.argv.slice(2)) {
         ...common,
         planId: options.planId,
     });
+    for (const diagnostic of result.plan.diagnostics ?? [])
+        console.error(`${diagnostic.code} ${diagnostic.path}`);
     console.log(
         `${result.already_published ? 'Déjà publié' : 'Publié'} : ${result.plan.output} ` +
             `(sha256 ${result.plan.output_sha256})`

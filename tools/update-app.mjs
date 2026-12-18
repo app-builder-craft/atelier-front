@@ -5,6 +5,10 @@
 // s'il a changé. L'application imprime la ligne `RAPPORT_INTERFACE` (lecture
 // A : rapportée, jamais bloquante) ; une faute du générateur sort en erreur
 // (`UPDATE_GENERATOR_BROKEN`).
+import {
+    extractInputBudget,
+    withInputBudget,
+} from './generator-platform/core/input-budget-options.mjs';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -23,6 +27,17 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
+    let parsed;
+    try {
+        parsed = extractInputBudget(argv);
+    } catch (error) {
+        fail(error.message);
+    }
+    const options = parseCommandArgs(parsed.args);
+    Object.defineProperty(options, 'inputBudget', { value: parsed.budget });
+    return options;
+}
+function parseCommandArgs(argv) {
     const options = { dryRun: false };
     const names = new Map([
         ['--target-root', 'targetRoot'],
@@ -54,6 +69,9 @@ export function parseArgs(argv) {
 
 export async function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv);
+    return withInputBudget(options.inputBudget, () => runCommand(options));
+}
+async function runCommand(options) {
     const common = { ...options, workspaceRoot: repositoryRoot };
     if (options.dryRun) {
         const plan = await planApplicationUpdate(common);
@@ -94,6 +112,7 @@ if (
     main().catch((error) => {
         const known =
             error.code === CLI_USAGE ||
+            /^INPUT_TOO_(DEEP|LARGE)/.test(error.message) ||
             error.message.startsWith('external application:');
         const locked = error.message.startsWith('another generation owns');
         process.stderr.write(

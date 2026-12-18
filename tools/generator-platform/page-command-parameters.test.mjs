@@ -1,3 +1,4 @@
+import { resolvePageReference } from './core/page-session-reference.mjs';
 // Lot 2, commit 7 (remise de l'étape C, L-7-6) : une action de page lie un
 // paramètre de chemin ou de requête de sa commande depuis un CONTRÔLE, avec
 // la même règle de type que le corps ; un en-tête reste refusé, nommé. Le
@@ -138,6 +139,8 @@ async function entityPage(t, domain, edit) {
     page.regions[0].elements[1].control_ids = page.controls.map(
         (control) => control.id
     );
+    design.pages[design.pages.findIndex((entry) => entry.id === page.id)] =
+        page;
     const pageContract = sessionArtifact(
         `pages/${page.id}.json`,
         nativePageContract(
@@ -148,9 +151,15 @@ async function entityPage(t, domain, edit) {
             digest(bytesOf(design))
         )
     );
+    await writeFile(join(data.root, `design/${domain}.json`), bytesOf(design));
+    const sessionResolution = await resolvePageReference(
+        pageContract.document,
+        async () => bytesOf(design)
+    );
     const compile = () =>
         compilePageExecutionPlan({
             pageContract,
+            sessionResolution,
             actionRequestModels: Object.values(artifacts),
             listQueryModels: [],
             applicationDesignSchema,

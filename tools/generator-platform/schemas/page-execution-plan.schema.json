@@ -559,7 +559,6 @@
         "absent_text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
           "pattern": "^(?=[^A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF\\u0152\\u0153\\u0178]*[A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF\\u0152\\u0153\\u0178])[A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF\\u0152\\u0153\\u01780-9.,;:!?'\\u2019()\\u00AB\\u00BB\\u2026\\u2013\\u2014/-]+(?: [A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF\\u0152\\u0153\\u01780-9.,;:!?'\\u2019()\\u00AB\\u00BB\\u2026\\u2013\\u2014/-]+)*$"
         }
       }
@@ -700,7 +699,6 @@
         },
         "effects": {
           "type": "array",
-          "maxItems": 5,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -756,7 +754,6 @@
               },
               "canonical_fields": {
                 "type": "array",
-                "maxItems": 32,
                 "items": {
                   "type": "object",
                   "additionalProperties": false,

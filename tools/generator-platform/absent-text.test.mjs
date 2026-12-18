@@ -8,7 +8,6 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
-    ABSENT_TEXT_MAX,
     ABSENT_TEXT_PATTERN,
     absentTextBindingError,
     absentTextError,
@@ -21,12 +20,12 @@ test('absent_text : liste blanche du tiers, bornes, refus nommés', () => {
         'N/A',
         'Œuvre',
         '« Inconnu »',
-        'é'.repeat(ABSENT_TEXT_MAX),
+        'é'.repeat(41),
+        'a'.repeat(8193),
     ])
         assert.equal(absentTextError(text), undefined, text);
     for (const [label, text, message] of [
-        ['vide', '', /1 to 40 characters/],
-        ['trop long', 'a'.repeat(ABSENT_TEXT_MAX + 1), /1 to 40 characters/],
+        ['vide', '', /must not be empty/],
         ['non chaîne', 1, /must be a string/],
         ['symbole seul', '—', /at least one letter/],
         ['chiffres seuls', '12', /at least one letter/],
@@ -75,7 +74,6 @@ test('absent_text : le schéma du plan porte le motif exact, sans drapeau u', as
     assert.deepEqual(schema.$defs.outputBinding.properties.absent_text, {
         type: 'string',
         minLength: 1,
-        maxLength: ABSENT_TEXT_MAX,
         pattern: ABSENT_TEXT_PATTERN,
     });
     assert.ok(new RegExp(ABSENT_TEXT_PATTERN).test('Non renseigné'));

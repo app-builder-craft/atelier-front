@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
 
 import ts from 'typescript';
 
@@ -39,6 +38,10 @@ import {
     COMMAND_ROLES,
 } from './test-support/session-command-fixture.mjs';
 
+const clientPath = (report, id) =>
+    report.operations.find(
+        (entry) => entry.client_id === id && entry.status === 'rendered'
+    ).module + '.ts';
 const quiet = { run: () => undefined };
 
 async function update(product) {
@@ -59,8 +62,23 @@ const changed = (visible, prefix) =>
 
 // Module TypeScript du produit, transpilé puis chargé (imports de types
 // seulement).
-async function productModule(path) {
-    const { outputText } = ts.transpileModule(await readFile(path, 'utf8'), {
+async function productModule(path, builder) {
+    let source = await readFile(path, 'utf8');
+    if (builder) {
+        const tree = ts.createSourceFile(
+            path,
+            source,
+            ts.ScriptTarget.Latest,
+            true
+        );
+        const matches = tree.statements.filter(
+            (node) =>
+                ts.isFunctionDeclaration(node) && node.name?.text === builder
+        );
+        assert.equal(matches.length, 1);
+        source = matches[0].getText(tree);
+    }
+    const { outputText } = ts.transpileModule(source, {
         compilerOptions: {
             module: ts.ModuleKind.ESNext,
             target: ts.ScriptTarget.ES2022,
@@ -79,45 +97,91 @@ const camel = (name) =>
         letter.toUpperCase()
     );
 
-// Correction après les relecteurs A et B (A-5, B-A7) : la décision du Bearer
-// est jugée sur le code du PRODUIT, pas sur un texte. Configuration de
-// session rendue (littéral du magasin), décision rendue
-// (`sessionRequestProtected` de la projection), adresse construite par le
-// `<id>.request.ts` rendu du client, comme la source de la commande la joint
-// à la base du service.
+// Décision et adresse issues des fichiers du produit. Les littéraux sont
+// lus via l’AST, la fabrique et le contrôle viennent du module de session.
 async function assertCommandsBearer(product, app, domain, commands) {
     const session = join(product.root, socleRoot(app), SOCLE_SESSION_DIR);
     const store = await readFile(join(session, 'session.store.ts'), 'utf8');
-    const head = 'export const SESSION_CONFIGURATION: SessionConfiguration = ';
-    const start = store.indexOf(head);
-    const end = store.indexOf('\n};\n', start);
-    assert.ok(start >= 0 && end > start, `${domain} : configuration rendue`);
-    const { protected_operations: operations } = runInNewContext(
-        `(${store.slice(start + head.length, end + 2)})`
+    assert.doesNotMatch(store, /protected_operations/);
+    const projection = await readFile(
+        join(session, 'session.projection.ts'),
+        'utf8'
     );
-    const { sessionRequestProtected } = await productModule(
-        join(session, 'session.projection.ts')
+    const access = await readFile(join(session, 'operation-access.ts'), 'utf8');
+    const declarations = ts
+        .createSourceFile('access.ts', access, ts.ScriptTarget.Latest, true)
+        .statements.filter(
+            (node) =>
+                !ts.isImportDeclaration(node) &&
+                !node.getText().includes('HttpContextToken')
+        )
+        .map((node) => node.getText())
+        .join('\n');
+    const { outputText } = ts.transpileModule(
+        projection + '\n' + declarations,
+        {
+            compilerOptions: {
+                target: ts.ScriptTarget.ES2022,
+                module: ts.ModuleKind.ESNext,
+            },
+        }
     );
-    // Un point d'accès par service (c′ : exactement un).
+    const { declareOperation, operationMatches } = await import(
+        'data:text/javascript;base64,' +
+            Buffer.from(outputText).toString('base64')
+    );
     const base = 'https://api.example.test/base/';
-    const endpoints = [
-        ...new Map(
-            operations.map(({ contract_id, service_id }) => [
-                `${contract_id}\0${service_id}`,
-                { contract_id, service_id, base_url: base },
-            ])
-        ).values(),
-    ];
-    const decide = (url, method, entries) =>
-        sessionRequestProtected(url, method, entries, endpoints);
     const contract = JSON.parse(
         await readFile(join(product.root, contractPath(domain)), 'utf8')
     );
     const client = join(product.root, socleRoot(app), SOCLE_CLIENT_DIR);
     for (const id of commands) {
         const operation = contract.operations.find((entry) => entry.id === id);
+        const file = join(
+            client,
+            clientPath(
+                JSON.parse(await readFile(join(client, CLIENT_REPORT), 'utf8')),
+                id
+            )
+        );
+        const text = await readFile(file, 'utf8');
+        const tree = ts.createSourceFile(
+            file,
+            text,
+            ts.ScriptTarget.Latest,
+            true
+        );
+        const calls = tree.statements
+            .filter(ts.isVariableStatement)
+            .flatMap((node) => node.declarationList.declarations)
+            .filter((node) => node.name.getText() === 'operationAccess');
+        assert.equal(calls.length, 1);
+        const init = calls[0].initializer;
+        assert.equal(init.expression.getText(), 'declareOperation');
+        const binding = Object.fromEntries(
+            init.arguments[0].properties.map((item) => {
+                assert.ok(ts.isStringLiteral(item.initializer));
+                return [item.name.text, item.initializer.text];
+            })
+        );
+        assert.equal(binding.operation_id, id);
+        assert.equal(
+            binding.security_scheme_id,
+            operation.access.security_scheme_ids[0]
+        );
+        const own = declareOperation(binding);
+        const endpoints = [
+            {
+                contract_id: contract.contract.id,
+                service_id: operation.service_id,
+                base_url: base,
+            },
+        ];
+        const decide = (url, method, entry) =>
+            operationMatches(entry, url, method, endpoints);
         const request = await productModule(
-            join(client, id, 'src', `${id}.request.ts`)
+            file,
+            'build' + pascalCase(id) + 'Path'
         );
         const input = Object.fromEntries(
             operation.request.parameters
@@ -132,13 +196,8 @@ async function assertCommandsBearer(product, app, domain, commands) {
             request[`build${pascalCase(id)}Path`](input).replace(/^\//, ''),
         ].join('/');
         const { method } = operation;
-        assert.equal(
-            decide(url, method, operations),
-            true,
-            `${domain} ${id} : Bearer attaché à l'adresse construite ${method} ${url}`
-        );
-        const own = operations.filter((entry) => entry.operation_id === id);
-        assert.equal(own.length, 1, `${domain} ${id} : une entrée rendue`);
+        assert.equal(decide(url, method, undefined), false);
+        assert.equal(decide(url, method, { ...own }), false);
         assert.equal(
             decide(url, method, own),
             true,
@@ -190,8 +249,9 @@ test('ADR 0111 § 4 : update-app sous une panne passagère échoue sans rien ret
     assert.equal(fault.armed, false, 'panne consommée par le pipeline');
     assert.equal(await readFile(reportPath, 'utf8'), before, 'socle inchangé');
     const added = await update(product);
+    const after = JSON.parse(await readFile(reportPath, 'utf8'));
     for (const id of commands) {
-        const changes = changed(added, `${dir}/${id}/`);
+        const changes = changed(added, `${dir}/${clientPath(after, id)}`);
         assert.ok(changes.length > 0, id);
         assert.ok(
             changes.every((change) => change === 'added'),
@@ -202,7 +262,6 @@ test('ADR 0111 § 4 : update-app sous une panne passagère échoue sans rien ret
         changed(added, `${dir}/`).filter((change) => change === 'removed'),
         []
     );
-    const after = JSON.parse(await readFile(reportPath, 'utf8'));
     assert.equal(after.rendered, JSON.parse(before).rendered + 5);
     assert.ok(
         after.operations.every((entry) => !/EMFILE/.test(entry.reason ?? ''))
@@ -222,7 +281,9 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
         assert.ok(before.rendered > 0, domain);
         const commands = COMMAND_ROLES.map((role) => `${domain}-${role}`);
         for (const id of commands)
-            assert.equal(await pathExists(join(product.root, dir, id)), false);
+            assert.ok(
+                !before.operations.some((entry) => entry.client_id === id)
+            );
         // L'auteur retouche le contrat et couvre les commandes par la session.
         await editSessionClientInputs(
             product,
@@ -235,8 +296,9 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
             }
         );
         const added = await update(product);
+        const after = await report();
         for (const id of commands) {
-            const changes = changed(added, `${dir}/${id}/`);
+            const changes = changed(added, `${dir}/${clientPath(after, id)}`);
             assert.ok(changes.length > 0, `${domain} ${id}`);
             assert.ok(
                 changes.every((change) => change === 'added'),
@@ -246,7 +308,6 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
         assert.deepEqual(changed(added, `${dir}/${CLIENT_REPORT}`), [
             'replaced',
         ]);
-        const after = await report();
         assert.equal(after.contract_operations, before.contract_operations + 5);
         assert.equal(after.rendered, before.rendered + 5, domain);
         // Le Bearer (B-A7 ; correction A-5) : pour chaque commande ajoutée,
@@ -270,13 +331,16 @@ test('T-C1 : update-app ajoute au client les commandes du contrat retouché, sou
             }
         );
         const removed = await update(product);
-        const changes = changed(removed, `${dir}/${gone}/`);
+        const changes = changed(removed, `${dir}/${clientPath(after, gone)}`);
         assert.ok(changes.length > 0, domain);
         assert.ok(
             changes.every((change) => change === 'removed'),
             domain
         );
-        assert.equal(await pathExists(join(product.root, dir, gone)), false);
+        assert.equal(
+            await pathExists(join(product.root, dir, clientPath(after, gone))),
+            false
+        );
         assert.equal((await report()).rendered, after.rendered - 1, domain);
     }
 });

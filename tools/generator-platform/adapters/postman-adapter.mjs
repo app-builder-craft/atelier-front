@@ -1,3 +1,4 @@
+import { backendContractVersion } from '../core/backend-contract-version.mjs';
 import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
 
@@ -74,15 +75,17 @@ function authKind(auth, path) {
     fail(path, `unsupported auth type ${JSON.stringify(type)}`);
 }
 
-function flattenItems(items, inheritedAuth, path = '#/item') {
+function flattenItems(items, inheritedAuth, path = '#/item', folder) {
     const result = [];
     for (const [index, item] of (items ?? []).entries()) {
         const locator = `${path}/${index}`;
         const auth = item.auth === undefined ? inheritedAuth : item.auth;
         if (item.request) {
-            result.push({ item, auth, locator });
+            result.push({ item, auth, locator, folder });
         } else if (Array.isArray(item.item)) {
-            result.push(...flattenItems(item.item, auth, `${locator}/item`));
+            result.push(
+                ...flattenItems(item.item, auth, `${locator}/item`, item.name)
+            );
         } else {
             fail(locator, 'expected a request or a folder');
         }
@@ -347,7 +350,7 @@ export function compilePostmanBackendContract({
             evidence: proof(sourceId, '#/auth'),
         }));
     const models = [];
-    const operations = flattened.map(({ item, auth, locator }) => {
+    const operations = flattened.map(({ item, auth, locator, folder }) => {
         const operationId = canonicalId(item.name, `${locator}/name`);
         const request = item.request;
         const route = requestUrl(request, variables, `${locator}/request`);
@@ -361,6 +364,7 @@ export function compilePostmanBackendContract({
         );
         return {
             id: operationId,
+            ...(folder === undefined ? {} : { tags: [folder] }),
             service_id: serviceId,
             status: 'reference',
             description: text(
@@ -399,7 +403,7 @@ export function compilePostmanBackendContract({
         };
     });
     const contract = {
-        schema_version: '1.0.0',
+        schema_version: backendContractVersion({ operations: operations }),
         kind: 'backend-contract',
         contract: {
             id: canonicalId(

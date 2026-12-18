@@ -1,3 +1,5 @@
+import { normalizeNullSchema } from './openapi-null.mjs';
+import { backendContractVersion } from '../core/backend-contract-version.mjs';
 import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
 
@@ -121,7 +123,7 @@ function primitiveName(schema, path) {
         };
         return formats[schema.format] ?? 'string';
     }
-    if (['integer', 'number', 'boolean'].includes(type)) return type;
+    if (['integer', 'number', 'boolean', 'null'].includes(type)) return type;
     if (type === 'object' && schema.additionalProperties !== false)
         return 'json';
     fail(path, `unsupported primitive schema type ${JSON.stringify(type)}`);
@@ -182,14 +184,15 @@ function createIdMap(entries, path) {
     return map;
 }
 
-function projectModels(document, sourceId, status) {
+function projectModels(document, sourceId, status, report) {
     const schemas = document.components?.schemas ?? {};
     const schemaIds = createIdMap(schemas, '#/components/schemas');
     const models = [];
-    for (const [name, schema] of Object.entries(schemas).sort(([a], [b]) =>
+    for (const [name, rawSchema] of Object.entries(schemas).sort(([a], [b]) =>
         a.localeCompare(b)
     )) {
         const path = `#/components/schemas/${name}`;
+        const schema = normalizeNullSchema(rawSchema, path, report);
         if (schema.$ref)
             fail(path, 'top-level schema aliases are not supported');
         const { type } = schemaBaseType(schema, path);
@@ -214,8 +217,13 @@ function projectModels(document, sourceId, status) {
             const required = new Set(schema.required ?? []);
             const fields = Object.entries(schema.properties)
                 .sort(([a], [b]) => a.localeCompare(b))
-                .map(([fieldName, fieldSchema]) => {
+                .map(([fieldName, rawField]) => {
                     const fieldPath = `${path}/properties/${fieldName}`;
+                    const fieldSchema = normalizeNullSchema(
+                        rawField,
+                        fieldPath,
+                        report
+                    );
                     const { nullable } = schemaBaseType(fieldSchema, fieldPath);
                     const allowedValues = fieldSchema.enum?.filter(
                         (value) => value !== null
@@ -533,6 +541,9 @@ function projectOperations(
             usedIds.set(id, path);
             operations.push({
                 id,
+                ...(Object.hasOwn(operation, 'tags')
+                    ? { tags: operation.tags }
+                    : {}),
                 service_id: serviceId,
                 status,
                 description: requiredText(
@@ -608,6 +619,7 @@ export function compileOpenApiBackendContract({
     snapshotUri,
     snapshotSha256,
     backendContractSchema,
+    diagnostics = [],
 }) {
     if (!/^3\.(?:0|1|2)\.[0-9]+$/.test(document.openapi ?? ''))
         fail('#/openapi', 'only OpenAPI 3.0, 3.1 and 3.2 are supported');
@@ -638,7 +650,15 @@ export function compileOpenApiBackendContract({
         metadata.service_id,
         `#/${CONTRACT_EXTENSION}/service_id`
     );
-    const { models, schemaIds } = projectModels(document, sourceId, status);
+    const { models, schemaIds } = projectModels(
+        document,
+        sourceId,
+        status,
+        (path) => {
+            if (document.openapi.startsWith('3.0.'))
+                diagnostics.push({ code: 'OPENAPI_30_NULL_TYPE', path });
+        }
+    );
     const { security_schemes, securityIds } = projectSecurity(
         document,
         sourceId,
@@ -693,6 +713,7 @@ export function compileOpenApiBackendContract({
             securityIds
         ),
     };
+    contract.schema_version = backendContractVersion(contract);
     const errors = validateBackendContract(contract, backendContractSchema);
     if (errors.length > 0)
         fail('#', `canonical projection rejected:\n${errors.join('\n')}`);
@@ -702,6 +723,7 @@ export function compileOpenApiBackendContract({
 // R1 composes these native projections after bounded input/identity checks.
 // The historical full-contract compiler retains its existing behavior.
 export const selectedOpenApiPrimitives = Object.freeze({
+    schemaBaseType,
     projectModels,
     projectRequest,
     projectSecurity,

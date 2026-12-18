@@ -1,108 +1,56 @@
 # Guide du propriétaire — créer une application
 
-Ce guide suit une application (le « produit ») de l'idée jusqu'à la page qui
-fonctionne. La première partie décrit ce que tu vis pendant le parcours. La
-seconde décrit les commandes que l'IA lance pour toi, pour que tu puisses les
-lire, les vérifier et dépanner. Pour installer l'atelier lui-même, voir
-[atelier.md](./atelier.md) ; pour piloter les agents, [agents.md](./agents.md).
+Ce guide suit ton application de l’idée à la première page. Il décrit les décisions à prendre, les commandes de l’IA et les reprises en cas d’échec. Pour installer l’atelier, consulte [atelier.md](./atelier.md). Pour piloter les agents, consulte [agents.md](./agents.md).
 
-Règle de lecture : après chaque commande, le guide dit ce qu'elle doit afficher.
-Si ce n'est pas le cas, arrête-toi. Les textes entre `<` et `>` sont à
-remplacer.
+Remplace les valeurs entre `<` et `>`. Après chaque commande, vérifie la sortie annoncée. Si elle diffère, arrête-toi.
 
 ## 1. Le parcours, vu de ta place
 
-Le produit vit dans **sa propre racine**, un dossier hors de l'atelier, avec son
-propre dépôt GitHub. L'atelier ne reçoit jamais tes faits métier, tes contrats
-ni ta conception.
-
-Tu n'écris ni JSON, ni code, ni configuration. Tu réponds aux questions, tu
-valides ou tu corriges. L'IA écrit les documents et lance les commandes ; les
-commandes calculent un plan, le publient et vérifient le résultat.
+Le produit a **sa propre racine** hors de l’atelier et son propre dépôt GitHub. Tes contrats, ta conception et tes faits métier y restent. Tu réponds aux questions, corriges et valides. L’IA écrit les documents et lance les commandes de planification, de publication et de vérification.
 
 ### 1.1 Parler avec l'IA
 
-Ouvre une conversation avec l'agent et demande-lui de lire
-[LLM_APP_BUILDER.md](../../LLM_APP_BUILDER.md), puis de t'accompagner. Ce
-fichier est sa méthode. Sa première réponse te pose trois questions : le
-problème à résoudre, les utilisateurs principaux, le premier résultat concret
-attendu.
+Demande à l’IA de lire [LLM_APP_BUILDER.md](../../LLM_APP_BUILDER.md) et de t’accompagner. Réponds à ses trois premières questions sur le problème, les utilisateurs principaux et le premier résultat attendu.
 
-L'IA pose ensuite une à trois questions à la fois. Elle n'invente jamais un
-endpoint, un champ, une permission ni une règle métier : ce qu'elle ne sait pas
-reste marqué comme inconnu. À la fin de chaque réponse, elle affiche un bloc
-`SUIVI` (phase, page actuelle, ce qui est validé, la prochaine décision).
+L’IA pose ensuite une à trois questions à la fois. Elle marque comme inconnus les points d’accès, champs, permissions et règles métier qui manquent. Son bloc `SUIVI` indique la phase, la page, les acquis et la prochaine décision.
 
 ### 1.2 La fiche du projet
 
-L'IA présente une fiche courte : problème, utilisateurs, application publique ou
-interne, fonctionnalités du premier lot (MVP), contraintes, hors périmètre.
-Chaque point porte un statut :
+Vérifie le problème, les utilisateurs, le caractère public ou interne de l’application, le premier lot (MVP), les contraintes et le hors périmètre. Chaque point porte un statut.
 
-- `CONFIRMÉ` : tu l'as dit ou validé ;
-- `DÉDUIT` : trouvé dans le dépôt ou conséquence d'une convention ;
-- `INCONNU` : décision ou donnée qui manque.
+- `CONFIRMÉ` indique ce que tu as déclaré ou validé.
+- `DÉDUIT` indique ce qui vient du dépôt ou d’une convention.
+- `INCONNU` signale une donnée ou une décision qui manque.
 
-Corrige ou valide. Après ta validation, l'IA l'enregistre dans
-`<racine du produit>/descriptions/project-brief.md`.
+Après ta validation, l’IA enregistre la fiche dans `<racine du produit>/descriptions/project-brief.md`.
 
 ### 1.3 La carte des pages
 
-L'IA propose la plus petite carte de pages qui livre le MVP : pour chaque page,
-son objectif, ses utilisateurs, son action principale, sa priorité, et comment
-on y entre. Elle vérifie aussi les cas transversaux : page introuvable, accès
-interdit, session expirée, erreur, absence de données, chargement, mobile.
-Valide la carte et l'ordre de construction ; elle est enregistrée dans
-`descriptions/page-map.md`.
+Pour chaque page du MVP, vérifie son objectif, ses utilisateurs, son action principale, sa priorité et son accès. Prévois aussi les cas de page introuvable, accès interdit, session expirée, erreur, absence de données, chargement et affichage mobile. Valide la carte et l’ordre de construction dans `descriptions/page-map.md`.
 
 ### 1.4 Le contrat de page, que tu valides
 
-On construit **une page à la fois**. Pour la page en cours, l'IA décrit son
-objectif, son contenu, ses états (chargement, succès, vide, erreurs, accès
-interdit), ses actions et les contrats techniques dont elle dépend. Elle termine
-par : « Valides-tu ce contrat de page avant son implémentation ? »
+Valide **une page à la fois**. Vérifie son objectif, son contenu, ses états (chargement, succès, vide, erreurs, accès interdit), ses actions et ses contrats techniques. Si le backend manque, choisis entre attendre, faire valider un contrat par l’équipe backend ou utiliser un bouchon isolé.
 
-- Réponds clairement oui ou non. Une réponse ambiguë n'est pas une validation.
-- Si le backend n'existe pas encore, l'IA te propose d'attendre le contrat, de
-  définir un contrat à faire valider par l'équipe backend, ou d'utiliser un
-  bouchon clairement isolé. C'est ta décision.
-- Valider une page n'autorise pas les suivantes.
+À la question « Valides-tu ce contrat de page avant son implémentation ? », réponds clairement oui ou non. Une réponse ambiguë ne vaut pas validation. Ton accord couvre cette page uniquement.
 
 ### 1.5 La génération
 
-L'IA traduit le contrat validé en documents, puis lance les commandes du § 3 :
-préparation de la racine, contrats backend, conception, coque de l'application,
-lectures et actions, plan et composition de la page. Chaque commande montre
-d'abord un plan (`--dry-run`), puis publie exactement ce plan.
+L’IA traduit le contrat validé en documents puis suit le § 3. Elle prépare la racine, compile les contrats backend et la conception, crée la coque, génère les lectures et les actions puis planifie et compose la page. Chaque commande présente son plan (`--dry-run`) avant de publier le plan validé.
 
 ### 1.6 L'interface de la page
 
-L'atelier ne réalise plus l'interface d'une page : le bon de travail et la
-grammaire fermée sont retirés
-([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
-grammaire héritée »). Jusqu'à l'arrivée de l'interface libre et de ses
-contrôles, la génération s'arrête au plan et à la composition de la page.
+La génération s’arrête au plan et à la composition de la page en attendant l’interface libre et ses contrôles. L’[ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md) explique le retrait du bon de travail et de la grammaire fermée.
 
 ### 1.7 La vérification
 
-Chaque publication est compilée, construite, lintée et testée par les outils du
-produit. L'IA présente un bloc `PAGE TERMINÉE` et te demande : corriger, ajouter
-un cas, valider et passer à la page suivante, ou arrêter.
+Les outils du produit compilent, construisent, contrôlent le code et exécutent les tests à chaque publication. Après le bloc `PAGE TERMINÉE`, choisis de corriger, d’ajouter un cas, de valider et passer à la suite ou d’arrêter.
 
 ### 1.8 Le déploiement
 
-L'atelier ne déploie pas. La coque contient sa configuration de serveur (relais
-nginx de même origine, politique de sécurité de contenu), mais les contrôles de
-production ne sont pas encore qualifiés par l'atelier. Le déploiement se décide
-et se fait depuis le dépôt du produit. Aucun agent ne déploie, ne publie ni
-n'appelle un backend réel sans ton autorisation explicite.
+Le déploiement se décide et se fait depuis le dépôt du produit. La coque fournit le relais nginx de même origine et la politique de sécurité du contenu. L’atelier ne qualifie pas encore les contrôles de production. Tout déploiement, publication ou appel à un backend réel exige ton autorisation explicite.
 
-**La session.** F5 garde l'utilisateur connecté ; fermer l'onglet l'efface du
-navigateur, pas du serveur. Un onglet dupliqué (L1), rouvert (L2), ou l'appli
-ouverte par un autre site dans cet onglet (L3, vu sous Chromium et WebKit) peut
-revenir connecté jusqu'à l'expiration du jeton, vue au premier refus 401. Un
-déploiement qui change la session déconnecte tout le monde
-([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)).
+**Session.** F5 conserve la connexion. Fermer l’onglet efface la session du navigateur mais la laisse sur le serveur. Un onglet dupliqué (L1), rouvert (L2) ou ouvert sur l’application par un autre site (L3, observé sous Chromium et WebKit) peut rester connecté jusqu’au premier refus 401 après expiration. Un déploiement qui modifie la session déconnecte tous les utilisateurs ([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)).
 
 ## 2. Le réflexe `--explain` (et `--help`)
 
@@ -398,3 +346,41 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 - Un catalogue d'exemples de mise en page approuvés, qui guident la composition
   d'une interface sans valoir preuve ni autorité métier :
   [examples/presentation/](../../examples/presentation/README.md).
+
+L’[ADR 0116](../adr/0116-aucune-limite-de-taille.md) détaille les budgets et les mesures par pile.
+
+## Protections en vigueur
+
+Les réglages portent sur les ressources utilisées. Le nombre de champs, d’opérations, de modèles ou d’éléments d’une collection ne constitue pas un motif de refus à lui seul. Le lot 10 est intégré. Les contraintes métier déclarées dans le contrat restent applicables.
+
+| Repère | Unité, valeur par défaut et réglage |
+| --- | --- |
+| G1 | 67108864 octets par entrée. Régler `--max-input-bytes` ou `ATELIER_MAX_INPUT_BYTES`. Le dépassement produit `INPUT_TOO_LARGE`. |
+| G2 | 500 niveaux de profondeur. Régler `--max-input-depth`. Le dépassement produit `INPUT_TOO_DEEP`. |
+| G3 | 500 pas de résolution par défaut, alignés sur `--max-input-depth`. Un cycle garde son diagnostic propre. |
+| G4 | 0 alias YAML. Développer les références dans le document avant de le soumettre. |
+| G5 | 67108864 octets de réponse effectivement lus, même sans longueur annoncée. Régler `responseBytesLimit` sur la fabrique de transport. Profondeur de réponse de 500 niveaux. |
+| G6 | 2621440 unités UTF-16 pour la session sérialisée dans l’onglet. Une entrée trop grande est purgée avant décodage. La session active peut rester en mémoire seule. |
+| G7 | Le lanceur borne une commande à 10 minutes par défaut et 15 minutes au maximum, avec 64 Mio de sortie. Sous Docker, il borne aussi les processus à 128 et l’espace temporaire à 128 Mio. |
+
+Un jeton reste soumis aux règles de forme. La taille de la session sérialisée détermine si elle peut être conservée dans l’onglet. Une commande peut transmettre plus de 32 champs déclarés. Une clé étrangère est refusée.
+
+Un motif de plus de 512 caractères est accepté si sa syntaxe est valide. Le temps de recherche peut rester excessif (ReDoS). Ni la longueur ni la validité syntaxique ne bornent ce temps. Examiner les motifs du contrat avant usage.
+
+Les contrôles `Public contracts plan (angular-pwa)` et `Public contracts plan (react-spa)` comparent séparément les opérations de GitHub et Stripe à leur verrou. Une amélioration doit retirer les refus correspondants du verrou dans le même changement. Une opération qui devient impossible ne peut pas être compensée par le succès d’une autre.
+
+Les [seuils retirés T1 à T21](../adr/0116-aucune-limite-de-taille.md#retraits-des-seuils-de-quantité) couvrent les contrats, observations, modèles, sources, pages et commandes. Les fichiers sources libres restent limités à 800 lignes, même après renommage. Seule une provenance vérifiée permet d’exempter les sources du socle.
+
+## Diagnostic d’un refus
+
+En cas de dépassement, vérifie la mesure et la taille du résultat canonique. Pour une entrée approuvée de 70 000 000 octets, essaie `--max-input-bytes 83886080` (80 Mio). Relis le nouveau plan et publie avec son identifiant et le même budget. L’option explicite prime sur `ATELIER_MAX_INPUT_BYTES`. Une empreinte divergente impose de vérifier et republier la source. Un cycle exige de corriger les références.
+
+En OpenAPI, un type associé à `null` exprime la nullabilité. Une union de plusieurs types non nuls demande une capacité distincte. Distingue les refus du document brut, les retraits de projection et les refus du client pour chaque variante.
+
+**Migration.** Fais vérifier le plan d’évolution de l’espace, des dépendances et des outils (lot 9). Sans migration disponible, garde l’espace existant et laisse le manifeste intact. Sur un espace compatible, utilise `update-app` (§ 3.9) après changement du protocole.
+
+Une page 1.1.0 référence l’expérience et l’empreinte de configuration de session. Le lecteur vérifie le chemin et l’empreinte de conception avant tout effet. Il accepte aussi la session embarquée de 1.0.0, jamais les deux formes ensemble. Si la configuration change, la session conservée dans l’onglet devient invalide. Une seule reconnexion est attendue. Signale toute déconnexion répétée à configuration stable.
+
+### Relire le verrou de capacités
+
+Pour chaque pile, rapprocher le nombre brut d’opérations, les retraits de projection nommés, puis les rendues et les refusées de chaque variante. Contrôler dans `tools/public-contracts/capacities.json` les identités retirées et les causes précises. Si un contrat épinglé change, relire aussi son origine, sa licence, son empreinte et ses transformations. Un arrêt du processus ou un dépassement du budget invalide la mesure. Ne pas ajouter cette panne aux refus admis.

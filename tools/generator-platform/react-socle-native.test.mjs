@@ -139,11 +139,13 @@ test(
                 if (target !== 'test') continue;
                 // Specs rendues lancées : conformité de chaque lecture du
                 // client, et chaque composition publiée.
-                for (const entry of reads)
+                for (const entry of report.operations.filter(
+                    (op) => op.status === 'rendered'
+                ))
                     assert.match(
                         run.output,
                         new RegExp(
-                            `client/${entry.client_id}/src/${entry.client_id}\\.contract\\.spec\\.ts`
+                            `client/${entry.module}\\.contract\\.spec\\.ts`
                         ),
                         `${domain} ${entry.client_id}`
                     );

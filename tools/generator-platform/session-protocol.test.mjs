@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
     sessionStoreConfiguration,
     wireAngularRevocation,
+    lazyRevocation,
     wireReactRevocation,
 } from './renderers/session-revocation-renderer.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
@@ -80,12 +81,38 @@ test('la révocation est absente sans déclaration et appelle une seule source s
     assert.equal(wireReactRevocation(react, undefined, layout), react);
     const ng = wireAngularRevocation(angular, operation, layout);
     const rx = wireReactRevocation(react, operation, layout);
-    assert.match(ng, /client\.closeSession\.CloseSessionSource/);
-    assert.equal([...ng.matchAll(/revocation\.execute\(\)/g)].length, 1);
-    assert.equal(
-        [...rx.matchAll(/CloseSessionSource\(socle\)\.submit\(\)/g)].length,
-        1
-    );
+    const entry = {
+        ...operation,
+        status: 'rendered',
+        verb: 'command',
+        client_id: 'close-session',
+        module: 'session/close-session',
+    };
+    const files = {
+        'client-report.json': JSON.stringify({ operations: [entry] }),
+        'session/close-session.ts': '',
+    };
+    for (const profile of ['angular-pwa', 'react-spa']) {
+        const load = lazyRevocation(profile, operation, files);
+        assert.ok(
+            load.includes("await import('./client/session/close-session')")
+        );
+        assert.ok(load.includes('if(active())'));
+        assert.equal(load.split('new CloseSessionSource(').length, 2);
+        assert.throws(
+            () =>
+                lazyRevocation(
+                    profile,
+                    { ...operation, contract_id: 'other' },
+                    files
+                ),
+            /SESSION_PROTOCOL_LOGOUT_CLIENT/
+        );
+    }
+    for (const text of [ng, rx]) {
+        assert.equal(text.split('await revoke(').length, 2);
+        assert.doesNotMatch(text, /import \{ client \}/);
+    }
     for (const text of [ng, rx])
         assert.match(
             text,

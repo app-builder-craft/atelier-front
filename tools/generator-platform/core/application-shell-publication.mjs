@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { parseInputJson, readInputBytes } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -107,10 +109,10 @@ async function readDesign(root, path) {
         if (metadata.isSymbolicLink())
             fail('symbolic design path is forbidden');
     }
-    const content = await readFile(absolute);
+    const content = await readInputBytes(absolute);
     let design;
     try {
-        design = JSON.parse(content.toString('utf8'));
+        design = parseInputJson(content, 'design');
     } catch (error) {
         fail(`design is not valid JSON (${error.message})`);
     }
@@ -355,6 +357,7 @@ export async function planApplicationShell({
             experience_id: experienceId,
             profile,
             tree_sha256: treeSha256,
+            input_budget: inputBudget(),
         })
     );
     return {

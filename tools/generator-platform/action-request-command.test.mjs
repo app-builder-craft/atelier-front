@@ -460,7 +460,7 @@ test('validateur du modèle : falsifications refusées et nommées', () => {
             },
         ],
         [
-            'AR_GRAPH_SCHEMA',
+            'AR_GRAPH_REQUESTPROJECTION',
             'graphe du corps avec un modèle que le corps n’atteint pas',
             modify,
             (action) => {
@@ -471,7 +471,7 @@ test('validateur du modèle : falsifications refusées et nommées', () => {
             },
         ],
         [
-            'AR_GRAPH_SCHEMA',
+            'AR_GRAPH_EMPTYPARAMETERS',
             'liste de paramètres vide',
             remove,
             (action) => {

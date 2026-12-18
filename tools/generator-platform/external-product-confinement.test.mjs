@@ -33,6 +33,7 @@ test('EXT01 : une commande du produit reçoit le même environnement sur macOS e
         backend: 'macos',
         output: { write: () => true },
         run: (options) => {
+            assert.equal(options.timeoutMs, 10 * 60_000);
             for (const backend of ['macos', 'docker'])
                 runConfined({
                     ...options,

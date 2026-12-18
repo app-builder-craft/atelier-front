@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { wideCommandFixture } from './test-support/wide-command-fixture.mjs';
 import { createHash } from 'node:crypto';
 import {
     mkdir,
@@ -415,9 +416,18 @@ if (target === 'angular') {
                     .join('/');
             const session = `${socleRoot(domain)}/${SOCLE_SESSION_DIR}`;
             const exported = [
+                "import {HttpContext} from '@angular/common/http';",
+                `import {declareOperation,OPERATION_ACCESS} from '${fromFixture(session + '/operation-access')}';`,
+                `const bindings = ${JSON.stringify(experience.session.protected_operations)};`,
+                `export function declared(path:string,method="GET") {
+                    const entry=bindings.find(value=>value.path===path && value.method===method);
+                    if(!entry)throw new Error('Unknown fixture operation');
+                    return {context:new HttpContext().set(OPERATION_ACCESS,declareOperation(entry))};
+                }`,
                 `export { App } from '${fromFixture(`${coqueRoot(domain)}/src/app/app`)}';`,
                 `export { appRoutes } from '${fromFixture(`${coqueRoot(domain)}/src/app/app.routes`)}';`,
                 `export * from '${fromFixture(session)}';`,
+                `export { RESPONSE_LIMIT } from '${fromFixture(`${session}/response-limits`)}';`,
                 `export { applicationSessionInterceptor } from '${fromFixture(`${session}/session.interceptor`)}';`,
                 `export { applicationSessionGuard } from '${fromFixture(`${session}/session.guard`)}';`,
                 "export { consumedRoutes } from './fixture-consumers';",
@@ -425,14 +435,20 @@ if (target === 'angular') {
             for (const [id, { model }] of data.actions) {
                 // Commande au chemin de sa publication (V5.1), session par le
                 // spécifieur dérivé de production.
-                const action = renderAngularActionRequestV2(model, {
-                    services: {
-                        [domain + '-service']: {
-                            module: SESSION_MODULE,
-                            token: sessionEndpointToken(domain + '-service'),
+                const action = renderAngularActionRequestV2(
+                    model,
+                    {
+                        services: {
+                            [domain + '-service']: {
+                                module: SESSION_MODULE,
+                                token: sessionEndpointToken(
+                                    domain + '-service'
+                                ),
+                            },
                         },
                     },
-                });
+                    EXTERNAL_COMPOSITION_COMMAND_OPTIONS
+                );
                 const base = actionOutputRoot(domain, id);
                 await writePublished(base, action.files);
                 const role = id.slice(domain.length + 1),
@@ -618,6 +634,11 @@ if (target === 'angular') {
                     ),
                     composition: (id) => fromFixture(execution(id)),
                 }),
+                'wide-command.ts': wideCommandFixture(),
+                'flush-response.ts': await readFile(
+                    resolve(generatorRoot, 'test-support/flush-response.ts'),
+                    'utf8'
+                ),
                 'fixture-runtime.ts': exported.join('\n') + '\n',
             });
             // These filesystem invariants run in Node during preparation,
@@ -662,6 +683,8 @@ if (target === 'angular') {
                 `${coqueRoot(domain)}/src/app/app.ts`,
                 `${domain}/fixture-consumers.ts`,
                 `${domain}/fixture-runtime.ts`,
+                `${domain}/wide-command.ts`,
+                `${domain}/flush-response.ts`,
             ]) {
                 assert.ok(
                     testPaths.includes(path),
@@ -689,6 +712,8 @@ if (target === 'angular') {
                 ),
                 `${domain}/fixture-consumers.ts`,
                 `${domain}/fixture-runtime.ts`,
+                `${domain}/wide-command.ts`,
+                `${domain}/flush-response.ts`,
             ];
             assert.deepEqual(
                 testPaths.sort(),

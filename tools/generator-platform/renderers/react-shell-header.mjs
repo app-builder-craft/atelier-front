@@ -1,5 +1,5 @@
 import { replaceExactly } from './replace-exactly.mjs';
-import { socleAlias, socleCoqueAlias } from '../core/socle-names.mjs';
+import { socleCoqueAlias } from '../core/socle-names.mjs';
 
 export function wireReactHeader(files, app, catalog, session) {
     const languages = [catalog.source_locale, ...catalog.target_locales];
@@ -20,7 +20,7 @@ export function wireReactHeader(files, app, catalog, session) {
                   'return <><header>' + picker + '</header><AppRoutes /></>;'
               ));
     files['src/app/shell-controls.tsx'] =
-        `import { m, LOCALE } from '${socleAlias(app)}';
+        `import { m, LOCALE } from '${socleCoqueAlias(app)}';
 import { getPreference, setPreference } from '${socleCoqueAlias(app)}';
 
 const languages = ${JSON.stringify(languages)}.map((code) => {

@@ -424,8 +424,7 @@
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/operation21"
-          },
-          "maxItems": 8
+          }
         }
       }
     },
@@ -490,8 +489,7 @@
           "minItems": 0,
           "items": {
             "$ref": "#/$defs/inputField21"
-          },
-          "maxItems": 32
+          }
         }
       }
     },
@@ -507,22 +505,18 @@
         },
         "message_pointer": {
           "type": "string",
-          "maxLength": 256,
           "pattern": "^(?:|/(?:[^~]|~[01])*)$"
         },
         "fields_pointer": {
           "type": "string",
-          "maxLength": 256,
           "pattern": "^(?:|/(?:[^~]|~[01])*)$"
         },
         "status_pointer": {
           "type": "string",
-          "maxLength": 256,
           "pattern": "^(?:|/(?:[^~]|~[01])*)$"
         },
         "error_flag_pointer": {
           "type": "string",
-          "maxLength": 256,
           "pattern": "^(?:|/(?:[^~]|~[01])*)$"
         }
       }
@@ -565,7 +559,6 @@
         },
         "error_presentations": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "$ref": "#/$defs/errorPresentation21"
           }

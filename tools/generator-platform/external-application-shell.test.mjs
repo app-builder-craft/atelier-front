@@ -1,4 +1,7 @@
-import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import {
+    createApplicationSessionFixture,
+    assertEntrySession,
+} from './test-support/application-session-fixture.mjs';
 import './test-support/external-application-nx24-tests.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -654,15 +657,14 @@ test('v11 : préserve les quatre déclencheurs conservateurs hors imports', () =
 });
 
 test('sortie session extérieure : imports locaux complets, un seul SKIP_AUTH et aucune dépendance implicite à l’atelier', async (t) => {
-    const data = await createApplicationSessionFixture({
-        domain: 'equipment-hire',
-    });
+    const domain = 'equipment-hire';
+    const data = await createApplicationSessionFixture({ domain });
     t.after(() => rm(data.root, { recursive: true, force: true }));
     const rendered = await renderAngularPwaShell({
         design: data.design,
         experienceId: data.design.experiences[0].id,
         appName: 'portable-session',
-        designPath: 'design/equipment-hire.json',
+        designPath: `design/${domain}.json`,
         designSha256: data.pages.values().next().value.pageContract.design_ref
             .sha256,
         externalWorkspace: true,
@@ -680,15 +682,13 @@ test('sortie session extérieure : imports locaux complets, un seul SKIP_AUTH et
             .length,
         1
     );
-    const session = JSON.parse(
+    const id = data.design.experiences[0].entry_page_id;
+    await assertEntrySession(
+        data.root,
         rendered.files[
-            `apps/portable-session/${SIGNATURE_FILES.pages}/${data.design.experiences[0].entry_page_id}.json`
-        ]
-    ).experience.session;
-    assert.equal(session.storage, 'tab');
-    assert.equal(
-        session.producer.page_id,
-        data.design.experiences[0].entry_page_id
+            `apps/portable-session/${SIGNATURE_FILES.pages}/${id}.json`
+        ],
+        id
     );
     assert.equal(data.networkVerified, false);
     // Lot 2 : inventaire relatif au produit, sur les trois racines ; les

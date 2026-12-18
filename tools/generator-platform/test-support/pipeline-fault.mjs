@@ -2,9 +2,11 @@
 // § 4) : panne injectée UNE fois dans la lecture du contrat par le pipeline
 // d'une opération du client (`readBackendDocument`, publications extérieures
 // des lectures et des commandes). Aucun fichier du dépôt n'est touché :
-// `readFile` de `node:fs/promises` est remplacé, puis les liaisons ESM des
+// `lstat` de `node:fs/promises` est remplacé, puis les liaisons ESM des
 // modules natifs sont resynchronisées (`syncBuiltinESMExports`) ; tout est
-// rendu à la fin du test. C'est la preuve exécutée du relecteur B, rejouée.
+// rendu à la fin du test. Le premier lstat est commun aux deux lecteurs.
+// La lecture bornée ouvre ensuite le fichier après plusieurs appels asynchrones,
+// quand readBackendDocument ne figure plus dans la pile d’appel.
 import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 
@@ -20,9 +22,9 @@ export const emfile = (path) =>
     });
 
 export function injectPipelineFault(t) {
-    const original = fsp.readFile;
+    const original = fsp.lstat;
     let pending = null;
-    fsp.readFile = async function readFile(path, ...rest) {
+    fsp.lstat = async function lstat(path, ...rest) {
         if (pending && new Error().stack.includes(PIPELINE_READER)) {
             const make = pending;
             pending = null;
@@ -32,7 +34,7 @@ export function injectPipelineFault(t) {
     };
     syncBuiltinESMExports();
     t.after(() => {
-        fsp.readFile = original;
+        fsp.lstat = original;
         syncBuiltinESMExports();
     });
     return {

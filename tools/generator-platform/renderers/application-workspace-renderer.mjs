@@ -1,3 +1,17 @@
+import { WORKING_TREE } from '../core/application-transaction.mjs';
+import {
+    importRestrictions,
+    inspectedImports,
+} from './product-import-policy.mjs';
+import { localPaths } from './client-bundle-config.mjs';
+import {
+    productSourceWeight,
+    sourceGlob,
+    sourcePattern,
+    reservedSourceName,
+    projectSources,
+    scriptPattern,
+} from './product-source-weight.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
@@ -46,16 +60,7 @@ export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
         message:
             "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
     }),
-    // AUCUN `import.meta` dans l'interface (rattrapage des étapes A à C,
-    // défaut D-1, mesuré : `new URL('<relatif>', import.meta.url)` hors d'un
-    // worker fait publier par Vite la source brute du fichier visé, socle ou
-    // `.env` du produit). Le nœud `import.meta` lui-même : l'accès calculé,
-    // l'alias et la déstructuration sont refusés aussi.
-    Object.freeze({
-        selector: "MetaProperty[meta.name='import'][property.name='meta']",
-        message:
-            "`import.meta` n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
+    ...importRestrictions('interface', 'meta'),
 ]);
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
@@ -151,7 +156,7 @@ function productCheck() {
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -162,6 +167,49 @@ const ignored = new Set(['.git', 'node_modules', '.nx', '.angular', 'dist', 'cov
 // Lot 2 : disposition des trois racines d'une appli et alias admis, tirés de
 // la source unique de l'atelier (socle-names.mjs) au rendu.
 const PATHS = ${JSON.stringify(ROOT_PATH_ALIASES)};
+const LOCAL_PATHS = ${JSON.stringify([localPaths('<app>', false), localPaths('<app>', true)])};
+async function localProjects(name) {
+    const tables = JSON.parse(JSON.stringify(LOCAL_PATHS).replaceAll('<app>',name));
+    const program = JSON.parse(await readFile(resolve(root,APPS,name,'tsconfig.app.json'),'utf8'));
+    assert.deepEqual(program.compilerOptions.paths,{...tables[0],...tables[1]},'Alias du programme '+name);
+    for (const [index,project] of [APPS+'/'+name, LIBS+'/'+name+SUFFIXES[1]].entries()) {
+        const read = async file => JSON.parse(await readFile(resolve(root,project,file),'utf8'));
+        const expected = tables[index];
+        assert.deepEqual((await read('tsconfig.json')).compilerOptions.paths,expected,'Alias du projet '+project);
+        assert.deepEqual((await read('project.json')).implicitDependencies,[name+SUFFIXES[0]],'Dépendance du projet '+project);
+    }
+}
+// Les copies de transaction gardent les alias de leur projet. Le chemin
+// physique reste la frontière des imports relatifs, y compris entre copies.
+const workingTree = ${WORKING_TREE};
+function projectName(entry) {
+    return workingTree.exec(entry)?.[1] ?? entry;
+}
+function sourceProject(path) {
+    const relative=path.slice(root.length+1);
+    const app=appOf(relative);
+    if (!app) return;
+    const [space,entry]=relative.split('/');
+    const project=space+'/'+entry;
+    const ui=space===LIBS && projectName(entry)===app+SUFFIXES[1];
+    const shell=space===APPS;
+    if (!ui && !shell) return;
+    // Les configurations hors des sources sont scellées par exactApplication.
+    if (!relative.startsWith(project+'/'+INTERFACE_FREE)) return;
+    return {app,project,ui,shell};
+}
+function localImport(path,name) {
+    const origin=sourceProject(path);
+    if (!origin) return;
+    const {app,project,ui,shell}=origin;
+    if (name.startsWith('.')) {
+        if (!resolve(dirname(path),name).startsWith(resolve(root,project)+'/')) drift('Import relatif inter-projets');
+    } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
+        const prefix='@socle-client/'+app+'/';
+        const client=ui && name.startsWith(prefix) && name.slice(prefix.length).split('/').every(part=>/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
+        if (!(client || (ui && name==='@socle/'+app) || (shell && (name==='@interface/'+app || name==='@socle-coque/'+app)))) drift('Alias hors projet');
+    }
+}
 const ALIAS_SCOPES = ${JSON.stringify(ALIAS_SCOPES)};
 const APPS = ${JSON.stringify(APPS_ROOT)};
 const LIBS = ${JSON.stringify(LIBS_ROOT)};
@@ -180,7 +228,8 @@ ${stableStringify.toString()}
 // Appli d'un chemin relatif au produit : sa coque, ou l'une de ses deux
 // bibliothèques.
 function appOf(path) {
-    const [space, entry] = path.split('/');
+    const [space, folder] = path.split('/');
+    const entry = projectName(folder);
     if (space === APPS) return entry ?? null;
     if (space === LIBS && entry) for (const suffix of SUFFIXES) if (entry.endsWith(suffix)) return entry.slice(0, -suffix.length);
     return null;
@@ -213,61 +262,32 @@ async function exactApplication(app) {
     for (const [index, prefix] of roots.entries()) {
         for (const path of await treeFiles(resolve(root, prefix), prefix + '/', [])) {
             if (owned.has(path) || path === roots[0] + '/' + APP_MANIFEST) continue;
-            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) continue;
+            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) {
+                if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
+                if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
+                continue;
+            }
             drift('Fichier ajouté hors du générateur : ' + path);
         }
     }
     return roots;
 }
 
-async function sources(directory, found) {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-        const path = resolve(directory, entry.name);
-        assert.equal(entry.isSymbolicLink(), false, 'Lien dans les sources');
-        if (entry.isDirectory()) {
-            if (!ignored.has(entry.name)) await sources(path, found);
-        } else if (entry.isFile() && /\\.(?:[cm]?[jt]s|jsx|tsx|html|css|scss)$/.test(entry.name)) {
-            const content = await readFile(path, 'utf8');
-            const lines = content.split('\\n').length - (content.endsWith('\\n') ? 1 : 0);
-            assert.ok(lines <= 800 && Buffer.byteLength(content) <= 1048576, 'Poids source');
-            found.push([path, content]);
-        }
-    }
-}
-
-export async function checkWorkspace() {
-    const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
-    const manifest = JSON.parse(await readFile(resolve(root, '${EXTERNAL_WORKSPACE_SIGNATURE.manifest}'), 'utf8'));
-    const declared = { ...pkg.dependencies, ...pkg.devDependencies };
-    assert.equal(manifest.kind, 'application-workspace-manifest');
-    assert.deepEqual(Object.keys(declared).sort(), Object.keys(manifest.packages).sort(), 'Fermeture des packages');
-    for (const file of manifest.files) {
-        assert.equal(hash(await readFile(resolve(root, file.path))), file.sha256, 'Configuration modifiée');
-    }
-    for (const [name, version] of Object.entries(declared)) {
-        assert.match(version, /^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$/);
-        assert.equal(version, manifest.packages[name].version);
-        const path = resolve(root, 'node_modules', name, 'package.json');
-        const physical = await realpath(path);
-        assert.ok(physical.startsWith(resolve(root, 'node_modules') + '/'), 'Dépendance hors produit');
-        assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, 'Version installée');
-    }
-    const base = JSON.parse(await readFile(resolve(root, 'tsconfig.base.json'), 'utf8'));
-    assert.equal(base.compilerOptions.strict, true);
-    assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
-    assert.equal(base.extends, undefined);
-    const found = [];
-    await sources(root, found);
-    const nx = JSON.parse(await readFile(resolve(root, 'nx.json'), 'utf8'));
-    const consumers = workspacePluginConsumers(nx.plugins, declared);
+${productSourceWeight()}
+function inspectSources(found,declared,consumers){
     for (const [path, content] of found) {
-        if (!/\\.(?:[cm]?[jt]s|jsx|tsx)$/.test(path)) continue;
+        if (!/\\.(?:${scriptPattern})$/.test(path)) continue;
+        const origin=sourceProject(path);
         const ast = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
         function inspect(node) {
             let name;
             if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) name = node.moduleSpecifier.text;
-            if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) name = node.arguments[0].text;
+            ${inspectedImports()}
+            if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) name=node.argument.literal.text;
+            if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
+            if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
             if (name) {
+                localImport(path,name);
                 if (name.startsWith('.')) {
                     assert.ok(resolve(dirname(path), name).startsWith(root + '/'), 'Import relatif hors produit');
                 } else if (ALIAS_SCOPES.some((scope) => name.startsWith(scope))) {
@@ -290,6 +310,43 @@ export async function checkWorkspace() {
         }
         inspect(ast);
     }
+}
+export async function checkWorkspace() {
+    const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(await readFile(resolve(root, '${EXTERNAL_WORKSPACE_SIGNATURE.manifest}'), 'utf8'));
+    const declared = { ...pkg.dependencies, ...pkg.devDependencies };
+    assert.equal(manifest.kind, 'application-workspace-manifest');
+    assert.deepEqual(Object.keys(declared).sort(), Object.keys(manifest.packages).sort(), 'Fermeture des packages');
+    for (const file of manifest.files) {
+        assert.equal(hash(await readFile(resolve(root, file.path))), file.sha256, 'Configuration modifiée');
+    }
+    for (const [name, version] of Object.entries(declared)) {
+        assert.match(version, /^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$/);
+        assert.equal(version, manifest.packages[name].version);
+        const path = resolve(root, 'node_modules', name, 'package.json');
+        const physical = await realpath(path);
+        assert.ok(physical.startsWith(resolve(root, 'node_modules') + '/'), 'Dépendance hors produit');
+        assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, 'Version installée');
+    }
+    const base = JSON.parse(await readFile(resolve(root, 'tsconfig.base.json'), 'utf8'));
+    assert.equal(base.compilerOptions.strict, true);
+    assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
+    assert.equal(base.extends, undefined);
+    const found = [];
+    const expected=new Map();
+    for(const entry of await readdir(resolve(root,APPS),{withFileTypes:true})){
+        if(!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        const app=JSON.parse(await readFile(resolve(root,APPS,entry.name,APP_MANIFEST),'utf8'));
+        assert.equal(app.app_name,entry.name,'Nom du manifeste');
+        await exactApplication(app);
+        await localProjects(entry.name);
+        const prefix=LIBS+'/'+entry.name+SUFFIXES[0]+'/';
+        for(const file of app.generated_files) if(file.path.startsWith(prefix)) expected.set(resolve(root,file.path),file.sha256);
+    }
+    await sources(root,found,expected);
+    const nx = JSON.parse(await readFile(resolve(root, 'nx.json'), 'utf8'));
+    const consumers = workspacePluginConsumers(nx.plugins, declared);
+    inspectSources(found,declared,consumers);
     const profiles = new Set();
     const names = new Set();
     for (const entry of await readdir(resolve(root, 'apps'), { withFileTypes: true })) {
@@ -449,7 +506,7 @@ import ts from 'typescript-eslint';
 // DONNÉES ; chaque projet redéclare la règle en entier avec la contrainte de
 // son appli. Entrée \`no-restricted-imports\` de l'interface, en DONNÉES.
 export const LAYER_CONSTRAINTS = ${JSON.stringify(LAYER_CONSTRAINTS)};
-export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
+export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(socleCoqueAlias('*'))}, '@socle-client/**/../**'], message: "L'entrée de la coque n'est pas une API de l'interface." }] };
 // Revue Fable de l'étape A, B-3 : des formes de Vite que la règle de Nx ne
 // voit pas (chemin passé à \`import.meta.glob\`, \`new Worker(new URL(…))\`,
 // types de Vite tirés par une directive) atteindraient le socle depuis
@@ -463,8 +520,9 @@ export default [
     { ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.nx/**', '.angular/**', 'tmp/**', 'apps/.*-candidate-*/**', 'apps/.*-previous-*/**', 'libs/.*-candidate-*/**', 'libs/.*-previous-*/**'] },
     { ...js.configs.recommended, files: ['**/*.mjs', '**/*.js'], languageOptions: { globals: { process: 'readonly', Buffer: 'readonly', URL: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly' } } },
     ...ts.configs.recommended,
-    { files: ['**/*.{js,mjs,ts,tsx,mts}'], rules: { 'no-console': 'error', 'no-debugger': 'error', '@typescript-eslint/no-explicit-any': 'error' } },
-    { files: ['**/*.{ts,tsx,mts}'], plugins: { '@nx': nx }, rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
+    { files: ['${sourceGlob}'], rules: { 'no-console': 'error', 'no-debugger': 'error', '@typescript-eslint/no-explicit-any': 'error' } },
+    { files: ['${sourceGlob}'], plugins: { '@nx': nx } },
+    { files: ['${projectSources}'], rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
 ];
 `,
         '.prettierrc.json': json({

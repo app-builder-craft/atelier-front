@@ -1,3 +1,4 @@
+import { withOperationAccess } from './session-operation-access.mjs';
 import { INTERNAL } from '../core/atelier-signature.mjs';
 import { pascalCase } from './shared.mjs';
 import {
@@ -202,9 +203,20 @@ export function renderAngularActionRequestV2(
 ) {
     const { action, binding } = validateInput(model, hostBindings, options);
     if (model.schema_version === '1.1.0')
-        return renderGraphAction(action, binding, {
-            deferServiceAddress: options.deferServiceAddress === true,
-        });
+        return renderGraphAction(
+            action,
+            options.deferServiceAddress
+                ? withOperationAccess(
+                      binding,
+                      model.backend_contract,
+                      action,
+                      true
+                  )
+                : binding,
+            {
+                deferServiceAddress: options.deferServiceAddress === true,
+            }
+        );
     const files = {
         'src/models.ts': renderActionRequestV2Models(action, 'Angular'),
         'src/validation.ts': renderActionRequestV2Validation(
@@ -253,7 +265,7 @@ ${action.request_model.fields.map((field) => `                [${property(field.
         : '';
     const addressExpression = deferServiceAddress ? 'baseUrl' : 'this.baseUrl';
     return `import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ${core} } from '@angular/core';
+${binding.access ?? ''}import { ${core} } from '@angular/core';
 import { createActionRequestContext, ${binding.token}, type ActionRequestRequestPolicy } from '${binding.module}';
 import { catchError, defer, map, throwError, type Observable } from 'rxjs';
 import type { ${inputName}, ${resultName}${requestType} } from './models';
@@ -273,7 +285,7 @@ export class ${base}Source {
 ${action.request_model.id === null ? '            void validated;' : ''}${body}
             const url = [${addressExpression}.replace(/\\/$/, ''), ${JSON.stringify(action.transport.path)}.replace(/^\\//, '')].join('/');
             return this.http.request<unknown>(${JSON.stringify(action.transport.method)}, url, {
-${action.request_model.id === null ? '' : '                body,\n'}                context: createActionRequestContext(REQUEST_POLICY),
+${action.request_model.id === null ? '' : '                body,\n'}                context: createActionRequestContext(REQUEST_POLICY)${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''},
                 headers: { Accept: 'application/json'${action.request_model.id === null ? '' : ", 'Content-Type': 'application/json'"} },
                 observe: 'response',
             }).pipe(map((response) => {

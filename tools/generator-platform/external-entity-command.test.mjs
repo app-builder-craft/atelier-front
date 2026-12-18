@@ -5,6 +5,7 @@
 // les définitions vivent dans le produit. Le runner injecté ne compile rien :
 // le typage et le lint natifs sont prouvés par
 // `action-request-command-native.test.mjs`.
+import { declareEntityGroup } from './test-support/session-client-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -35,9 +36,10 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 test('commandes sur une entité existante publiées sous plan dans le socle, deux produits', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
-        const product = await sessionApp(t, domain, ({ contract }) =>
-            addEntityCommands(contract, domain)
-        );
+        const product = await sessionApp(t, domain, (context) => {
+            addEntityCommands(context.contract, domain);
+            declareEntityGroup(context, domain, COMMAND_ROLES);
+        });
         const base = `descriptions/session-${domain}`;
         const uri = `${base}/backend.json`;
         const document = await readFile(join(product.root, uri));

@@ -717,6 +717,7 @@ export function validateActionRequestV2ExecutionModel(model) {
 export function compileActionRequestV2ExecutionModel({
     definition,
     backendContractDocument,
+    root = process.cwd(),
     backendContractUri,
 }) {
     if (
@@ -731,7 +732,7 @@ export function compileActionRequestV2ExecutionModel({
     let backendContract;
     try {
         if (definition.schema_version === '2.1.0') {
-            backendContract = parseContractGraph(backendContractDocument);
+            backendContract = parseContractGraph(backendContractDocument, root);
         } else
             backendContract = JSON.parse(
                 backendContractDocument.toString('utf8')

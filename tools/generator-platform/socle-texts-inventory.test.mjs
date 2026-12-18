@@ -159,3 +159,22 @@ test('un identifiant absent du catalogue est refusé à chaque forme d’appel',
             file
         );
 });
+
+test('seul le diagnostic ESLint de la règle échappe aux textes affichés', () => {
+    const path = 'apps/demo/eslint.config.mjs';
+    const rule = `const rules = { 'no-restricted-syntax': ['error',
+        ...[{ selector: 'ImportExpression', message: 'Import interdit' }]
+    ] };`;
+    inventory({ [path]: rule });
+    assert.throws(
+        () => inventory({ 'page.ts': rule }),
+        /SOCLE_TEXTE_EN_DUR .* Import interdit/
+    );
+    assert.throws(
+        () =>
+            inventory({
+                [path]: rule + "const erreur = { message: 'Texte figé' };",
+            }),
+        /SOCLE_TEXTE_EN_DUR .* Texte figé/
+    );
+});

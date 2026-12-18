@@ -1,8 +1,10 @@
+import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
+import { withContractReads } from './core/contract-read-cache.mjs';
+import { lstat, realpath } from 'node:fs/promises';
 import {
     COMMAND_ERROR_IDS,
     renderSocleErrorTexts,
 } from './renderers/socle-error-texts.mjs';
-import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -100,10 +102,13 @@ async function readBackendDocument(
               canonicalRelative,
               CONTRACT_GRAPH_LIMITS.documentBytes
           )
-        : readFile(canonicalPath);
+        : readInputBytes(canonicalPath);
 }
 
-async function computeModel(
+function computeModel(...args) {
+    return withContractReads(() => readModel(...args));
+}
+async function readModel(
     definitionPath,
     definitionDocument,
     artifactRoot = repositoryRoot
@@ -134,8 +139,8 @@ async function computeModel(
         artifactRoot
     );
     const backendContract = graphMode
-        ? parseContractGraph(backendDocument)
-        : JSON.parse(backendDocument.toString('utf8'));
+        ? parseContractGraph(backendDocument, artifactRoot)
+        : parseInputJson(backendDocument, 'backend contract');
     const backendErrors = validateBackendContract(
         backendContract,
         backendSchema
@@ -160,6 +165,7 @@ async function computeModel(
     const model = compileActionRequestV2ExecutionModel({
         definition,
         backendContractDocument: backendDocument,
+        root: artifactRoot,
         backendContractUri: definition.backend_contract.uri,
     });
     return { definition, model };

@@ -1,3 +1,4 @@
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import {
     HttpClient,
     provideHttpClient,
@@ -130,7 +131,7 @@ for (const {
                 firstValueFrom(facade.submit(runtime.fixture.enterInput))
             ).rejects.toThrow('Une requête est déjà en cours.');
             expect(facade.state()).toBe('submitting');
-            request.flush(runtime.fixture.wireResponse);
+            flushResponse(request, runtime.fixture.wireResponse);
             await pending;
             expect(facade.state()).toBe('success');
             expect(session.connected()).toBe(false);
@@ -157,10 +158,14 @@ for (const {
                                 statusCode: 400,
                             }
                           : { [runtime.fixture.names.message]: 'Reconnect' };
-                http.expectOne(
-                    runtime.fixture.endpoint.base_url +
-                        runtime.fixture.operations.enter
-                ).flush(body, { status, statusText: 'Rejected' });
+                flushResponse(
+                    http.expectOne(
+                        runtime.fixture.endpoint.base_url +
+                            runtime.fixture.operations.enter
+                    ),
+                    body,
+                    { status, statusText: 'Rejected' }
+                );
                 await expect(pending).rejects.toThrow();
                 expect(facade.state()).toBe('error');
                 expect(facade.error()?.kind).toBe(
@@ -189,7 +194,7 @@ for (const {
                     runtime.fixture.operations.enter
             );
             facade.reset();
-            request.flush(runtime.fixture.wireResponse);
+            flushResponse(request, runtime.fixture.wireResponse);
             await expect(pending).rejects.toThrow();
             expect(facade.state()).toBe('idle');
             expect(facade.result()).toBeUndefined();
@@ -215,7 +220,7 @@ for (const {
             );
             expect(request.request.transferCache).toBe(false);
             expect(request.request.credentials).toBe('omit');
-            request.flush(runtime.fixture.commandResult);
+            flushResponse(request, runtime.fixture.commandResult);
             await pending;
         });
         // Frontière du Bearer (CI #389, canonicalOperationPath) : il ne part
@@ -234,11 +239,11 @@ for (const {
             const last = declared.slice(declared.lastIndexOf('/') + 1);
             const bearer = (path: string) => {
                 client
-                    .post(base + path, null)
+                    .post(base + path, null, runtime.declared(declared, 'POST'))
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
-                request.flush(runtime.fixture.commandResult);
+                flushResponse(request, runtime.fixture.commandResult);
                 return header;
             };
             expect(bearer(declared)).toBe('Bearer fixture-token-value');
@@ -269,10 +274,12 @@ for (const {
                 base.protocol + base.pathname.replace(/\/$/, '') + declared,
             ];
             const send = (url: string) => {
-                client.post(url, null).subscribe({ error: () => undefined });
+                client
+                    .post(url, null, runtime.declared(declared, 'POST'))
+                    .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
-                request.flush(runtime.fixture.commandResult);
+                flushResponse(request, runtime.fixture.commandResult);
                 return header;
             };
             for (const url of relative) expect(send(url), url).toBeNull();
@@ -303,11 +310,18 @@ for (const {
                 command.path.replace(`{${parameter.name}}`, segment);
             const send = (url: string) => {
                 client
-                    .request(command.method, url)
+                    .request(
+                        command.method,
+                        url,
+                        runtime.declared(command.path, command.method)
+                    )
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 const header = request.request.headers.get('Authorization');
-                request.flush(null, { status: 204, statusText: 'No Content' });
+                flushResponse(request, null, {
+                    status: 204,
+                    statusText: 'No Content',
+                });
                 return header;
             };
             expect(send(at('42'))).toBe('Bearer fixture-token-value');
@@ -356,13 +370,17 @@ for (const {
                 parent + '/%2E/' + last,
             ]) {
                 TestBed.inject(HttpClient)
-                    .post(runtime.fixture.endpoint.base_url + anomaly, null)
+                    .post(
+                        runtime.fixture.endpoint.base_url + anomaly,
+                        null,
+                        runtime.declared(declared, 'POST')
+                    )
                     .subscribe({ error: () => undefined });
                 const request = http.expectOne(() => true);
                 expect(request.request.headers.has('Authorization')).toBe(
                     false
                 );
-                request.flush(null, {
+                flushResponse(request, null, {
                     status: 401,
                     statusText: 'Unauthorized',
                 });

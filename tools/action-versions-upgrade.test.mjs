@@ -14,11 +14,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { workflowActionVersionContentErrors } from './ci-action-versions.mjs';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const workflows = '.github/workflows';
 const bump = (text) =>
     text.replace(
-        /^(\s*(?:-\s+)?uses:\s*(?:actions\/(?:checkout|setup-node|upload-artifact|download-artifact)|oven-sh\/setup-bun)@)([a-f0-9]{40})(?=\s|$)/gm,
+        /^(\s*(?:-\s+)?uses:\s*(?:actions\/(?:checkout|cache|setup-node|upload-artifact|download-artifact)|oven-sh\/setup-bun)@)([a-f0-9]{40})(?=\s|$)/gm,
         (_, prefix, sha) => prefix + (sha[0] === '0' ? '1' : '0') + sha.slice(1)
     );
 
@@ -39,6 +41,42 @@ function run(cwd, args, expected) {
     assert.equal(result.status, expected, args.join(' ') + '\n' + output);
     return output;
 }
+
+test('actions/cache accepte une montée uniforme et refuse chaque divergence', async (t) => {
+    const entries = ['ci.yml', 'nightly-integration.yml'].map((file) => ({
+        file,
+        content: readFileSync(join(root, workflows, file), 'utf8'),
+    }));
+    const cache = /^\s*(?:-\s+)?uses:\s*actions\/cache@[a-f0-9]{40}(?=\s|$)/gm;
+    const errors = workflowActionVersionContentErrors;
+    assert.deepEqual(errors(entries), []);
+    const upgraded = entries.map(({ file, content }) => ({
+        file,
+        content: content.replace(cache, (use) => bump(use)),
+    }));
+    assert.deepEqual(errors(upgraded), []);
+
+    for (const entry of entries) {
+        const uses = [...entry.content.matchAll(cache)];
+        assert.equal(uses.length, entry.file === 'ci.yml' ? 2 : 1);
+        for (const [i, match] of uses.entries()) {
+            await t.test(entry.file + ' occurrence ' + (i + 1), () => {
+                const content = entry.content.replace(cache, (use, offset) =>
+                    offset === match.index ? bump(use) : use
+                );
+                assert.notEqual(content, entry.content);
+                const result = errors(
+                    entries.map((item) =>
+                        item === entry ? { ...entry, content } : item
+                    )
+                );
+                assert.equal(result.length, 1);
+                assert.ok(result[0].startsWith(entry.file + ' : '));
+                assert.match(result[0], /actions\/cache@/);
+            });
+        }
+    }
+});
 
 test('une montée uniforme des actions passe les portes, une montée isolée échoue', (t) => {
     const fixture = mkdtempSync(join(tmpdir(), 'ci-action-versions-'));

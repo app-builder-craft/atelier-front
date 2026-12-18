@@ -31,7 +31,7 @@ export function sessionRoutes(config, layout, localized) {
     return `import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SessionGuard } from '${layout.coque}';
-${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}
+${localized ? `import { m } from '${layout.coque}';\nimport { RouteTitle } from './route-title';\n` : ''}
 ${pageIds}
 ${routes
     .map(
@@ -64,7 +64,7 @@ export function sessionApp(design, layout) {
     const localized = Boolean(boundApplicationTexts(design));
     return `import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { SessionMenu, useApplicationSession, useSessionSnapshot${localized ? ', m' : ''} } from '${layout.socle}';
+import { SessionMenu, useApplicationSession, useSessionSnapshot${localized ? ', m' : ''} } from '${layout.coque}';
 ${localized ? '' : `import { SESSION_CONFIGURATION } from '${layout.coque}';\n`}import { AppRoutes } from './app.routes';
 
 const TITLE = ${localized ? "m['app.title']()" : JSON.stringify(design.design.title)};

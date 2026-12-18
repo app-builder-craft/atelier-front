@@ -1,3 +1,11 @@
+import { projectSources } from './product-source-weight.mjs';
+import {
+    localPaths,
+    bindInterface,
+    shellRestrictions,
+    importSyntax,
+} from './client-bundle-config.mjs';
+import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
 import { wireAngularHeader } from './angular-shell-header.mjs';
 import { wireReactHeader } from './react-shell-header.mjs';
@@ -44,7 +52,6 @@ import {
     interfaceLibraryName,
     interfaceRoot,
     PAGE_MODULE,
-    ROOT_PATH_ALIASES,
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
     SOCLE_CLIENT_DIR,
@@ -67,31 +74,14 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 export const SPEC_FILE = /\.spec\.tsx?$/;
 export const hasSpecs = (paths) => paths.some((path) => SPEC_FILE.test(path));
 
-// Chemins de la coque vers les bibliothèques (§V4.4) : les deux motifs racine
-// RE-BASÉS par le calcul du chemin relatif, plus la clé EXACTE de l'entrée
-// réservée à la coque. Aucun chemin écrit à la main.
-export function coquePaths(appName) {
-    const up = posix.relative(coqueRoot(appName), '.');
-    const paths = {};
-    for (const [alias, targets] of Object.entries(ROOT_PATH_ALIASES))
-        paths[alias] = targets.map((target) => posix.join(up, target));
-    paths[socleCoqueAlias(appName)] = [
-        posix.join(up, socleRoot(appName), SOCLE_COQUE_ENTRY),
-    ];
-    return paths;
-}
+export const coquePaths = (appName) => localPaths(appName, false);
 
-// Spécifieurs de la coque : API publique du socle, entrée de la coque et
-// carte des pages de l'interface.
 export const coqueSpecifiers = (appName) => ({
     socle: socleAlias(appName),
     coque: socleCoqueAlias(appName),
     pages: interfaceAlias(appName),
 });
 
-// Tags des trois projets (L-3), noms fixes de `socle-names.mjs` ; chaque
-// projet correspond à une contrainte de couche et à celle de son appli
-// (commit 2, v4 §V4.3 point 3).
 export const coqueTags = (appName, experienceId) => [
     COQUE_TAG,
     `experience:${experienceId}`,
@@ -185,6 +175,9 @@ function libraryProject({ profile, appName, layer, root, specs, localized }) {
         projectType: 'library',
         sourceRoot: `${root}/src`,
         ...(angular ? { prefix: 'app' } : {}),
+        ...(layer === 'interface'
+            ? { implicitDependencies: [socleLibraryName(appName)] }
+            : {}),
         tags: [LAYER[layer], appTag(appName)],
         targets,
     });
@@ -338,7 +331,14 @@ export function projectEslint({ profile, layer, appName, root }) {
     ];
     const layerRule = (allow) =>
         `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
+    const imports = importSyntax(layer, appName);
     const rules = [
+        ...shellRestrictions(layer, appName),
+        ...(imports
+            ? [
+                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX' : ''}],`,
+              ]
+            : []),
         `            ${layerRule([])},`,
         ...(interfaceLayer
             ? [
@@ -347,14 +347,13 @@ export function projectEslint({ profile, layer, appName, root }) {
                       : "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
                   // Revue de l'étape A, B-3 : formes de Vite hors de la règle
                   // de Nx, fermées par deux règles standard.
-                  "            'no-restricted-syntax': ['error', ...INTERFACE_RESTRICTED_SYNTAX],",
                   "            '@typescript-eslint/triple-slash-reference': ['error', { lib: 'never', path: 'never', types: 'never' }],",
               ]
             : []),
     ];
     const frontiers = `
     {
-        files: ['**/*.{ts,tsx,mts}'],
+        files: ['${projectSources}'],
         rules: {
 ${rules.join('\n')}
         },
@@ -379,7 +378,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(layer)}
+    },${frontiers}${angularTextLintGroups(layer, imports)}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -411,7 +410,7 @@ export default [
     { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
-        rules: { 'no-restricted-syntax': ['error', ${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
+        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
     },
 ];
 `;
@@ -434,17 +433,12 @@ const PUBLIC_SESSION = Object.freeze({
         `export type { SessionMenuItem } from './session/session.types';`,
     ],
 });
-function socleIndex(profile, pages, session, client) {
+function socleIndex(profile, pages, session) {
     const lines = [];
     if (session) lines.push(...PUBLIC_SESSION[profile]);
     for (const page of pages)
         lines.push(
             `export * as ${page.id} from './${posix.relative('src', `${SOCLE_PAGES_DIR}/${page.id}/${posix.dirname(PAGE_MODULE)}`)}';`
-        );
-    // Lot 2, commit 11 (ADR 0111) : le client sur tout le contrat.
-    if (client)
-        lines.push(
-            `export * as client from './${posix.relative('src', SOCLE_CLIENT_DIR)}';`
         );
     return `${lines.join('\n')}\n`;
 }
@@ -479,6 +473,7 @@ function socleCoque(profile, session, revocation) {
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
 ${relay ? `import { RELAY_ENDPOINTS } from './session/${RELAY_MODULE}';\n` : ''}import { applicationSessionInterceptor } from './session/session.interceptor';
+import {RESPONSE_LIMIT,responseLimit} from './session/response-limits';
 import { ApplicationSession } from './session/session.store';
 import { APPLICATION_SESSION } from './session/session.types';
 
@@ -486,8 +481,9 @@ export { applicationSessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
 export { SESSION_STORAGE_KEY } from './session/session.types';
 
-export function provideSocle(): (Provider | EnvironmentProviders)[] {
+export function provideSocle(options:{responseBytesLimit?:number}={}): (Provider | EnvironmentProviders)[] {
     return [
+        {provide:RESPONSE_LIMIT,useValue:responseLimit(options.responseBytesLimit)},
         provideHttpClient(withInterceptors([applicationSessionInterceptor])),
         { provide: APPLICATION_SESSION, useExisting: ApplicationSession },${relay ? '\n        RELAY_ENDPOINTS,' : ''}
     ];
@@ -535,18 +531,17 @@ export function layoutExternalProduct({
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
-        [SOCLE_ENTRY]: socleIndex(
-            profile,
-            pages,
-            Boolean(session),
-            Boolean(client)
-        ),
-        [SOCLE_COQUE_ENTRY]: socleCoque(profile, session, revocation),
+        [SOCLE_ENTRY]: socleIndex(profile, pages, Boolean(session)),
+        [SOCLE_COQUE_ENTRY]:
+            (session ? PUBLIC_SESSION[profile].join('\n') + '\n' : '') +
+            socleCoque(profile, session, revocation) +
+            lazyRevocation(profile, revocation, client),
     };
     Object.assign(socleSources, externalProductTexts(profile, texts));
     if (texts && profile === 'react-spa')
-        socleSources[SOCLE_ENTRY] +=
-            "export { m, LOCALE } from './i18n/messages';\n";
+        for (const entry of [SOCLE_ENTRY, SOCLE_COQUE_ENTRY])
+            socleSources[entry] +=
+                "export { m, LOCALE } from './i18n/messages';\n";
     if (theme) {
         Object.assign(socleSources, themeZone(profile, theme));
         const css =
@@ -612,6 +607,7 @@ export function layoutExternalProduct({
         }),
         [INTERFACE_ENTRY]: interfaceIndex(profile, pages),
     };
+    bindInterface(interfaceFiles, appName);
     return {
         owned: {
             ...under(coqueRoot(appName), coque),
@@ -667,6 +663,7 @@ export async function externalShellProduct({
 }) {
     const { coque, session, seeds } = partitionShellFiles(files);
     const project = JSON.parse(coque['project.json']);
+    project.implicitDependencies = [socleLibraryName(appName)];
     project.tags = coqueTags(appName, experience.id);
     // Commit 2 : ESLint de la coque (frontières) et `check-socle` avant son
     // `lint` (L-1).
@@ -695,6 +692,11 @@ export async function externalShellProduct({
     for (const name of ['tsconfig.app.json', 'tsconfig.spec.json'])
         if (coque[name]) {
             const config = JSON.parse(coque[name]);
+            if (name === 'tsconfig.app.json')
+                config.compilerOptions.paths = {
+                    ...tsconfig.compilerOptions.paths,
+                    ...localPaths(appName, true),
+                };
             config.compilerOptions.rootDir = productRootDir(coqueRoot(appName));
             coque[name] = json(config);
         }
@@ -708,7 +710,7 @@ export async function externalShellProduct({
     if (texts && profile === 'react-spa') {
         adaptReactLocales(coque, project, appName, texts.catalog);
         coque['src/main.tsx'] =
-            `import { LOCALE } from '${socleAlias(appName)}';\n` +
+            `import { LOCALE } from '${socleCoqueAlias(appName)}';\n` +
             coque['src/main.tsx'];
         localizeRelay(coque, texts.catalog, prefix);
     }
@@ -729,9 +731,7 @@ export async function externalShellProduct({
         pages,
         coque,
         session: experience.session ? session : undefined,
-        revocation: Boolean(
-            composedSession(experience.session)?.logout_operation_ref
-        ),
+        revocation: composedSession(experience.session)?.logout_operation_ref,
         theme,
         texts,
         client,

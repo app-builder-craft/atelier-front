@@ -1,3 +1,4 @@
+import { CLIENT_REPORT } from '../core/application-client.mjs';
 // Lot 2, étape D, commit 12 (v1 § 12.8 : banc de pile React) : produits du
 // banc React, créés et publiés par les COMMANDES de l'atelier (rien n'est
 // rendu à la main) : pour chaque domaine de la fixture de session, un
@@ -8,6 +9,7 @@
 // unique, ajoute au socle de chacune le module de la fixture et les specs de
 // pile (`stack-tests/react/`), et lance la cible `test` NATIVE du socle (liste
 // unique des contrôles, C-B2).
+import { wideCommandFixture } from './wide-command-fixture.mjs';
 import {
     cp,
     mkdir,
@@ -51,6 +53,7 @@ import { sampleResponse } from '../core/list-query-conformance.mjs';
 import {
     LIBS_ROOT as LIBS,
     SOCLE_QUERIES_DIR,
+    SOCLE_CLIENT_DIR,
     socleRoot,
 } from '../core/socle-names.mjs';
 import { renderApplicationWorkspace } from '../renderers/application-workspace-renderer.mjs';
@@ -108,6 +111,17 @@ async function fixtureData(domain, product) {
                 (entry) => entry.id === `${domain}-${role}`
             );
         const retrieve = operation('retrieve');
+        const report = JSON.parse(
+            await readFile(
+                join(
+                    product.root,
+                    socleRoot(product.appName),
+                    SOCLE_CLIENT_DIR,
+                    CLIENT_REPORT
+                ),
+                'utf8'
+            )
+        );
         const [queryId] = await readdir(
             join(product.root, socleRoot(product.appName), SOCLE_QUERIES_DIR)
         );
@@ -123,6 +137,7 @@ async function fixtureData(domain, product) {
         return {
             domain,
             names: data.names,
+            access: data.design.experiences[0].session.protected_operations[0],
             sessionResult: data.sessionResult,
             wireResponse: data.wireResponse,
             commandResult: data.commandResult,
@@ -140,6 +155,9 @@ async function fixtureData(domain, product) {
             ),
             catalogueSample: sampleResponse(model.queries[0]),
             retrieve: {
+                module: report.operations.find(
+                    (entry) => entry.operation_id === retrieve.id
+                ).module,
                 path: retrieve.path,
                 parameters: retrieve.request.parameters.map((parameter) => ({
                     name: parameter.name,
@@ -266,7 +284,7 @@ ${composed
             `export { usePageComposition as use${pascal(role)}Composition } from '../pages/${page.id}/composition/src';`
     )
     .join('\n')}
-export { ${pascalCase(`${data.domain}-retrieve`)}Facade as RetrieveFileFacade, use${pascalCase(`${data.domain}-retrieve`)}Facade as useRetrieveFileFacade } from '../client/${data.domain}-retrieve/src';
+export { ${pascalCase(`${data.domain}-retrieve`)}Facade as RetrieveFileFacade, use${pascalCase(`${data.domain}-retrieve`)}Facade as useRetrieveFileFacade } from '../client/${data.retrieve.module}';
 
 export const fixture = ${JSON.stringify(
         {
@@ -319,6 +337,10 @@ export async function prepareReactStackView({
                     product.pages
                 )
             );
+            await writeFile(
+                join(stack, 'wide-command.ts'),
+                wideCommandFixture()
+            );
             for (const [name, content] of Object.entries(specs))
                 await writeFile(join(stack, name), content);
             apps.push(product.appName);
@@ -344,6 +366,7 @@ export async function readStackSpecs(directory, names) {
 // Specs du banc React, lancées par la cible `test` native du socle de chaque
 // appli de la vue.
 export const REACT_STACK_SPECS = Object.freeze([
+    'action-request-command.spec.ts',
     'application-session-tab.spec.ts',
     'entity-files.spec.ts',
     'page-composition-session.spec.ts',

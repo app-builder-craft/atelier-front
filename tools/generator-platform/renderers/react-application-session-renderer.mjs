@@ -1,4 +1,9 @@
+import { renderOperationAccess } from './session-operation-access.mjs';
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
+import {
+    responseLimitSource,
+    responseStreamSource,
+} from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     sessionStoreConfiguration,
@@ -15,7 +20,7 @@ import {
 import { readFile } from 'node:fs/promises';
 
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
-import { sha256, stableStringify } from '../core/generation-manifest.mjs';
+import { configurationDigest } from '../core/page-session-reference.mjs';
 import {
     renderSessionProjection,
     sessionEndpointToken,
@@ -80,10 +85,6 @@ export interface SessionConfiguration {
     readonly reconnect_page_id: string;
     readonly logout_label: string;
     readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string };
-    readonly protected_operations: readonly {
-        readonly contract_id: string; readonly service_id: string; readonly operation_id: string;
-        readonly method: string; readonly path: string; readonly security_scheme_id: string;
-    }[];
     readonly routes: readonly SessionRoute[];
 }
 export interface SessionEndpoint {
@@ -114,12 +115,13 @@ export interface ApplicationSessionPort {
 function sessionStore(config, appName) {
     return `import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
-    sessionRequestProtected, SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
+    SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
+import { operationMatches, type OperationAccess } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
-export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(sha256(stableStringify(config)))};
+export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(config))};
 const SESSION_APP = ${JSON.stringify(appName)};
 function sameProducer(left: SessionProducer, right: SessionProducer): boolean {
     return left.page_id === right.page_id && left.action_id === right.action_id &&
@@ -271,8 +273,8 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Frontière du Bearer (décision T-C2, ADR 0108) : la MÊME règle que
     // l'intercepteur Angular. \`null\` : la requête n'est pas protégée.
-    authorize(url: string, method: string): string | null {
-        if (!sessionRequestProtected(url, method, SESSION_CONFIGURATION.protected_operations, this.endpoints)) return null;
+    authorize(url: string, method: string,operation?:OperationAccess): string | null {
+        if (!operationMatches(operation,url,method,this.endpoints)) return null;
         const token = this.current.session?.token;
         if (!token) throw new SessionFailure('SESSION_REQUIRED');
         return 'Bearer ' + token;
@@ -297,23 +299,43 @@ function sessionTransport() {
     return `import { SessionFailure } from './session.projection';
 import type { ApplicationSession } from './session.store';
 
+${responseLimitSource()}
+${responseStreamSource()}
 export type SocleFetch = (input: string, init: RequestInit) => Promise<Response>;
 export interface SocleRequestInit extends Omit<RequestInit, 'headers' | 'cache' | 'redirect' | 'credentials'> {
     readonly headers?: Readonly<Record<string, string>>;
     // Opération PUBLIQUE du contrat : jamais de jeton.
     readonly skipAuth?: boolean;
+    readonly operation?: import('./operation-access').OperationAccess;
 }
 export class SessionTransport {
     private readonly session: ApplicationSession;
     private readonly fetcher: SocleFetch;
-    constructor(session: ApplicationSession, fetcher: SocleFetch = (input, init) => fetch(input, init)) {
+    private readonly limit:number;
+    constructor(session: ApplicationSession, fetcher: SocleFetch = (input, init) => fetch(input, init),limit?:number) {
+        this.limit=responseLimit(limit);
         this.session = session;
         this.fetcher = fetcher;
     }
+    async requestJson(url: string, init: SocleRequestInit = {}): Promise<{response: Response; payload: unknown}> {
+        const controller = new AbortController();
+        const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+        const response = await this.request(url, { ...init, signal });
+        const identity = this.session.identity();
+        let payload: unknown;
+        try {
+            payload = await readResponseJson(response, this.limit, controller);
+        } catch (error) {
+            if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
+            if (!(error instanceof SyntaxError)) throw error;
+        }
+        if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
+        return { response, payload };
+    }
     async request(url: string, init: SocleRequestInit = {}): Promise<Response> {
-        const { skipAuth = false, headers = {}, ...rest } = init;
+        const { skipAuth = false, headers = {}, operation, ...rest } = init;
         if (skipAuth) return this.fetcher(url, { ...rest, headers: { ...headers }, cache: 'no-store', redirect: 'error', credentials: 'omit' });
-        const authorization = this.session.authorize(url, rest.method ?? 'GET');
+        const authorization = this.session.authorize(url, rest.method ?? 'GET',operation);
         if (authorization === null) return this.fetcher(url, { ...rest, headers: { ...headers } });
         const identity = this.session.identity();
         let response: Response;
@@ -345,13 +367,14 @@ export interface Socle {
 }
 export interface SocleOptions extends ApplicationSessionOptions {
     readonly fetch?: SocleFetch;
+    readonly responseBytesLimit?:number;
 }
 // Le socle d'un document : sa session (reprise de l'onglet, synchrone), son
 // transport et sa connectivité. Créé UNE fois, au module de la coque.
 export function createSocle(options: SocleOptions): Socle {
     const session = new ApplicationSession(options);
     const view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
-    return Object.freeze({ session, transport: new SessionTransport(session, options.fetch), connectivity: new ApplicationConnectivity(view) });
+    return Object.freeze({ session, transport: new SessionTransport(session, options.fetch,options.responseBytesLimit), connectivity: new ApplicationConnectivity(view) });
 }
 const SocleContext = createContext<Socle | null>(null);
 export function SocleProvider({ socle, children }: { readonly socle: Socle; readonly children: ReactNode }) {
@@ -523,6 +546,7 @@ export async function renderReactApplicationSession({
     const session = {
         ...(await renderReactSessionSupport()),
         'session.projection.ts': renderSessionProjection(),
+        'operation-access.ts': renderOperationAccess(false),
         'session.store.ts': sessionStore(config, appName),
         'session.transport.ts': sessionTransport(),
         'session.context.tsx': sessionContext(),

@@ -394,3 +394,14 @@ test('adoption : le nom légitime toString reste un champ de modèle', () => {
     const target = compileReferenceBackendAdoption(adoptionInputs(basis));
     assert.equal(target.models[0].fields[0].name, 'toString');
 });
+
+test('les tags ordonnés restent libres et non vides', () => {
+    const doc = definition();
+    const tags = ['Équipe', 'x'.repeat(10000)];
+    doc.operations[0].tags = tags;
+    const result = compile(doc);
+    assert.equal(result.schema_version, '1.2.0');
+    assert.deepEqual(result.operations[0].tags, tags);
+    doc.operations[0].tags = [' '];
+    assert.throws(() => compile(doc), /canonical projection rejected/);
+});

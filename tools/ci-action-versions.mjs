@@ -8,6 +8,7 @@ import {
 } from './runtime-version-workflow.mjs';
 export const VERSIONED_ACTIONS = [
     ...WORKFLOW_SHAPE_ACTIONS,
+    'actions/cache',
     'actions/upload-artifact',
     'actions/download-artifact',
     'oven-sh/setup-bun',

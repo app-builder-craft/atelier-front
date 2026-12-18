@@ -38,7 +38,7 @@ function renderSource(query, binding) {
         binding.token,
     ].join(', ');
     const helpers = renderRequestHelpers(query, inputName);
-    return `import { ${host} } from ${text(binding.module)};
+    return `${binding.access ?? ''}import { ${host} } from ${text(binding.module)};
 
 import { decode${base}Response } from './${query.id}.decoder';
 import type { ${[`${base}File`, ...(hasInput ? [inputName] : [])].join(', ')} } from './models';
@@ -54,7 +54,7 @@ export class ${base}Source {
     // statut 0, sans requête.
     async download(${hasInput ? `input: ${inputName}, ` : ''}signal?: AbortSignal): Promise<${base}File> {
         const baseUrl = ${binding.token}(this.socle.session.endpoints);
-        const response = await this.socle.transport.request(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(query.transport.media_type.toLowerCase())} }, skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
+        const response = await this.socle.transport.request(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(query.transport.media_type.toLowerCase())} }, ${binding.access ? 'operation:operationAccess,' : ''}skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
         if (!response.ok) throw new ${base}ResponseError(response.status);
         return decode${base}Response({ status: response.status, body: await response.blob(), headers: response.headers });
     }

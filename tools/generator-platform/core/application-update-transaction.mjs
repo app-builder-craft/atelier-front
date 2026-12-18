@@ -1,3 +1,4 @@
+import { checkUpdatedSourceWeight } from './generated-source-ownership.mjs';
 // Lot 2, commit 6c (cadrage § 20 ; conception v2 R2.1.6, v3 V3.5 a et c,
 // V3.6 point 4, v4 V4.6 point 2) : transaction d'`update-app` et sa reprise
 // (`recover:application-update`), sur la brique commune. Le journal vit à
@@ -47,7 +48,6 @@ import {
 } from './application-workspace.mjs';
 import { escapeRegExp } from './atelier-signature.mjs';
 import {
-    assertSourceWeight,
     externalApplicationContext,
     externalFailure,
     pathExists,
@@ -89,6 +89,8 @@ import {
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
     socleAlias,
+    socleClientPattern,
+    SOCLE_CLIENT_DIR,
     socleCoqueAlias,
     socleRoot,
 } from './socle-names.mjs';
@@ -300,6 +302,12 @@ function witnessFiles(plan, app) {
         extends: './tsconfig.lib.json',
         compilerOptions: {
             paths: {
+                [socleClientPattern(app.app_name)]: [
+                    relativeTo(
+                        interfaceWitness,
+                        `${socle}/${SOCLE_CLIENT_DIR}/*`
+                    ),
+                ],
                 [socleAlias(app.app_name)]: [
                     relativeTo(interfaceWitness, `${socle}/${SOCLE_ENTRY}`),
                 ],
@@ -488,7 +496,7 @@ async function socleControls(plan, apps, run, phase) {
         ],
         plan.productRoot
     );
-    await assertSourceWeight(plan.productRoot);
+    await checkUpdatedSourceWeight(plan, apps);
 }
 
 // Appli réelle (coque et interface de l'IA), lancée et RAPPORTÉE sans

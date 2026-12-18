@@ -61,6 +61,23 @@ export function renderListQueryConformanceSpec(query, fixture) {
         return wrongValue(field) !== undefined;
     });
     const wrongList = checked.length === read.length ? 'READ' : 'CHECKED';
+    // Quand tous les champs lus sont json, aucune paire à déstructurer :
+    // [] as const donne never. Éprouver alors la forme de l'élément lui-même.
+    const subset =
+        checked.length && wrongList === 'CHECKED'
+            ? `\nconst CHECKED = ${JSON.stringify(checked)} as const;`
+            : '';
+    const wrongValues = checked.length
+        ? `\nconst WRONG: Readonly<Record<string, unknown>> = ${JSON.stringify(wrong)};`
+        : '';
+    const negativeTest = checked.length
+        ? `    it('un champ lu de mauvais type est refusé', () => {
+        for (const [, field] of ${wrongList})
+            expect(() => decodeItem({ ...COMPLETE_ITEM, [field]: WRONG[field] })).toThrow();
+    });`
+        : `    it('un tableau à la place de l’objet est refusé', () => {
+        expect(() => decodeItem([])).toThrow();
+    });`;
     const payload =
         envelope.kind === 'object'
             ? `{
@@ -91,9 +108,8 @@ type CompleteItem = ${fixture.itemType};
 
 // Fixture complète et typée, synthétisée depuis les types du contrat.
 const COMPLETE_ITEM: CompleteItem = ${JSON.stringify(fixture.item)};
-${isPage ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;${wrongList === 'CHECKED' ? `\nconst CHECKED = ${JSON.stringify(checked)} as const;` : ''}
-const UNREAD: readonly string[] = ${JSON.stringify(unread)};
-const WRONG: Readonly<Record<string, unknown>> = ${JSON.stringify(wrong)};
+${isPage ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;${subset}
+const UNREAD: readonly string[] = ${JSON.stringify(unread)};${wrongValues}
 
 ${pointerHelper}function decodeItem(item: unknown): unknown {
     return ${decoder}(${payload})${first};
@@ -116,10 +132,7 @@ describe('conformité du contrat : ${query.id}', () => {
         expect(decodeItem({ ...COMPLETE_ITEM, ${JSON.stringify(added)}: 1 })).toEqual(expected);
     });
 
-    it('un champ lu de mauvais type est refusé', () => {
-        for (const [, field] of ${wrongList})
-            expect(() => decodeItem({ ...COMPLETE_ITEM, [field]: WRONG[field] })).toThrow();
-    });
+${negativeTest}
 });
 `;
 }

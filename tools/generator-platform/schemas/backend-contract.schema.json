@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema_version": {
-      "enum": ["1.0.0", "1.1.0"]
+      "enum": ["1.0.0", "1.1.0", "1.2.0"]
     },
     "kind": {
       "const": "backend-contract"
@@ -312,8 +312,7 @@
         },
         "pattern": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 512
+          "minLength": 1
         },
         "minimum": {
           "type": "number"
@@ -543,6 +542,10 @@
         "evidence"
       ],
       "properties": {
+        "tags": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "\\S" }
+        },
         "id": {
           "$ref": "#/$defs/id"
         },

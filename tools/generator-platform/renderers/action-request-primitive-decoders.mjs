@@ -19,9 +19,9 @@ export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
     take(budget);
     if (value === null || typeof value === 'boolean') return value;
     if (typeof value === 'number') { if (!Number.isFinite(value)) invalid(); return value; }
-    if (typeof value === 'string') { if (value.length > 8192) invalid(); return value; }
+    if (typeof value === 'string') { return value; }
     if (Array.isArray(value)) {
-        if (Object.getPrototypeOf(value) !== Array.prototype || value.length > 2048 || Reflect.ownKeys(value).length !== value.length + 1) invalid();
+        if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) invalid();
         return container(budget, () => Object.freeze(value.map((_item, index) => decodeJson(readOwn(value, String(index)), budget))));
     }
     return container(budget, () => {
@@ -31,7 +31,7 @@ export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
         return Object.freeze(decoded);
     });
 }`,
-    string: `function decodeString(value: unknown, budget: Budget): string { take(budget); if (typeof value !== 'string' || value.length > 8192) invalid(); return value; }`,
+    string: `function decodeString(value: unknown, budget: Budget): string { take(budget); if (typeof value !== 'string') invalid(); return value; }`,
     uuid: `function decodeUuid(value: unknown, budget: Budget): string { const text = decodeString(value, budget); if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) invalid(); return text; }`,
     boolean: `function decodeBoolean(value: unknown, budget: Budget): boolean { take(budget); if (typeof value !== 'boolean') invalid(); return value; }`,
     number: `function decodeNumber(value: unknown, budget: Budget): number { take(budget); if (typeof value !== 'number' || !Number.isFinite(value)) invalid(); return value; }`,
@@ -41,7 +41,7 @@ export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
     binary: `function decodeBinary(value: unknown, budget: Budget): Blob { take(budget); if (!(value instanceof Blob)) invalid(); return value; }`,
     null: `function decodeNull(value: unknown, budget: Budget): null { take(budget); if (value !== null) invalid(); return null; }`,
     array: `function decodeArray<T>(value: unknown, budget: Budget, decode: (value: unknown, budget: Budget) => T): readonly T[] {
-    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || value.length > 2048 || Reflect.ownKeys(value).length !== value.length + 1) invalid();
+    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) invalid();
     return container(budget, () => {
         const items: T[] = [];
         for (let index = 0; index < value.length; index++) {

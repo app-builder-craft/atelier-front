@@ -21,10 +21,10 @@
       "reason": "Piste Tailwind 4 ; vérification complète requise pour chaque nouvelle version effective du framework.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "bbe479b1122fdc5a4a4b5b155c37a76a2f8d78a6",
-        "source_context_sha256": "ee6942a0c55245385e4935e337f10851193231b4c03dc05531b4793421b46fdd",
+        "commit": "b884a7ee6826beac592568b80407ec7eb729a26b",
+        "source_context_sha256": "2407352a74f6c1062f21e592af53b17d54f7d6f4a8ba40f7563a2fd54de0b38c",
         "app": "library-qualification-angular",
-        "plan_id": "library-plan:b0f1073712ebb23c02cec185813f9f99864ff3d45b9f753521b946402c7544bc",
+        "plan_id": "library-plan:d69eacafe6fc263a020c6a657547466e7e50841e2ac36f33ff641934fb8708c7",
         "change_set_id": "changes:1178ca447ade190d8bd8f16ff331e32532d4a1d44d8ed319700e2f88b12ee853",
         "app_tree_sha256": "8ea8bc5acdf87daac9ca6b1aeb5cba098d66f4d0fb272982c9e8e97b3bd7651b",
         "track_sha256": "46686f41e71e7325fb681e686ab8264ea6f20813631eb2453d629a425d1f1acc",
@@ -72,17 +72,18 @@
           "recipe_schema": "9122a0b5303a512c3790c8a78440fb6119482cc8fdf48f9e957f562fb1637777",
           "compat_schema": "de90cf6f5125c95c9557da06629c1c6361c556555e160630a27ea9b89ed90518",
           "policy": "0214979004c123e0fd06b8310df7fd1bba208ab4e3b46c8f634a0eb690a2567e",
-          "policy_schema": "d1889e632d284806a9e5d9fb4835a542ee57a992ed950e9e5805ccfc5d05e566",
+          "policy_schema": "36d9b283c74f01238228396333de9cdec847c4438474d3b5f3b18810c2ef031c",
           "nx_json": "2b063f2ef79648e0c4f74a4d8ff3fa8d60f21d981c673bf9587dbca33c8d2cf0",
           "tsconfig": "9ad4e1d053412efe82091d3deea6a498bd9ecb95a797f8a01b5d368d76b7993f",
           "gitattributes": "e85a53f73d839eb277369785d6a2faf052a642126ad001cb3b85b8ffcfbd272d",
           "proof_contracts": "e5c4d6939a4c98f31513581d29ea91c1d9a99049330ab4b72f8e86b63c7fb97a",
-          "runner": "e0f24b2d32ea55546e5add42f6001633ebbf155e852577357fc55274a643c68d",
+          "runner": "f7e260aee927d13089d956734859942663548ece505ee989908cb360cf3e7349",
           "runner_sources": {
             "tools/check-library-setup-deps.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
             "tools/check-library-setup.mjs": "031f65666966841d24188bfa89f602d557f0340e585b5e051b7ff04ed662bb14",
             "tools/generator-platform/core/atelier-signature.mjs": "bafc17c40b291a70727aa53169835514dee4e50eb46a6aad6176ccf9618bccd0",
-            "tools/generator-platform/validate-ir.mjs": "e35740a645af5df10ecfb245ea101cbe644ba0a568d1e96b0261bcf70167efa7",
+            "tools/generator-platform/core/schema-keywords.mjs": "a0f860ed6452b77c26079f768027aad9ee6048be590ec2f851a05b9aa71f5911",
+            "tools/generator-platform/validate-ir.mjs": "7ddbba0159e61a9c36ba794410a8edea6efdaf973c5c8bd6a7ffe0cd09b82e81",
             "tools/library-setup/add-library-core.mjs": "38556b570a0b633397d346d585ab2e74f23c26f27879cfecd867c322a7af5775",
             "tools/library-setup/browser-provisioning.mjs": "8de7d0e5e0236df5b437c3d965f78c29184dbaf44c9c0fde41595d0a8192555d",
             "tools/library-setup/candidate-lease.mjs": "3f083329d3637aa8ed6664175f788068c04482b7586ae83ca5a2ea4a85fa7127",
@@ -106,11 +107,11 @@
             "tools/library-setup/runtime-oracles/tailwind-sentinel.mjs": "de63bbd50e4dae725129eadb72dc429656397a5bc6e6c27dfe119558a2493a18",
             "tools/library-setup/runtime-proofs.mjs": "a902f0135349d6c7e1fe951585d36092596e90130f1e15462bab08dbbee1afba",
             "tools/library-setup/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
-            "tools/library-setup/tooling-fingerprint.mjs": "567c7f4fb9e2375d5feb0b2f20a89132356db08213a84e1aacea8117720d489d",
+            "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6",
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "70efe84cd0296799f72a04049de2637c09f6ce26afc2599e1d8f4f3435936eb6"
+        "evidence_sha256": "cf3b797488852b680697fec32759745da12f170fd594a10c2f1f19422dedf330"
       }
     }
   ]

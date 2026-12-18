@@ -103,7 +103,7 @@ function renderSource(query, binding) {
     const path = hasPath ? 'requestPath(input)' : text(query.transport.path);
     return `import { ${http} } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
-import { ${host} } from ${text(binding.module)};
+${binding.access ?? ''}import { ${host} } from ${text(binding.module)};
 import { defer, map, throwError, type Observable } from 'rxjs';
 
 import { decode${base}Response } from './${query.id}.decoder';
@@ -123,7 +123,7 @@ export class ${base}Source {
             let baseUrl: string;
             try { baseUrl = this.injector.get(${binding.token}); }
             catch { return throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Service address unavailable' })); }
-            const context = new HttpContext().set(SKIP_AUTH, ${query.request_policy.authentication.mode === 'omit'});
+            const context = new HttpContext().set(SKIP_AUTH, ${query.request_policy.authentication.mode === 'omit'})${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''};
             return this.http
                 .get(joinUrl(baseUrl, ${path}), { context, ${hasQuery ? 'params: requestParams(input), ' : ''}headers: { Accept: ${text(query.transport.media_type.toLowerCase())} }, observe: 'response', responseType: 'blob' })
                 .pipe(map(decode${base}Response));
