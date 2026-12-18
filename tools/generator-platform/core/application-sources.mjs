@@ -1,3 +1,7 @@
+import {
+    checkTextsDesign,
+    bindApplicationTexts,
+} from './application-texts.mjs';
 // Lot 2, commit 3 : sources d'une appli, liaison et fraîcheur générique
 // (conception du lot 2 : v2 R2.2 à R2.4, v3 V3.2, V3.3 et V3.5 b et f, v4
 // V4.5).
@@ -106,6 +110,21 @@ export const SOURCE_GENRES = Object.freeze([
         closure: protocolPaths,
         schema: 'session-protocol',
         renders: Object.freeze(['socle']),
+    }),
+    Object.freeze({
+        genre: 'texts',
+        references: (design) =>
+            ['catalog_uri', 'glossary_uri'].flatMap((name) =>
+                design.texts?.[name]
+                    ? [{ field: 'texts.' + name, path: design.texts[name] }]
+                    : []
+            ),
+        closure: (design) =>
+            [design.texts?.catalog_uri, design.texts?.glossary_uri].filter(
+                Boolean
+            ),
+        schema: 'message-catalog',
+        renders: Object.freeze(['coque', 'socle']),
     }),
 ]);
 
@@ -222,9 +241,10 @@ export function assertApplicationSources(manifest) {
 // qu'il les lie à son plan.
 export async function resolveDesignDigests(
     design,
-    { mode, binding = [], read, themeContent = true }
+    { mode, binding = [], read, themeContent = true, textsContent = true }
 ) {
     checkThemeDesign(design, mode);
+    checkTextsDesign(design, mode);
     const contracts = design.backend_contracts ?? [];
     if (mode === 'internal') {
         for (const reference of contracts)
@@ -267,6 +287,7 @@ export async function resolveDesignDigests(
         : design;
     if (themeContent) {
         await bindApplicationTheme(result, read);
+        if (textsContent) await bindApplicationTexts(result, read);
         await bindSessionProtocols(result, read);
     }
     return { design: result, read: readOnce };
@@ -345,7 +366,6 @@ export const EXTERNAL_COMMAND_CLASSES = Object.freeze({
     ),
     'extract:messages': row('tools/extract-messages.mjs', 'author', {
         genre: 'texts',
-        pending: 'lot 4',
     }),
     'add-library': row('tools/add-library.mjs', 'consumer', {
         pending: 'mode extérieur, lot à venir',

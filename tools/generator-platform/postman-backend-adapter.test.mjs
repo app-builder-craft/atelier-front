@@ -209,3 +209,11 @@ test('refuse les URLs extérieures à baseUrl et les secrets dans baseUrl', () =
         'https://user:password@reference.example/api';
     assert.throws(() => compile(credentials), /credentials are forbidden/);
 });
+
+test('le dossier immédiat donne le groupe de la requête', () => {
+    const doc = validCollection();
+    doc.item = [{ name: 'Racine', item: doc.item }];
+    const result = compile(doc);
+    assert.equal(result.schema_version, '1.2.0');
+    assert.deepEqual(result.operations[0].tags, ['Requests']);
+});

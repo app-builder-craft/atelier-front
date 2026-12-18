@@ -1,4 +1,7 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
+import { withContractReads } from './core/contract-read-cache.mjs';
+import { lstat, realpath } from 'node:fs/promises';
+import { renderSocleErrorTexts } from './renderers/socle-error-texts.mjs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -90,16 +93,19 @@ async function readBackendDocument(uri, root = repositoryRoot) {
     ) {
         throw new Error('backend contract must resolve inside the workspace');
     }
-    return readFile(canonicalPath);
+    return readInputBytes(canonicalPath);
 }
 
-async function computeListQueryV2Model(
+function computeListQueryV2Model(...args) {
+    return withContractReads(() => readModel(...args));
+}
+async function readModel(
     definitionPath,
     definitionDocument,
     { root = repositoryRoot, profile = 'internal' } = {}
 ) {
-    definitionDocument ??= await readFile(definitionPath);
-    const definition = JSON.parse(definitionDocument.toString('utf8'));
+    definitionDocument ??= await readInputBytes(definitionPath);
+    const definition = parseInputJson(definitionDocument, 'definition');
     const [backendSchema, definitionSchema] = await Promise.all([
         loadJson(BACKEND_SCHEMA),
         loadJson(DEFINITION_SCHEMA),
@@ -115,7 +121,7 @@ async function computeListQueryV2Model(
     // Lecture bornée du contrat (CI #389, X5) : même budget que tout lecteur.
     let backendContract;
     try {
-        backendContract = parseContractGraph(backendDocument);
+        backendContract = parseContractGraph(backendDocument, root);
     } catch (error) {
         throw new Error(
             `invalid active backend contract:\nbackend contract is not readable within limits (${error.message})`,
@@ -133,6 +139,7 @@ async function computeListQueryV2Model(
     const model = compileListQueryV2ExecutionModel({
         definition,
         backendContractDocument: backendDocument,
+        root: root,
         backendContractUri: definition.backend_contract.uri,
         profile,
     });
@@ -146,7 +153,13 @@ async function computeListQueryV2Model(
 // D, commit 12 : même chaîne pour les deux piles ; seuls le renderer et le
 // profil de génération changent.
 async function computeExternalListQueryTarget(
-    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    {
+        definitionPath,
+        definitionDocument,
+        artifactRoot,
+        hostBindings,
+        localized,
+    },
     render,
     profileUrl
 ) {
@@ -158,7 +171,15 @@ async function computeExternalListQueryTarget(
     const artifactPlan = buildArtifactPlan(model, 'list-query-execution-model');
     const profile = await loadJson(profileUrl);
     const rendered = render(model, hostBindings(model));
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const emitted =
+        localized && render === renderReactExternalListQuery
+            ? renderSocleErrorTexts(
+                  rendered.files,
+                  ['socle.error.read'],
+                  '../../../i18n/messages'
+              )
+            : rendered.files;
+    const files = await canonicalizeGeneratedFiles(emitted);
     const bound = bindRenderedArtifacts(artifactPlan, files, {
         'src/index.ts': 'public-api',
         [`src/${rendered.queryId}.decoder.ts`]: 'response-decoder',

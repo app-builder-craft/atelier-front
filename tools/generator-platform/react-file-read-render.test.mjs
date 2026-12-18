@@ -50,6 +50,10 @@ test('R-LQ-9 : fichier : requête, enregistrement par l’aide du socle, révoca
             `${domain} : Accept du contrat`
         );
         assert.equal(
+            init.operation?.operation_id,
+            init.skipAuth ? undefined : query.transport.operation_id
+        );
+        assert.equal(
             init.skipAuth,
             query.request_policy.authentication.mode === 'omit',
             `${domain} : skipAuth selon la politique`

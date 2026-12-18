@@ -147,8 +147,8 @@ function validatePageContract(value, applicationDesignSchema) {
         ])
     )
         errors.push('$: page contract keys are not closed');
-    if (value?.schema_version !== '1.0.0')
-        errors.push('$.schema_version: expected 1.0.0');
+    if (!['1.0.0', '1.1.0'].includes(value?.schema_version))
+        errors.push('$.schema_version: expected 1.0.0 or 1.1.0');
     if (value?.kind !== 'page-realization-contract')
         errors.push('$.kind: expected page-realization-contract');
     errors.push(
@@ -409,6 +409,7 @@ export function validatePageExecutionPlan(plan, schema) {
 
 export function compilePageExecutionPlan({
     pageContract,
+    sessionResolution,
     listQueryModels = [],
     actionRequestModels = [],
     applicationDesignSchema,
@@ -436,7 +437,9 @@ export function compilePageExecutionPlan({
     const backendActions = page.actions.filter(
         (action) => action.kind === 'backend'
     );
-    const sessionMode = pageArtifact.value.experience.session !== undefined;
+    const sessionMode =
+        pageArtifact.value.schema_version === '1.1.0' ||
+        pageArtifact.value.experience.session !== undefined;
     if (
         sessionMode
             ? page.loads.length + backendActions.length === 0
@@ -511,7 +514,12 @@ export function compilePageExecutionPlan({
         .sort((left, right) => left.id.localeCompare(right.id));
     const missingText = missingAbsentTextError(queryPairs, outputBindings);
     if (missingText) fail(missingText);
-    const session = compilePageSessionBinding(pageArtifact.value, commandPairs);
+    const session = compilePageSessionBinding(
+        pageArtifact.value,
+        commandPairs,
+        pageArtifact.sha256,
+        sessionResolution
+    );
     const requiredCapabilities = [
         'composition.independent-node-state@1',
         'composition.producer-node-binding@1',

@@ -7,6 +7,7 @@
 // injecté ne compile rien : le typage et le lint natifs sont prouvés par
 // `action-request-command-native.test.mjs` et
 // `list-query-entity-native.test.mjs`.
+import { declareEntityGroup } from './test-support/session-client-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -33,15 +34,17 @@ import {
 import { SESSION_FIXTURE_DOMAINS } from './test-support/external-session-fixture.mjs';
 import {
     addEntityFiles,
+    FILE_ROLES,
     entityFileDefinitions,
 } from './test-support/session-file-fixture.mjs';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 async function productWithFiles(t, domain, edit = undefined) {
-    const product = await sessionApp(t, domain, ({ contract }) => {
+    const product = await sessionApp(t, domain, ({ contract, design }) => {
         addEntityFiles(contract, domain);
         edit?.(contract);
+        declareEntityGroup({ contract, design }, domain, FILE_ROLES);
     });
     const base = `descriptions/session-${domain}`;
     const uri = `${base}/backend.json`;

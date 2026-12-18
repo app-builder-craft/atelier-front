@@ -6,6 +6,7 @@
 // sous une adresse fictive, le proxy de développement de Vite. La preuve en
 // navigateur (build de production servi par le relais) tourne en CI
 // (`check:nginx-relay-browser`).
+import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -53,7 +54,7 @@ import {
 } from './test-support/external-application-fixture.mjs';
 import {
     SESSION_FIXTURE_DOMAINS,
-    sessionShellOptions,
+    prepareSessionShells,
     writeExternalSessionDesign,
 } from './test-support/external-session-fixture.mjs';
 
@@ -82,7 +83,7 @@ const policy = (style, trusted) =>
 const META = {
     'angular-pwa': policy(
         "'self' 'unsafe-inline'",
-        `angular angular#bundler ${FIXTURE_PREFIX}-sw`
+        `angular angular#bundler ${SERVICE_WORKER_POLICY}`
     ),
     'react-spa': policy("'self'", "'none'"),
 };
@@ -432,11 +433,7 @@ test('X0 : coque React à session créée à côté de la coque Angular, sous un
     const fixture = await prepareFixture(t);
     const input = await writeExternalSessionDesign(fixture.root, 'observatory');
     await installMetadataOnly(fixture.plan);
-    const angular = sessionShellOptions(input);
-    const react = {
-        ...sessionShellOptions(input, 'react-spa'),
-        appName: `${angular.appName}-react`,
-    };
+    const { angular, react } = await prepareSessionShells(input);
     const early = await planExternalApplicationShell(react);
     const angularPlan = await planExternalApplicationShell(angular);
     const run = () => undefined;

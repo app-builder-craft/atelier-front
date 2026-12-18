@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { readInputBytes, parseInputJson } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
 import { compileRuntimeObservationBackend } from '../adapters/runtime-observation-backend-adapter.mjs';
 import { loadObservedBackendInputs } from './runtime-observation-backend-inputs.mjs';
@@ -6,7 +8,7 @@ import {
     observationDiagnostic,
     rejectObservation,
 } from './runtime-observation-evidence.mjs';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { compileOpenApiBackendContract } from '../adapters/openapi-adapter.mjs';
@@ -85,7 +87,7 @@ async function readDefinition(root, path) {
     }
     const canonical = await realpath(absolute);
     assertInside(root, canonical, 'canonical definition');
-    const content = await readFile(canonical);
+    const content = await readInputBytes(canonical);
     return {
         absolute,
         content,
@@ -94,6 +96,7 @@ async function readDefinition(root, path) {
 }
 
 function compileSource({
+    diagnostics,
     adapter,
     content,
     snapshotUri,
@@ -103,7 +106,7 @@ function compileSource({
     let document;
     if (adapter === 'structured') {
         try {
-            document = JSON.parse(content.toString('utf8'));
+            document = parseInputJson(content, 'definition');
         } catch (error) {
             fail(`definition is not valid JSON (${error.message})`);
         }
@@ -117,6 +120,7 @@ function compileSource({
     if (adapter === 'openapi') {
         document = parseStructuredSource(content, 'OpenAPI source');
         return compileOpenApiBackendContract({
+            diagnostics,
             document,
             snapshotUri,
             snapshotSha256,
@@ -202,7 +206,9 @@ export async function planStructuredBackendPublication({
     const definition = await readDefinition(root, definitionPath);
     const output = await resolveOutput(root, outputPath);
     const sourceSha256 = structuredDefinitionSha256(definition.content);
+    const diagnostics = [];
     const contract = compileSource({
+        diagnostics,
         adapter,
         content: definition.content,
         snapshotUri: definition.relative,
@@ -237,6 +243,7 @@ export async function planStructuredBackendPublication({
     );
     return {
         ...identity,
+        ...(diagnostics.length ? { diagnostics } : {}),
         ...(compilationContext
             ? { compilation_context: compilationContext }
             : {}),
@@ -274,6 +281,7 @@ export async function publishStructuredBackendContract(options) {
 export function publicBackendPublicationPlan(plan) {
     return {
         ...publicCompilationContext(plan),
+        ...(plan.diagnostics ? { diagnostics: plan.diagnostics } : {}),
         plan_id: plan.plan_id,
         adapter: plan.adapter,
         ...(plan.adopt_reference ? { adopt_reference: true } : {}),
@@ -311,7 +319,8 @@ async function planAdoptedBackendPublication(options) {
                 (sum, size) => sum + size,
                 0
             );
-            const remaining = 2097152 - total + (sizes.get(path) ?? 0);
+            const remaining =
+                inputBudget().bytes - total + (sizes.get(path) ?? 0);
             const content = await observationIO.boundedFile(
                 root,
                 path,
@@ -320,7 +329,7 @@ async function planAdoptedBackendPublication(options) {
             sizes.set(path, content.length);
             return content;
         }
-        await register(options.definitionPath, 65536);
+        await register(options.definitionPath, inputBudget().bytes);
         const definitionBytes = await reader(root, options.definitionPath);
         const definition = observationIO.parse(definitionBytes);
         assertReferenceAdoptionDefinition(definition);
@@ -332,8 +341,8 @@ async function planAdoptedBackendPublication(options) {
             ]).size !== 3
         )
             rejectObservation('OBS_BINDING');
-        await register(definition.basis.snapshot_uri, 1048576);
-        await register(definition.decision.snapshot_uri, 65536);
+        await register(definition.basis.snapshot_uri, inputBudget().bytes);
+        await register(definition.decision.snapshot_uri, inputBudget().bytes);
         const basisBytes = await reader(root, definition.basis.snapshot_uri);
         const basis = observationIO.parse(basisBytes);
         const decisionBytes = await reader(
@@ -354,7 +363,7 @@ async function planAdoptedBackendPublication(options) {
             await observationIO.boundedFile(
                 guarded.toolsRoot,
                 'tools/generator-platform/schemas/backend-contract.schema.json',
-                1048576
+                inputBudget().bytes
             )
         );
         if (
@@ -371,9 +380,8 @@ async function planAdoptedBackendPublication(options) {
             snapshotSha256: sourceSha256,
             backendContractSchema: schema,
         });
-        if (basis.sources.length > 16) rejectObservation('OBS_LIMIT');
         for (const source of basis.sources)
-            await register(source.snapshot_uri, 65536);
+            await register(source.snapshot_uri, inputBudget().bytes);
         let readError;
         const errors = await verifyBackendContractSnapshots(
             contract,
@@ -489,7 +497,7 @@ async function planObservedBackendPublication(options) {
                 const bytes = await observationIO.boundedFile(
                     root,
                     other.path,
-                    65536
+                    inputBudget().bytes
                 );
                 if (sha256(bytes) !== other.sha256)
                     rejectObservation('OBS_HASH');
@@ -507,7 +515,7 @@ async function planObservedBackendPublication(options) {
                     observationIO.boundedFile(
                         root,
                         relative(root, absolute).split(sep).join('/'),
-                        65536
+                        inputBudget().bytes
                     )
             );
             if (errors.length) rejectObservation('OBS_HASH');
@@ -521,7 +529,11 @@ async function planObservedBackendPublication(options) {
             document,
             schemas: { 'backend-contract': options.backendContractSchema },
             inputReader: (sourceRoot, path) =>
-                observationIO.boundedFile(sourceRoot, path, 65536),
+                observationIO.boundedFile(
+                    sourceRoot,
+                    path,
+                    inputBudget().bytes
+                ),
             privateDigest: input.privateDigest,
         });
         const outputSha256 = sha256(content);

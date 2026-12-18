@@ -292,7 +292,7 @@ test('l’oracle navigateur juge des styles calculés, pas du texte CSS', () => 
         `<html><body><pre id="${RESULT_ID}">${JSON.stringify(value)}</pre></body></html>`;
     const bon = {
         tokenCount: 168,
-        tokenResolved: 'rgb(0, 92, 187)',
+        tokenResolved: true,
         unlayeredBorderWidth: '7px',
         utilityColor: 'rgb(18, 52, 86)',
     };
@@ -307,7 +307,7 @@ test('l’oracle navigateur juge des styles calculés, pas du texte CSS', () => 
         /aucun jeton --mat-\*/
     );
     assert.throws(
-        () => assertBrowserCoexistence(dump({ ...bon, tokenResolved: '' })),
+        () => assertBrowserCoexistence(dump({ ...bon, tokenResolved: false })),
         /ne résout aucun jeton/
     );
     assert.throws(
@@ -341,6 +341,10 @@ test('la page sonde intègre le CSS compilé et n’appelle aucun réseau', () =
     assert.throws(() => browserProbeHtml(''), /aucun CSS compilé/);
     assert.throws(
         () => browserProbeHtml('a{}</style><script>x()</script>'),
+        /fermeture de balise style/
+    );
+    assert.throws(
+        () => browserProbeHtml('a{}</STYLE>'),
         /fermeture de balise style/
     );
 });
@@ -649,7 +653,8 @@ test('l’oracle navigateur place sa classe Tailwind dans la source puis la nett
         home: join(root, 'home'),
         browserExecutable: '/browser/chrome',
         browserRoot: '/browser',
-        run: ({ renderer }) => {
+        run: (invocation) => {
+            const { renderer } = invocation;
             if (!renderer) {
                 builds += 1;
                 assert.equal(existsSync(sourceProbe), true);
@@ -665,11 +670,29 @@ test('l’oracle navigateur place sa classe Tailwind dans la source puis la nett
                 return { status: 0, stdout: '', stderr: '' };
             }
             renders += 1;
+            assert.equal(invocation.profile, 'execution');
+            assert.equal(invocation.hostExecutable, process.execPath);
+            assert.equal(invocation.containerExecutable, '/usr/bin/node');
+            assert.deepEqual(invocation.readOnlyPaths, ['/browser']);
+            assert.equal(invocation.allowLoopback, undefined);
+            assert.deepEqual(invocation.argv.slice(0, 2), [
+                '--input-type=module',
+                '-e',
+            ]);
+            assert.match(invocation.argv[2], /--remote-debugging-pipe/);
+            assert.deepEqual(invocation.argv.slice(3), [
+                '--',
+                '{{readonly:0}}/chrome',
+                `{{candidate}}/node_modules/${SIGNATURE.dir}-browser-profile`,
+                `{{candidate}}/dist/apps/demo/${signatureName('coexistence-probe')}.html`,
+                RESULT_ID,
+                '295000',
+            ]);
             return {
                 status: 0,
                 stdout: `<pre id="${RESULT_ID}">${JSON.stringify({
                     tokenCount: 2,
-                    tokenResolved: '#005cbb',
+                    tokenResolved: true,
                     unlayeredBorderWidth: '7px',
                     utilityColor: 'rgb(18, 52, 86)',
                     modes: Object.fromEntries(

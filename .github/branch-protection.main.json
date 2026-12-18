@@ -4,6 +4,8 @@
     "strict": true,
     "contexts": [
       "Garde-fous socle",
+      "Public contracts plan (angular-pwa)",
+      "Public contracts plan (react-spa)",
       "Moteur de l'étape B (tranche 2/3)",
       "Moteur de l'étape B (tranche 3/3)",
       "Publication durability (linux-ext4)",

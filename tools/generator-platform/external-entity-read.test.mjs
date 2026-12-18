@@ -5,6 +5,7 @@
 // `edit` de la fixture, avant son empreinte) ; les définitions vivent dans le
 // produit. Le runner injecté ne compile rien : le typage et le lint natifs
 // sont prouvés par `list-query-entity-native.test.mjs`.
+import { declareEntityGroup } from './test-support/session-client-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -35,9 +36,10 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 test('lectures étendues publiées sous plan dans le socle, avec leur spec de contrat, deux produits', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
-        const product = await sessionApp(t, domain, ({ contract }) =>
-            addEntityReads(contract, domain)
-        );
+        const product = await sessionApp(t, domain, (context) => {
+            addEntityReads(context.contract, domain);
+            declareEntityGroup(context, domain, READ_ROLES);
+        });
         const base = `descriptions/session-${domain}`;
         const uri = `${base}/backend.json`;
         const document = await readFile(join(product.root, uri));
@@ -109,8 +111,9 @@ test('lectures étendues publiées sous plan dans le socle, avec leur spec de co
 
 test('refus nommé de la publication : paramètre de chemin à motif', async (t) => {
     const domain = 'observatory';
-    const product = await sessionApp(t, domain, ({ contract }) => {
+    const product = await sessionApp(t, domain, ({ contract, design }) => {
         addEntityReads(contract, domain);
+        declareEntityGroup({ contract, design }, domain, READ_ROLES);
         const [parameter] = contract.operations.find(
             (entry) => entry.id === `${domain}-browse`
         ).request.parameters;

@@ -1,3 +1,7 @@
+import {
+    boundPageSession,
+    resolvePageReference,
+} from '../core/page-session-reference.mjs';
 import assert from 'node:assert/strict';
 import {
     mkdir,
@@ -27,6 +31,18 @@ export const SESSION_FIXTURE_DOMAINS = Object.freeze([
     'equipment-hire',
 ]);
 export { digest as sessionFixtureDigest };
+export async function assertEntrySession(root, document, entryPageId) {
+    const contract = JSON.parse(document);
+    assert.equal(contract.schema_version, '1.1.0');
+    assert.ok(!Object.hasOwn(contract.experience, 'session'));
+    const resolution = await resolvePageReference(document, (path) =>
+        readFile(join(root, path))
+    );
+    const session = boundPageSession(contract, digest(document), resolution);
+    assert.equal(session.storage, 'tab');
+    assert.equal(session.producer.page_id, entryPageId);
+}
+
 export function sessionArtifact(uri, value) {
     const document = bytesOf(value);
     return { uri, sha256: digest(document), document };
@@ -335,6 +351,7 @@ export async function createApplicationSessionFixture({
     domain = 'observatory',
     root,
     operationCopies = 1,
+    pageCommandsOnly = false,
 } = {}) {
     assert.ok(SESSION_FIXTURE_DOMAINS.includes(domain));
     root ??= await mkdtemp(join(tmpdir(), 'application-session-'));
@@ -379,8 +396,14 @@ export async function createApplicationSessionFixture({
     ]);
     const actions = new Map(),
         actionArtifacts = [];
+    const used = new Set(
+        design.pages.flatMap((page) =>
+            page.actions.map((a) => a.operation_ref?.operation_id)
+        )
+    );
     for (const operation of contract.operations.filter(
-        (entry) => entry.method !== 'GET'
+        (entry) =>
+            entry.method !== 'GET' && (!pageCommandsOnly || used.has(entry.id))
     )) {
         const definition = fixtureAction(contract, backend, operation, domain);
         const model = compileActionRequestV2ExecutionModel({
@@ -428,6 +451,10 @@ export async function createApplicationSessionFixture({
             page.loads.length
                 ? compilePageExecutionPlan({
                       pageContract: artifact,
+                      sessionResolution: await resolvePageReference(
+                          artifact.document,
+                          async (path) => files.get(path)
+                      ),
                       actionRequestModels: actionArtifacts,
                       listQueryModels: [queryArtifact],
                       applicationDesignSchema: schemas['application-design'],

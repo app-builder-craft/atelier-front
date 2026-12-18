@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import {
+    extractInputBudget,
+    withInputBudget,
+} from './generator-platform/core/input-budget-options.mjs';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -7,6 +11,7 @@ import {
     publicApplicationShellResult,
     publishApplicationShell,
 } from './generator-platform/core/application-shell-publication.mjs';
+import { commandSuffix } from './generator-platform/core/product-command-error.mjs';
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 import { loadJson, repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -18,6 +23,17 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
+    let parsed;
+    try {
+        parsed = extractInputBudget(argv);
+    } catch (error) {
+        fail(error.message);
+    }
+    const options = parseCommandArgs(parsed.args);
+    Object.defineProperty(options, 'inputBudget', { value: parsed.budget });
+    return options;
+}
+function parseCommandArgs(argv) {
     if (argv.includes('--explain')) {
         if (argv.length !== 1)
             fail('--explain doit être utilisé seul, sans autre argument.');
@@ -101,6 +117,9 @@ async function schemas() {
 
 export async function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv);
+    return withInputBudget(options.inputBudget, () => runCommand(options));
+}
+async function runCommand(options) {
     if (options.explain) {
         const { formatCommandExplanation } =
             await import('./command-explanations.mjs');
@@ -143,13 +162,14 @@ if (
         const external = process.argv.includes('--target-root');
         const known =
             error.code === CLI_USAGE ||
+            /^INPUT_TOO_(DEEP|LARGE)/.test(error.message) ||
             error.message.startsWith('external application:') ||
             error.message.startsWith('library dependency resolution:');
         const message =
             external && !known
                 ? 'Création extérieure refusée ; inspecter les entrées localement.'
                 : error.message;
-        console.error(`❌ ${message}`);
+        console.error(`❌ ${message}${commandSuffix(error)}`);
         process.exitCode = 1;
     });
 }

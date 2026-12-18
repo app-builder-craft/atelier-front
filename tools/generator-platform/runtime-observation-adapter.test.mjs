@@ -1,3 +1,7 @@
+import {
+    withInputBudget,
+    resolveInputBudget,
+} from './core/input-budget-options.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -232,14 +236,23 @@ test('R1 exact snapshots, physical paths and byte limits precede parsing', async
     await rejected(fixture, 'OBS_FILE');
     await unlink(p);
     await fixture.write();
-    const large = Buffer.alloc(65537, 65);
+    // Le cumul possédé passe à égalité, seule l'annotation dépasse.
+    const limit = fixture.plan.manifest.files.reduce((n, f) => n + f.bytes, 0);
+    const large = Buffer.alloc(limit + 1, 65);
     await writeFile(p, large);
     fixture.documents.mapping.annotations.sha256 = hash(large);
     await writeFile(
         join(fixture.root, fixture.mappingPath),
         JSON.stringify(fixture.documents.mapping)
     );
-    await rejected(fixture, 'OBS_LIMIT');
+    await withInputBudget(resolveInputBudget({ bytes: limit }), () =>
+        assert.rejects(
+            compile(fixture),
+            (e) =>
+                observationDiagnostic(e) ===
+                `INPUT_TOO_LARGE ${large.length} > ${limit}; --max-input-bytes`
+        )
+    );
 });
 
 test('R1 all native parser errors stay bounded and absent from stdout/stderr', async (t) => {

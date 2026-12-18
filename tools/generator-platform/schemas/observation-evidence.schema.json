@@ -22,7 +22,6 @@
     "id": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 64,
       "pattern": "^[a-z][a-z0-9-]*$"
     },
     "hash": {
@@ -75,7 +74,6 @@
             "fields": {
               "type": "array",
               "minItems": 0,
-              "maxItems": 32,
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -84,7 +82,6 @@
                   "name": {
                     "type": "string",
                     "minLength": 0,
-                    "maxLength": 128,
                     "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
                   },
                   "shape": {
@@ -105,13 +102,11 @@
             },
             "length": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 32
+              "minimum": 0
             },
             "items": {
               "type": "array",
               "minItems": 0,
-              "maxItems": 32,
               "items": {
                 "$ref": "#/$defs/shape"
               }
@@ -134,7 +129,6 @@
         "sources": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -146,7 +140,6 @@
               "path": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
               },
               "sha256": {
@@ -158,7 +151,6 @@
         "facts": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 64,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -184,8 +176,7 @@
                 "$ref": "#/$defs/id"
               },
               "pointer": {
-                "type": "string",
-                "maxLength": 512
+                "type": "string"
               },
               "expected": {
                 "$ref": "#/$defs/shape"
@@ -232,7 +223,6 @@
         "operations": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -255,13 +245,11 @@
               "path": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^/(?:(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\})(?:/(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\}))*)?$"
               },
               "cases": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": 16,
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
@@ -328,7 +316,6 @@
         "sources": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -348,7 +335,6 @@
               "path": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
               },
               "sha256": {
@@ -356,8 +342,7 @@
               },
               "bytes": {
                 "type": "integer",
-                "minimum": 1,
-                "maximum": 65536
+                "minimum": 1
               },
               "origin": {
                 "enum": ["fixture", "declared-observation"]
@@ -377,7 +362,6 @@
         "facts": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 64,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -408,8 +392,7 @@
                 "$ref": "#/$defs/id"
               },
               "pointer": {
-                "type": "string",
-                "maxLength": 512
+                "type": "string"
               },
               "method": {
                 "enum": [
@@ -425,7 +408,6 @@
               "path": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^/(?:(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\})(?:/(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\}))*)?$"
               },
               "status": {
@@ -443,7 +425,6 @@
                 "type": "array",
                 "uniqueItems": true,
                 "minItems": 5,
-                "maxItems": 8,
                 "items": {
                   "enum": [
                     "network-authenticity",
@@ -473,7 +454,6 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
         },
         "sha256": {
@@ -489,7 +469,6 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
         },
         "sha256": {
@@ -511,12 +490,10 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^/(?:(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\})(?:/(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\}))*)?$"
         },
         "base_path": {
           "type": "string",
-          "maxLength": 128,
           "pattern": "^(?:/(?:[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*))?$"
         }
       }
@@ -551,7 +528,6 @@
         "bindings": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 16,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -621,7 +597,6 @@
       "properties": {
         "name": {
           "type": "string",
-          "maxLength": 128,
           "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
         },
         "required": {
@@ -651,7 +626,6 @@
             "fields": {
               "type": "array",
               "minItems": 0,
-              "maxItems": 32,
               "items": {
                 "$ref": "#/$defs/modelField"
               }
@@ -713,7 +687,6 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^/(?:(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\})(?:/(?:[A-Za-z][A-Za-z0-9_-]*|\\{[A-Za-z][A-Za-z0-9_-]*\\}))*)?$"
         },
         "case_id": {
@@ -737,7 +710,6 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
         },
         "sha256": {
@@ -745,13 +717,11 @@
         },
         "first_line": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 65536
+          "minimum": 1
         },
         "last_line": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 65536
+          "minimum": 1
         }
       }
     },
@@ -795,7 +765,6 @@
         },
         "base_path": {
           "type": "string",
-          "maxLength": 128,
           "pattern": "^(?:/(?:[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*))?$"
         },
         "fragment": {
@@ -804,7 +773,6 @@
         "cases": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 16,
           "items": {
             "$ref": "#/$defs/modelCase"
           }
@@ -831,7 +799,6 @@
         "models": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 32,
           "items": {
             "$ref": "#/$defs/modelDeclaration"
           }
@@ -844,8 +811,7 @@
       "required": ["path", "sha256"],
       "properties": {
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "sha256": {
           "$ref": "#/$defs/hash"
@@ -858,16 +824,14 @@
       "required": ["path", "sha256", "bytes", "base_path", "profile"],
       "properties": {
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "sha256": {
           "$ref": "#/$defs/hash"
         },
         "bytes": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 1048576
+          "minimum": 0
         },
         "base_path": {
           "type": "string",
@@ -880,8 +844,7 @@
           "properties": {
             "bytes": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
+              "minimum": 0
             }
           }
         }
@@ -910,16 +873,13 @@
           "enum": ["none", "object", "status-object"]
         },
         "data_field": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "error_field": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "message_field": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         }
       }
     },
@@ -946,12 +906,10 @@
           "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
         },
         "source_path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "status": {
           "type": "integer",
@@ -962,12 +920,10 @@
           "$ref": "#/$defs/id"
         },
         "shape_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "body_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "model_id": {
           "$ref": "#/$defs/id"
@@ -1216,8 +1172,7 @@
         "permissions": {
           "type": "array",
           "items": {
-            "type": "string",
-            "maxLength": 256
+            "type": "string"
           }
         }
       }
@@ -1231,12 +1186,10 @@
           "$ref": "#/$defs/id"
         },
         "method": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "access": {
           "$ref": "#/$defs/backendAccess"
@@ -1252,8 +1205,7 @@
             "required": ["name", "in", "required", "type", "evidence"],
             "properties": {
               "name": {
-                "type": "string",
-                "maxLength": 256
+                "type": "string"
               },
               "in": {
                 "enum": ["query", "path", "header"]
@@ -1348,8 +1300,7 @@
                 "required": ["name", "shape"],
                 "properties": {
                   "name": {
-                    "type": "string",
-                    "maxLength": 256
+                    "type": "string"
                   },
                   "shape": {
                     "$ref": "#/$defs/backendShape"
@@ -1375,13 +1326,11 @@
             },
             "min_length": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
+              "minimum": 0
             },
             "max_length": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 1048576
+              "minimum": 0
             },
             "items": {
               "type": "array",
@@ -1404,8 +1353,7 @@
             },
             "entries": {
               "type": "integer",
-              "minimum": 0,
-              "maximum": 128
+              "minimum": 0
             },
             "values": {
               "type": "array",
@@ -1463,12 +1411,10 @@
                 "$ref": "#/$defs/id"
               },
               "method": {
-                "type": "string",
-                "maxLength": 256
+                "type": "string"
               },
               "path": {
-                "type": "string",
-                "maxLength": 256
+                "type": "string"
               },
               "status": {
                 "type": "integer",
@@ -1501,7 +1447,6 @@
               "path": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 256,
                 "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
               },
               "sha256": {
@@ -1523,7 +1468,6 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256,
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(?:/|$))[a-zA-Z0-9._/-]+$"
         },
         "sha256": {
@@ -1535,13 +1479,11 @@
         },
         "start_line": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 65536
+          "minimum": 1
         },
         "end_line": {
           "type": "integer",
-          "minimum": 1,
-          "maximum": 65536
+          "minimum": 1
         }
       }
     },
@@ -1601,16 +1543,13 @@
           "required": ["openapi", "observations", "declarations"],
           "properties": {
             "openapi": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             },
             "observations": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             },
             "declarations": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             }
           }
         },
@@ -1692,12 +1631,10 @@
           "$ref": "#/$defs/id"
         },
         "shape_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "body_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "model_id": {
           "$ref": "#/$defs/id"
@@ -1734,12 +1671,10 @@
           "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
         },
         "source_path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "status": {
           "type": "integer",
@@ -1750,12 +1685,10 @@
           "$ref": "#/$defs/id"
         },
         "shape_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "body_pointer": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "model_id": {
           "$ref": "#/$defs/id"
@@ -1765,7 +1698,6 @@
         },
         "error_responses": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "$ref": "#/$defs/backendErrorSelection13"
           }
@@ -1828,16 +1760,13 @@
           "required": ["openapi", "observations", "declarations"],
           "properties": {
             "openapi": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             },
             "observations": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             },
             "declarations": {
-              "type": "string",
-              "maxLength": 256
+              "type": "string"
             }
           }
         },
@@ -1858,12 +1787,10 @@
           "$ref": "#/$defs/id"
         },
         "method": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "path": {
-          "type": "string",
-          "maxLength": 256
+          "type": "string"
         },
         "access": {
           "$ref": "#/$defs/backendAccess"
@@ -1879,8 +1806,7 @@
             "required": ["name", "in", "required", "type", "evidence"],
             "properties": {
               "name": {
-                "type": "string",
-                "maxLength": 256
+                "type": "string"
               },
               "in": {
                 "enum": ["query", "path", "header"]
@@ -1924,7 +1850,6 @@
         },
         "error_responses": {
           "type": "array",
-          "maxItems": 4,
           "items": {
             "type": "object",
             "additionalProperties": false,

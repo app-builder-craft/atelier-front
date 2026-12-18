@@ -53,6 +53,10 @@ test('R-LQ-1 : une requête par le transport, adresse, méthode, Accept et polit
                 `${domain} ${role} : Accept`
             );
             assert.equal(
+                init.operation?.operation_id,
+                init.skipAuth ? undefined : query.transport.operation_id
+            );
+            assert.equal(
                 init.skipAuth,
                 query.request_policy.authentication.mode === 'omit',
                 `${domain} ${role} : skipAuth selon la politique`

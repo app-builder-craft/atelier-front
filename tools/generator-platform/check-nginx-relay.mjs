@@ -223,17 +223,27 @@ function relayArgs(
     ];
 }
 
-async function waitReady(port) {
+// La racine d'un relais localisé négocie la langue (302). La disponibilité
+// exige un vrai 200 sur le document du bundle que le banc va ouvrir.
+export const relayIndexPath = (locale) =>
+    locale ? '/' + locale + '/index.html' : '/index.html';
+
+export async function waitReady(port, locale, requestIndex = get) {
+    const path = relayIndexPath(locale);
+    let last;
     for (let attempt = 0; attempt < 50; attempt += 1) {
         try {
-            const response = await get(port, '/index.html');
+            const response = await requestIndex(port, path);
+            last = response.status;
             if (response.status === 200) return;
         } catch {
             // pas encore prêt
         }
         await new Promise((done) => setTimeout(done, 200));
     }
-    throw new Error('relais non prêt');
+    throw new Error(
+        `relais non prêt (${path}, dernier statut HTTP : ${last ?? 'aucun'})`
+    );
 }
 
 // Arrêt réel du relais (preuve hors ligne du service worker).
@@ -249,7 +259,7 @@ export async function withRelay(
     variable,
     upstream,
     action,
-    { prefix = HARNESS_PREFIX, relayArgs: extraArgs = [] } = {}
+    { prefix = HARNESS_PREFIX, locale, relayArgs: extraArgs = [] } = {}
 ) {
     const id = randomBytes(4).toString('hex');
     const network = signatureName(`relay-${id}`);
@@ -293,7 +303,7 @@ export async function withRelay(
         const port = Number(
             /:(\d+)$/.exec(ok(['port', relay, '8080/tcp']).split('\n')[0])[1]
         );
-        await waitReady(port);
+        await waitReady(port, locale);
         return await action(port, network, relay);
     } finally {
         docker(['rm', '-f', relay, svc]);

@@ -1,3 +1,4 @@
+import { checkTextsDesign } from './core/application-texts.mjs';
 import { resolveDesignDigests } from './core/application-sources.mjs';
 import ts from 'typescript';
 import { renderApplicationForUpdate } from './core/application-update.mjs';
@@ -56,7 +57,7 @@ test('E1 vérifie la version, le mode et les fonctionnalités dérivées', async
     );
     assert.throws(
         () =>
-            checkThemeDesign(
+            checkTextsDesign(
                 { schema_version: '1.4.0', texts: {} },
                 'internal'
             ),
@@ -214,8 +215,9 @@ test('coques extérieures Angular et React : sources scellées, API de lecture e
         diagnostics.map(message).join('\n')
     );
     const project = JSON.parse(angular.files[`apps/${app}/project.json`]);
+    assert.ok(project.targets.build.dependsOn.includes('bundle'));
     assert.equal(
-        project.targets.build.options.styles[0],
+        project.targets.bundle.options.styles[0],
         base + 'theme/theme.css'
     );
     assert.doesNotMatch(

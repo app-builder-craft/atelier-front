@@ -1,3 +1,4 @@
+import { prepareAppCatalogs } from './message-catalog-fixture.mjs';
 // Lot 2, commit 6c : produit de banc des preuves d'`update-app` (cadrage
 // § 20). Produit à documents compilés par les CLI réelles (contrat et
 // conception), une appli créée sur la conception compilée ; aides pour
@@ -46,6 +47,8 @@ export async function createApp(
     const design = JSON.parse(
         await readFile(join(fixture.root, designPath), 'utf8')
     );
+    if (appName !== APP)
+        await prepareAppCatalogs(fixture.root, design, [appName]);
     const shell = {
         workspaceRoot: TOOLS_ROOT,
         targetRoot: fixture.root,

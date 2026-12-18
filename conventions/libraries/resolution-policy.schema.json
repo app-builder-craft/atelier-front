@@ -158,7 +158,10 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
           "reason": { "$ref": "#/$defs/nonEmpty" },
-          "review_on": { "type": "string", "format": "date" }
+          "review_on": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          }
         }
       }
     }

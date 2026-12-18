@@ -21,6 +21,7 @@ const RESULT_ID = signatureName('result');
 const RESULT_PATTERN = new RegExp(
     `<pre id="${escapeRegExp(RESULT_ID)}">([^<]*)<\\/pre>`
 );
+const BROWSER_TIMEOUT_MS = 5 * 60_000;
 const BROWSER_PROFILE = `node_modules/${SIGNATURE.dir}-browser-profile`;
 
 function fail(message) {
@@ -31,7 +32,7 @@ export function browserProbeHtml(compiledCss) {
     if (typeof compiledCss !== 'string' || compiledCss.length === 0) {
         fail('aucun CSS compilé à donner au moteur');
     }
-    if (compiledCss.includes('</style')) {
+    if (/<\/style/i.test(compiledCss)) {
         fail('CSS compilé contenant une fermeture de balise style');
     }
     return `<!doctype html><html><head><style>${compiledCss}</style><style>
@@ -44,8 +45,7 @@ export function browserProbeHtml(compiledCss) {
 <div class="mat-mdc-snack-bar-container" id="snack">M</div>
 <pre id="${RESULT_ID}"></pre>
 <script>
-// En mode --dump-dom, le script inline peut précéder l’activation du document.
-window.addEventListener('load', () => {
+function measure() {
     const html = getComputedStyle(document.documentElement);
     const button = getComputedStyle(document.getElementById('unlayered'));
     const utility = getComputedStyle(document.getElementById('utility'));
@@ -85,12 +85,23 @@ window.addEventListener('load', () => {
     }));
     document.getElementById('${RESULT_ID}').textContent = JSON.stringify({
         tokenCount: new Set(tokens).size,
-        tokenResolved: html.getPropertyValue(tokens[0] || '--absent').trim(),
+        tokenResolved: Boolean(html.getPropertyValue(tokens[0] || '--absent').trim()),
         unlayeredBorderWidth: button.borderTopWidth,
         utilityColor: utility.color,
         modes,
     });
-});
+}
+
+function measureWhenActive() {
+    if (!document.hasFocus()) return;
+    window.removeEventListener('focus', measureWhenActive);
+    measure();
+}
+
+window.addEventListener('load', () => {
+    if (document.hasFocus()) measure();
+    else window.addEventListener('focus', measureWhenActive);
+}, { once: true });
 </script></body></html>`;
 }
 
@@ -163,6 +174,370 @@ export function assertBrowserTheme(modes, { shellFocus = false } = {}) {
             fail(`le jeton ${token} ne change pas avec le schéma`);
 }
 
+// Exécuté par le Node de confiance dans le profil renderer, jamais chargé
+// depuis le candidat. Toute donnée du navigateur reste dans ce sous-processus.
+async function captureBrowserProbe() {
+    const [
+        { spawn },
+        { readdir, readFile },
+        { setTimeout: delay },
+        { pathToFileURL },
+    ] = await Promise.all([
+        import('node:child_process'),
+        import('node:fs/promises'),
+        import('node:timers/promises'),
+        import('node:url'),
+    ]);
+    const [executable, profile, probePath, resultId, timeout] =
+        process.argv.slice(1);
+    // Le bac a déjà substitué le chemin natif hôte ou conteneur dans argv.
+    const url = pathToFileURL(probePath).href;
+    const browser = spawn(
+        executable,
+        [
+            '--headless',
+            '--disable-gpu',
+            '--no-sandbox',
+            '--disable-dev-shm-usage',
+            '--remote-debugging-pipe',
+            `--user-data-dir=${profile}`,
+            'about:blank',
+        ],
+        {
+            detached: true,
+            stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'],
+        }
+    );
+    let rejectCapture;
+    const failed = new Promise((_, reject) => {
+        rejectCapture = reject;
+    });
+    failed.catch(() => undefined);
+    const failCapture = (message) => rejectCapture(new Error(message));
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    let interrupted = false;
+    const interrupt = (signal) => {
+        interrupted = true;
+        failCapture(`contrôleur navigateur interrompu (${signal})`);
+    };
+    for (const signal of signals) process.on(signal, interrupt);
+    let closing = false;
+    let closeId;
+    let closeError;
+    const exited = new Promise((resolve) => {
+        browser.once('exit', (status) => {
+            if (!closing) failCapture('navigateur arrêté avant le résultat');
+            resolve(status);
+        });
+    });
+    const closed = new Promise((resolve) => browser.once('close', resolve));
+    const timer = setTimeout(
+        () =>
+            failCapture(
+                'échéance atteinte avant la fin de la sonde navigateur'
+            ),
+        Number(timeout)
+    );
+    browser.on('error', (error) => failCapture(error.message));
+    const input = browser.stdio[3];
+    const output = browser.stdio[4];
+    for (const stream of [input, output]) {
+        stream?.on('error', (error) => {
+            if (!closing) failCapture(error.message);
+        });
+    }
+    let nextId = 0;
+    let sessionId;
+    let documentIdentity;
+    let mainFrameId;
+    let lastMainLoader;
+    const pending = new Map();
+    let onLoad;
+    let remainder = '';
+    const send = (method, params, session) => {
+        const id = ++nextId;
+        const response = new Promise((resolve) => pending.set(id, resolve));
+        input.write(
+            JSON.stringify({ id, method, params, sessionId: session }) + '\0'
+        );
+        return Promise.race([response, failed]).then((message) => {
+            if (message.error)
+                throw new Error(`${method} : ${message.error.message}`);
+            if (message.sessionId !== session)
+                throw new Error('réponse hors session');
+            return message.result;
+        });
+    };
+    // Le dialogue transporte des métadonnées CDP et un seul marqueur de
+    // mesures, jamais le HTML ni le CSS. La limite porte sur un message
+    // incomplet ou complet, et laisse une marge aux chemins et événements CDP.
+    const maxFrameBytes = 1024 * 1024;
+    output?.setEncoding('utf8').on('data', (chunk) => {
+        const frames = chunk.split('\0');
+        frames[0] = remainder + frames[0];
+        remainder = frames.pop();
+        for (const frame of [...frames, remainder]) {
+            if (Buffer.byteLength(frame, 'utf8') > maxFrameBytes) {
+                failCapture('message navigateur trop volumineux');
+                remainder = '';
+                return;
+            }
+        }
+        for (const frame of frames) {
+            try {
+                const message = JSON.parse(frame);
+                const settle = pending.get(message.id);
+                if (message.id === closeId && closing) {
+                    closeError ??= message.error;
+                } else if (settle) {
+                    pending.delete(message.id);
+                    settle(message);
+                } else if (
+                    sessionId &&
+                    ((message.sessionId === sessionId &&
+                        message.method === 'Inspector.targetCrashed') ||
+                        (message.method === 'Target.detachedFromTarget' &&
+                            message.params?.sessionId === sessionId))
+                ) {
+                    if (!closing) failCapture('cible navigateur perdue');
+                } else if (
+                    documentIdentity &&
+                    message.sessionId === sessionId &&
+                    ((message.method === 'Page.frameNavigated' &&
+                        message.params.frame.id === documentIdentity.frameId &&
+                        message.params.frame.loaderId !==
+                            documentIdentity.loaderId) ||
+                        (message.method === 'Page.frameDetached' &&
+                            message.params.frameId ===
+                                documentIdentity.frameId))
+                ) {
+                    if (!closing) failCapture('document de la sonde remplacé');
+                } else if (
+                    message.sessionId === sessionId &&
+                    message.method === 'Page.lifecycleEvent' &&
+                    message.params.name === 'load' &&
+                    message.params.frameId === mainFrameId
+                ) {
+                    lastMainLoader = message.params.loaderId;
+                    onLoad?.(lastMainLoader);
+                }
+            } catch (error) {
+                failCapture(error.message);
+            }
+        }
+    });
+    output?.once('end', () => {
+        if (!closing) failCapture('canal navigateur fermé avant le résultat');
+    });
+
+    const linuxGroupHasLiveMembers = async (group) => {
+        // Le Node du conteneur est PID 1. Un orphelin zombie peut garder
+        // son PGID visible au signal 0 alors qu'il n'exécute plus de code.
+        for (const pid of await readdir('/proc')) {
+            if (!/^\d+$/.test(pid)) continue;
+            let stat;
+            try {
+                stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+            } catch (error) {
+                if (error.code === 'ENOENT' || error.code === 'ESRCH') continue;
+                throw error;
+            }
+            // Après comm (qui peut inclure des espaces ou des parenthèses) :
+            // état, PID parent, groupe de processus.
+            const identity = /^([A-Za-z]) \d+ (\d+) /.exec(
+                stat.slice(stat.lastIndexOf(')') + 2)
+            );
+            if (!identity) throw new Error('état de processus illisible');
+            const [, state, pgid] = identity;
+            if (Number(pgid) === group && !['Z', 'X', 'x'].includes(state))
+                return true;
+        }
+        return false;
+    };
+    const cleanBrowserGroup = async () => {
+        const group = browser.pid;
+        if (!group) return;
+        const signalGroup = (signal) => {
+            try {
+                process.kill(-group, signal);
+                return true;
+            } catch (error) {
+                if (error.code === 'ESRCH') return false;
+                // Darwin retourne aussi EPERM pour un groupe de seuls
+                // zombies. Attendre ESRCH sans interpréter EPERM comme un succès.
+                if (process.platform === 'darwin' && error.code === 'EPERM')
+                    return true;
+                throw error;
+            }
+        };
+        // Le contrôleur a créé ce groupe avec detached:true. La garde
+        // de nettoyage est plus courte que la marge de 5 s du lanceur.
+        const deadline = performance.now() + 3_000;
+        if (!signalGroup('SIGKILL')) return;
+        do {
+            if (!signalGroup(0)) return;
+            if (
+                process.platform === 'linux' &&
+                !(await linuxGroupHasLiveMembers(group))
+            )
+                return;
+            await delay(20);
+        } while (performance.now() < deadline);
+        throw new Error(
+            'état final du groupe navigateur impossible à confirmer'
+        );
+    };
+    let groupCleanup;
+    const releaseBrowserGroup = () => (groupCleanup ??= cleanBrowserGroup());
+    let marker;
+
+    try {
+        const validId = (id) => typeof id === 'string' && id.trim() !== '';
+        const { targetId } = await send('Target.createTarget', {
+            url: 'about:blank',
+        });
+        if (!validId(targetId))
+            throw new Error('identifiant de cible absent ou invalide');
+        ({ sessionId } = await send('Target.attachToTarget', {
+            targetId,
+            flatten: true,
+        }));
+        if (!validId(sessionId))
+            throw new Error('identifiant de session absent ou invalide');
+        const page = (method, params) => send(method, params, sessionId);
+        await page('Inspector.enable');
+        await page('Page.enable');
+        mainFrameId = (await page('Page.getFrameTree')).frameTree.frame.id;
+        if (!validId(mainFrameId))
+            throw new Error('identifiant de frame absent ou invalide');
+        await page('Page.setLifecycleEventsEnabled', { enabled: true });
+        const { frameId, loaderId, errorText } = await page('Page.navigate', {
+            url,
+        });
+        if (frameId !== mainFrameId || !validId(loaderId) || errorText)
+            throw new Error(errorText || 'chargement sans document');
+        documentIdentity = { frameId, loaderId };
+        // Un seul état pour la frame principale suffit même si son load
+        // précède la réponse à navigate. Les sous-documents sont ignorés.
+        if (lastMainLoader !== loaderId) {
+            await Promise.race([
+                new Promise((resolve) => {
+                    onLoad = (loaded) => {
+                        if (loaded === loaderId) resolve();
+                    };
+                }),
+                failed,
+            ]);
+            onLoad = undefined;
+        }
+        const checkDocument = async () => {
+            const { frame } = (await page('Page.getFrameTree')).frameTree;
+            if (
+                frame.id !== frameId ||
+                frame.loaderId !== loaderId ||
+                frame.url !== url
+            ) {
+                throw new Error('document de la sonde remplacé');
+            }
+        };
+        await checkDocument();
+        const { executionContextId } = await page('Page.createIsolatedWorld', {
+            frameId,
+            worldName: 'library-runtime-probe',
+        });
+        if (
+            !Number.isSafeInteger(executionContextId) ||
+            executionContextId < 1
+        ) {
+            throw new Error('identifiant de contexte isolé absent ou invalide');
+        }
+        const result = await page('Runtime.evaluate', {
+            contextId: executionContextId,
+            expression: `new Promise((resolve, reject) => {
+                if (location.href !== ${JSON.stringify(url)}) {
+                    reject(new Error('document de la sonde remplacé'));
+                    return;
+                }
+                const node = document.getElementById(${JSON.stringify(resultId)});
+                if (!node || node.tagName !== 'PRE') {
+                    reject(new Error('marqueur de la sonde absent'));
+                    return;
+                }
+                const observer = new MutationObserver(read);
+                function read() {
+                    if (!node.isConnected) {
+                        observer.disconnect();
+                        reject(new Error('marqueur de la sonde retiré'));
+                    } else if (node.textContent.trim()) {
+                        observer.disconnect();
+                        resolve(node.outerHTML);
+                    }
+                }
+                observer.observe(document.documentElement, {
+                    childList: true, characterData: true, subtree: true,
+                });
+                read();
+            })`,
+            awaitPromise: true,
+            returnByValue: true,
+        });
+        if (
+            result.exceptionDetails ||
+            typeof result.result?.value !== 'string'
+        ) {
+            throw new Error(
+                result.exceptionDetails?.exception?.description ||
+                    'résultat de sonde navigateur absent'
+            );
+        }
+        await checkDocument();
+        closing = true;
+        closeId = ++nextId;
+        input.write(
+            JSON.stringify({ id: closeId, method: 'Browser.close' }) + '\0'
+        );
+        const status = await Promise.race([exited, failed]);
+        // Un descendant peut encore détenir les FD de dialogue après la
+        // sortie du chef. Libérer le groupe avant d'attendre la fin du flux.
+        await releaseBrowserGroup();
+        await Promise.race([closed, failed]);
+        // Chromium peut normalement sortir sans envoyer d'accusé.
+        if (closeError)
+            throw new Error(`Browser.close : ${closeError.message}`);
+        if (status !== 0) throw new Error('fermeture du navigateur en échec');
+        marker = result.result.value;
+    } finally {
+        clearTimeout(timer);
+        input?.destroy();
+        output?.destroy();
+        try {
+            await releaseBrowserGroup();
+            await closed;
+        } finally {
+            browser.unref();
+            for (const signal of signals)
+                process.removeListener(signal, interrupt);
+        }
+    }
+    if (interrupted) throw new Error('contrôleur navigateur interrompu');
+    process.stdout.write(marker);
+}
+
+export function browserProbeCommand(executable, profile, probePath) {
+    return [
+        '--input-type=module',
+        '-e',
+        `await (${captureBrowserProbe.toString()})();`,
+        '--',
+        executable,
+        profile,
+        probePath,
+        RESULT_ID,
+        // Réserver au nettoyage le temps avant l'échéance externe du bac.
+        String(BROWSER_TIMEOUT_MS - 5_000),
+    ];
+}
+
 export function proveMaterialTailwindBrowser(context) {
     if (!context.browserExecutable) {
         fail('aucun moteur de rendu approvisionné pour cette acceptance');
@@ -193,24 +568,17 @@ export function proveMaterialTailwindBrowser(context) {
             cache: context.cache,
             home: context.home,
             repository: context.repository,
-            hostExecutable: context.browserExecutable,
-            containerExecutable: `{{readonly:0}}/${relative(
-                context.browserRoot,
-                context.browserExecutable
-            )}`,
+            hostExecutable: process.execPath,
+            containerExecutable: '/usr/bin/node',
             readOnlyPaths: [context.browserRoot],
             renderer: true,
-            argv: [
-                '--headless',
-                '--disable-gpu',
-                '--no-sandbox',
-                '--disable-dev-shm-usage',
-                `--user-data-dir={{candidate}}/${BROWSER_PROFILE}`,
-                '--dump-dom',
-                `file://{{candidate}}/${relative(context.workspace, probe)}`,
-            ],
+            argv: browserProbeCommand(
+                `{{readonly:0}}/${relative(context.browserRoot, context.browserExecutable)}`,
+                `{{candidate}}/${BROWSER_PROFILE}`,
+                `{{candidate}}/${relative(context.workspace, probe)}`
+            ),
             policy: context.policy,
-            timeoutMs: 5 * 60_000,
+            timeoutMs: BROWSER_TIMEOUT_MS,
         });
         if (result.status !== 0) {
             fail(

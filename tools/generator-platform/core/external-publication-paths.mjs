@@ -19,6 +19,7 @@ import {
     SOCLE_QUERIES_DIR,
     SOCLE_SESSION_DIR,
     socleRoot,
+    SOCLE_TEXTS_DIR,
 } from './socle-names.mjs';
 
 export const ACTION_REQUEST_TOOL = 'generate:action-request';
@@ -78,6 +79,10 @@ export const CLIENT_SESSION_MODULE = relativeModule(
 export const COMPOSITION_SESSION_MODULE = relativeModule(
     COMPOSITION_SOURCES,
     SOCLE_SESSION_DIR
+);
+export const COMPOSITION_MESSAGES_MODULE = relativeModule(
+    COMPOSITION_SOURCES,
+    SOCLE_TEXTS_DIR + '/messages'
 );
 export const compositionActionModule = (actionId) =>
     relativeModule(COMPOSITION_SOURCES, `${SOCLE_ACTIONS_DIR}/${actionId}/src`);

@@ -138,7 +138,7 @@ ${
     enforceBackendConstraints
         ? `    if (![Object.prototype, null].includes(Object.getPrototypeOf(record))) invalid('$', 'plain record');
     const keys = Reflect.ownKeys(record);
-    if (keys.length > 32 || keys.some((key) => typeof key !== 'string' || key.length > 256)) invalid('$', 'bounded own fields');
+    if (keys.some((key) => typeof key !== 'string')) invalid('$', 'bounded own fields');
     for (const key of keys) { const entry = Object.getOwnPropertyDescriptor(record, key); if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) invalid('$', 'own data field'); }
 `
         : ''

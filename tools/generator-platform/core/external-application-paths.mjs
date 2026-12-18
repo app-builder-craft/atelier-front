@@ -1,5 +1,5 @@
+import { readInputBytes } from './input-limits.mjs';
 import { execFileSync } from 'node:child_process';
-import { constants } from 'node:fs';
 import {
     lstat,
     mkdir,
@@ -231,20 +231,10 @@ export async function readProductFile(root, path) {
     await assertPhysicalPath(absolute);
     if (!(await lstat(absolute)).isFile())
         externalFailure('regular file required');
-    const handle = await open(
-        absolute,
-        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-        if (!(await handle.stat()).isFile())
-            externalFailure('regular file required');
-        const content = await handle.readFile();
-        if ((await realpath(absolute)) !== absolute)
-            externalFailure('file changed its physical path');
-        return content;
-    } finally {
-        await handle.close();
-    }
+    const bytes = await readInputBytes(absolute);
+    if ((await realpath(absolute)) !== absolute)
+        externalFailure('file changed its physical path');
+    return bytes;
 }
 
 export async function treeInventory(root) {
@@ -408,7 +398,7 @@ export async function stageGeneratedTree(
     await verifyGeneratedTree(root, files, { directories });
 }
 
-export async function assertSourceWeight(root) {
+export async function assertSourceWeight(root, expected = new Map()) {
     const excluded = new Set([
         '.git',
         'node_modules',
@@ -433,7 +423,13 @@ export async function assertSourceWeight(root) {
                 const lines =
                     content.toString('utf8').split('\n').length -
                     (content.at(-1) === 10 ? 1 : 0);
-                if (content.length > 1024 * 1024 || lines > 800)
+                const name = relative(root, absolute);
+                if (expected.has(name)) {
+                    if (sha256(content) !== expected.get(name))
+                        externalFailure(`generated source drift: ${name}`);
+                    continue;
+                }
+                if (lines > 800)
                     externalFailure(
                         `source weight: ${relative(root, absolute)}`
                     );

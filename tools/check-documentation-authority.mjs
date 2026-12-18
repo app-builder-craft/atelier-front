@@ -32,9 +32,39 @@ export const CHARTER_REQUIREMENTS = Object.freeze([
         'la charte doit viser plusieurs applications',
     ],
     ['Étape B', "la charte doit décrire l'étape B"],
+    ['produits extérieurs', 'la charte doit viser des produits extérieurs'],
+    ['propres outils installés', 'chaque produit doit disposer de ses outils'],
     [
-        'produits Angular extérieurs',
-        'la charte doit viser des produits extérieurs',
+        'primitives officielles',
+        'la charte doit conserver les primitives officielles de la pile',
+    ],
+    [
+        'Pour chaque application, le projet choisit Angular (`angular-pwa`) ou React (`react-spa`)',
+        'la charte doit préciser le choix par application entre Angular et React',
+    ],
+    ['Angular (`angular-pwa`)', 'la charte doit nommer le profil Angular'],
+    ['React (`react-spa`)', 'la charte doit nommer le profil React'],
+    [
+        'doit fournir un contrat serveur (OpenAPI ou équivalent)',
+        'la charte doit exiger le contrat serveur',
+    ],
+    ['`ngc`', 'la charte doit exiger le compilateur Angular'],
+    [
+        '`strictTemplates`',
+        'la charte doit conserver la vérification des templates Angular',
+    ],
+    [
+        '`<app>-socle:typecheck`',
+        'la charte doit exiger le contrôle des types du socle React',
+    ],
+    [
+        '`<app>-interface:typecheck`',
+        'la charte doit exiger le contrôle des types de l’interface React',
+    ],
+    ['`<app>-socle:test`', 'la charte doit citer la preuve du socle React'],
+    [
+        '`<app>:build:production`',
+        'la charte doit exiger la construction de la coque',
     ],
     [
         "cadre d'éléments fourni",
@@ -76,6 +106,66 @@ export function collectAuthorityViolations(documents) {
                 `${AUTHORITY_FILES[key]} doit router vers PROJECT_AUTHORITY.md`
             );
     }
+    // Le README oriente vers la charte sans recopier les profils ni les commandes.
+    const readme = plain(documents.readme);
+    for (const stack of ['Angular', 'React']) {
+        if (!new RegExp(`\\b${stack}\\b`).test(readme))
+            violations.push(`README.md doit annoncer ${stack}`);
+    }
+    const intro = plain(documents.readme?.split(/^##\s/m, 1)[0]);
+    if (
+        !intro.includes('Pour chaque application, choisissez Angular ou React.')
+    )
+        violations.push(
+            'README.md doit annoncer Angular ou React comme choix par application'
+        );
+    if (
+        !intro.includes(
+            'un contrat serveur (OpenAPI ou équivalent) est obligatoire.'
+        )
+    )
+        violations.push(
+            'README.md doit exiger le contrat serveur dès l’introduction'
+        );
+    if (
+        !intro.includes(
+            'Les deux piles permettent de générer la coque et la composition des pages.'
+        )
+    )
+        violations.push(
+            'README.md doit annoncer la composition sur les deux piles'
+        );
+    for (const [file, text] of [
+        [AUTHORITY_FILES.authority, charter],
+        [AUTHORITY_FILES.readme, readme],
+    ]) {
+        if (
+            /contrat serveur(?: \(OpenAPI ou équivalent\))? (?:est )?facultatif\b/i.test(
+                text
+            )
+        )
+            violations.push(
+                `${file} ne doit pas rendre le contrat serveur facultatif`
+            );
+        if (
+            /se limite à la coque|(?:Angular|React) (?:est )?limitée? à la coque|coque (?:seulement|uniquement)|(?:uniquement|seulement) (?:pour )?la coque/i.test(
+                text
+            )
+        )
+            violations.push(`${file} ne doit pas limiter une pile à la coque`);
+    }
+
+    // Isoler l'étape de création : les autres commandes peuvent employer --apply.
+    const creation =
+        charter.match(/`create-app [^`]*`.*?(?= \d+\. |$)/)?.[0] ?? '';
+    if (
+        !creation.includes('--target-root') ||
+        !/--dry-run.*--expect-plan <plan_id>/.test(creation) ||
+        creation.includes('--apply')
+    )
+        violations.push(
+            'PROJECT_AUTHORITY.md doit décrire le protocole extérieur de create-app'
+        );
     if (/create-app[^\n]*--apply\b/.test(documents.appBuilder ?? '')) {
         violations.push(
             'LLM_APP_BUILDER.md ne doit pas réintroduire --apply pour create-app'

@@ -1,3 +1,4 @@
+import { angularSocleMessage } from './angular-external-texts.mjs';
 // Lot 2, étape C, commit 9 (conception v1 § 4.4 point 5, § 12.7 ; remise de
 // l'étape C, L-9-3) : rendu Angular d'une lecture de FICHIER au profil
 // extérieur. Mêmes cinq fichiers qu'une lecture (modèles, décodeur, source,
@@ -102,7 +103,7 @@ function renderSource(query, binding) {
     const path = hasPath ? 'requestPath(input)' : text(query.transport.path);
     return `import { ${http} } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
-import { ${host} } from ${text(binding.module)};
+${binding.access ?? ''}import { ${host} } from ${text(binding.module)};
 import { defer, map, throwError, type Observable } from 'rxjs';
 
 import { decode${base}Response } from './${query.id}.decoder';
@@ -122,7 +123,7 @@ export class ${base}Source {
             let baseUrl: string;
             try { baseUrl = this.injector.get(${binding.token}); }
             catch { return throwError(() => new HttpErrorResponse({ status: 0, statusText: 'Service address unavailable' })); }
-            const context = new HttpContext().set(SKIP_AUTH, ${query.request_policy.authentication.mode === 'omit'});
+            const context = new HttpContext().set(SKIP_AUTH, ${query.request_policy.authentication.mode === 'omit'})${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''};
             return this.http
                 .get(joinUrl(baseUrl, ${path}), { context, ${hasQuery ? 'params: requestParams(input), ' : ''}headers: { Accept: ${text(query.transport.media_type.toLowerCase())} }, observe: 'response', responseType: 'blob' })
                 .pipe(map(decode${base}Response));
@@ -136,7 +137,8 @@ function renderFacade(query, binding) {
     const base = pascalCase(query.id);
     const input = query.port.input.kind === 'object';
     const protectedQuery = query.request_policy.authentication.mode === 'host';
-    return `import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { Subscription } from 'rxjs';
 import { APPLICATION_SESSION } from ${text(binding.module)};
@@ -145,7 +147,7 @@ import type { ${base}File${input ? `, ${base}Input` : ''} } from './models';
 
 class SessionQueryFailure extends Error {
     readonly code = 'QUERY_FAILURE';
-    constructor(readonly statusCode: number, readonly epoch: number) { super('La lecture ne peut pas être effectuée.'); this.name = 'SessionQueryFailure'; }
+    constructor(readonly statusCode: number, readonly epoch: number) { super(${angularSocleMessage('socle.error.read')}); this.name = 'SessionQueryFailure'; }
 }
 export type ${base}State = ${EXTERNAL_FILE_STATES.map((state) => `'${state}'`).join(' | ')};
 interface ${base}Status { readonly epoch: number; readonly state: ${base}State; readonly failure: SessionQueryFailure | undefined }

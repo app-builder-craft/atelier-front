@@ -123,6 +123,15 @@ interface Pending {
 // annulation (\`AbortSignal\`) est notée.
 class FakeTransport {
     readonly requests: Pending[] = [];
+    async requestJson(url: string, init: { readonly signal?: AbortSignal | null } = {}) {
+        const response = await this.request(url, init);
+        const text = await response.text();
+        let payload: unknown = null;
+        if (text) {
+            try { payload = JSON.parse(text); } catch { payload = undefined; }
+        }
+        return { response, payload };
+    }
     request(url: string, init: { readonly signal?: AbortSignal | null } = {}): Promise<Response> {
         return new Promise<Response>((resolve, reject) => {
             const entry: Pending = {

@@ -1,3 +1,4 @@
+import { expectedSocleSources } from './generated-source-ownership.mjs';
 // Lot MARQUE, commit 3 : transaction de `rename-product-prefix` et sa reprise
 // (`recover:product-prefix`). Mêmes briques qu'une publication (ADR-0103) :
 // verrous, candidats, échanges par renommage, journal écrit par renommage
@@ -351,7 +352,18 @@ async function verifyRenamed(plan, options, run) {
         ],
         plan.productRoot
     );
-    await assertSourceWeight(plan.productRoot);
+    await assertSourceWeight(
+        plan.productRoot,
+        new Map(
+            plan.apps.flatMap((app) => [
+                ...expectedSocleSources(
+                    JSON.parse(app.next[APP_MANIFEST]),
+                    plan.workspace_id_after,
+                    app.product
+                ),
+            ])
+        )
+    );
     for (const app of plan.apps) {
         await verifyGeneratedTree(app.outputAbsolute, app.next);
         assertOnlyPrefix(

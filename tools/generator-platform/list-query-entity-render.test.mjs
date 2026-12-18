@@ -221,12 +221,11 @@ test('L-8-6 : chaque primitif lu est jugé, valeur fautive refusée', async (t) 
                       [
                           'settings',
                           {
-                              deep: Array(40)
+                              deep: Array(501)
                                   .fill(0)
                                   .reduce((acc) => [acc], 0),
                           },
                       ],
-                      ['settings', 'x'.repeat(8193)],
                       ['legacy', 'x'],
                       ['legacy', undefined],
                   ]
@@ -239,6 +238,18 @@ test('L-8-6 : chaque primitif lu est jugé, valeur fautive refusée', async (t) 
                       ['code', UUID.toUpperCase().replace('-', '')],
                       ['label', 'x'.repeat(129)],
                   ];
+        if (domain === 'observatory') {
+            for (const accepted of [
+                'x'.repeat(1000000),
+                Array(10000).fill('entry'),
+            ]) {
+                assert.deepEqual(
+                    decode(envelope(query, { ...sheet, settings: accepted }))
+                        .settingsRead,
+                    accepted
+                );
+            }
+        }
         for (const [name, value] of cases) {
             const payload = { ...sheet, [name]: value };
             if (value === undefined) delete payload[name];

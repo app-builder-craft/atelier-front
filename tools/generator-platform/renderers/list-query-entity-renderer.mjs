@@ -1,3 +1,4 @@
+import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 // Lot 2, étape C, commit 8 (conception v1 § 4.4 points 3 et 4) : rendu des
 // lectures ÉTENDUES (profil extérieur) et du chemin d'une lecture (les DEUX
 // profils, décision 3 du pilote sur la remise du 7c). Le module partagé des
@@ -83,20 +84,18 @@ export function readDecoderHelpers(query) {
     if (names.has('datetime')) helpers.push(VALUE_PREDICATE_SOURCES.datetime);
     if (names.has('json'))
         helpers.push(`// JSON borné, copié en objets sans prototype et gelé.
-function decodeJson(value: unknown, path: string, budget = { nodes: 32768 }, depth = 0): JsonValue {
-    if (--budget.nodes < 0 || depth > 32) invalid(path, 'bounded json');
+function decodeJson(value: unknown, path: string, depth = 0): JsonValue {
+    if (depth > ${RESPONSE_DEPTH_LIMIT}) invalid(path, 'bounded json');
     if (value === null || typeof value === 'boolean') return value;
     if (typeof value === 'number') { if (!Number.isFinite(value)) invalid(path, 'json'); return value; }
-    if (typeof value === 'string') { if (value.length > 8192) invalid(path, 'bounded json'); return value; }
+    if (typeof value === 'string') { return value; }
     if (Array.isArray(value)) {
-        if (value.length > 2048) invalid(path, 'bounded json');
-        return Object.freeze(value.map((item: unknown, index: number) => decodeJson(item, path + '[' + index + ']', budget, depth + 1)));
+        return Object.freeze(value.map((item: unknown, index: number) => decodeJson(item, path + '[' + index + ']', depth + 1)));
     }
     const record = asRecord(value, path);
     const keys = Object.keys(record);
-    if (keys.length > 160 || keys.some((key) => key.length > 256)) invalid(path, 'bounded json');
     const copy: Record<string, JsonValue> = Object.create(null);
-    for (const key of keys) Object.defineProperty(copy, key, { value: decodeJson(record[key], path + '.' + key, budget, depth + 1), enumerable: true });
+    for (const key of keys) Object.defineProperty(copy, key, { value: decodeJson(record[key], path + '.' + key, depth + 1), enumerable: true });
     return Object.freeze(copy);
 }`);
     return helpers.join('\n\n');

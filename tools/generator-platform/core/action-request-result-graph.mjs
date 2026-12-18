@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { checkSize, checkDepth, InputLimitError } from './input-limits.mjs';
 import { isMultipart, multipartBodyError } from './action-request-files.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync, statSync } from 'node:fs';
@@ -5,20 +7,13 @@ import { basename, dirname, relative } from 'node:path';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
 import { validateBackendContract } from './backend-contract.mjs';
-import { CONTRACT_GRAPH_LIMITS } from './backend-contract-reader.mjs';
 import { observationInputPrimitives as io } from './runtime-observation-evidence.mjs';
 
-// Budgets du graphe de résultat : profondeur, nœuds, chaînes et largeur
-// viennent de la lecture bornée des contrats (source unique, CI #389).
+// La lecture du graphe de résultat utilise la profondeur du lecteur de contrat.
 export const ACTION_RESULT_GRAPH_LIMITS = Object.freeze({
-    models: 32,
-    fields: 32,
-    depth: CONTRACT_GRAPH_LIMITS.depth,
-    pointer: 256,
-    runtimeNodes: CONTRACT_GRAPH_LIMITS.nodes,
-    runtimeArray: CONTRACT_GRAPH_LIMITS.width,
-    runtimeMap: 128,
-    runtimeString: CONTRACT_GRAPH_LIMITS.stringLength,
+    get depth() {
+        return inputBudget().depth;
+    },
 });
 export {
     CONTRACT_GRAPH_LIMITS,
@@ -49,10 +44,8 @@ const exact = (value, required, optional = []) =>
     Object.keys(value).every((key) => [...required, ...optional].includes(key));
 const id = (value) =>
     typeof value === 'string' &&
-    value.length <= 128 &&
     /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(value);
-const fieldName = (value) =>
-    typeof value === 'string' && value.length > 0 && value.length <= 256;
+const fieldName = (value) => typeof value === 'string' && value.length > 0;
 
 function fail(code) {
     const error = new Error(code);
@@ -70,31 +63,36 @@ function schema(name) {
 export async function readActionRequestDefinition(path, suppliedDocument) {
     let document = suppliedDocument;
     try {
-        document ??= await io.boundedFile(dirname(path), basename(path), 65536);
-    } catch {
+        document ??= await io.boundedFile(
+            dirname(path),
+            basename(path),
+            inputBudget().bytes
+        );
+    } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail('AR_GRAPH_FILE');
     }
-    if (!Buffer.isBuffer(document) || document.length > 65536)
-        fail('AR_GRAPH_LIMIT');
+    if (!Buffer.isBuffer(document)) fail('AR_GRAPH_LIMIT');
+    checkSize(document.length, 'action definition');
     try {
         return { document, definition: io.parse(document) };
-    } catch {
+    } catch (error) {
+        if (error instanceof InputLimitError) throw error;
         fail('AR_GRAPH_PARSE');
     }
 }
 
 export function actionGraphSnapshotReader(contract, root) {
-    if (!Array.isArray(contract.sources) || contract.sources.length > 16)
-        fail('AR_GRAPH_LIMIT');
+    if (!Array.isArray(contract.sources)) fail('AR_GRAPH_LIMIT');
     let total = 0;
     return async (absolute) => {
         const bytes = await io.boundedFile(
             root,
             relative(root, absolute),
-            65536
+            inputBudget().bytes
         );
         total += bytes.length;
-        if (total > 2097152) fail('AR_GRAPH_LIMIT');
+        if (total > inputBudget().bytes) fail('AR_GRAPH_LIMIT');
         return bytes;
     };
 }
@@ -108,7 +106,7 @@ export function validateActionGraphDefinition(definition, contract) {
             ).length ||
             definition.schema_version !== '2.1.0'
         )
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_DEFINITION');
         if (
             validateBackendContract(contract, schema('backend-contract')).length
         )
@@ -121,26 +119,23 @@ export function validateActionGraphDefinition(definition, contract) {
             fail('AR_GRAPH_LIFECYCLE');
         return [];
     } catch (error) {
-        return [
-            /^AR_GRAPH_[A-Z]+$/.test(error.message)
-                ? error.message
-                : 'AR_GRAPH_SCHEMA',
-        ];
+        if (/^AR_GRAPH_[A-Z]+$/.test(error.message)) return [error.message];
+        throw error;
     }
 }
 
 function constraintsFor(field) {
     const result = {};
     if (field.constraints !== undefined) {
-        if (!plain(field.constraints)) fail('AR_GRAPH_SCHEMA');
+        if (!plain(field.constraints)) fail('AR_GRAPH_CONSTRAINTSHAPE');
         for (const [key, value] of Object.entries(field.constraints)) {
             if (!NUMERIC_CONSTRAINTS.has(key) || !Number.isFinite(value))
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_CONSTRAINTKIND');
             if (
                 (key.includes('length') || key.includes('items')) &&
                 (!Number.isInteger(value) || value < 0)
             )
-                fail('AR_GRAPH_SCHEMA');
+                fail('AR_GRAPH_CONSTRAINTVALUE');
             // Lot 2, commit 9 : la longueur d'un `binary` (fichier envoyé)
             // est sa taille en octets.
             if (
@@ -150,7 +145,7 @@ function constraintsFor(field) {
                     !['integer', 'number'].includes(field.type?.name)) ||
                 (key.includes('items') && field.type?.kind !== 'array')
             )
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_CONSTRAINTTYPE');
             result[key] = value;
         }
     }
@@ -164,51 +159,40 @@ function constraintsFor(field) {
             result[maximum] !== undefined &&
             result[minimum] > result[maximum]
         )
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_CONSTRAINTRANGE');
     return result;
 }
 
 export function projectActionGraphField(field) {
-    if (
-        !plain(field) ||
-        !fieldName(field.name) ||
-        typeof field.required !== 'boolean' ||
-        typeof field.nullable !== 'boolean'
-    )
-        fail('AR_GRAPH_SCHEMA');
+    if (!plain(field)) fail('AR_GRAPH_FIELDOBJECT');
+    if (!fieldName(field.name)) fail('AR_GRAPH_FIELDNAME');
+    if (typeof field.required !== 'boolean') fail('AR_GRAPH_FIELDREQUIRED');
+    if (typeof field.nullable !== 'boolean') fail('AR_GRAPH_FIELDNULLABLE');
     if (field.format !== undefined && field.format !== 'email')
-        fail('AR_GRAPH_UNSUPPORTED');
+        fail('AR_GRAPH_FORMATKIND');
     if (
         field.format &&
         !(field.type?.kind === 'primitive' && field.type.name === 'string')
     )
-        fail('AR_GRAPH_SCHEMA');
+        fail('AR_GRAPH_FORMATTYPE');
     const constraints = constraintsFor(field);
     if (field.allowed_values !== undefined) {
-        if (JSON.stringify(field.allowed_values).length > 65536)
-            fail('AR_GRAPH_LIMIT');
-        if (
-            !Array.isArray(field.allowed_values) ||
-            field.allowed_values.length === 0 ||
-            field.allowed_values.length > 128 ||
-            field.type?.kind !== 'primitive' ||
-            field.type.name === 'null' ||
-            field.allowed_values.some(
-                (value) =>
-                    !['string', 'number', 'boolean'].includes(typeof value) ||
-                    typeof value !==
-                        (['integer', 'number'].includes(field.type.name)
-                            ? 'number'
-                            : field.type.name === 'uuid'
-                              ? 'string'
-                              : field.type.name) ||
-                    (field.type.name === 'integer' &&
-                        !Number.isInteger(value)) ||
-                    (typeof value === 'number' && !Number.isFinite(value)) ||
-                    (typeof value === 'string' && value.length > 8192)
-            )
-        )
-            fail('AR_GRAPH_UNSUPPORTED');
+        if (!Array.isArray(field.allowed_values)) fail('AR_GRAPH_ENUMARRAY');
+        if (!field.allowed_values.length) fail('AR_GRAPH_ENUMEMPTY');
+        if (field.type?.kind !== 'primitive') fail('AR_GRAPH_ENUMPRIMITIVE');
+        const type = field.type.name;
+        if (type === 'null') fail('AR_GRAPH_ENUMNULL');
+        const expected =
+            type === 'integer' ? 'number' : type === 'uuid' ? 'string' : type;
+        for (const value of field.allowed_values) {
+            if (!['string', 'number', 'boolean'].includes(typeof value))
+                fail('AR_GRAPH_ENUMSCALAR');
+            if (typeof value !== expected) fail('AR_GRAPH_ENUMTYPE');
+            if (typeof value === 'number' && !Number.isFinite(value))
+                fail('AR_GRAPH_ENUMFINITE');
+            if (type === 'integer' && !Number.isInteger(value))
+                fail('AR_GRAPH_ENUMINTEGER');
+        }
     }
     return {
         name: field.name,
@@ -232,52 +216,45 @@ export function projectActionResultGraph(
     rootIds,
     primitives = PRIMITIVES
 ) {
-    if (
-        !Array.isArray(models) ||
-        models.length > 32 ||
-        !Array.isArray(rootIds) ||
-        rootIds.length > 32
-    )
+    if (!Array.isArray(models) || !Array.isArray(rootIds))
         fail('AR_GRAPH_LIMIT');
     const source = new Map();
     for (const model of models) {
-        if (!plain(model) || !id(model.id) || source.has(model.id))
-            fail('AR_GRAPH_SCHEMA');
+        if (!plain(model) || !id(model.id)) fail('AR_GRAPH_INVALIDMODELID');
+        if (source.has(model.id)) fail('AR_GRAPH_DUPLICATEMODEL');
         source.set(model.id, model);
     }
     const result = new Map();
     const pending = new Set();
     function visitType(type, depth) {
-        if (depth > 32) fail('AR_GRAPH_LIMIT');
-        if (!plain(type)) fail('AR_GRAPH_SCHEMA');
+        checkDepth(depth, 'action graph');
+        if (!plain(type)) fail('AR_GRAPH_TYPESHAPE');
         if (type.kind === 'primitive') {
             if (!exact(type, ['kind', 'name']) || !primitives.has(type.name))
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_PRIMITIVETYPE');
         } else if (type.kind === 'array') {
-            if (!exact(type, ['kind', 'items'])) fail('AR_GRAPH_SCHEMA');
+            if (!exact(type, ['kind', 'items'])) fail('AR_GRAPH_ARRAYTYPE');
             visitType(type.items, depth + 1);
         } else if (type.kind === 'model') {
             if (!exact(type, ['kind', 'model_id']) || !id(type.model_id))
-                fail('AR_GRAPH_SCHEMA');
+                fail('AR_GRAPH_MODELREFERENCE');
             visitModel(type.model_id, depth);
-        } else fail('AR_GRAPH_UNSUPPORTED');
+        } else fail('AR_GRAPH_TYPEKIND');
     }
     function visitModel(modelId, depth) {
-        if (depth > 32) fail('AR_GRAPH_LIMIT');
+        checkDepth(depth, 'action graph');
         if (pending.has(modelId)) fail('AR_GRAPH_CYCLE');
         if (result.has(modelId)) return;
-        if (result.size + pending.size >= 32) fail('AR_GRAPH_LIMIT');
         const model = source.get(modelId);
         if (!model) fail('AR_GRAPH_REFERENCE');
         pending.add(modelId);
         let projected;
         if (model.kind === 'object') {
-            if (!Array.isArray(model.fields) || model.fields.length > 32)
-                fail('AR_GRAPH_LIMIT');
+            if (!Array.isArray(model.fields)) fail('AR_GRAPH_LIMIT');
             const names = new Set();
             const fields = model.fields.map((field) => {
                 const projected = projectActionGraphField(field);
-                if (names.has(field.name)) fail('AR_GRAPH_SCHEMA');
+                if (names.has(field.name)) fail('AR_GRAPH_DUPLICATEFIELD');
                 names.add(field.name);
                 visitType(field.type, depth + 1);
                 return projected;
@@ -310,7 +287,7 @@ export function projectActionResultGraph(
                 kind: model.kind,
                 type: structuredClone(model.type),
             };
-        } else fail('AR_GRAPH_UNSUPPORTED');
+        } else fail('AR_GRAPH_MODELKIND');
         pending.delete(modelId);
         result.set(modelId, projected);
     }
@@ -325,7 +302,6 @@ export function projectActionResultGraph(
 export function actionGraphTypeAtPointer(graph, rootId, pointer) {
     if (
         typeof pointer !== 'string' ||
-        pointer.length > 256 ||
         (pointer !== '' && !pointer.startsWith('/')) ||
         /~(?:[^01]|$)/.test(pointer)
     )
@@ -338,8 +314,11 @@ export function actionGraphTypeAtPointer(graph, rootId, pointer) {
     };
     let steps = 0;
     const expand = () => {
+        const visited = new Set();
         while (current.type.kind === 'model') {
-            if (++steps > 64) fail('AR_GRAPH_LIMIT');
+            if (visited.has(current.type.model_id)) fail('AR_GRAPH_CYCLE');
+            visited.add(current.type.model_id);
+            if (++steps > inputBudget().depth) fail('AR_GRAPH_RESOLUTIONLIMIT');
             const model = models.get(current.type.model_id);
             if (!model) fail('AR_GRAPH_REFERENCE');
             if (model.kind === 'object') return model;
@@ -394,14 +373,11 @@ export function validateProjectedActionGraph(graph) {
             graph,
             graph.map((model) => model.id)
         );
-        if (!isDeepStrictEqual(projection, graph)) fail('AR_GRAPH_SCHEMA');
+        if (!isDeepStrictEqual(projection, graph)) fail('AR_GRAPH_PROJECTION');
         return [];
     } catch (error) {
-        return [
-            /^AR_GRAPH_[A-Z]+$/.test(error.message)
-                ? error.message
-                : 'AR_GRAPH_SCHEMA',
-        ];
+        if (/^AR_GRAPH_[A-Z]+$/.test(error.message)) return [error.message];
+        throw error;
     }
 }
 
@@ -410,8 +386,7 @@ export function validateActionErrorPresentations(
     graph,
     presentations
 ) {
-    if (!Array.isArray(presentations) || presentations.length > 4)
-        fail('AR_GRAPH_SCHEMA');
+    if (!Array.isArray(presentations)) fail('AR_GRAPH_PRESENTATIONARRAY');
     const statuses = new Set();
     const models = new Map(graph.map((model) => [model.id, model]));
     for (const presentation of presentations) {
@@ -426,7 +401,7 @@ export function validateActionErrorPresentations(
             presentation.status > 599 ||
             statuses.has(presentation.status)
         )
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_PRESENTATIONSTATUS');
         statuses.add(presentation.status);
         const response = responses.find(
             (candidate) => candidate.status === presentation.status
@@ -479,7 +454,7 @@ function graphEnvelope(envelope, model) {
         ) ||
         !['object', 'status-object'].includes(envelope.kind)
     )
-        fail('AR_GRAPH_SCHEMA');
+        fail('AR_GRAPH_ENVELOPE');
     const names = Object.entries(envelope)
         .filter(([key]) => key !== 'kind')
         .map(([, value]) => value);
@@ -487,7 +462,7 @@ function graphEnvelope(envelope, model) {
         names.some((name) => !fieldName(name)) ||
         new Set(names).size !== names.length
     )
-        fail('AR_GRAPH_SCHEMA');
+        fail('AR_GRAPH_ENVELOPEFIELDS');
     if (!object) {
         for (const [key, primitive] of [
             ['error_field', 'boolean'],
@@ -531,9 +506,9 @@ const typeModelIds = (type, ids = []) => {
 function validateCommandInputs(action) {
     const fields = action.port.input.fields;
     const byName = new Map(fields.map((field) => [field.name, field]));
-    if (byName.size !== fields.length) fail('AR_GRAPH_SCHEMA');
+    if (byName.size !== fields.length) fail('AR_GRAPH_DUPLICATEINPUT');
     if (Object.hasOwn(action, 'request_graph') && !action.request_graph?.length)
-        fail('AR_GRAPH_SCHEMA');
+        fail('AR_GRAPH_EMPTYREQUEST');
     const requestGraph = action.request_graph ?? [];
     const roots = [
         ...new Set(
@@ -545,7 +520,8 @@ function validateCommandInputs(action) {
     const projected = roots.length
         ? projectActionResultGraph(requestGraph, roots, REQUEST_PRIMITIVES)
         : [];
-    if (!isDeepStrictEqual(projected, requestGraph)) fail('AR_GRAPH_SCHEMA');
+    if (!isDeepStrictEqual(projected, requestGraph))
+        fail('AR_GRAPH_REQUESTPROJECTION');
     const requestModels = new Set(requestGraph.map((model) => model.id));
     const visit = (type, parameter) => {
         if (type?.kind === 'primitive') {
@@ -554,18 +530,18 @@ function validateCommandInputs(action) {
                     type.name
                 )
             )
-                fail('AR_GRAPH_UNSUPPORTED');
+                fail('AR_GRAPH_INPUTPRIMITIVE');
         } else if (!parameter && type?.kind === 'array')
             visit(type.items, false);
         else if (!parameter && type?.kind === 'model') {
             if (!requestModels.has(type.model_id)) fail('AR_GRAPH_REFERENCE');
-        } else fail('AR_GRAPH_UNSUPPORTED');
+        } else fail('AR_GRAPH_INPUTTYPE');
     };
     if (
         Object.hasOwn(action.transport, 'parameters') &&
         !action.transport.parameters?.length
     )
-        fail('AR_GRAPH_SCHEMA');
+        fail('AR_GRAPH_EMPTYPARAMETERS');
     const parameters = action.transport.parameters ?? [];
     const sources = new Set();
     const pathNames = [];
@@ -608,7 +584,7 @@ function validateCommandInputs(action) {
         if (sources.has(field.source_field)) fail('AR_GRAPH_PARAMETER');
         sources.add(field.source_field);
     }
-    if (sources.size !== fields.length) fail('AR_GRAPH_SCHEMA');
+    if (sources.size !== fields.length) fail('AR_GRAPH_SOURCECOVERAGE');
     // Lot 2, commit 9 (L-9-2) : un corps multipart est plat, porte un
     // fichier, et n'a ni graphe ni champ nullable.
     const multipart = isMultipart(action);
@@ -639,7 +615,7 @@ function validateCommandInputs(action) {
                     )
             )
         )
-            fail('AR_GRAPH_UNSUPPORTED');
+            fail('AR_GRAPH_INPUTVALIDATION');
     }
 }
 
@@ -650,7 +626,7 @@ export function validateActionGraphBindings(action) {
             !Array.isArray(action.model_graph) ||
             !Array.isArray(action.error_presentations)
         )
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_ACTIONSHAPE');
         const access = action.access;
         const authentication = action.request_policy.authentication;
         if (
@@ -671,10 +647,9 @@ export function validateActionGraphBindings(action) {
         const failures = action.failures.http_responses;
         if (
             !Array.isArray(failures) ||
-            failures.length > 4 ||
             action.failures.transport !== 'typed-bounded'
         )
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_FAILURESHAPE');
         // Lot 2, commit 7 (L-7-4) : un succès sans corps n'a ni modèle de
         // réponse ni résultat ; la sortie vaut `none`.
         const noResult = action.port.output.kind === 'none';
@@ -685,7 +660,7 @@ export function validateActionGraphBindings(action) {
                 .filter((value) => value !== null),
         ]);
         if (!isDeepStrictEqual(graph, action.model_graph))
-            fail('AR_GRAPH_SCHEMA');
+            fail('AR_GRAPH_RESPONSEPROJECTION');
         const models = new Map(graph.map((model) => [model.id, model]));
         if (noResult) {
             if (
@@ -724,7 +699,7 @@ export function validateActionGraphBindings(action) {
                 response.status > 599 ||
                 statuses.has(response.status)
             )
-                fail('AR_GRAPH_SCHEMA');
+                fail('AR_GRAPH_FAILURESTATUS');
             statuses.add(response.status);
             const model = models.get(response.body_model_id);
             if (response.body_model_id === null) {
@@ -732,7 +707,7 @@ export function validateActionGraphBindings(action) {
                     response.body_model_kind !== null ||
                     response.envelope !== null
                 )
-                    fail('AR_GRAPH_SCHEMA');
+                    fail('AR_GRAPH_EMPTYFAILURE');
             } else {
                 if (!model || model.kind !== response.body_model_kind)
                     fail('AR_GRAPH_BINDING');
@@ -750,21 +725,17 @@ export function validateActionGraphBindings(action) {
                 !id(action.result_model.id) ||
                 models.has(action.result_model.id) ||
                 fields.length < 1 ||
-                fields.length > 32 ||
                 new Set(fields.map((field) => field.name)).size !==
                     fields.length ||
                 new Set(fields.map((field) => field.source_field)).size !==
                     fields.length
             )
-                fail('AR_GRAPH_SCHEMA');
+                fail('AR_GRAPH_RESULTFIELDS');
         }
         validateCommandInputs(action);
         return [];
     } catch (error) {
-        return [
-            /^AR_GRAPH_[A-Z]+$/.test(error.message)
-                ? error.message
-                : 'AR_GRAPH_SCHEMA',
-        ];
+        if (/^AR_GRAPH_[A-Z]+$/.test(error.message)) return [error.message];
+        throw error;
     }
 }

@@ -146,7 +146,15 @@ test('RFC6901 exact, limites et aucun getter ou héritage', () => {
         runtime.snapshot(Object.create({ inherited: 'private' }))
     );
     assert.throws(() => runtime.snapshot(Array(2)));
-    assert.throws(() => runtime.snapshot(Array(2049).fill(null)));
+    const large = Array(10000).fill(null);
+    large[9999] = 'é'.repeat(1000000);
+    const copy = runtime.snapshot(large);
+    assert.deepEqual(copy, large);
+    assert.ok(Object.isFrozen(copy));
+    let nested = null;
+    for (let index = 0; index < 500; index++) nested = [nested];
+    assert.doesNotThrow(() => runtime.snapshot(nested));
+    assert.throws(() => runtime.snapshot([nested]), { code: 'SESSION_RESULT' });
     const cyclic = {};
     cyclic.self = cyclic;
     assert.throws(() => runtime.snapshot(cyclic));

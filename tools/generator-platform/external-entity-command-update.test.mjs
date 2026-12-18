@@ -1,7 +1,7 @@
 // Lot 2, commit 7c (décision T-C2 du pilote, T-C1 ; avis A-5 du relecteur A) :
 // l'ÉVOLUTION d'un produit existant dont le contrat gagne des commandes sur
 // une entité. Contrat retouché → la publication de la commande est REFUSÉE
-// → `update-app`, plan relu puis appliqué → la même publication est
+// → `update-app`, puis déclaration de la commande au protocole → la publication est
 // ACCEPTÉE. Deux produits fictifs. Le refus est celui de la garde M-2
 // (`core/external-action-request.mjs`, appliquée au rendu, avant la garde de
 // fraîcheur des sources) : décision du pilote sur la remise du 7c (T-C1,
@@ -9,6 +9,10 @@
 // La preuve « `update-app` fait apparaître la commande », sous la couverture
 // de session qui décide de son Bearer, est au commit 11 (client sur tout le
 // contrat) : `application-client-update.test.mjs`.
+import {
+    editSessionClientInputs,
+    sessionCoverage,
+} from './test-support/session-client-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -95,6 +99,26 @@ test('T-C1 : contrat retouché, publication refusée APP_PAGES_CONTRACT_STALE (g
         );
         const updated = await readManifest(product);
         assert.equal(updated.ownership.publications.at(-1).tool, UPDATE_TOOL);
+        // Le contrat est désormais à jour. L’opération protégée reste
+        // interdite tant que la session ne la déclare pas explicitement.
+        await assert.rejects(
+            planExternalActionRequest(options),
+            /SESSION_OPERATION_UNDECLARED/
+        );
+        await editSessionClientInputs(
+            product,
+            domain,
+            ({ contract, protocol }) => {
+                protocol.protected_operations.push(
+                    ...sessionCoverage(contract, [domain + '-relocate'])
+                );
+            }
+        );
+        const covered = await planApplicationUpdate(update);
+        await publishApplicationUpdate(
+            { ...update, expectedPlanId: covered.plan_id },
+            { run: () => undefined }
+        );
         // La même publication est ACCEPTÉE, sous la sortie de la commande.
         const accepted = await planExternalActionRequest(options);
         const output = actionOutputRoot(app, `${domain}-relocate`);
