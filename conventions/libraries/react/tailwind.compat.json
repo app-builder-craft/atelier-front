@@ -21,10 +21,10 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "e3c13e2013b43477011087060582584db9fc5d74",
+        "commit": "a9df5349215d395274118457b0b5c286c2cc4e35",
         "source_context_sha256": "5b5219cce155b62b27db92e8f9254b491a15675063acf38fcf27c806e975f821",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:6397ece0d70cc1e569504d0d8f8f7ab7c1eb1575410d0d6bc0217ae1ad589a73",
+        "plan_id": "library-plan:7a4c2030d84d0753eba5fc244d6b060e9478e93e6dd15c153d68b193fc45073f",
         "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
         "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
         "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "a827a6148d4fa2d31cbd05497ecc28bc3aa7964f7b5ffe0d9585d94dbebc9175",
-          "final": "be7584775c65c81b6b14948e0bb4e82c53b7f6a9ffa488e81b81f3b5bf37e371"
+          "final": "d0dcda433ed45d121e2a8758a0faac2bebebf1f521b53c1a23be9027af44511b"
         },
         "proofs": [
           "offline-production-build",
@@ -105,7 +105,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "44a2780b7bb08215ceb0c08dc9269868d9e38c36cb8f171099f7b37e90cb3715"
+        "evidence_sha256": "84d29595d3d109d66e5a9ac5a4105ef401ed3c92e6fb1c06b59504379a60e9f5"
       }
     }
   ]
