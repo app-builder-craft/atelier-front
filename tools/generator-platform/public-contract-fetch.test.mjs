@@ -26,7 +26,7 @@ async function fixture(t) {
     t.after(() => rm(cache, { recursive: true, force: true }));
     const body = '{"openapi":"3.0.0"}';
     const notice = 'MIT License\nFixture fictive';
-    const license = blob('LICENSE', notice);
+    const license = { ...blob('LICENSE', notice), spdx: 'MIT' };
     const document = blob('openapi/spec3.json', body);
     const source = {
         repository: 'stripe/openapi',
@@ -60,6 +60,39 @@ async function fixture(t) {
         calls,
     };
 }
+
+test('le verrou déclare explicitement MIT pour GitHub et Stripe', async () => {
+    const path = new URL('../public-contracts/lock.json', import.meta.url);
+    const { sources } = JSON.parse(await readFile(path, 'utf8'));
+    assert.equal(sources.github.license.spdx, 'MIT');
+    assert.equal(sources.stripe.license.spdx, 'MIT');
+});
+
+test('SPDX absent ou différent : refus avant toute requête', async (t) => {
+    const f = await fixture(t);
+    delete f.license.spdx;
+    for (const license of [f.license, { ...f.license, spdx: 'Apache-2.0' }]) {
+        f.source.license = license;
+        await assert.rejects(fetchContracts(f.lock, f.cache, f.serve), {
+            message: 'PUBLIC_LICENSE_SPDX',
+        });
+    }
+    assert.equal(f.calls.length, 0);
+});
+
+test('SPDX MIT et empreinte conforme ne remplacent pas la licence réelle', async (t) => {
+    const f = await fixture(t);
+    const text = 'Apache License';
+    Object.assign(f.license, blob('LICENSE', text));
+    await assert.rejects(
+        fetchContracts(f.lock, f.cache, (url, options) =>
+            url.pathname.endsWith('/LICENSE')
+                ? new Response(text)
+                : f.serve(url, options)
+        ),
+        { message: 'PUBLIC_CONTRACT_LICENSE' }
+    );
+});
 
 test('cache froid puis chaud : les mêmes octets et les deux empreintes', async (t) => {
     const f = await fixture(t);

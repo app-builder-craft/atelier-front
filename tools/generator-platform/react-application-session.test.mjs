@@ -317,6 +317,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         // borne est reprise, un caractère de plus n'est refusé que par la
         // borne.
         const max = context.projection.TAB_SESSION_MAX_CHARS;
+        assert.equal(max, 2621440);
         const padded = (length) => record + ' '.repeat(length - record.length);
         assert.deepEqual(JSON.parse(padded(max + 1)), valid);
         const bound = new TabStorage();
@@ -325,6 +326,17 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             documentOf(context, tab({ storage: bound })).connected(),
             true,
             'S8 : enregistrement à la borne exacte refusé'
+        );
+        // G6 : un point de code hors BMP occupe deux unités UTF-16.
+        const astral = { ...valid, token: 'jeton-\u{1F680}' };
+        const atLimit = JSON.stringify(astral).padEnd(max);
+        assert.equal(atLimit.length, max);
+        assert.deepEqual(JSON.parse(atLimit + ' '), astral);
+        const storageAtLimit = new TabStorage();
+        storageAtLimit.setItem(KEY, atLimit);
+        assert.equal(
+            documentOf(context, tab({ storage: storageAtLimit })).identity(),
+            astral.token
         );
         const forged = {
             'JSON invalide': '{',
@@ -341,6 +353,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 config: 'f'.repeat(64),
             }),
             'taille au-dessus de la borne': padded(max + 1),
+            'G6 UTF-16 hors BMP à N+1': atLimit + ' ',
         };
         for (const [label, raw] of Object.entries(forged)) {
             const storage = new TabStorage();

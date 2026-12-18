@@ -91,6 +91,9 @@ async function fetchBlob(cache, source, file, request) {
 
 export async function fetchContracts(lock, cache, request = fetch) {
     if (lock.version !== 1) throw new Error('PUBLIC_CONTRACT_VERSION');
+    for (const source of Object.values(lock.sources))
+        if (source.license?.spdx !== 'MIT')
+            throw new Error('PUBLIC_LICENSE_SPDX');
     await mkdir(cache, { recursive: true });
     const documents = new Map();
     for (const source of Object.values(lock.sources)) {

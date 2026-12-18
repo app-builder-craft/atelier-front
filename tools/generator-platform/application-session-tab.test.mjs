@@ -168,10 +168,17 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             plain(restore(raw + ' '.repeat(max - raw.length), context)),
             plain(session)
         );
+        // G6 : un point de code hors BMP occupe deux unités UTF-16.
+        const astral = { ...base(), token: 'jeton-\u{1F680}' };
+        const atLimit = JSON.stringify(astral).padEnd(max);
+        assert.equal(atLimit.length, max);
+        assert.deepEqual(JSON.parse(atLimit + ' '), astral);
+        assert.equal(restore(atLimit, context).token, astral.token);
         const ids = config.stages.map((stage) => stage.id);
         const longToken = edited((value) => (value.token = 'x'.repeat(8193)));
         assert.equal(restore(longToken, context).token.length, 8193);
         const refused = [
+            ['G6 UTF-16 hors BMP à N+1', atLimit + ' '],
             [
                 'taille au-dessus de la borne',
                 raw + ' '.repeat(max - raw.length + 1),
