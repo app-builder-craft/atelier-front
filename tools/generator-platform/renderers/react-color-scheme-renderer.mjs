@@ -33,6 +33,8 @@ export function initializeColorScheme(): void {
     sync();
 }
 
+export const getPreference = () => preference;
+
 export function setPreference(value: Preference): void {
     preference = value;
     try {

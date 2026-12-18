@@ -1,3 +1,5 @@
+import { renderSocleErrorTexts } from './socle-error-texts.mjs';
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     sessionStoreConfiguration,
     wireReactRevocation,
@@ -545,9 +547,16 @@ export * from './service-endpoints';
 export * from './connectivity';
 `,
     };
+    const sources = boundApplicationTexts(design)
+        ? renderSocleErrorTexts(
+              session,
+              ['socle.error.session'],
+              '../i18n/messages'
+          )
+        : session;
     return {
         ...Object.fromEntries(
-            Object.entries(session).map(([path, content]) => [
+            Object.entries(sources).map(([path, content]) => [
                 'src/app/session/' + path,
                 content,
             ])
@@ -557,7 +566,11 @@ export * from './connectivity';
             config.logout_operation_ref,
             layout
         ),
-        'src/app/app.routes.tsx': sessionRoutes(config, layout),
+        'src/app/app.routes.tsx': sessionRoutes(
+            config,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/main.tsx': sessionMain(key, layout),
     };
 }

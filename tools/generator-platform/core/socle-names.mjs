@@ -1,3 +1,4 @@
+import { BOOT_SCREEN } from './boot-screen.mjs';
 // Noms FIXES que l'atelier émet dans un produit (lot 2, conception v4, §V4.1
 // et §V4.2) : SOURCE UNIQUE. Aucun n'est une forme du préfixe du produit :
 // `rename-product-prefix` réécrit le contenu par familles et ne renomme aucun
@@ -127,11 +128,23 @@ export const ALIAS_SCOPES = Object.freeze([
 // d'invariant (aucune famille de préfixe, chaîne du préfixe de banc absente).
 export const SOCLE_THEME_DIR = 'src/theme';
 export const SOCLE_COLOR_SCHEME_KEY = 'socle-color-scheme-v1';
+export const SERVICE_WORKER_POLICY = 'socle-sw';
 export const THEME_CSS_PREFIX = '--socle-';
 export const THEME_LOGO_LIGHT = 'public/logo.svg';
 export const THEME_LOGO_DARK = 'public/logo-dark.svg';
 
+export const SOCLE_TEXTS_DIR = 'src/i18n';
+export const DOCUMENT_TITLE_ID = 'socle.document.title';
+export const DOCUMENT_TITLE_DATA = 'document-title.json';
+export const DOCUMENT_TITLE_MODULE = 'document-title.mjs';
+export const DOCUMENT_TITLE_TYPES = 'document-title.d.mts';
+
 export const FIXED_NAMES = Object.freeze([
+    SOCLE_TEXTS_DIR,
+    DOCUMENT_TITLE_ID,
+    DOCUMENT_TITLE_DATA,
+    DOCUMENT_TITLE_MODULE,
+    DOCUMENT_TITLE_TYPES,
     LIBS_ROOT,
     SOCLE_SUFFIX,
     INTERFACE_SUFFIX,
@@ -147,6 +160,8 @@ export const FIXED_NAMES = Object.freeze([
     SOCLE_THEME_DIR,
     SOCLE_COLOR_SCHEME_KEY,
     THEME_CSS_PREFIX,
+    SERVICE_WORKER_POLICY,
+    ...Object.values(BOOT_SCREEN),
     THEME_LOGO_LIGHT,
     THEME_LOGO_DARK,
     SOCLE_ACTIONS_DIR,

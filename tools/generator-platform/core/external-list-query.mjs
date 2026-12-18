@@ -82,6 +82,9 @@ async function renderExternalListQuery(options) {
             definitionPath: resolve(root, definitionPath),
             definitionDocument: document,
             artifactRoot: root,
+            localized: app.manifest.sources?.some(
+                ({ genre }) => genre === 'texts'
+            ),
             hostBindings: (model) => ({
                 module: SESSION_MODULE,
                 token: assertShellServiceBinding(

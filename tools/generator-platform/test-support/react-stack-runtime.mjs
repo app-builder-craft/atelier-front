@@ -168,6 +168,7 @@ export async function createReactStackProduct(
     parent,
     domain,
     profile = 'react-spa',
+    messages,
     revoke = false
 ) {
     const root = join(parent, domain);
@@ -183,6 +184,12 @@ export async function createReactStackProduct(
         (context) => addAllOperations(context, domain),
         { logos: true }
     );
+    if (messages) {
+        const catalogPath = join(root, input.design.texts.catalog_uri);
+        const catalog = JSON.parse(await readFile(catalogPath, 'utf8'));
+        Object.assign(catalog.messages, messages);
+        await writeFile(catalogPath, JSON.stringify(catalog) + '\n');
+    }
     await installMetadataOnly(plan);
     const shell = sessionShellOptions(input, profile);
     if (revoke) {

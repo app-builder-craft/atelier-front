@@ -27,6 +27,57 @@ const LABELS = Object.freeze({
     etape: 'Utilisateur étape',
 });
 
+const ENGLISH_TITLES = {
+    enter: 'Reference sign-in',
+    agree: 'Acceptance step',
+    rotate: 'Renewal step',
+    dashboard: 'Reference home',
+    catalogue: 'Reference catalogue',
+    restricted: 'Reference restricted page',
+};
+
+export function referenceMessages() {
+    const translated = (source, message, description) => ({
+        source,
+        description,
+        origin: 'catalogue',
+        translations: { en: { message, based_on: source } },
+    });
+    const entries = Object.fromEntries(
+        Object.entries(PAGE_TITLES).map(([role, source]) => [
+            'reference.' + role + '.title',
+            translated(
+                source,
+                ENGLISH_TITLES[role],
+                'Titre de la page de référence'
+            ),
+        ])
+    );
+    for (const [user, source] of Object.entries(LABELS))
+        entries['reference.enter.' + user] = translated(
+            source,
+            'Test user ' + user,
+            'Bouton de connexion du banc'
+        );
+    for (const role of ['agree', 'rotate'])
+        entries['reference.' + role + '.validate'] = translated(
+            'Valider l’étape',
+            'Confirm step',
+            'Action de validation'
+        );
+    entries['reference.enter.failure'] = translated(
+        'Connexion refusée.',
+        'Sign-in denied.',
+        'Alerte de connexion'
+    );
+    entries['reference.stage.failure'] = translated(
+        'Étape refusée.',
+        'Step denied.',
+        'Alerte de validation'
+    );
+    return entries;
+}
+
 const text = (value) => JSON.stringify(value);
 
 // Entrées de connexion : celle de la fixture, son premier champ texte rendu
@@ -45,26 +96,29 @@ export function userInputs(enterInput) {
 }
 
 function reactPage(role, page, app, inputs, rotateInput) {
-    const title = PAGE_TITLES[role];
+    const title = `{m['reference.${role}.title']()}`;
     const ns = page.id;
-    const head = `import { ${ns} } from '@socle/${app}';\n`;
+    const head = `import { m, ${ns} } from '@socle/${app}';\n`;
     switch (role) {
         case 'enter':
             return `import { useState } from 'react';
 ${head}
 const USERS = ${text(inputs)} as const;
+const BUTTONS = ${text(USERS.map((user) => ({ user, label: 'reference.enter.' + user })))} as const;
 
 export function Page() {
     const { enter } = ${ns}.usePageComposition();
     const [failure, setFailure] = useState<string | null>(null);
     const login = (user: keyof typeof USERS) => {
         setFailure(null);
-        enter.submit(USERS[user]).catch(() => setFailure('Connexion refusée.'));
+        enter.submit(USERS[user]).catch(() => setFailure(m['reference.enter.failure']()));
     };
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
-${USERS.map((user) => `            <button type="button" onClick={() => login(${text(user)})}>${LABELS[user]}</button>`).join('\n')}
+            {BUTTONS.map(({ user, label }) => (
+                <button key={user} type="button" onClick={() => login(user)}>{m[label]()}</button>
+            ))}
             {failure ? <p role="alert">{failure}</p> : null}
         </section>
     );
@@ -80,7 +134,7 @@ export function Page() {
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
-            <button type="button" onClick={() => { setFailure(null); ${role}.submit(${role === 'agree' ? '{}' : text(rotateInput)}).catch(() => setFailure('Étape refusée.')); }}>Valider l’étape</button>
+            <button type="button" onClick={() => { setFailure(null); ${role}.submit(${role === 'agree' ? '{}' : text(rotateInput)}).catch(() => setFailure(m['reference.stage.failure']())); }}>{m['reference.${role}.validate']()}</button>
             {failure ? <p role="alert">{failure}</p> : null}
         </section>
     );
@@ -99,7 +153,7 @@ export function Page() {
 }
 `;
         default:
-            return `export function Page() {
+            return `import { m } from '@socle/${app}';\nexport function Page() {
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
@@ -128,39 +182,40 @@ ${composed ? `    providers: [...${ns}.PAGE_COMPOSITION_PROVIDERS],\n` : ''}    
             return `${imports}
 const USERS = ${text(inputs)} as const;
 
-${decorator(`<section tabindex="-1"><h1 i18n="@@reference.enter.title">${title}</h1>${USERS.map((user) => `<button type="button" (click)="login(${text(user).replaceAll('"', "'")})" i18n="@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}${failure}</section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}${failure}</section>`)}
 export class PageComponent {
     private readonly page = inject(${ns}.PageComposition);
     protected readonly failure = signal<string | null>(null);
+    protected readonly userIds = ${text(USERS)} as const;
     protected login(user: keyof typeof USERS): void {
         this.failure.set(null);
-        this.page.enter.submit(USERS[user]).subscribe({ error: () => this.failure.set('Connexion refusée.') });
+        this.page.enter.submit(USERS[user]).subscribe({ error: () => this.failure.set($localize\`:Alerte de connexion@@reference.enter.failure:Connexion refusée.\`) });
     }
 }
 `;
         case 'agree':
         case 'rotate':
             return `${imports}
-${decorator(`<section tabindex="-1"><h1 i18n="@@reference.${role}.title">${title}</h1><button type="button" (click)="validate()" i18n="@@reference.${role}.validate">Valider l’étape</button>${failure}</section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.${role}.title">${title}</h1><button type="button" (click)="validate()" i18n="Titre ou action de référence@@reference.${role}.validate">Valider l’étape</button>${failure}</section>`)}
 export class PageComponent {
     private readonly page = inject(${ns}.PageComposition);
     protected readonly failure = signal<string | null>(null);
     protected validate(): void {
         this.failure.set(null);
-        this.page.${role}.submit(${role === 'agree' ? '{}' : text(rotateInput)}).subscribe({ error: () => this.failure.set('Étape refusée.') });
+        this.page.${role}.submit(${role === 'agree' ? '{}' : text(rotateInput)}).subscribe({ error: () => this.failure.set($localize\`:Alerte de validation@@reference.stage.failure:Étape refusée.\`) });
     }
 }
 `;
         case 'catalogue':
             return `${imports}
-${decorator(`<section tabindex="-1"><h1 i18n="@@reference.catalogue.title">${title}</h1><p [attr.data-etat]="page.catalogue.state()">{{ page.catalogue.state() }}</p></section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.catalogue.title">${title}</h1><p [attr.data-etat]="page.catalogue.state()">{{ page.catalogue.state() }}</p></section>`)}
 export class PageComponent {
     protected readonly page = inject(${ns}.PageComposition);
 }
 `;
         default:
             return `${imports}
-${decorator(`<section tabindex="-1"><h1 i18n="@@reference.${role}.title">${title}</h1></section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.${role}.title">${title}</h1></section>`)}
 export class PageComponent {}
 `;
     }
@@ -189,15 +244,17 @@ export function referencePages({
                 inputs,
                 rotateInput
             );
-        else if (profile === 'angular-pwa')
-            files[`${base}/page.component.ts`] = angularPage(
-                role,
-                page,
-                app,
-                inputs,
-                rotateInput
+        else if (profile === 'angular-pwa') {
+            const rendered = angularPage(role, page, app, inputs, rotateInput);
+            const template = /template: `([\s\S]*?)`,/.exec(rendered);
+            if (!template)
+                throw new Error('Le gabarit de référence est absent.');
+            files[`${base}/page.component.ts`] = rendered.replace(
+                template[0],
+                "templateUrl: './page.component.html',"
             );
-        else throw new Error(`profil sans pages de référence : ${profile}`);
+            files[`${base}/page.component.html`] = template[1] + '\n';
+        } else throw new Error(`profil sans pages de référence : ${profile}`);
     }
     return files;
 }

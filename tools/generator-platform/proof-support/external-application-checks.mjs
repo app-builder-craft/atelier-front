@@ -1,6 +1,7 @@
+import { appOutputPath, outputLocales } from './output-paths.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import { EXTERNAL_WORKSPACE_SIGNATURE as WORKSPACE } from '../renderers/application-workspace-renderer.mjs';
 import { signatureName } from '../core/atelier-signature.mjs';
@@ -138,6 +139,42 @@ const seedPage = (plan, angular) =>
         path.endsWith(angular ? '/page.component.ts' : '/page.tsx')
     );
 
+// L’interface interdit les directives locales (noInlineConfig). L’avertissement
+// suffit à faire échouer la cible de lint, qui accepte zéro avertissement.
+export function qualifyInlineDirective(session, product, publicPage, lint) {
+    return fileMutation(
+        session,
+        product,
+        publicPage,
+        (value) => '/* eslint-disable no-debugger */\n' + value,
+        lint,
+        /'\/\* eslint-disable no-debugger \*\/' has no effect because you have 'noInlineConfig'/
+    );
+}
+
+// La page extérieure localisée porte son gabarit dans l’amorce HTML
+// voisine. Garder le même composant que pour les mutations TypeScript.
+export function pageMarkup(plan) {
+    const angular = plan.profile === 'angular-pwa';
+    const page = seedPage(plan, angular);
+    assert.ok(page, 'Composant de page absent');
+    if (!angular) return page;
+    const template = page.replace(/\.ts$/, '.html');
+    assert.ok(Object.hasOwn(plan.seeds, template), 'Gabarit Angular absent');
+    return template;
+}
+
+export function qualifyAngularTemplate(session, product, plan, compile) {
+    return fileMutation(
+        session,
+        product,
+        pageMarkup(plan),
+        (value) => value.replace('</h1>', '</h1>{{ missingTemplateMember }}'),
+        compile,
+        /missingTemplateMember/
+    );
+}
+
 export async function qualifyMutations(session, product, plan) {
     const angular = plan.profile === 'angular-pwa';
     const publicPage = seedPage(plan, angular);
@@ -180,25 +217,8 @@ export async function qualifyMutations(session, product, plan) {
         lint,
         /no-explicit-any/
     );
-    await fileMutation(
-        session,
-        product,
-        publicPage,
-        (value) => '/* eslint-disable no-debugger */\n' + value,
-        lint,
-        /Unused eslint-disable directive/
-    );
-    if (angular) {
-        await fileMutation(
-            session,
-            product,
-            publicPage,
-            (value) =>
-                value.replace('</h1>', '</h1>{{ missingTemplateMember }}'),
-            compile,
-            /missingTemplateMember/
-        );
-    }
+    await qualifyInlineDirective(session, product, publicPage, lint);
+    if (angular) await qualifyAngularTemplate(session, product, plan, compile);
     const spec = `${plan.output}/src/app/${angular ? 'access.guard.spec.ts' : 'access-policy.spec.ts'}`;
     await fileMutation(
         session,
@@ -260,7 +280,8 @@ export async function qualifyMutations(session, product, plan) {
             product,
             `${plan.output}/vite.config.mts`,
             dependencyCheck,
-            /vite.config/
+            // La commande affichée contient aussi le nom du fichier.
+            /failed to load config from [^\r\n]*vite\.config\.mts/
         );
     }
 }
@@ -339,25 +360,29 @@ export async function qualifyBrowser(session, product, plans, browser) {
                     targetArguments(plan, 'build:production')
                 )
             );
+        const output = appOutputPath(product, plan.app_name, plan.profile);
+        let locale;
         const smoke = () =>
             confinedNode(
                 session,
                 product,
                 [
                     `${WORKSPACE.support}/browser-smoke.mjs`,
-                    resolve(
-                        product,
-                        'dist',
-                        plan.output,
-                        ...(angular ? ['browser'] : [])
-                    ),
+                    join(output, locale ?? ''),
                     `{{readonly:0}}/${browserRelative}`,
                     fixturePath,
                 ],
                 { browser, timeoutMs: 120_000 }
             );
         build();
-        record(session, `T18/browser/${plan.profile}`, smoke());
+        const locales = await outputLocales(output);
+        for (locale of locales)
+            record(
+                session,
+                `T18/browser/${plan.profile}/${locale ?? 'default'}`,
+                smoke()
+            );
+        locale = locales.includes('fr') ? 'fr' : locales[0];
         const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
         assert.ok(
             typeof fixture.publicTitle === 'string' &&
@@ -366,11 +391,10 @@ export async function qualifyBrowser(session, product, plans, browser) {
         const publicTitle = new RegExp(
             fixture.publicTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         );
-        const page = seedPage(plan, angular);
         await fileMutation(
             session,
             product,
-            page,
+            pageMarkup(plan),
             (value) => value.replace('<h1', '<h1 hidden'),
             () => {
                 build();

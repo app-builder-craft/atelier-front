@@ -1,3 +1,4 @@
+import { angularSocleMessage } from './angular-external-texts.mjs';
 // X5 C2 : rendu Angular d'une lecture list-query v2 au profil EXTÉRIEUR
 // (D-X5-2, D-X5-4, D-X5-6). Seul rendu de ce profil ; le rendu interne le
 // refuse, et celui-ci refuse tout modèle interne.
@@ -36,7 +37,8 @@ function renderExternalRecordFacade(query, binding) {
     const record = pascalCase(query.read_model.id);
     const protectedQuery = query.request_policy.authentication.mode === 'host';
     const connected = protectedQuery ? '!this.session.connected() || ' : '';
-    return `import { Service, computed, effect, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { Service, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, defer, map, throwError } from 'rxjs';
@@ -47,7 +49,7 @@ import type { ${record}${input ? ', ' + base + 'Input' : ''} } from './models';
 interface QueryParams { readonly request: number; ${input ? 'readonly input: ' + base + 'Input;' : ''} }
 class SessionQueryFailure extends Error {
     readonly code = 'QUERY_FAILURE';
-    constructor(readonly statusCode: number, readonly epoch: number) { super('La lecture ne peut pas être effectuée.'); this.name = 'SessionQueryFailure'; }
+    constructor(readonly statusCode: number, readonly epoch: number) { super(${angularSocleMessage('socle.error.read')}); this.name = 'SessionQueryFailure'; }
 }
 export type ${base}State = ${EXTERNAL_QUERY_STATES.map((state) => `'${state}'`).join(' | ')};
 @Service({ autoProvided: false })
@@ -103,7 +105,8 @@ export function renderExternalQueryFacade(query, binding) {
         : `readonly ${pascalCase(query.read_model.id)}[]`;
     const protectedQuery = query.request_policy.authentication.mode === 'host';
     const connected = protectedQuery ? '!this.session.connected() || ' : '';
-    return `import { Service, computed, effect, inject, signal } from '@angular/core';
+    return `/// <reference types="@angular/localize" />
+import { Service, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, defer, map, throwError } from 'rxjs';
@@ -116,7 +119,7 @@ interface QueryParams { readonly request: number; ${input ? 'readonly input: ' +
 const NO_ROWS: readonly ${paged ? base + 'Page' : pascalCase(query.read_model.id)}${paged ? "['items'][number]" : ''}[] = Object.freeze([]);
 class SessionQueryFailure extends Error {
     readonly code = 'QUERY_FAILURE';
-    constructor(readonly statusCode: number, readonly epoch: number) { super('La lecture ne peut pas être effectuée.'); this.name = 'SessionQueryFailure'; }
+    constructor(readonly statusCode: number, readonly epoch: number) { super(${angularSocleMessage('socle.error.read')}); this.name = 'SessionQueryFailure'; }
 }
 export type ${base}State = ${EXTERNAL_QUERY_STATES.map((state) => `'${state}'`).join(' | ')};
 @Service({ autoProvided: false })

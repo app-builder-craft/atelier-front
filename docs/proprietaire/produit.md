@@ -391,6 +391,7 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 
 ## 6. Exemples
 
+- Pour valider le glossaire, les traductions et le démarrage, voir le [guide des langues du produit](../etape-b/langues-du-produit.md).
 - Un produit fictif complet côté documents (fiche de projet, source de
   conception, contrats backend de référence et cible) :
   [examples/application-conception-proof/](../../examples/application-conception-proof/).

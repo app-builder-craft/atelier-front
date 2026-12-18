@@ -69,6 +69,9 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             'workspace-contract',
         ];
         assertNativeCellLabels(receipt(expected), plan);
+        assertNativeCellLabels(receipt(expected.slice(2)), plan, {
+            replay: true,
+        });
         // L'ancienne forme (cinq appels, construction avant lint) : refusée.
         const before = [
             'native-compiler',
@@ -77,26 +80,26 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             `${app}:test`,
             'workspace-contract',
         ];
-        assert.throws(
-            () => assertNativeCellLabels(receipt(before), plan),
-            assert.AssertionError
-        );
+        assert.throws(() => assertNativeCellLabels(receipt(before), plan), {
+            code: 'ERR_ASSERTION',
+            message: /^native cell labels\n/,
+        });
         // Ordre changé, appel en trop, liste du plan différente : refusés.
         for (const labels of [
             [...expected].reverse(),
             [...expected, `${app}:test`],
         ])
-            assert.throws(
-                () => assertNativeCellLabels(receipt(labels), plan),
-                assert.AssertionError
-            );
+            assert.throws(() => assertNativeCellLabels(receipt(labels), plan), {
+                code: 'ERR_ASSERTION',
+                message: /^native cell labels\n/,
+            });
         assert.throws(
             () =>
                 assertNativeCellLabels(
                     receipt(expected, expected.slice(1)),
                     plan
                 ),
-            assert.AssertionError
+            { code: 'ERR_ASSERTION', message: /^native cell plan labels\n/ }
         );
     });
 }

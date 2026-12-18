@@ -1,3 +1,5 @@
+import { externalAngularSeed } from './angular-external-texts.mjs';
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
     wireShellTheme,
@@ -626,10 +628,13 @@ self.addEventListener('fetch', (event) => {
 `,
     };
     for (const page of pages) {
-        files[`src/app/pages/${page.id}/page.component.ts`] = placeholderPage(
-            page,
-            Boolean(experience.session)
-        );
+        const pageFile = placeholderPage(page, Boolean(experience.session));
+        const directory = `src/app/pages/${page.id}/`;
+        const seeds = boundApplicationTexts(design)
+            ? externalAngularSeed(pageFile)
+            : { 'page.component.ts': pageFile };
+        for (const [path, content] of Object.entries(seeds))
+            files[directory + path] = content;
         files[`${SIGNATURE_FILES.pages}/${page.id}.json`] = json(
             pageContract(design, experience, page, designPath, designSha256)
         );
@@ -701,6 +706,7 @@ self.addEventListener('fetch', (event) => {
             profile: 'angular-pwa',
             files,
             appName,
+            prefix,
             pages,
             experience,
             designPath,
@@ -708,6 +714,7 @@ self.addEventListener('fetch', (event) => {
             sources,
             client: client?.files,
             theme,
+            texts: boundApplicationTexts(design),
         });
     if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(

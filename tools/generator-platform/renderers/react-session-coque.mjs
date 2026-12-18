@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 // Lot 2, étape D, commit 12 : fichiers de la COQUE React d'une appli à
 // session (routes gardées, en-tête et navigation, point d'entrée qui crée le
 // socle avec la clé de l'onglet, styles). La coque porte seule la forme du
@@ -12,17 +13,26 @@ import {
 // session, classées par rang (littéral avant paramètre), pages paresseuses de
 // l'interface ; toute autre adresse : la reconnexion.
 const componentName = (pageId) => `Page${pageId.replace(/[^a-zA-Z0-9]/g, '')}`;
-export function sessionRoutes(config, layout) {
+export function sessionRoutes(config, layout, localized) {
     const routes = [...config.routes].sort((left, right) =>
         compareRoutes(left.path, right.path)
     );
+    const pageIds = localized
+        ? routes
+              .map(
+                  (route) =>
+                      `const ID_${componentName(route.page_id)} = ${JSON.stringify(route.page_id)};`
+              )
+              .join('\n')
+        : '';
     const reconnect = config.routes.find(
         (route) => route.page_id === config.reconnect_page_id
     ).path;
     return `import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { SessionGuard } from '${layout.coque}';
-
+${localized ? `import { m } from '${layout.socle}';\nimport { RouteTitle } from './route-title';\n` : ''}
+${pageIds}
 ${routes
     .map(
         (route) =>
@@ -36,7 +46,7 @@ export function AppRoutes() {
 ${routes
     .map(
         (route) =>
-            `            <Route path=${JSON.stringify(canonicalPagePath(route.path))} element={<SessionGuard pageId=${JSON.stringify(route.page_id)}><Suspense fallback={null}><${componentName(route.page_id)} /></Suspense></SessionGuard>} />`
+            `            <Route path=${JSON.stringify(canonicalPagePath(route.path))} element={<SessionGuard pageId=${localized ? '{ID_' + componentName(route.page_id) + '}' : JSON.stringify(route.page_id)}><Suspense fallback={null}>${localized ? `<RouteTitle value={m[${JSON.stringify(route.page_id + '.route-title')}]()} />` : ''}<${componentName(route.page_id)} /></Suspense></SessionGuard>} />`
     )
     .join('\n')}
             <Route path="*" element={<Navigate replace to=${JSON.stringify(reconnect)} />} />
@@ -51,13 +61,13 @@ ${routes
 // le menu et donne le focus au contenu ; Échap referme le menu et rend le
 // focus à son bouton.
 export function sessionApp(design, layout) {
+    const localized = Boolean(boundApplicationTexts(design));
     return `import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { SessionMenu, useApplicationSession, useSessionSnapshot } from '${layout.socle}';
-import { SESSION_CONFIGURATION } from '${layout.coque}';
-import { AppRoutes } from './app.routes';
+import { SessionMenu, useApplicationSession, useSessionSnapshot${localized ? ', m' : ''} } from '${layout.socle}';
+${localized ? '' : `import { SESSION_CONFIGURATION } from '${layout.coque}';\n`}import { AppRoutes } from './app.routes';
 
-const TITLE = ${JSON.stringify(design.design.title)};
+const TITLE = ${localized ? "m['app.title']()" : JSON.stringify(design.design.title)};
 
 export function App() {
     const session = useApplicationSession();
@@ -84,19 +94,19 @@ export function App() {
     }, [menuOpen]);
     return (
         <>
-            <a className="skip" href="#app-main">Aller au contenu</a>
+            <a className="skip" href="#app-main">${localized ? "{m['socle.navigation.skip']()}" : 'Aller au contenu'}</a>
             <header>
                 <span>{TITLE}</span>
                 {connected ? (
                     <>
-                        <button ref={toggle} id="navigation-toggle" type="button" aria-controls="application-navigation" aria-expanded={menuOpen} onClick={() => setOpenAt(menuOpen ? null : location.pathname)}>Navigation</button>
-                        <button type="button" onClick={() => session.clear()}>{SESSION_CONFIGURATION.logout_label}</button>
+                        <button ref={toggle} id="navigation-toggle" type="button" aria-controls="application-navigation" aria-expanded={menuOpen} onClick={() => setOpenAt(menuOpen ? null : location.pathname)}>${localized ? "{m['socle.navigation.open']()}" : 'Navigation'}</button>
+                        <button type="button" onClick={() => session.clear()}>{${localized ? "m['app.logout']()" : 'SESSION_CONFIGURATION.logout_label'}}</button>
                     </>
                 ) : null}
             </header>
             <div className={connected ? 'layout authenticated' : 'layout'}>
                 {connected ? (
-                    <nav id="application-navigation" tabIndex={-1} aria-label="Navigation principale" className={menuOpen ? 'is-open' : undefined}>
+                    <nav id="application-navigation" tabIndex={-1} aria-label=${localized ? "{m['socle.navigation.label']()}" : '"Navigation principale"'} className={menuOpen ? 'is-open' : undefined}>
                         <SessionMenu items={session.menu()} />
                     </nav>
                 ) : null}

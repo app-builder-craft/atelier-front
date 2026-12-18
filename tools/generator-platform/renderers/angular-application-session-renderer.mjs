@@ -1,3 +1,8 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
+import {
+    angularSocleMessage,
+    markAngularSessionApp,
+} from './angular-external-texts.mjs';
 import {
     sessionStoreConfiguration,
     wireAngularRevocation,
@@ -99,12 +104,12 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 `;
 }
 
-export function renderSessionProjection() {
+export function renderSessionProjection(localize = false) {
     return `import type { SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
 export class SessionFailure extends Error {
     constructor(readonly code: 'SESSION_REQUIRED' | 'SESSION_CHANGED' | 'SESSION_RESULT' | 'SESSION_ENDPOINT') {
-        super('La session ne peut pas être utilisée.'); this.name = 'SessionFailure';
+        super(${localize ? angularSocleMessage('socle.error.session') : "'La session ne peut pas être utilisée.'"}); this.name = 'SessionFailure';
     }
 }
 export function own(value: unknown, key: string): unknown {
@@ -717,7 +722,9 @@ export async function renderAngularApplicationSession({
             ])
         ),
         'src/app/session/session.types.ts': sessionTypes(),
-        'src/app/session/session.projection.ts': renderSessionProjection(),
+        'src/app/session/session.projection.ts': renderSessionProjection(
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/app/session/session.store.ts': sessionStore(config, appName),
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/session.guard.ts': sessionGuard(),
@@ -725,7 +732,13 @@ export async function renderAngularApplicationSession({
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
         'src/app/app.ts': wireAngularRevocation(
-            sessionApp(design, layout),
+            boundApplicationTexts(design)
+                ? markAngularSessionApp(
+                      sessionApp(design, layout),
+                      design.design.title,
+                      config.logout_label
+                  )
+                : sessionApp(design, layout),
             config.logout_operation_ref,
             layout
         ),

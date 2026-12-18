@@ -1,7 +1,11 @@
+import { messagesCheck } from './product-messages-check.mjs';
+import { documentTitleSupport } from './product-document-title.mjs';
+import { browserSmoke } from './product-browser-smoke.mjs';
+import { reactTextRules } from './react-text-lint-rules.mjs';
+import { TEXT_RULES } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { stableStringify } from '../core/generation-manifest.mjs';
-import { productForms } from '../core/product-identity.mjs';
 import {
     ALIAS_SCOPES,
     APPS_ROOT,
@@ -10,8 +14,11 @@ import {
     LIBS_ROOT,
     LAYER_CONSTRAINTS,
     ROOT_PATH_ALIASES,
+    SERVICE_WORKER_POLICY,
     socleCoqueAlias,
     socleLibraryName,
+    DOCUMENT_TITLE_MODULE,
+    DOCUMENT_TITLE_TYPES,
 } from '../core/socle-names.mjs';
 import {
     EXTERNAL_CSP_HEADER_PATH,
@@ -332,72 +339,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 `;
 }
 
-function browserSmoke() {
-    return `import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, resolve } from 'node:path';
-import { chromium } from '@playwright/test';
-
-const [buildPath, browserPath, fixturePath] = process.argv.slice(2);
-assert.ok(buildPath && browserPath && fixturePath, 'Arguments de preuve requis');
-const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
-const root = resolve(buildPath);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
-const server = createServer(async (request, response) => {
-    try {
-        const path = resolve(root, '.' + new URL(request.url ?? '/', 'http://localhost').pathname);
-        assert.ok(path === root || path.startsWith(root + '/'));
-        let bytes;
-        let extension = extname(path);
-        try { bytes = await readFile(path); }
-        catch { bytes = await readFile(resolve(root, 'index.html')); extension = '.html'; }
-        response.writeHead(200, { 'content-type': types[extension] ?? 'application/octet-stream' });
-        response.end(bytes);
-    } catch { response.writeHead(400); response.end(); }
-});
-await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const address = server.address();
-assert.ok(address && typeof address === 'object');
-const origin = 'http://127.0.0.1:' + address.port;
-let browser;
-try {
-    browser = await chromium.launch({ executablePath: browserPath, headless: true });
-    const context = await browser.newContext({ serviceWorkers: 'block' });
-    // This oracle covers routing/guards, not offline behaviour. Simulate a
-    // browser without service-worker support so it cannot mask a fresh build.
-    await context.addInitScript(() => {
-        Reflect.deleteProperty(globalThis.Navigator.prototype, 'serviceWorker');
-    });
-    const external = [];
-    await context.route('**/*', (route) => {
-        if (new URL(route.request().url()).origin !== origin) {
-            external.push(true);
-            return route.abort();
-        }
-        return route.continue();
-    });
-    const page = await context.newPage();
-    await page.goto(origin + fixture.publicPath);
-    await page.getByRole('heading', { name: fixture.publicTitle, exact: true }).waitFor();
-    assert.equal(await page.title(), fixture.title);
-    await page.goto(origin + fixture.protectedPath);
-    // Here the fixture has no API or polling. Wait for lazy route chunks
-    // and rendering before the negative assertion; a guard-removal mutant
-    // must not pass merely because its component is still downloading.
-    await page.waitForLoadState('networkidle');
-    assert.equal(await page.getByRole('heading', { name: fixture.protectedTitle, exact: true }).count(), 0, 'La garde doit refuser');
-    await page.goto(origin + fixture.publicPath);
-    await page.getByRole('heading', { name: fixture.publicTitle, exact: true }).waitFor();
-    assert.deepEqual(external, [], 'Requête extérieure interdite');
-    process.stdout.write('Navigateur : titre, route publique et garde vérifiés.\\n');
-} finally {
-    if (browser) await browser.close();
-    await new Promise((done, reject) => server.close((error) => error ? reject(error) : done()));
-}
-`;
-}
-
 export async function renderApplicationWorkspace(options) {
     const {
         profiles,
@@ -516,6 +457,7 @@ export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(s
 // AUCUN \`import.meta\` dans l'interface (une URL relative à
 // \`import.meta.url\` fait publier le fichier visé par la construction).
 export const INTERFACE_RESTRICTED_SYNTAX = ${JSON.stringify(INTERFACE_RESTRICTED_SYNTAX)};
+export const TEXT_RULES = ${JSON.stringify({ ...TEXT_RULES, ...(profiles.includes('react-spa') ? { react: reactTextRules() } : {}) })};
 
 export default [
     { ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.nx/**', '.angular/**', 'tmp/**', 'apps/.*-candidate-*/**', 'apps/.*-previous-*/**', 'libs/.*-candidate-*/**', 'libs/.*-previous-*/**'] },
@@ -538,6 +480,10 @@ export default [
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
         'AGENTS.md':
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n',
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
+            documentTitleSupport(),
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:
+            'export function insertDocumentTitle(html: string, titles: Record<string, string>, locale: string): string;\n',
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`]:
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:
@@ -546,6 +492,8 @@ export default [
             browserSmoke(),
     };
     if (profiles.includes('angular-pwa')) {
+        files[`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-messages.mjs`] =
+            messagesCheck();
         files[
             `${EXTERNAL_WORKSPACE_SIGNATURE.support}/angular-unit-test.config.mjs`
         ] = "export default { server: { host: '127.0.0.1' } };\n";
@@ -569,9 +517,7 @@ bootstrapApplication(App, appConfig)
     .catch((error: unknown) => console.error(error));
 `;
 
-function externalMain(workshop, prefix) {
-    // Politique Trusted Types du service worker, au préfixe du produit.
-    const forms = productForms(prefix);
+function externalMain(workshop) {
     if (workshop !== WORKSHOP_MAIN)
         throw new Error('application shell: main.ts is not the shell main');
     return `import { bootstrapApplication } from '@angular/platform-browser';
@@ -580,7 +526,7 @@ import { App } from './app/app';
 import { appConfig } from './app/app.config';
 
 // Politique Trusted Types du service worker (politique de la coque) :
-// \`register\` est un puits TrustedScriptURL. \`${forms.kebab}sw\` est créée avant tout
+// \`register\` est un puits TrustedScriptURL. \`${SERVICE_WORKER_POLICY}\` est créée avant tout
 // autre code, n'accepte que l'URL exacte du service worker et reste locale à ce
 // module. Si Trusted Types existe et que la création échoue, l'erreur remonte :
 // aucun repli. Sans Trusted Types dans le navigateur, il n'y a pas de puits :
@@ -597,10 +543,10 @@ interface TrustedTypesFactory {
 const SERVICE_WORKER_URL = '/sw.js';
 const serviceWorkerPolicy = (
     globalThis as { trustedTypes?: TrustedTypesFactory }
-).trustedTypes?.createPolicy('${forms.kebab}sw', {
+).trustedTypes?.createPolicy('${SERVICE_WORKER_POLICY}', {
     createScriptURL: (input) => {
         if (input !== SERVICE_WORKER_URL)
-            throw new TypeError('${forms.kebab}sw: service worker URL refused');
+            throw new TypeError('${SERVICE_WORKER_POLICY}: service worker URL refused');
         return input;
     },
 });
@@ -742,7 +688,7 @@ export function adaptExternalShellFiles(files, { profile, appName, prefix }) {
             styles: { minify: true, inlineCritical: false },
             fonts: false,
         };
-        files['src/main.ts'] = externalMain(files['src/main.ts'], prefix);
+        files['src/main.ts'] = externalMain(files['src/main.ts']);
         files['public/sw.js'] = externalWorker(files['public/sw.js']);
     } else {
         project.targets.build = {

@@ -13,8 +13,15 @@ import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
+import ts from 'typescript';
 
-import { expectedResults, STACKS } from './check-session-browser.mjs';
+import {
+    expectedResults,
+    LANGUAGE_CASES,
+    sessionBrowser,
+    STACKS,
+} from './check-session-browser.mjs';
+import { checkThemeLogo } from './proof-support/session-browser-theme.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import {
     loginResponse,
@@ -29,6 +36,7 @@ import {
 import {
     ALL_ENGINE_CASES,
     CHROMIUM_CASES,
+    capturedRecord,
     MEASURES,
     NOT_PLAYED,
     sessionCases,
@@ -48,6 +56,16 @@ const PAGES = Object.fromEntries(
     ])
 );
 
+test('les contextes de session négocient la langue source et gardent leurs options', () => {
+    const browser = sessionBrowser({ newContext: (options) => options }, 'fr');
+    assert.deepEqual(browser.newContext(), { locale: 'fr' });
+    assert.deepEqual(browser.newContext({ colorScheme: 'light' }), {
+        locale: 'fr',
+        colorScheme: 'light',
+    });
+    assert.deepEqual(browser.newContext({ locale: 'en' }), { locale: 'en' });
+});
+
 test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
     assert.ok(CHROMIUM_CASES.includes('RV4'));
     const named = [
@@ -61,7 +79,11 @@ test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa ra
         assert.ok(ALL_ENGINE_CASES.includes(name), `${name} hors des moteurs`);
     assert.equal(
         expectedResults(STACKS, ['chromium', 'firefox', 'webkit']),
-        2 * (CHROMIUM_CASES.length + 3 + 3 * ALL_ENGINE_CASES.length),
+        2 *
+            (CHROMIUM_CASES.length +
+                LANGUAGE_CASES.length +
+                3 +
+                3 * ALL_ENGINE_CASES.length),
         'compte des résultats'
     );
     assert.equal(
@@ -84,13 +106,16 @@ test('pages de référence : API publique du socle seulement, une par rôle, deu
                 confirmation: 'b',
             },
         });
-        assert.equal(Object.keys(files).length, Object.keys(PAGES).length);
+        assert.equal(
+            Object.keys(files).length,
+            Object.keys(PAGES).length * (profile === 'angular-pwa' ? 2 : 1)
+        );
         for (const [path, content] of Object.entries(files)) {
             assert.match(
                 path,
                 profile === 'react-spa'
                     ? /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.tsx$/
-                    : /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.component\.ts$/,
+                    : /^libs\/app-interface\/src\/pages\/page_\d{16}\/page\.component\.(?:ts|html)$/,
                 'module de page hors de la carte'
             );
             for (const forbidden of [
@@ -130,6 +155,44 @@ test('pages de référence : API publique du socle seulement, une par rôle, deu
             }),
         /profil sans pages de référence/
     );
+});
+
+test('les entrées restent des données dans la page TSX de connexion', () => {
+    const value = '\'"}</section>';
+    const files = referencePages({
+        profile: 'react-spa',
+        app: 'app',
+        pages: { enter: PAGES.enter },
+        enterInput: { identity: value },
+    });
+    const [source] = Object.values(files);
+    const page = ts.createSourceFile(
+        'page.tsx',
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX
+    );
+    assert.deepEqual(page.parseDiagnostics, []);
+    const users = page.statements
+        .flatMap((statement) =>
+            ts.isVariableStatement(statement)
+                ? [...statement.declarationList.declarations]
+                : []
+        )
+        .find((declaration) => declaration.name.getText() === 'USERS');
+    assert.deepEqual(
+        JSON.parse(users.initializer.expression.getText()),
+        userInputs({ identity: value })
+    );
+    const handlers = [];
+    function visit(node) {
+        if (ts.isJsxAttribute(node) && node.name.getText() === 'onClick')
+            handlers.push(node.initializer.expression.getText());
+        ts.forEachChild(node, visit);
+    }
+    visit(page);
+    assert.deepEqual(handlers, ['() => login(user)']);
 });
 
 test('entrées de connexion : trois utilisateurs, seul le premier champ texte change', () => {
@@ -404,6 +467,94 @@ test('RV1 à RV3 : le serveur applique le contrat, le Bearer et les erreurs de r
         assert.equal((await revoke()).status, status);
         assert.equal(backend.requests.at(-1).role, 'revoke');
     }
+});
+
+test('THÈME : logo déjà chargé, contrôle HTTP sans redirection et décodage sans nouvel événement', async () => {
+    const origin = 'https://example.test';
+    const path = '/fr/logo.svg';
+    const bytes = Buffer.from('<svg/>');
+    const decoded = [];
+    let status = 200;
+    const page = {
+        request: {
+            async get(url, options) {
+                assert.equal(url, origin + path);
+                assert.deepEqual(options, { maxRedirects: 0 });
+                return {
+                    url: () => url,
+                    status: () => status,
+                    body: async () => bytes,
+                };
+            },
+        },
+        evaluate: async (_, src) => decoded.push(src),
+    };
+    await checkThemeLogo(page, origin, path, bytes);
+    await assert.rejects(
+        checkThemeLogo(page, origin, path, Buffer.from('autre')),
+        /attendu=/
+    );
+    status = 302;
+    await assert.rejects(checkThemeLogo(page, origin, path, bytes), /HTTP 302/);
+    assert.deepEqual(decoded, [path]);
+});
+
+test('capturedRecord : échec de démarrage décrit sans rejeu ni contenu des réponses', async () => {
+    const handlers = {};
+    const cause = new Error('titre absent');
+    let navigations = 0;
+    let closed = false;
+    const page = {
+        on(name, fn) {
+            handlers[name] = fn;
+        },
+        async goto() {
+            navigations++;
+            handlers.response({
+                request: () => ({ resourceType: () => 'document' }),
+                status: () => 200,
+            });
+            handlers.response({
+                request: () => ({ resourceType: () => 'script' }),
+                status: () => 404,
+            });
+            handlers.pageerror(new Error('contenu privé'));
+            handlers.requestfailed();
+        },
+        locator: () => ({
+            first: () => ({
+                waitFor: async () => {
+                    throw cause;
+                },
+            }),
+        }),
+        evaluate: async () => ({ boot: true }),
+    };
+    const browser = {
+        newContext: async () => ({
+            newPage: async () => page,
+            close: async () => {
+                closed = true;
+            },
+        }),
+    };
+    await assert.rejects(
+        capturedRecord(
+            browser,
+            { origin: 'https://example.test', key: 'privé' },
+            'etape'
+        ),
+        (error) => {
+            assert.equal(error.cause, cause);
+            assert.equal(
+                error.message,
+                'capturedRecord/etape HTTP=200 HTTPerrors=1 network=1 pageerrors=1 état={"boot":true}'
+            );
+            return true;
+        }
+    );
+    assert.equal(navigations, 1);
+    assert.ok(closed);
 });
 
 test('RV1 : diagnostic fermé des trois attentes et restauration du contexte', async () => {

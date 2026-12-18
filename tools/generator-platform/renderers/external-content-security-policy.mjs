@@ -5,13 +5,14 @@
 // encadrée. La coque la porte dans son `index.html` (balise meta) et dans un
 // gabarit d'en-tête pour le serveur ; les deux sont générés ici, possédés et
 // scellés (ADR-0103).
+import { SERVICE_WORKER_POLICY } from '../core/socle-names.mjs';
 import { productForms } from '../core/product-identity.mjs';
 
 // Ce qui diffère d'un profil à l'autre ; tout le reste est commun.
 // - Angular insère les styles de composant en éléments <style> ; un nonce n'a
 //   pas de sens en service statique. Un style ne sort pas du navigateur et
 //   ses url() restent soumises à img-src et font-src. Trusted Types : Angular
-//   les prend en charge avec ses deux politiques ; `<préfixe>-sw` est la
+//   les prend en charge avec ses deux politiques ; `socle-sw` est la
 //   politique de main.ts pour l'URL exacte du service worker, puits
 //   TrustedScriptURL. Pas de 'allow-duplicates' : une seconde création est
 //   refusée par le navigateur.
@@ -23,11 +24,14 @@ import { productForms } from '../core/product-identity.mjs';
 //   navigateur derrière le relais) ; `react-spa` n'a pas de service worker.
 // `index` : chemin de la page d'entrée de la coque, cité par le gabarit.
 const PROFILE_DIRECTIVES = Object.freeze({
-    'angular-pwa': (prefix) => ({
-        index: 'src/index.html',
-        style: "'self' 'unsafe-inline'",
-        trustedTypes: `angular angular#bundler ${productForms(prefix).kebab}sw`,
-    }),
+    'angular-pwa': (prefix) => {
+        productForms(prefix);
+        return {
+            index: 'src/index.html',
+            style: "'self' 'unsafe-inline'",
+            trustedTypes: `angular angular#bundler ${SERVICE_WORKER_POLICY}`,
+        };
+    },
     'react-spa': () => ({
         index: 'index.html',
         style: "'self'",

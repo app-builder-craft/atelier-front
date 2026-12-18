@@ -532,7 +532,6 @@ function validatePage(page, index, context, errors) {
 }
 
 export function validateApplicationDesign(design, schema, backendContracts) {
-    if (Object.hasOwn(design ?? {}, 'texts')) return ['TEXTS_UNSUPPORTED'];
     const errors = [...validateJsonSchema(design, schema)];
     if (!design || typeof design !== 'object' || Array.isArray(design))
         return errors;

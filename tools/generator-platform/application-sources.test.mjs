@@ -1,3 +1,4 @@
+import { messageFixture } from './test-support/message-catalog-fixture.mjs';
 // Lot 2, commit 3 (v2 R2.4 points 1 et 6 ; v3 V3.2 et V3.3 ; v4 V4.5) : le
 // module des sources, unitairement. Oracles écrits ici :
 // - `staleSources` rend la liste COMPLÈTE des écarts, sans connaître les
@@ -51,6 +52,17 @@ test('staleSources : genre inventé contrôlé sans code ; écarts complets, mod
     await assert.rejects(
         staleSources([{ ...sources[0], path: '../a.json' }], read),
         /unsafe source path/
+    );
+});
+
+test('K9a : une modification du catalogue est signalée sous le genre texts', async () => {
+    const path = 'descriptions/texts/messages.json';
+    assert.deepEqual(
+        await staleSources(
+            [{ genre: 'texts', path, ...digestOf('avant') }],
+            async () => digestOf('après')
+        ),
+        [{ genre: 'texts', path, kind: 'modified' }]
     );
 });
 
@@ -186,7 +198,7 @@ test('V4.5 : la fermeture du genre contract lit les chemins DANS le contrat ; un
     // Les lots 3 et 4 n'ajoutent que des entrées de table.
     assert.deepEqual(
         SOURCE_GENRES.map(({ genre }) => genre),
-        ['design', 'contract', 'theme', 'protocol']
+        ['design', 'contract', 'theme', 'protocol', 'texts']
     );
 });
 
@@ -194,6 +206,8 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     const reads = [];
     const theme = { resolver_uri: 'theme.resolver.json' };
     const read = async (path) => {
+        if (path === 'catalog.json')
+            return Buffer.from(JSON.stringify(messageFixture('observatory')));
         if (path !== 'c.json')
             return readFile(
                 new URL(
@@ -220,7 +234,12 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     );
     await assert.rejects(
         resolveDesignDigests(
-            { ...internal, schema_version: '1.4.0', theme },
+            {
+                ...internal,
+                schema_version: '1.4.0',
+                theme,
+                texts: { catalog_uri: 'catalog.json' },
+            },
             { mode: 'external', read }
         ),
         /EXTERNAL_DESIGN_CONTRACT_DIGEST c\.json/
@@ -228,6 +247,7 @@ test('V3.3 : résolution des empreintes de contrat, une fois, selon le mode (P-M
     const external = {
         schema_version: '1.4.0',
         theme,
+        texts: { catalog_uri: 'catalog.json' },
         backend_contracts: [{ snapshot_uri: 'c.json' }],
     };
     // Sans liaison : octets lus UNE fois, rendus à l'appelant.

@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from './application-texts.mjs';
 import { composedSession } from './session-protocol.mjs';
 // Lot 2, étape C, commit 11 (conception v1 § 4.4 point 1 ; v2 R2.1.5 ;
 // v3 V3.9 ligne 11 ; remise de l'étape C, L-11-1 à L-11-4) : le CLIENT sur
@@ -350,7 +351,8 @@ async function renderOperation(
     session,
     productRoot,
     id,
-    profile
+    profile,
+    localized
 ) {
     const { contract, reference } = backend;
     const read = operation.method === 'GET';
@@ -381,7 +383,7 @@ async function renderOperation(
     const document = Buffer.from(JSON.stringify(definition));
     // Le profil est dans la clé : une même définition rendue par les deux
     // piles dans un même processus ne relit jamais la sortie de l'autre.
-    const key = sha256(`${profile}\0${token}\0${document}`);
+    const key = sha256(`${profile}\0${localized}\0${token}\0${document}`);
     if (!PIPELINE_MEMO.has(key))
         PIPELINE_MEMO.set(
             key,
@@ -393,6 +395,7 @@ async function renderOperation(
                     definitionPath: resolve(productRoot, `${id}.client.json`),
                     definitionDocument: document,
                     artifactRoot: productRoot,
+                    localized,
                 },
                 profile
             ).catch((error) => ({
@@ -479,7 +482,8 @@ export async function renderApplicationClient({
                     session,
                     productRoot,
                     id,
-                    profile
+                    profile,
+                    Boolean(boundApplicationTexts(design))
                 );
                 for (const [path, content] of Object.entries(rendered.files))
                     files[`${id}/${path}`] = content;

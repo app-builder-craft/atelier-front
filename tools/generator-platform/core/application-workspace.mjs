@@ -1,3 +1,7 @@
+import {
+    normalizeWorkspaceOptions,
+    manifestSchema,
+} from './application-workspace-options.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -9,6 +13,7 @@ import {
     renderApplicationWorkspace,
 } from '../renderers/application-workspace-renderer.mjs';
 import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
+import { compileLibraryCandidates as compileCandidates } from './application-candidate-compiler.mjs';
 import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
@@ -47,6 +52,7 @@ import { appManifestPath } from '../renderers/external-product-layout.mjs';
 import { LIBS_ROOT } from './socle-names.mjs';
 import { resolveDesignDigests, sourcePaths } from './application-sources.mjs';
 import {
+    applicationDesign,
     inputFilePath,
     ownedFiles,
     ownedProductContext,
@@ -71,37 +77,6 @@ export {
 } from './application-workspace-toolchain.mjs';
 
 const MANIFEST = EXTERNAL_WORKSPACE_SIGNATURE.manifest;
-function normalizeWorkspaceOptions(options) {
-    if (
-        !Array.isArray(options.profiles) ||
-        !options.profiles.length ||
-        new Set(options.profiles).size !== options.profiles.length ||
-        options.profiles.some(
-            (profile) => !['angular-pwa', 'react-spa'].includes(profile)
-        )
-    )
-        externalFailure('explicit unique profiles required');
-    if (
-        !/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(
-            options.githubRepository ?? ''
-        ) ||
-        !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(options.reviewOwner ?? '')
-    )
-        externalFailure('GitHub repository and review owner required');
-    return [...options.profiles].sort();
-}
-
-async function manifestSchema(toolsRoot) {
-    return JSON.parse(
-        (
-            await readProductFile(
-                toolsRoot,
-                'tools/generator-platform/schemas/application-workspace-manifest.schema.json'
-            )
-        ).toString('utf8')
-    );
-}
-
 async function workspaceSnapshot(context, options, profiles) {
     const marker = resolve(context.productRoot, MANIFEST);
     if (!(await pathExists(marker)))
@@ -371,7 +346,11 @@ export async function readOwnedWorkspace(options, internal = {}) {
         // fermeture (ses empreintes sont lues au rendu, après la garde : une
         // source liée retouchée y est d'abord une dérive de fraîcheur).
         const { design } = await resolveDesignDigests(
-            JSON.parse((await read(options.designPath)).toString('utf8')),
+            await applicationDesign(
+                context.productRoot,
+                JSON.parse((await read(options.designPath)).toString('utf8')),
+                options.appName
+            ),
             { mode: 'external', read, themeContent: false }
         );
         inputPaths = await sourcePaths(design, options.designPath, read);
@@ -408,10 +387,13 @@ export async function renderProductShell(options) {
         externalFailure('unsupported shell profile');
     inputFilePath(designPath);
     const designBytes = await readProductFile(productRoot, designPath);
+    const declared = JSON.parse(designBytes.toString('utf8'));
     // V3.3 : empreintes de contrat résolues UNE fois, à l'entrée (extérieur :
     // aucune dans la conception ; liaison de l'appli existante, sinon octets).
     const { design } = await resolveDesignDigests(
-        JSON.parse(designBytes.toString('utf8')),
+        await applicationDesign(productRoot, declared, appName, {
+            checkOwnership: true,
+        }),
         {
             mode: 'external',
             binding: options.binding ?? [],
@@ -432,7 +414,9 @@ export async function renderProductShell(options) {
             ).toString('utf8')
         );
     const errors = await validateApplicationDesignWithDependencies({
-        design,
+        // Le nom de la coque peut contenir la pile technique. Le contrôle
+        // de neutralité porte sur les URI déclarées par l'auteur.
+        design: { ...design, texts: declared.texts },
         workspaceRoot: productRoot,
         applicationDesignSchema:
             options.applicationDesignSchema ??
@@ -587,29 +571,8 @@ export async function planExternalApplicationShell(options, internal = {}) {
     };
 }
 
-// Lot 2 (L-14) : avant tout échange, chaque candidat de BIBLIOTHÈQUE est
-// compilé seul par son propre `tsconfig.lib.json`, sans émettre (ngc en
-// Angular, `strictTemplates` ; tsc en React). La coque, dont les alias visent
-// les racines définitives, est compilée après l'échange par sa construction.
-export async function compileLibraryCandidates(plan, trees, run) {
-    const angular = plan.profile === 'angular-pwa';
-    for (const tree of trees) {
-        if (!tree.root.startsWith(`${LIBS_ROOT}/`)) continue;
-        await run(
-            process.execPath,
-            [
-                installedBin(
-                    plan,
-                    angular ? '@angular/compiler-cli' : 'typescript',
-                    angular ? 'ngc' : 'tsc'
-                ),
-                '-p',
-                resolve(tree.parent, tree.candidate, 'tsconfig.lib.json'),
-                '--noEmit',
-            ],
-            plan.root
-        );
-    }
+export function compileLibraryCandidates(plan, trees, run) {
+    return compileCandidates(plan, trees, run, installedBin);
 }
 
 // Arbres d'une transaction égaux à l'octet à leur contenu attendu, à leur
