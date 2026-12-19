@@ -68,13 +68,13 @@ jobs:
       # dans les workflows consommateurs, avec leurs propres permissions.
       - name: Version de référence pour le téléchargement d’artefacts
         if: ${{ false }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # nécessaire pour nx affected --base=origin/main
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -83,7 +83,37 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Impact des mesures des contrats publics
+        id: public_impact
+        env:
+          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
+        # HEAD, et HEAD doit être le groupe annoncé (merge_group.head_sha).
+        # Sur un push : le parent, ou l'arbre vide pour un commit sans parent.
+        # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
+        # un parent présent mais introuvable fait échouer l'étape.
+        run: |
+          base="$LIBRARY_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          if [ -z "$base" ]; then
+            if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
+          fi
+          node tools/public-contracts/impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
+
+      - name: Cache des contrats publics épinglés
+        if: steps.public_impact.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/public-contracts
+          key: public-contracts-v1-${{ hashFiles('tools/public-contracts/**') }}
+
+      - name: Vérifier les contrats publics, leurs licences et les projections
+        if: steps.public_impact.outputs.run == 'true'
+        run: node tools/public-contracts/fetch.mjs --lock tools/public-contracts/lock.json --cache "$RUNNER_TEMP/public-contracts"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -263,11 +293,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -276,7 +306,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -298,11 +328,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -311,7 +341,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -349,9 +379,9 @@ jobs:
             runner: macos-15
             platform: darwin
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -360,7 +390,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -397,11 +427,11 @@ jobs:
     steps:
       # SIMPL-1 — le contexte requis existe sur toute PR, mais la preuve OS
       # coûteuse ne tourne que si sa fermeture de dépendances a changé.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -429,7 +459,7 @@ jobs:
           fi
           node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.library-impact.outputs.isolation == 'true'
         with:
           bun-version-file: package.json
@@ -460,14 +490,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Les attestations de compatibilité référencent le commit exact qui
           # a produit leurs preuves. Un checkout shallow rendrait ces commits
           # invisibles et transformerait une preuve valide en faux négatif.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -495,7 +525,7 @@ jobs:
           fi
           node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.library-impact.outputs.integration == 'true'
         with:
           bun-version-file: package.json
@@ -525,11 +555,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -573,9 +603,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -602,12 +632,12 @@ jobs:
       contents: read
     needs: guardrails
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -616,7 +646,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -702,11 +732,11 @@ jobs:
     needs: guardrails
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -715,7 +745,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -807,7 +837,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: playwright-report/
@@ -819,9 +849,9 @@ jobs:
     needs: guardrails
     # Bloquant : exit 0 local/CI attendu.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -895,9 +925,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: guardrails
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -925,7 +955,7 @@ jobs:
       - name: bun audit (high/critical bloquant)
         run: node tools/audit-exceptions.mjs
 
-  # ─── Job T6-2 : inventaire de licences tierces (license-checker) ─────────
+  # ─── Job T6-2 : inventaire natif de licences tierces ─────────
   # Production 100 % permissive bloquante sans exception ; dev-only limité à
   # une allowlist nominative documentée (tools/check-licenses.mjs).
   licenses:
@@ -933,9 +963,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: guardrails
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -944,7 +974,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -958,6 +988,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Test du lecteur de licences et des expressions SPDX
+        run: node --test tools/check-licenses.test.mjs
+
       - name: check:licenses (production permissive + exceptions dev-only)
         run: node tools/check-licenses.mjs
 
@@ -967,9 +1000,9 @@ jobs:
     name: Duplicate files (MD5)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -978,7 +1011,7 @@ jobs:
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -1001,11 +1034,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Verify node runtime against source
@@ -1013,7 +1046,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node --version)" = "v$(cat .nvmrc)"
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - name: Verify bun runtime against source
@@ -1052,9 +1085,100 @@ jobs:
         run: bun run check:nginx-relay-browser "${{ env.ATELIER_EXTERNAL_APPLICATION_PROOF_ROOT }}"
       - name: Reçu texte sans environnement
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: external-application-shells-text
           path: ${{ env.ATELIER_EXTERNAL_APPLICATION_PROOF_ROOT }}/report.txt
           if-no-files-found: warn
+          retention-days: 7
+
+  public-contracts-plan:
+    name: Public contracts plan (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [angular-pwa, react-spa]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # nécessaire pour nx affected --base=origin/main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Verify node runtime against source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+
+      - name: Impact des mesures des contrats publics
+        id: public_impact
+        env:
+          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
+        # HEAD, et HEAD doit être le groupe annoncé (merge_group.head_sha).
+        # Sur un push : le parent, ou l'arbre vide pour un commit sans parent.
+        # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
+        # un parent présent mais introuvable fait échouer l'étape.
+        run: |
+          base="$LIBRARY_DIFF_BASE"
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
+          if [ -z "$base" ]; then
+            if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
+          fi
+          node tools/public-contracts/impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
+
+          if [ "$(git cat-file -t "$base")" != tree ]; then base=$(git merge-base "$base" HEAD); fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Diff indépendant des contrats publics
+        if: steps.public_impact.outputs.run == 'false'
+        run: echo 'Aucune entrée du plan modifiée'
+
+      - name: Cache des contrats publics épinglés
+        if: steps.public_impact.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/public-contracts
+          key: public-contracts-v1-${{ hashFiles('tools/public-contracts/**') }}
+
+      - name: Vérifier les contrats publics, leurs licences et les projections
+        if: steps.public_impact.outputs.run == 'true'
+        run: node tools/public-contracts/fetch.mjs --lock tools/public-contracts/lock.json --cache "$RUNNER_TEMP/public-contracts"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.public_impact.outputs.run == 'true'
+        with:
+          bun-version-file: package.json
+      - name: Verify bun runtime against source
+        if: steps.public_impact.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v$(cat .nvmrc)"
+          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
+          test "$(bun --version)" = "$expected"
+
+      - name: Install dependencies
+        if: steps.public_impact.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Mesurer les contrats publics
+        if: steps.public_impact.outputs.run == 'true'
+        env:
+          PROFILE: ${{ matrix.profile }}
+          PUBLIC_BASE: ${{ steps.public_impact.outputs.base }}
+        run: node tools/public-contracts/plan.mjs --lock tools/public-contracts/lock.json --cache "$RUNNER_TEMP/public-contracts" --profile "$PROFILE" --report "$RUNNER_TEMP/measure-plan.json"
+      - name: Conserver les mesures
+        if: always() && steps.public_impact.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-plan-${{ matrix.profile }}
+          path: ${{ runner.temp }}/measure-plan.json
+          if-no-files-found: error
           retention-days: 7

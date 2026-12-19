@@ -2,6 +2,7 @@
 // session (jsdom, sans claim navigateur). D-X5-2 : décodeur projeté.
 // D-X5-4 : aucune mise en cache, `no-store`. D-X5-6 : un échec efface les
 // lignes, et aucune ligne périmée ne revient pendant la relecture.
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
     HttpTestingController,
@@ -111,7 +112,8 @@ for (const runtime of [observatory, equipment]) {
                 await settle();
                 const request = http.expectOne(url);
                 expect(request.request.cache).toBe('no-store');
-                request.flush(
+                flushResponse(
+                    request,
                     envelope([
                         {
                             ...row,
@@ -135,7 +137,10 @@ for (const runtime of [observatory, equipment]) {
             const { facade, http } = configure();
             load(facade);
             await settle();
-            http.expectOne(url).flush(envelope([{ ...row, label: 42 }]));
+            flushResponse(
+                http.expectOne(url),
+                envelope([{ ...row, label: 42 }])
+            );
             await settle();
             expect(facade.state()).toBe('error');
             expect(facade.items()).toEqual([]);
@@ -147,7 +152,7 @@ for (const runtime of [observatory, equipment]) {
             expect(Object.isFrozen(facade.items())).toBe(true);
             load(facade);
             await settle();
-            http.expectOne(url).flush(envelope([row]));
+            flushResponse(http.expectOne(url), envelope([row]));
             await settle();
             expect(facade.items()).toEqual([row]);
             facade.reload();
@@ -155,7 +160,8 @@ for (const runtime of [observatory, equipment]) {
             // Rechargement : les lignes restent visibles (on_reload preserve).
             expect(facade.state()).toBe('reloading');
             expect(facade.items()).toEqual([row]);
-            http.expectOne(url).flush(
+            flushResponse(
+                http.expectOne(url),
                 {},
                 { status: 500, statusText: 'Server Error' }
             );
@@ -167,7 +173,7 @@ for (const runtime of [observatory, equipment]) {
             facade.reload();
             await settle();
             expect(facade.items()).toEqual([]);
-            http.expectOne(url).flush(envelope([row]));
+            flushResponse(http.expectOne(url), envelope([row]));
             await settle();
             expect(facade.items()).toEqual([row]);
         });
@@ -176,7 +182,7 @@ for (const runtime of [observatory, equipment]) {
             const { facade, http } = configure();
             load(facade);
             await settle();
-            http.expectOne(url).flush(envelope([row]));
+            flushResponse(http.expectOne(url), envelope([row]));
             await settle();
             load(facade);
             await settle();

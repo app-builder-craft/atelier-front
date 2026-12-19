@@ -67,7 +67,7 @@
       "notes": "Reactive Forms toléré uniquement si Signal Forms ne couvre pas le cas."
     },
     "i18n": {
-      "native": "Internationalisation Angular native : attributs `i18n`, `i18n-*` et métadonnées stables sur les textes statiques des templates ; `$localize` pour les messages TypeScript. Déclarer `sourceLocale`, charger `@angular/localize/init` et produire une variante compilée par locale. Le pont `LocalizeTranslationService` est borné aux clés historiques réellement dynamiques et reçoit exclusivement un catalogue `$localize` généré statiquement.",
+      "native": "Internationalisation Angular native : attributs `i18n`, `i18n-*` et métadonnées stables sur les textes statiques des templates ; `$localize` pour les messages TypeScript. Déclarer `sourceLocale`, charger `@angular/localize/init` et produire une variante compilée par locale.",
       "packages": ["@angular/localize"],
       "forbid": [
         "@ngx-translate/core",

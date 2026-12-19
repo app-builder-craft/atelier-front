@@ -36,6 +36,12 @@ sections plus bas :
   socle couvre tout le contrat
   ([ADR 0111](../adr/0111-client-sur-tout-le-contrat.md)).
 
+
+Le catalogue de textes fait partie des sources de la conception extérieure.
+`create-app` et `update-app` vérifient sa présence et ses traductions. Les
+diagnostics `TEXTS_*`, `MESSAGE_*` et `DOCUMENT_TITLE_*` orientent la correction
+vers la conception, le message ou le titre concerné. [Langues du produit](./langues-du-produit.md).
+
 ## Deux racines
 
 L'atelier possède les outils, schémas et versions qualifiées. Le produit possède
@@ -1022,7 +1028,7 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self';
 manifest-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none';
 base-uri 'self'; require-trusted-types-for 'script';
-trusted-types angular angular#bundler <p>-sw
+trusted-types angular angular#bundler socle-sw
 ```
 
 `<p>` désigne le préfixe du produit (`identity.prefix`) et `<P>` sa forme
@@ -1041,8 +1047,8 @@ majuscule.
 - Trusted Types est gardé : mesuré sans violation sur la coque construite, sur
   le serveur de développement et sur une mise à jour à chaud d’un composant. Ces
   mesures bloquaient le service worker : son enregistrement par chaîne, puits
-  `TrustedScriptURL`, était refusé sans être vu. Corrigé par `<p>-sw`.
-- `<p>-sw` : politique créée par `main.ts` avant tout autre code, locale au
+  `TrustedScriptURL`, était refusé sans être vu. Corrigé par `socle-sw`.
+- `socle-sw` : politique créée par `main.ts` avant tout autre code, locale au
   module ; `createScriptURL` n’accepte que la chaîne exacte `/sw.js` et lève
   sinon. Sans `'allow-duplicates'`, une seconde création est refusée par le
   navigateur. Si Trusted Types existe et que la création échoue, l’erreur
@@ -1159,7 +1165,7 @@ contre-mutations) ; seule la CI Linux prouve nginx. `check:nginx-relay-browser`
 ouvre la coque construite par la preuve native, servie par le relais, dans son
 Chromium, pour chaque coque Angular avec service worker (avec et sans session) :
 politique exacte en en-tête et en `meta`, aucune violation, service worker
-enregistré et actif (URL et portée), nouveau document au rechargement, `<p>-sw`
+enregistré et actif (URL et portée), nouveau document au rechargement, `socle-sw`
 fermée (doublon et nom hors liste refusés), `innerHTML` et `new Worker` par
 chaîne toujours bloqués, cache conforme à la variante déclarée, document servi
 relais arrêté ; une soumission native de même origine bloquée et signalée par

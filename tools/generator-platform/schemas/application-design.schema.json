@@ -473,7 +473,6 @@
         "source_path": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
           "items": {
             "$ref": "#/$defs/nonEmptyString"
           }
@@ -765,7 +764,6 @@
         "parameters": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
           "items": {
             "$ref": "#/$defs/pageParameter"
           }
@@ -1199,7 +1197,19 @@
             }
           }
         },
-        "texts": {}
+        "texts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["catalog_uri"],
+          "properties": {
+            "catalog_uri": {
+              "$ref": "#/$defs/nonEmptyString"
+            },
+            "glossary_uri": {
+              "$ref": "#/$defs/nonEmptyString"
+            }
+          }
+        }
       }
     },
     "application13": {
@@ -1328,27 +1338,22 @@
           "properties": {
             "token_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "subject_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "menu_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "allowed_paths_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "permissions_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             }
           }
@@ -1356,7 +1361,6 @@
         "stages": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -1375,7 +1379,6 @@
                 "properties": {
                   "pointer": {
                     "type": "string",
-                    "maxLength": 256,
                     "pattern": "^(?:|/(?:[^~]|~[01])*)$"
                   },
                   "operator": {
@@ -1401,7 +1404,6 @@
                     "properties": {
                       "pointer": {
                         "type": "string",
-                        "maxLength": 256,
                         "pattern": "^(?:|/(?:[^~]|~[01])*)$"
                       },
                       "equals": {
@@ -1422,8 +1424,7 @@
         },
         "logout_label": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          "minLength": 1
         },
         "menu": {
           "type": "object",
@@ -1432,24 +1433,20 @@
           "properties": {
             "label_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "path_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
             "children_pointer": {
               "type": "string",
-              "maxLength": 256,
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             }
           }
         },
         "protected_operations": {
           "type": "array",
-          "maxItems": 64,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -1484,8 +1481,7 @@
               },
               "path": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 512
+                "minLength": 1
               },
               "security_scheme_id": {
                 "$ref": "#/$defs/id"
@@ -1569,8 +1565,7 @@
           "properties": {
             "snapshot_uri": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 512
+              "minLength": 1
             }
           }
         },
@@ -1590,7 +1585,6 @@
         "stages": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 4,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -1626,8 +1620,7 @@
         },
         "logout_label": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          "minLength": 1
         }
       }
     },

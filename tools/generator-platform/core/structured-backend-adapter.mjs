@@ -1,3 +1,4 @@
+import { backendContractVersion } from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
 
 import { validateBackendContract } from './backend-contract.mjs';
@@ -213,7 +214,9 @@ export function compileStructuredBackendDefinition({
         sha256: snapshotSha256,
     };
     const contract = {
-        schema_version: '1.0.0',
+        schema_version: backendContractVersion({
+            operations: definition.operations,
+        }),
         kind: 'backend-contract',
         contract: definition.contract,
         sources: [source],
@@ -276,8 +279,7 @@ export function assertReferenceAdoptionDefinition(definition) {
             !exactKeys(reference, ['sha256', 'snapshot_uri']) ||
             !/^[a-f0-9]{64}$/.test(reference.sha256 ?? '') ||
             typeof reference.snapshot_uri !== 'string' ||
-            reference.snapshot_uri.length === 0 ||
-            reference.snapshot_uri.length > 256
+            reference.snapshot_uri.length === 0
         )
             rejectObservation('OBS_SCHEMA');
         try {
@@ -303,8 +305,7 @@ export function compileReferenceBackendAdoption({
         if (
             !/^[a-f0-9]{64}$/.test(snapshotSha256 ?? '') ||
             typeof snapshotUri !== 'string' ||
-            !snapshotUri ||
-            snapshotUri.length > 256
+            !snapshotUri
         )
             rejectObservation('OBS_SCHEMA');
         // Reuse the native own-only schema loader, including nested properties.

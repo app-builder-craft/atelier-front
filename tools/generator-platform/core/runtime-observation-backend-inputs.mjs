@@ -1,3 +1,5 @@
+import { inputBudget } from './input-budget-options.mjs';
+import { checkSize } from './input-limits.mjs';
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 
@@ -12,24 +14,20 @@ import {
 } from './runtime-observation-evidence.mjs';
 
 export const BACKEND_OBSERVATION_LIMITS = Object.freeze({
-    sourceBytes: 1048576,
-    totalSourceBytes: 2097152,
-    capsuleBytes: 65536,
-    tokens: 131072,
-    nodes: 32768,
-    depth: 32,
-    stringLength: 8192,
-    width: 2048,
-    operations: 8,
-    models: 32,
-    mapEntries: 128,
+    get sourceBytes() {
+        return inputBudget().bytes;
+    },
+    get totalSourceBytes() {
+        return inputBudget().bytes;
+    },
+    get capsuleBytes() {
+        return inputBudget().bytes;
+    },
+    get depth() {
+        return inputBudget().depth;
+    },
 });
-const capsuleLimits = {
-    nodes: 32768,
-    depth: 32,
-    stringLength: 1024,
-    width: 256,
-};
+const capsuleLimits = BACKEND_OBSERVATION_LIMITS;
 export const observationPointerToken = (text) =>
     text.replaceAll('~', '~0').replaceAll('/', '~1');
 const own = (object, name) =>
@@ -92,7 +90,6 @@ function selectOpenApi(document, selections, basePath, extended = false) {
         )
             fail('OBS_POINTER');
         if (visited.has(ref)) return;
-        if (visited.size >= 64) fail('OBS_LIMIT');
         visited.add(ref);
         const value = pointer(document, ref.slice(1));
         const [, , section, encoded] = ref.split('/');
@@ -214,8 +211,6 @@ function selectOpenApi(document, selections, basePath, extended = false) {
         capsule.paths[selection.source_path][verb] = selected;
         provenance.push(origin);
     }
-    if (Object.keys(capsule.components.schemas ?? {}).length > 32)
-        fail('OBS_LIMIT');
     return {
         document: capsule,
         pointers: [...new Set(provenance)].sort(),
@@ -333,9 +328,7 @@ function safeClaims(annotations, fragments) {
         if (!value || typeof value !== 'object') continue;
         if (
             Object.hasOwn(value, 'evidence') &&
-            (!Array.isArray(value.evidence) ||
-                !value.evidence.length ||
-                value.evidence.length > 16)
+            (!Array.isArray(value.evidence) || !value.evidence.length)
         )
             fail('OBS_COMPLEMENT');
         if (Object.hasOwn(value, 'source_id')) {
@@ -402,19 +395,22 @@ export async function loadObservedBackendInputs({
             definitionPath,
             context.marker
         );
-        const bytes = await io.boundedFile(targetRoot, path, 65536);
+        const bytes = await io.boundedFile(
+            targetRoot,
+            path,
+            inputBudget().bytes
+        );
         const definition = io.parse(bytes, capsuleLimits);
         const schema = io.parseSchema(
             await io.boundedFile(
                 context.toolsRoot,
                 'tools/generator-platform/schemas/observation-evidence.schema.json',
-                524288
+                inputBudget().bytes
             )
         );
         assertObservationSchema(definition, schema, 'backendSelection');
         unique(definition.operations.map((operation) => operation.id));
-        if (!definition.operations.length || definition.operations.length > 8)
-            fail('OBS_LIMIT');
+        if (!definition.operations.length) fail('OBS_LIMIT');
         if (definition.schema_version === '1.3.0')
             for (const operation of definition.operations)
                 unique(
@@ -437,17 +433,21 @@ export async function loadObservedBackendInputs({
             profile.bytes,
             BACKEND_OBSERVATION_LIMITS
         );
-        const binding = await pinned(privateRoot, definition.binding, 4096);
+        const binding = await pinned(
+            privateRoot,
+            definition.binding,
+            inputBudget().bytes
+        );
         validateBinding(binding.value, definition, source.value);
         const observation = await pinned(
             privateRoot,
             definition.observation,
-            65536
+            inputBudget().bytes
         );
         const annotations = await pinned(
             privateRoot,
             definition.annotations,
-            65536
+            inputBudget().bytes
         );
         assertObservationSchema(observation.value, schema, 'backendWitnesses');
         assertObservationSchema(
@@ -458,13 +458,7 @@ export async function loadObservedBackendInputs({
         if (annotations.value.schema_version !== definition.schema_version)
             fail('OBS_BINDING');
         unique(annotations.value.fragments.map((fragment) => fragment.id));
-        if (
-            !annotations.value.fragments.length ||
-            annotations.value.fragments.length > 32 ||
-            observation.value.cases.length > 16
-        )
-            fail('OBS_LIMIT');
-        if (annotations.value.models.length > 32) fail('OBS_LIMIT');
+        if (!annotations.value.fragments.length) fail('OBS_LIMIT');
         const closure = [
             definition.openapi,
             definition.binding,
@@ -476,17 +470,14 @@ export async function loadObservedBackendInputs({
             binding.bytes.length +
             observation.bytes.length +
             annotations.bytes.length;
+        checkSize(totalBytes, 'observed inputs');
         for (const fragment of annotations.value.fragments) {
-            if (
-                fragment.end_line < fragment.start_line ||
-                fragment.end_line - fragment.start_line + 1 > 120
-            )
-                fail('OBS_COMPLEMENT');
+            if (fragment.end_line < fragment.start_line) fail('OBS_COMPLEMENT');
             const content = await io.boundedFile(
                 privateRoot,
                 fragment.path,
                 Math.min(
-                    1048576,
+                    inputBudget().bytes,
                     BACKEND_OBSERVATION_LIMITS.totalSourceBytes - totalBytes
                 )
             );
@@ -499,17 +490,13 @@ export async function loadObservedBackendInputs({
             closure.push([fragment.path, fragment.sha256]);
         }
         unique(observation.value.sources.map((entry) => entry.id));
-        if (
-            !observation.value.sources.length ||
-            observation.value.sources.length > 8
-        )
-            fail('OBS_LIMIT');
+        if (!observation.value.sources.length) fail('OBS_LIMIT');
         for (const ref of observation.value.sources) {
             const bytes = await io.boundedFile(
                 privateRoot,
                 ref.path,
                 Math.min(
-                    65536,
+                    inputBudget().bytes,
                     BACKEND_OBSERVATION_LIMITS.totalSourceBytes - totalBytes
                 )
             );
@@ -546,7 +533,7 @@ export async function loadObservedBackendInputs({
         };
         const snapshots = Object.entries(values).map(([id, value]) => {
             const content = encode(value);
-            if (content.length > 65536) fail('OBS_LIMIT');
+            checkSize(content.length, 'capsule');
             if (content.includes(binding.value.origin)) fail('OBS_ASSERTION');
             return {
                 id,

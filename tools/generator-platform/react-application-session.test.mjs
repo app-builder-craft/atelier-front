@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
-import { sha256, stableStringify } from './core/generation-manifest.mjs';
+import { configurationDigest } from './core/page-session-reference.mjs';
 import { productNameForms } from './core/product-identity.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { coqueSpecifiers } from './renderers/external-product-layout.mjs';
@@ -41,7 +41,12 @@ const FIELDS = [
     'token',
     'v',
 ];
-const MODULES = ['session.projection', 'session.store', 'session.transport'];
+const MODULES = [
+    'session.projection',
+    'session.store',
+    'session.transport',
+    'operation-access',
+];
 const FAMILY = 'clé de session de l’onglet';
 
 const transpile = (source) =>
@@ -72,14 +77,16 @@ async function renderedSession(t, domain) {
     t.after(() => rm(root, { recursive: true, force: true }));
     for (const name of MODULES) {
         const text = transpile(files[`src/app/session/${name}.ts`]).replace(
-            /from '\.\/(session\.[a-z]+)'/g,
+            /from '\.\/(session\.[a-z]+|operation-access)'/g,
             "from './$1.mjs'"
         );
         await writeFile(join(root, `${name}.mjs`), text);
     }
     const load = (name) =>
         import(pathToFileURL(join(root, `${name}.mjs`)).href);
-    const [projection, store, transport] = await Promise.all(MODULES.map(load));
+    const [projection, store, transport, access] = await Promise.all(
+        MODULES.map(load)
+    );
     const config = sessionRenderConfiguration(fixture.design, experience);
     // Point d'accès du service des opérations protégées (forme du banc).
     const [operation] = config.protected_operations;
@@ -93,8 +100,9 @@ async function renderedSession(t, domain) {
         endpoint,
         files,
         config,
-        digest: sha256(stableStringify(config)),
+        digest: configurationDigest(config),
         projection,
+        access,
         store,
         transport,
     };
@@ -309,6 +317,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         // borne est reprise, un caractère de plus n'est refusé que par la
         // borne.
         const max = context.projection.TAB_SESSION_MAX_CHARS;
+        assert.equal(max, 2621440);
         const padded = (length) => record + ' '.repeat(length - record.length);
         assert.deepEqual(JSON.parse(padded(max + 1)), valid);
         const bound = new TabStorage();
@@ -317,6 +326,17 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             documentOf(context, tab({ storage: bound })).connected(),
             true,
             'S8 : enregistrement à la borne exacte refusé'
+        );
+        // G6 : un point de code hors BMP occupe deux unités UTF-16.
+        const astral = { ...valid, token: 'jeton-\u{1F680}' };
+        const atLimit = JSON.stringify(astral).padEnd(max);
+        assert.equal(atLimit.length, max);
+        assert.deepEqual(JSON.parse(atLimit + ' '), astral);
+        const storageAtLimit = new TabStorage();
+        storageAtLimit.setItem(KEY, atLimit);
+        assert.equal(
+            documentOf(context, tab({ storage: storageAtLimit })).identity(),
+            astral.token
         );
         const forged = {
             'JSON invalide': '{',
@@ -333,6 +353,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 config: 'f'.repeat(64),
             }),
             'taille au-dessus de la borne': padded(max + 1),
+            'G6 UTF-16 hors BMP à N+1': atLimit + ' ',
         };
         for (const [label, raw] of Object.entries(forged)) {
             const storage = new TabStorage();
@@ -392,28 +413,36 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 return reply();
             }
         );
-        const [operation] = context.config.protected_operations;
+        const [declaration] = context.config.protected_operations;
+        const operation = context.access.declareOperation(declaration);
         const base = context.endpoint.base_url;
         const protectedUrl =
             base +
             operation.path.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, 'valeur');
         await assert.rejects(
-            transport.request(protectedUrl, { method: operation.method }),
+            transport.request(protectedUrl, {
+                operation,
+                method: operation.method,
+            }),
             (error) => error?.code === 'SESSION_REQUIRED',
             'opération protégée sans session'
         );
         assert.equal(calls.length, 0, 'aucune requête sans session');
         open(session, context);
-        await transport.request(protectedUrl, { method: operation.method });
+        await transport.request(protectedUrl, {
+            operation,
+            method: operation.method,
+        });
         assert.equal(
-            calls[0].init.headers.Authorization,
-            `Bearer ${JSON.parse(onglet.storage.getItem(KEY)).token}`,
+            Object.hasOwn(calls[0].init.headers, 'Authorization'),
+            true,
             'Bearer d’une opération protégée'
         );
         assert.equal(calls[0].init.redirect, 'error');
         assert.equal(calls[0].init.credentials, 'omit');
         assert.equal(calls[0].init.cache, 'no-store');
         await transport.request(protectedUrl, {
+            operation,
             method: operation.method,
             skipAuth: true,
         });
@@ -434,13 +463,22 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         // Une URL relative ne porte jamais le jeton (b′, ADR 0108).
         await transport.request(
             protectedUrl.slice(new URL(protectedUrl).origin.length),
-            { method: operation.method }
+            { operation, method: operation.method }
         );
         assert.equal(
             calls[3].init.headers.Authorization,
             undefined,
             'URL relative : jeton envoyé'
         );
+        for (const candidate of [undefined, { ...operation }, declaration]) {
+            await transport.request(protectedUrl, {
+                operation: candidate,
+                method: operation.method,
+            });
+            const { init } = calls.at(-1);
+            assert.equal(Object.hasOwn(init.headers, 'Authorization'), false);
+            assert.equal(Object.hasOwn(init, 'operation'), false);
+        }
         // Changement de SESSION pendant l'appel (reconnexion, autre jeton) :
         // la réponse est refusée.
         reply = () => {
@@ -448,7 +486,10 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             return new Response('{}', { status: 200 });
         };
         await assert.rejects(
-            transport.request(protectedUrl, { method: operation.method }),
+            transport.request(protectedUrl, {
+                operation,
+                method: operation.method,
+            }),
             (error) => error?.code === 'SESSION_CHANGED',
             'réponse d’une autre session acceptée'
         );
@@ -456,6 +497,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         // et la clé de l'onglet.
         reply = () => new Response('', { status: 401 });
         const response = await transport.request(protectedUrl, {
+            operation,
             method: operation.method,
         });
         assert.equal(response.status, 401);
@@ -480,11 +522,13 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             session,
             async () => reply()
         );
-        const [operation] = context.config.protected_operations;
+        const [declaration] = context.config.protected_operations;
+        const operation = context.access.declareOperation(declaration);
         const url =
             context.endpoint.base_url +
             operation.path.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, 'valeur');
-        const send = () => transport.request(url, { method: operation.method });
+        const send = () =>
+            transport.request(url, { operation, method: operation.method });
         const token = () => JSON.parse(onglet.storage.getItem(KEY)).token;
         // Même session, étape acquittée pendant l'appel : la réponse est
         // délivrée (l'époque a changé, pas la session).

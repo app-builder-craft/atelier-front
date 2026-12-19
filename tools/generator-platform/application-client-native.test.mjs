@@ -4,7 +4,7 @@
 // lectures, fichiers), créés par `create-app` ; puis les cibles natives
 // scellées du socle tournent sur les dépendances de l'atelier liées :
 // `typecheck` (ngc strict), `lint` et `test` (dont la spec de conformité de
-// chaque lecture rendue du client) ; coque `build` de production.
+// chaque opération rendue du client) ; coque `build` de production.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,12 +48,14 @@ test(
                     `${domain} ${project}:${target}\n${run.output.slice(-4000)}`
                 );
                 if (target === 'test')
-                    // La spec de conformité de chaque lecture rendue a tourné.
-                    for (const entry of reads)
+                    // La spec de conformité de chaque opération rendue a tourné.
+                    for (const entry of report.operations.filter(
+                        (op) => op.status === 'rendered'
+                    ))
                         assert.match(
                             run.output,
                             new RegExp(
-                                `client/${entry.client_id}/src/${entry.client_id}\\.contract\\.spec\\.ts`
+                                `client/${entry.module}\\.contract\\.spec\\.ts`
                             ),
                             `${domain} ${entry.client_id}`
                         );

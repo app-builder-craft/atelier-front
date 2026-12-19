@@ -8,6 +8,26 @@ const describe = (value) =>
 
 const key = 'socle-color-scheme-v1';
 
+// Le <picture> de démarrage peut déjà avoir chargé cette image. Son
+// décodage ne garantit pas un deuxième événement réseau dans la page.
+export async function checkThemeLogo(page, origin, path, bytes) {
+    const url = origin + path;
+    const response = await page.request.get(url, { maxRedirects: 0 });
+    assert.equal(response.status(), 200, `${path} HTTP ${response.status()}`);
+    assert.equal(response.url(), url, `${path} URL inattendue`);
+    const actual = await response.body();
+    assert.deepEqual(
+        actual,
+        bytes,
+        `${path} attendu=${describe(bytes)} reçu=${describe(actual)}`
+    );
+    await page.evaluate(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+    }, path);
+}
+
 export async function proveBrowserTheme(browser, origin, profile, logos) {
     for (const preference of ['dark', 'inconnue', 'indisponible']) {
         const check = (label, actual, expected) =>
@@ -84,18 +104,8 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                     previous
                 );
             }
-            for (const [path, bytes] of logos) {
-                const [response] = await Promise.all([
-                    page.waitForResponse((res) => res.url() === origin + path),
-                    page.evaluate(async (src) => {
-                        const image = new Image();
-                        image.src = src;
-                        await image.decode();
-                    }, path),
-                ]);
-                check(path + ' HTTP', response.status(), 200);
-                check(path + ' contenu', await response.body(), bytes);
-            }
+            for (const [path, bytes] of logos)
+                await checkThemeLogo(page, origin, path, bytes);
             // Clic puis Tab sur le lien d’évitement et les contrôles natifs de
             // la page de connexion. Aucun style ajouté au produit par la sonde.
             await page.mouse.click(1, 1);

@@ -531,7 +531,9 @@ test('valeurs d’exemple (V5.3) : FIXES, sans préfixe ; un courriel trop long 
 // product-identity.mjs (aussi lue par la contre-preuve du renommage).
 const FAMILIES = PRODUCT_NAME_FAMILIES;
 const SESSION_FAMILIES = Object.keys(FAMILIES).filter(
-    (family) => family !== 'contexte d’accès du navigateur'
+    (family) =>
+        family !== 'contexte d’accès du navigateur' &&
+        family !== 'politique du service worker'
 );
 
 test('rendu : un seul préfixe, porté par chaque nom que le produit possède', async (t) => {
@@ -553,7 +555,7 @@ test('rendu : un seul préfixe, porté par chaque nom que le produit possède', 
             renderAngularPwaShell,
             session.design,
             [
-                'qz-sw',
+                'socle-sw',
                 'qz-session-static-v1',
                 'QZ_UPSTREAM_',
                 'QZ_UPSTREAMS_VALIDATED',
@@ -574,12 +576,8 @@ test('rendu : un seul préfixe, porté par chaque nom que le produit possède', 
             'angular-shell',
             renderAngularPwaShell,
             shell,
-            ['qz-sw', 'qz-shell-v1', 'window.__qzAppAccessContext'],
-            [
-                'politique du service worker',
-                'caches du service worker',
-                'contexte d’accès du navigateur',
-            ],
+            ['socle-sw', 'qz-shell-v1', 'window.__qzAppAccessContext'],
+            ['caches du service worker', 'contexte d’accès du navigateur'],
         ],
         [
             'react-shell',

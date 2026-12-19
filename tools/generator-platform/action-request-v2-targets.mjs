@@ -1,4 +1,10 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { readInputBytes, parseInputJson } from './core/input-limits.mjs';
+import { withContractReads } from './core/contract-read-cache.mjs';
+import { lstat, realpath } from 'node:fs/promises';
+import {
+    COMMAND_ERROR_IDS,
+    renderSocleErrorTexts,
+} from './renderers/socle-error-texts.mjs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import {
@@ -96,10 +102,13 @@ async function readBackendDocument(
               canonicalRelative,
               CONTRACT_GRAPH_LIMITS.documentBytes
           )
-        : readFile(canonicalPath);
+        : readInputBytes(canonicalPath);
 }
 
-async function computeModel(
+function computeModel(...args) {
+    return withContractReads(() => readModel(...args));
+}
+async function readModel(
     definitionPath,
     definitionDocument,
     artifactRoot = repositoryRoot
@@ -130,8 +139,8 @@ async function computeModel(
         artifactRoot
     );
     const backendContract = graphMode
-        ? parseContractGraph(backendDocument)
-        : JSON.parse(backendDocument.toString('utf8'));
+        ? parseContractGraph(backendDocument, artifactRoot)
+        : parseInputJson(backendDocument, 'backend contract');
     const backendErrors = validateBackendContract(
         backendContract,
         backendSchema
@@ -156,6 +165,7 @@ async function computeModel(
     const model = compileActionRequestV2ExecutionModel({
         definition,
         backendContractDocument: backendDocument,
+        root: artifactRoot,
         backendContractUri: definition.backend_contract.uri,
     });
     return { definition, model };
@@ -169,6 +179,7 @@ async function materializeTarget(
     hostBindings,
     {
         typecheck = true,
+        localized = false,
         renderOptions,
         render = renderAngularActionRequestV2,
         profileUrl = ANGULAR_PROFILE,
@@ -176,7 +187,16 @@ async function materializeTarget(
 ) {
     const profile = await loadJson(profileUrl);
     const rendered = render(model, hostBindings, renderOptions);
-    const files = await canonicalizeGeneratedFiles(rendered.files);
+    const emitted = localized
+        ? renderSocleErrorTexts(
+              rendered.files,
+              COMMAND_ERROR_IDS,
+              render === renderReactActionRequestV2
+                  ? '../../../i18n/messages'
+                  : undefined
+          )
+        : rendered.files;
+    const files = await canonicalizeGeneratedFiles(emitted);
     const bindings = {
         'src/index.ts': 'public-api',
         [`src/${rendered.actionId}.decoder.ts`]: 'response-decoder',
@@ -216,7 +236,13 @@ async function materializeTarget(
 // produit sur son candidat de publication, jamais par celui de l'atelier.
 // Étape D, commit 12 : `target` choisit le renderer frère (Angular, React).
 async function computeExternalActionRequestTarget(
-    { definitionPath, definitionDocument, artifactRoot, hostBindings },
+    {
+        definitionPath,
+        definitionDocument,
+        artifactRoot,
+        hostBindings,
+        localized,
+    },
     target
 ) {
     const { definition, model } = await computeModel(
@@ -241,6 +267,7 @@ async function computeExternalActionRequestTarget(
             // X4-sécurité-3, G3 : même option que la composition extérieure.
             {
                 typecheck: false,
+                localized,
                 renderOptions: { deferServiceAddress: true },
                 ...target,
             }

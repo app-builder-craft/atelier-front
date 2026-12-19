@@ -44,6 +44,8 @@ class ThemePreferences {
         });
     }
 
+    getPreference(): Preference { return this.preference(); }
+
     setPreference(preference: Preference): void {
         this.preference.set(preference);
         try {
@@ -60,6 +62,8 @@ export const colorScheme = () => inject(ThemePreferences).scheme;
 export const provideColorScheme = () => provideAppInitializer(() => {
     current = inject(ThemePreferences);
 });
+
+export const getPreference = () => current?.getPreference() ?? 'system';
 
 export function setPreference(preference: Preference): void {
     current?.setPreference(preference);

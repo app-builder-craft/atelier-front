@@ -124,6 +124,12 @@ test('React C-8 : forme ancienne 1.1 ; opération publique skipAuth, protégée 
             const result = await outcomeOf(new Source(socle).submit(input));
             assert.equal(calls.length, 1, `${domain} ${id} : une requête`);
             assert.equal(
+                calls[0].init.operation?.operation_id,
+                calls[0].init.skipAuth
+                    ? undefined
+                    : action.transport.operation_id
+            );
+            assert.equal(
                 calls[0].init.skipAuth,
                 publicOperation,
                 `${domain} ${id} : skipAuth ${publicOperation}`
@@ -372,7 +378,7 @@ test('React C-10 : cible extérieure React, mêmes fichiers et rôles que l’An
         );
         assert.match(
             source,
-            /this\.socle\.transport\.request\(/,
+            /this\.socle\.transport\.requestJson\(/,
             `${domain} ${id} : requête par le transport du socle`
         );
     }

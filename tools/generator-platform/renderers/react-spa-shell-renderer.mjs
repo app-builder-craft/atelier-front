@@ -1,3 +1,4 @@
+import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
     wireShellTheme,
@@ -79,7 +80,7 @@ function componentName(page) {
 // Lot 2 (V5.1 règle 6), mode extérieur : chaque page est chargée
 // paresseusement par la carte des pages de l'interface (`layout.pages`) ;
 // le mode interne garde ses imports statiques.
-function renderRoutes(pages, entryPage, layout) {
+function renderRoutes(pages, entryPage, layout, localized) {
     const guardImport = pages.some((page) => page.access.mode !== 'public')
         ? "import { AppAccessGate } from './access-policy';\n"
         : '';
@@ -97,22 +98,35 @@ function renderRoutes(pages, entryPage, layout) {
               )
               .join('\n');
     // Lot 2, commit 10 (P-1, V2-P3) : chemin canonique, rang unique.
+    const policies = localized
+        ? pages
+              .filter((page) => page.access.mode !== 'public')
+              .map(
+                  (page) =>
+                      `const ACCESS_${componentName(page)} = ${JSON.stringify(page.access)} as const;`
+              )
+              .join('\n')
+        : '';
     const routes = rankedPages(pages)
         .map((page) => {
+            const title = localized
+                ? `<RouteTitle value={m[${quoted(page.id + '.route-title')}]()} />`
+                : '';
             const element = layout
-                ? `<Suspense fallback={null}><${componentName(page)} /></Suspense>`
+                ? `<Suspense fallback={null}>${title}<${componentName(page)} /></Suspense>`
                 : `<${componentName(page)} />`;
             const guarded =
                 page.access.mode === 'public'
                     ? element
-                    : `<AppAccessGate policy={${JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
+                    : `<AppAccessGate policy={${localized ? 'ACCESS_' + componentName(page) : JSON.stringify(page.access)}}>${element}</AppAccessGate>`;
             return `            <Route path=${quoted(canonicalPagePath(page.path))} element={${guarded}} />`;
         })
         .join('\n');
 
     return `${layout ? "import { lazy, Suspense } from 'react';\n" : ''}import { Navigate, Route, Routes } from 'react-router';
 
-${guardImport}${imports}
+${localized ? `import { m } from '${layout.coque}';\nimport { RouteTitle } from './route-title';\n` : ''}${guardImport}${imports}
+${policies}
 
 export function AppRoutes() {
     return (
@@ -125,8 +139,9 @@ ${routes}
 `;
 }
 
-function accessPolicy(forms) {
+function accessPolicy(forms, layout, localized) {
     return `import type { ReactNode } from 'react';
+${localized ? `import { m } from '${layout.coque}';\n` : ''}
 
 export interface AppAccessDecisionPort {
     isAuthenticated(): boolean;
@@ -212,8 +227,8 @@ export function AppAccessGate({
 
     return (
         <main tabIndex={-1}>
-            <h1>Accès refusé</h1>
-            <p>Vous ne disposez pas des droits nécessaires pour consulter cette page.</p>
+            <h1>${localized ? "{m['socle.access.denied.title']()}" : 'Accès refusé'}</h1>
+            <p>${localized ? "{m['socle.access.denied.body']()}" : 'Vous ne disposez pas des droits nécessaires pour consulter cette page.'}</p>
         </main>
     );
 }
@@ -360,13 +375,13 @@ function addExternalRelay(files, appName, design, experience, prefix) {
 // exporte `Page`, nom que lit la carte des pages (V5.1 règle 6). Étape D,
 // commit 12 : une appli à session rend sa page dans le `main` de la coque ;
 // l'amorce est alors une section (comme l'amorce Angular).
-function placeholderPage(page, layout, session = false) {
+function placeholderPage(page, layout, session = false, localized = false) {
     const element = session ? 'section' : 'main';
-    return `export function ${layout ? 'Page' : componentName(page)}() {
+    return `${localized ? `import { m } from '${layout.socle}';\n` : ''}export function ${layout ? 'Page' : componentName(page)}() {
     return (
         <${element} tabIndex={-1}>
-            <h1>${escapedMarkup(page.title)}</h1>
-            <p>Cette page doit être réalisée depuis son contrat validé.</p>
+            <h1>${localized ? `{m[${JSON.stringify(page.id + '.title')}]()}` : escapedMarkup(page.title)}</h1>
+            <p>${localized ? "{m['socle.page.pending']()}" : 'Cette page doit être réalisée depuis son contrat validé.'}</p>
         </${element}>
     );
 }
@@ -588,8 +603,17 @@ export function App() {
     return <AppRoutes />;
 }
 `,
-        'src/app/app.routes.tsx': renderRoutes(pages, entryPage, layout),
-        'src/app/access-policy.tsx': accessPolicy(forms),
+        'src/app/app.routes.tsx': renderRoutes(
+            pages,
+            entryPage,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
+        'src/app/access-policy.tsx': accessPolicy(
+            forms,
+            layout,
+            Boolean(boundApplicationTexts(design))
+        ),
         'src/app/access-policy.spec.ts': accessPolicySpec(),
         'src/styles.scss': 'body { margin: 0; }\n',
     };
@@ -624,7 +648,8 @@ export function App() {
         files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(
             page,
             layout,
-            Boolean(experience.session)
+            Boolean(experience.session),
+            Boolean(boundApplicationTexts(design))
         );
         files[`${SIGNATURE_FILES.pages}/${page.id}.json`] = json(
             pageContract(design, experience, page, designPath, designSha256)
@@ -672,6 +697,7 @@ export function App() {
             profile: 'react-spa',
             files,
             appName,
+            prefix,
             pages,
             experience,
             designPath,
@@ -679,6 +705,7 @@ export function App() {
             sources,
             client: client?.files,
             theme,
+            texts: boundApplicationTexts(design),
         });
     }
     if (theme) assertShellThemeColors(files, theme);

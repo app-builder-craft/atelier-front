@@ -4,7 +4,7 @@
     "allowJs": true,
     "checkJs": false,
     "noEmit": true,
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals", "@angular/localize"]
   },
   "include": [
     ".stack-test-runtime/angular/**/*.ts",

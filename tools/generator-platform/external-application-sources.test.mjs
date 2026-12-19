@@ -80,6 +80,8 @@ const BOUND = [
     ['contract', `${BASE}/backend.json`],
     ['contract', `${BASE}/declared.json`],
     ['protocol', `${BASE}/session.protocol.json`],
+    ['texts', 'descriptions/texts/observatory/catalog.json'],
+    ['texts', 'descriptions/texts/observatory/glossary.json'],
     ...[
         'theme.resolver.json',
         'base.tokens.json',
@@ -331,7 +333,7 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     const shape = (manifest) => ({
         keys: Object.keys(manifest).filter((key) => key !== 'ownership'),
         sources: manifest.sources
-            .filter((entry) => entry.genre !== 'theme')
+            .filter((entry) => !['theme', 'texts'].includes(entry.genre))
             .map((entry) => [entry.genre, Object.keys(entry)]),
         design: manifest.sources.some(
             (entry) =>
@@ -346,6 +348,26 @@ test('le manifeste porte `sources` de même forme dans les deux modes (V3.5 f)',
     );
     assert.equal(
         internal.sources.some((entry) => entry.genre === 'theme'),
+        false
+    );
+    const textSources = external.sources.filter(
+        ({ genre }) => genre === 'texts'
+    );
+    assert.deepEqual(
+        textSources.map(({ path }) => path).sort(),
+        Object.values(fixture.input.design.texts).sort()
+    );
+    for (const entry of textSources) {
+        const bytes = await readFile(join(fixture.root, entry.path));
+        assert.deepEqual(entry, {
+            genre: 'texts',
+            path: entry.path,
+            sha256: sha256(bytes),
+            bytes: bytes.length,
+        });
+    }
+    assert.equal(
+        internal.sources.some(({ genre }) => genre === 'texts'),
         false
     );
     assert.deepEqual(shape(external), shape(internal));
@@ -485,4 +507,27 @@ test('les chemins de charte passent la garde commune des sources du produit', as
         planExternalApplicationShell(fixture.shell),
         /THEME_RESOLVER_BASE/
     );
+});
+
+test('la création extérieure exige texts et refuse un catalogue sous libs', async (t) => {
+    const fixture = await shellFixture(t);
+    const path = join(fixture.root, fixture.shell.designPath);
+    const design = JSON.parse(await readFile(path, 'utf8'));
+    const texts = design.texts;
+    delete design.texts;
+    await writeFile(path, JSON.stringify(design));
+    const before = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /TEXTS_MISSING/
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), before);
+    design.texts = { ...texts, catalog_uri: 'libs/app-socle/c.json' };
+    await writeFile(path, JSON.stringify(design));
+    const reserved = await snapshotTree(fixture.root);
+    await assert.rejects(
+        planExternalApplicationShell(fixture.shell),
+        /input collides with reserved workspace namespace/
+    );
+    assert.deepEqual(await snapshotTree(fixture.root), reserved);
 });

@@ -1,3 +1,4 @@
+import { inputBudget } from './input-budget-options.mjs';
 import { createHash } from 'node:crypto';
 import { link, lstat, open, readFile, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
@@ -12,6 +13,7 @@ function sha256(content) {
 // lot 2, et `creation_plan_id` (la même identité, sortie absente) nomme le
 // plan sans l'état de sa sortie.
 function documentPlanIdentity(fields, before) {
+    fields = { ...fields, input_budget: inputBudget() };
     const identity = (value) =>
         sha256(
             JSON.stringify(

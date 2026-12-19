@@ -1,3 +1,7 @@
+import {
+    withInputBudget,
+    resolveInputBudget,
+} from './core/input-budget-options.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
@@ -593,10 +597,13 @@ test('adoption CLI : les rejets de définition/base/décision restent bornés, s
 
 test('adoption : bornes de volume et de structure avant projection', async (t) => {
     const data = await adoptionFixture(t);
+    // Le même budget doit d'abord admettre le cumul des fichiers possédés.
+    const owned = data.plan.manifest.files.reduce((n, f) => n + f.bytes, 0);
+    let consumed = 0;
     for (const [selected, limit] of [
-        ['definition', 65536],
-        ['basis', 1048576],
-        ['decision', 65536],
+        ['definition', owned],
+        ['basis', Math.max(owned, 1048576)],
+        ['decision', owned],
     ]) {
         const path =
             selected === 'definition'
@@ -605,22 +612,29 @@ test('adoption : bornes de volume et de structure avant projection', async (t) =
         const original = await readFile(join(data.root, path));
         await writeFile(
             join(data.root, path),
-            '{"PRIVATE_SENTINEL":' + ' '.repeat(limit)
+            '{"PRIVATE_SENTINEL":'.padEnd(limit + 1)
         );
-        const result = adoptionCli(data);
+        const result = adoptionCli(data, ['--max-input-bytes', String(limit)]);
         assert.equal(result.status, 1);
         assert.equal(result.stdout, '');
-        assert.equal(result.stderr, 'OBS_LIMIT\n');
+        assert.equal(
+            result.stderr,
+            `INPUT_TOO_LARGE ${limit + 1} > ${limit - consumed}; --max-input-bytes\n`
+        );
         await writeFile(join(data.root, path), original);
+        consumed += original.length;
     }
     await writeFile(
         join(data.root, data.adoptionOptions.definitionPath),
         '{"x":'.repeat(40) + '0' + '}'.repeat(40)
     );
-    assert.equal(adoptionCli(data).stderr, 'OBS_LIMIT\n');
+    assert.match(
+        adoptionCli(data, ['--max-input-depth', '32']).stderr,
+        /^INPUT_TOO_DEEP/
+    );
 });
 
-test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules', async (t) => {
+test('T18 : adoption de 17 capsules au-delà de deux Mio, refus au budget inférieur', async (t) => {
     for (const count of [17, 16]) {
         const data = await adoptionFixture(t);
         const referenceDefinition = definition();
@@ -631,7 +645,7 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
         );
         const capsule = Buffer.concat([
             bytes,
-            Buffer.alloc(65536 - bytes.length, ' '),
+            Buffer.alloc((count === 17 ? 65537 : 65536) - bytes.length, ' '),
         ]);
         const basis = compileStructuredBackendDefinition({
             definition: referenceDefinition,
@@ -653,20 +667,16 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
                     locator: '/services/0',
                 });
             }
-            // For 17 sources, missing capsules distinguish cardinality refusal
-            // from any later I/O error. For 16, every capsule is individually
-            // admissible but the unique input sum exceeds the global budget.
-            if (count === 16)
-                await writeFile(join(data.root, source.snapshot_uri), capsule);
+            await writeFile(join(data.root, source.snapshot_uri), capsule);
         }
         const canonical = Buffer.from(serializeCanonicalBackendContract(basis));
-        const basisBytes =
-            count === 16
-                ? Buffer.concat([
-                      canonical,
-                      Buffer.alloc(1048576 - canonical.length, ' '),
-                  ])
-                : canonical;
+        const basisBytes = Buffer.concat([
+            canonical,
+            Buffer.alloc(
+                (count === 16 ? 1048576 : 1048577) - canonical.length,
+                ' '
+            ),
+        ]);
         await writeFile(
             join(data.root, data.adoptionDefinition.basis.snapshot_uri),
             basisBytes
@@ -678,10 +688,13 @@ test('adoption : cardinalité16 et budget cumulé2Mio avant lecture des capsules
             version: '1.0.1',
         };
         await data.writeAdoption();
-        await assert.rejects(
-            () => planStructuredBackendPublication(data.adoptionOptions),
-            /OBS_LIMIT/
-        );
+        const plan = (bytes) =>
+            withInputBudget(resolveInputBudget({ bytes }), () =>
+                planStructuredBackendPublication(data.adoptionOptions)
+            );
+        if (count === 17)
+            assert.match((await plan(3 * 1024 ** 2)).plan_id, /^[a-f0-9]{64}$/);
+        await assert.rejects(plan(2097152), /INPUT_TOO_LARGE/);
         await assert.rejects(
             () => readFile(join(data.root, data.adoptionOptions.outputPath)),
             /ENOENT/

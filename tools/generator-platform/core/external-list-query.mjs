@@ -24,6 +24,7 @@ import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import {
     SESSION_MODULE,
     assertDeclaredContract,
+    assertPublishedOperation,
     assertShellServiceBinding,
     inputClosure,
     sessionApplication,
@@ -82,6 +83,9 @@ async function renderExternalListQuery(options) {
             definitionPath: resolve(root, definitionPath),
             definitionDocument: document,
             artifactRoot: root,
+            localized: app.manifest.sources?.some(
+                ({ genre }) => genre === 'texts'
+            ),
             hostBindings: (model) => ({
                 module: SESSION_MODULE,
                 token: assertShellServiceBinding(
@@ -101,6 +105,11 @@ async function renderExternalListQuery(options) {
         throw error;
     }
     await assertDeclaredContract(app, target.model.backend_contract);
+    await assertPublishedOperation(
+        app,
+        target.model.backend_contract,
+        target.model.queries[0]
+    );
     const base = queryOutputRoot(options.appName, target.queryId);
     const files = Object.fromEntries(
         Object.entries(target.files).map(([path, content]) => [

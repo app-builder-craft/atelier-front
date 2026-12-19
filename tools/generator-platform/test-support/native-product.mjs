@@ -1,3 +1,5 @@
+import { bindApplicationTexts } from '../core/application-texts.mjs';
+import { fullMessageFixture } from './message-catalog-fixture.mjs';
 import { bindApplicationTheme } from '../core/application-theme.mjs';
 // Produits fictifs écrits sur disque pour les preuves natives LÉGÈRES des
 // frontières (lot 2) : l'espace rendu, deux applis d'un profil, leurs
@@ -91,16 +93,35 @@ export async function nativeProduct(
         ['other', plain],
     ]) {
         const design = externalDesign(structuredClone(unbound), domain);
+        design.texts.catalog_uri = `descriptions/texts/${appName}.json`;
+        const catalog = fullMessageFixture(design, domain);
+        const designPath = `descriptions/${appName}.json`;
+        files[designPath] = JSON.stringify(design);
+        files[design.texts.catalog_uri] = JSON.stringify(catalog);
         await bindApplicationTheme(design, (path) =>
             readFile(
                 new URL(`./themes/${domain}/${basename(path)}`, import.meta.url)
+            )
+        );
+        await bindApplicationTexts(design, async (path) =>
+            Buffer.from(
+                JSON.stringify(
+                    path === design.texts.catalog_uri
+                        ? catalog
+                        : {
+                              schema_version: '1.0.0',
+                              kind: 'glossary',
+                              tone: {},
+                              terms: [],
+                          }
+                )
             )
         );
         const output = await render({
             design,
             experienceId: design.experiences[0].id,
             appName,
-            designPath: `descriptions/${appName}.json`,
+            designPath,
             designSha256: 'c'.repeat(64),
             externalWorkspace: true,
             prefix: FIXTURE_PREFIX,
@@ -133,7 +154,8 @@ export const nativeEnv = (root) => ({
     NX_CACHE_DIRECTORY: join(root, '.nx/cache'),
 });
 
-// Cible Nx d'un projet du produit, SEULE (`--exclude-task-dependencies` :
+// Le build localisé dépend des bundles qui produisent le HTML et le JS.
+// Isoler les autres cibles seulement (`--exclude-task-dependencies` :
 // `check-socle`, qui vérifie des dépendances INSTALLÉES, ne tourne pas sur
 // des dépendances liées). Les arguments en plus vont à la commande native
 // (`--format=json` pour ESLint). Rend le code de sortie et la sortie sans
@@ -145,7 +167,9 @@ export async function nxTarget(root, project, target, extra = []) {
             join(root, 'node_modules/nx/dist/bin/nx.js'),
             'run',
             `${project}:${target}`,
-            '--exclude-task-dependencies',
+            ...(target.split(':')[0] === 'build'
+                ? []
+                : ['--exclude-task-dependencies']),
             '--skip-nx-cache',
             '--output-style=stream-without-prefixes',
             ...extra,

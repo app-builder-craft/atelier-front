@@ -1,5 +1,6 @@
+import { readInputBytes } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
@@ -80,7 +81,7 @@ async function sourceFile(root, path) {
     const metadata = await lstat(absolute);
     if (!metadata.isFile() || metadata.isSymbolicLink())
         fail('source must be a regular non-symlink file');
-    const content = await readFile(absolute);
+    const content = await readInputBytes(absolute);
     return {
         absolute,
         relative: relative(root, absolute).split(sep).join('/'),
@@ -130,6 +131,7 @@ export async function planApplicationDesignPublication({
     // par la mise à jour).
     const { design: resolved } = await resolveDesignDigests(source.design, {
         mode: context ? 'external' : 'internal',
+        textsContent: false,
         read: async (path) => {
             await assertSourcePath(root, path, { label: 'document' });
             return readProductFile(root, path);

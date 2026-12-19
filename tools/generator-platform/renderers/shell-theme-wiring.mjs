@@ -52,7 +52,7 @@ export function themeExports(profile, owner) {
         profile === 'react-spa'
             ? 'initializeColorScheme'
             : 'provideColorScheme';
-    return `export { ${initialize}, setPreference } from './theme/color-scheme';\n`;
+    return `export { ${initialize}, getPreference, setPreference } from './theme/color-scheme';\n`;
 }
 
 export function wireShellTheme(
@@ -119,10 +119,15 @@ export function wireShellTheme(
     return theme;
 }
 
-export function assertShellThemeColors(files, theme, cssPath) {
-    const errors = renderedColorErrors(
-        files,
-        cssPath ? { [cssPath]: renderThemeCss(theme).literalColors } : {}
-    );
+export function assertShellThemeColors(
+    files,
+    theme,
+    cssPath,
+    declaredColors = {}
+) {
+    const errors = renderedColorErrors(files, {
+        ...declaredColors,
+        ...(cssPath ? { [cssPath]: renderThemeCss(theme).literalColors } : {}),
+    });
     if (errors.length) throw new Error(errors.join('\n'));
 }

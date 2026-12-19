@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import ts from 'typescript';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
-import { sha256, stableStringify } from './core/generation-manifest.mjs';
+import { configurationDigest } from './core/page-session-reference.mjs';
 import { productNameForms } from './core/product-identity.mjs';
 import { assertOnlyPrefix } from './core/product-prefix-rename.mjs';
 import {
@@ -59,7 +59,7 @@ async function domainSession(t, domain) {
     return {
         fixture,
         config,
-        digest: sha256(stableStringify(config)),
+        digest: configurationDigest(config),
         session: projection.projectSession(
             projection.snapshot(fixture.sessionResult),
             config
@@ -168,8 +168,17 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             plain(restore(raw + ' '.repeat(max - raw.length), context)),
             plain(session)
         );
+        // G6 : un point de code hors BMP occupe deux unités UTF-16.
+        const astral = { ...base(), token: 'jeton-\u{1F680}' };
+        const atLimit = JSON.stringify(astral).padEnd(max);
+        assert.equal(atLimit.length, max);
+        assert.deepEqual(JSON.parse(atLimit + ' '), astral);
+        assert.equal(restore(atLimit, context).token, astral.token);
         const ids = config.stages.map((stage) => stage.id);
+        const longToken = edited((value) => (value.token = 'x'.repeat(8193)));
+        assert.equal(restore(longToken, context).token.length, 8193);
         const refused = [
+            ['G6 UTF-16 hors BMP à N+1', atLimit + ' '],
             [
                 'taille au-dessus de la borne',
                 raw + ' '.repeat(max - raw.length + 1),
@@ -187,10 +196,6 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
             ],
             ['jeton avec espace', edited((value) => (value.token = 'a b'))],
             ['jeton vide', edited((value) => (value.token = ''))],
-            [
-                'jeton trop long',
-                edited((value) => (value.token = 'x'.repeat(8193))),
-            ],
             ['chemins non textuels', edited((value) => (value.paths = [1]))],
             [
                 'permissions hors liste',
@@ -429,3 +434,35 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
         }
     });
 }
+
+test('pointeur de 257 caractères : projection et reprise de la session', async (t) => {
+    const { fixture, config, digest } = await domainSession(t, 'observatory');
+    const name = 'k'.repeat(256);
+    const pointer = '/' + name;
+    const candidate = { ...fixture.sessionResult, [name]: 'valid-token' };
+    const configuration = {
+        ...config,
+        projection: { ...config.projection, token_pointer: pointer },
+    };
+    const session = projection.projectSession(
+        projection.snapshot(candidate),
+        configuration
+    );
+    const restored = projection.restoreTabSession(
+        projection.serializeTabSession(session, APP, digest),
+        APP,
+        digest,
+        configuration
+    );
+    assert.equal(restored.token, 'valid-token');
+    for (const malformed of [name, '/' + name + '~2']) {
+        assert.throws(
+            () => projection.pointer(candidate, malformed),
+            (error) => error.name === 'SessionFailure'
+        );
+    }
+    assert.equal(
+        projection.pointer(Object.create(candidate), pointer),
+        undefined
+    );
+});

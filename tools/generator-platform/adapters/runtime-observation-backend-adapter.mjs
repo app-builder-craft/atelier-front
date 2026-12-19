@@ -1,3 +1,4 @@
+import { checkDepth } from '../core/input-limits.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 import { projectSelectedOpenApiRequest } from './runtime-observation-adapter.mjs';
@@ -26,7 +27,6 @@ function reachable(root, models) {
         if (used.has(type.model_id)) return;
         const model = models.get(type.model_id);
         if (!model) fail('OBS_COMPLEMENT');
-        if (used.size >= 32) fail('OBS_LIMIT');
         used.add(model.id);
         if (model.kind === 'array') visit(model.items);
         else if (model.kind === 'scalar') visit(model.type);
@@ -42,7 +42,7 @@ function reachable(root, models) {
 // Reconcile only structural facts. Required/nullable/item types always come
 // from explicit sourced declarations. Finite witnesses bound recursive graphs.
 function witness(shape, type, models, nullable = false, depth = 0) {
-    if (depth > 24) fail('OBS_LIMIT');
+    checkDepth(depth, 'witness');
     if (shape.kind === 'null') {
         if (!nullable && !(type.kind === 'primitive' && type.name === 'null'))
             fail('OBS_CONFLICT');
@@ -62,12 +62,7 @@ function witness(shape, type, models, nullable = false, depth = 0) {
                 depth + 1
             );
         if (shape.kind === 'map') {
-            if (
-                model.fields.length ||
-                !model.additional_properties ||
-                shape.entries > 128 ||
-                shape.values.length > 128
-            )
+            if (model.fields.length || !model.additional_properties)
                 fail('OBS_CONFLICT');
             if (shape.entries > 0 && !shape.values.length)
                 fail('OBS_COMPLEMENT');
@@ -81,8 +76,7 @@ function witness(shape, type, models, nullable = false, depth = 0) {
                 );
             return;
         }
-        if (shape.kind !== 'object' || shape.fields.length > 32)
-            fail('OBS_CONFLICT');
+        if (shape.kind !== 'object') fail('OBS_CONFLICT');
         unique(shape.fields.map((field) => field.name));
         const fields = new Map(
             model.fields.map((field) => [field.name, field])
@@ -119,11 +113,7 @@ function witness(shape, type, models, nullable = false, depth = 0) {
         return;
     }
     if (type.kind === 'array') {
-        if (
-            shape.kind !== 'array' ||
-            shape.min_length > shape.max_length ||
-            shape.items.length > 128
-        )
+        if (shape.kind !== 'array' || shape.min_length > shape.max_length)
             fail('OBS_CONFLICT');
         if (shape.max_length > 0 && !shape.items.length) fail('OBS_COMPLEMENT');
         for (const child of shape.items)
@@ -271,10 +261,7 @@ export async function compileRuntimeObservationBackend(options) {
             if (!model.evidence.length) fail('OBS_COMPLEMENT');
             if (model.kind === 'object') {
                 unique(model.fields.map((field) => field.name));
-                if (
-                    model.fields.length > 32 ||
-                    model.fields.some((field) => !field.evidence.length)
-                )
+                if (model.fields.some((field) => !field.evidence.length))
                     fail('OBS_COMPLEMENT');
             }
         }
@@ -287,12 +274,6 @@ export async function compileRuntimeObservationBackend(options) {
         const operations = [];
         const selected = technicalDescriptions(structuredClone(input.selected));
         unique(input.witnesses.cases.map((entry) => entry.id));
-        if (
-            input.witnesses.cases.length > 16 ||
-            claims.operations.length > 8 ||
-            claims.fragments.length > 32
-        )
-            fail('OBS_LIMIT');
         for (const selection of definition.operations) {
             const claim = sourceClaims(claims, selection);
             responseWitness(input, selection, selection, declarations, used);

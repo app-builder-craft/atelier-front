@@ -1,3 +1,4 @@
+import { withOperationAccess } from './session-operation-access.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6 ; ADR-0086 de l'atelier 1) : rendu
 // REACT d'une lecture list-query v2 au profil EXTÉRIEUR, frère du rendu
 // Angular (`angular-external-list-query.mjs`). Même modèle en entrée, mêmes
@@ -71,7 +72,7 @@ function renderSource(query, binding) {
         binding.token,
     ].join(', ');
     const helpers = renderRequestHelpers(query, inputName);
-    return `import { ${host} } from ${text(binding.module)};
+    return `${binding.access ?? ''}import { ${host} } from ${text(binding.module)};
 
 import { decode${base}Response } from './${query.id}.decoder';
 import type { ${modelImports} } from './models';
@@ -87,14 +88,11 @@ export class ${base}Source {
     // le résolveur lève (SESSION_ENDPOINT) : échec de statut 0, sans requête.
     async readAll(${hasInput ? `input: ${inputName}, ` : ''}signal?: AbortSignal): Promise<${outputName}> {
         const baseUrl = ${binding.token}(this.socle.session.endpoints);
-        const response = await this.socle.transport.request(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(REACT_JSON_ACCEPT)} }, skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
+        const {response,payload} = await this.socle.transport.requestJson(${requestUrlExpression(query)}, { method: 'GET', headers: { Accept: ${text(REACT_JSON_ACCEPT)} }, ${binding.access ? 'operation:operationAccess,' : ''}skipAuth: ${query.request_policy.authentication.mode === 'omit'}, signal });
         if (!response.ok) throw new ${base}ResponseError(response.status);
         // Comme HttpClient : un corps vide vaut \`null\` (le décodeur le
         // refuse) ; un corps qui n'est pas du JSON est un échec de statut.
-        const body = await response.text();
-        let payload: unknown = null;
-        try { if (body) payload = JSON.parse(body) as unknown; }
-        catch { throw new ${base}ResponseError(response.status); }
+        if(payload===undefined) throw new ${base}ResponseError(response.status);
         return decode${base}Response(payload);
     }
 }
@@ -284,6 +282,12 @@ export function renderReactExternalListQuery(model, binding) {
         fail(`unsafe host binding for ${query.transport.service_id}`);
     }
     // Lecture de fichier : mêmes cinq fichiers.
+    binding = withOperationAccess(
+        binding,
+        model.backend_contract,
+        query,
+        false
+    );
     if (isFileResult(query.transport.result))
         return {
             files: renderReactExternalFileRead(query, binding),

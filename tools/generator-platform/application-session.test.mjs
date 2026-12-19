@@ -336,6 +336,16 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
                 artifactRoot: fixture.root,
                 hostBindings: fixture.hostBindings,
             });
+            if (path === '/catalogue') {
+                const facade = Object.entries(angular.files).find(([file]) =>
+                    file.endsWith(`/${domain}-catalogue.facade.ts`)
+                );
+                assert.ok(facade, 'façade catalogue compilée');
+                assert.match(
+                    facade[1],
+                    /\$localize`[^\n]*@@socle\.error\.read:/
+                );
+            }
             const bindings = Object.fromEntries(
                 angular.artifacts.map(({ path, artifact_id: id }) => [path, id])
             );
@@ -384,7 +394,13 @@ for (const domain of SESSION_FIXTURE_DOMAINS) {
 }
 
 test('chemins canoniques : aucun protocole, encodage, fragment ou traversée', () => {
-    for (const path of ['/', '/catalogue', '/a-b/c_d'])
+    for (const path of [
+        '/',
+        '/catalogue',
+        '/a-b/c_d',
+        '/' + 'x'.repeat(513),
+        '/s'.repeat(34),
+    ])
         assert.equal(canonicalSessionPath(path), path);
     for (const path of [
         '//host',
@@ -396,7 +412,6 @@ test('chemins canoniques : aucun protocole, encodage, fragment ou traversée', (
         '/a\\b',
         '/a/',
         'javascript:x',
-        '/' + 'x'.repeat(513),
     ])
         assert.equal(canonicalSessionPath(path), null);
 });

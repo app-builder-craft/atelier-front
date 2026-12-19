@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { checkTextsDesign } from './generator-platform/core/application-texts.mjs';
 import { validateApplicationDesignWithDependencies } from './generator-platform/core/application-design.mjs';
 import { loadJson, repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -47,6 +48,8 @@ export async function main(argv = process.argv.slice(2)) {
             design = JSON.parse(
                 await readFile(resolve(repositoryRoot, path), 'utf8')
             );
+            if (design && typeof design === 'object')
+                checkTextsDesign(design, 'internal');
         } catch (error) {
             failures.push(`${path}: ${error.message}`);
             continue;

@@ -1,5 +1,11 @@
+import { readBoundedDocument } from './input-limits.mjs';
+import { memoizeContractValidation } from './contract-read-cache.mjs';
+import {
+    STATUS_RANK,
+    validateVersionFeatures,
+} from './backend-contract-version.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 
 import { RegExpParser } from '@eslint-community/regexpp';
@@ -20,13 +26,6 @@ const MODEL_KEYS = {
     array: ['description', 'evidence', 'id', 'items', 'kind', 'status'],
     scalar: ['description', 'evidence', 'id', 'kind', 'status', 'type'],
 };
-
-const STATUS_RANK = new Map([
-    ['reference', 0],
-    ['planned', 1],
-    ['implemented', 2],
-    ['verified-live', 3],
-]);
 
 const REGEXP_PARSER = new RegExpParser({ ecmaVersion: 2024 });
 
@@ -527,7 +526,9 @@ function validateOperation(
     }
 }
 
-export function validateBackendContract(contract, schema) {
+export const validateBackendContract =
+    memoizeContractValidation(validateUncached);
+function validateUncached(contract, schema) {
     const errors = [...validateJsonSchema(contract, schema)];
     if (!contract || typeof contract !== 'object' || Array.isArray(contract))
         return errors;
@@ -551,32 +552,7 @@ export function validateBackendContract(contract, schema) {
         ).map((error) => `${error} endpoint`),
         ...contractOperationErrors(contract)
     );
-    const modern = contract.schema_version === '1.1.0';
-    const pending = [contract];
-    while (pending.length) {
-        const value = pending.pop();
-        if (!value || typeof value !== 'object') continue;
-        if (
-            !modern &&
-            (Object.hasOwn(value, 'format') ||
-                Object.hasOwn(value, 'additional_properties') ||
-                Object.hasOwn(value, 'runtime_binding') ||
-                (value.kind === 'primitive' && value.name === 'null'))
-        )
-            errors.push('new features require backend-contract 1.1.0');
-        if (
-            Object.hasOwn(value, 'format') &&
-            (value.type?.kind !== 'primitive' || value.type.name !== 'string')
-        )
-            errors.push('email format requires a string field');
-        if (
-            value.type?.name === 'null' &&
-            value.nullable !== true &&
-            Object.hasOwn(value, 'nullable')
-        )
-            errors.push('null-only field must be nullable');
-        pending.push(...Object.values(value));
-    }
+    validateVersionFeatures(contract, errors);
     for (const service of contract.services ?? []) {
         if (
             Object.hasOwn(service, 'runtime_binding') ===
@@ -758,7 +734,7 @@ export function validateBackendContract(contract, schema) {
 export async function verifyBackendContractSnapshots(
     contract,
     workspaceRoot,
-    readSnapshot = readFile
+    readSnapshot
 ) {
     const errors = [];
     const root = await realpath(resolve(workspaceRoot));
@@ -783,9 +759,11 @@ export async function verifyBackendContractSnapshots(
                 errors.push(`${path}: canonical snapshot escapes workspace`);
                 continue;
             }
-            const actual = createHash('sha256')
-                .update(await readSnapshot(canonical))
-                .digest('hex');
+            const actual = readSnapshot
+                ? createHash('sha256')
+                      .update(await readSnapshot(canonical))
+                      .digest('hex')
+                : (await readBoundedDocument(canonical)).sha256;
             if (actual !== source.sha256)
                 errors.push(`${path}: sha256 mismatch`);
         } catch (error) {

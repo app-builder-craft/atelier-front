@@ -12,14 +12,24 @@
     "operations"
   ],
   "properties": {
-    "schema_version": { "const": "2.0.0" },
-    "kind": { "const": "list-query" },
-    "feature": { "$ref": "#/$defs/feature" },
-    "backend_contract": { "$ref": "#/$defs/backendContractRef" },
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "kind": {
+      "const": "list-query"
+    },
+    "feature": {
+      "$ref": "#/$defs/feature"
+    },
+    "backend_contract": {
+      "$ref": "#/$defs/backendContractRef"
+    },
     "operations": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/operation" }
+      "items": {
+        "$ref": "#/$defs/operation"
+      }
     }
   },
   "$defs": {
@@ -39,16 +49,28 @@
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
     },
-    "nonEmptyString": { "type": "string", "minLength": 1 },
-    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
     "feature": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "description"],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "name": { "$ref": "#/$defs/nonEmptyString" },
-        "description": { "$ref": "#/$defs/nonEmptyString" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "description": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
       }
     },
     "backendContractRef": {
@@ -60,12 +82,16 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9._/-]+$"
         },
-        "id": { "$ref": "#/$defs/backendId" },
+        "id": {
+          "$ref": "#/$defs/backendId"
+        },
         "version": {
           "type": "string",
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
         },
-        "sha256": { "$ref": "#/$defs/sha256" }
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
       }
     },
     "operationRef": {
@@ -73,7 +99,9 @@
       "additionalProperties": false,
       "required": ["operation_id"],
       "properties": {
-        "operation_id": { "$ref": "#/$defs/backendId" }
+        "operation_id": {
+          "$ref": "#/$defs/backendId"
+        }
       }
     },
     "readField": {
@@ -81,8 +109,12 @@
       "additionalProperties": false,
       "required": ["name", "source_field"],
       "properties": {
-        "name": { "$ref": "#/$defs/fieldName" },
-        "source_field": { "$ref": "#/$defs/wireName" }
+        "name": {
+          "$ref": "#/$defs/fieldName"
+        },
+        "source_field": {
+          "$ref": "#/$defs/wireName"
+        }
       }
     },
     "parameterRef": {
@@ -90,8 +122,12 @@
       "additionalProperties": false,
       "required": ["name", "in"],
       "properties": {
-        "name": { "$ref": "#/$defs/wireName" },
-        "in": { "enum": ["path", "query"] }
+        "name": {
+          "$ref": "#/$defs/wireName"
+        },
+        "in": {
+          "enum": ["path", "query"]
+        }
       }
     },
     "inputField": {
@@ -99,8 +135,12 @@
       "additionalProperties": false,
       "required": ["name", "parameter_ref"],
       "properties": {
-        "name": { "$ref": "#/$defs/fieldName" },
-        "parameter_ref": { "$ref": "#/$defs/parameterRef" }
+        "name": {
+          "$ref": "#/$defs/fieldName"
+        },
+        "parameter_ref": {
+          "$ref": "#/$defs/parameterRef"
+        }
       }
     },
     "input": {
@@ -111,7 +151,9 @@
         "fields": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/inputField" }
+          "items": {
+            "$ref": "#/$defs/inputField"
+          }
         }
       }
     },
@@ -120,12 +162,18 @@
       "additionalProperties": false,
       "required": ["id", "description", "fields"],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "description": { "$ref": "#/$defs/nonEmptyString" },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
         "fields": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/readField" }
+          "items": {
+            "$ref": "#/$defs/readField"
+          }
         }
       }
     },
@@ -134,24 +182,35 @@
       "additionalProperties": false,
       "required": ["kind", "items_field", "page_fields"],
       "properties": {
-        "kind": { "const": "page" },
-        "items_field": { "$ref": "#/$defs/wireName" },
+        "kind": {
+          "const": "page"
+        },
+        "items_field": {
+          "$ref": "#/$defs/wireName"
+        },
         "page_fields": {
           "type": "object",
           "additionalProperties": false,
           "required": ["currentPage", "lastPage", "pageSize", "totalItems"],
           "properties": {
-            "currentPage": { "$ref": "#/$defs/wireName" },
-            "lastPage": { "$ref": "#/$defs/wireName" },
-            "pageSize": { "$ref": "#/$defs/wireName" },
-            "totalItems": { "$ref": "#/$defs/wireName" }
+            "currentPage": {
+              "$ref": "#/$defs/wireName"
+            },
+            "lastPage": {
+              "$ref": "#/$defs/wireName"
+            },
+            "pageSize": {
+              "$ref": "#/$defs/wireName"
+            },
+            "totalItems": {
+              "$ref": "#/$defs/wireName"
+            }
           }
         }
       }
     },
     "jsonPointer": {
       "type": "string",
-      "maxLength": 256,
       "pattern": "^(?:/(?:[^~/]|~[01])*)+$"
     },
     "pointerPageResult": {
@@ -159,17 +218,29 @@
       "additionalProperties": false,
       "required": ["kind", "items_pointer", "page_pointers"],
       "properties": {
-        "kind": { "const": "page" },
-        "items_pointer": { "$ref": "#/$defs/jsonPointer" },
+        "kind": {
+          "const": "page"
+        },
+        "items_pointer": {
+          "$ref": "#/$defs/jsonPointer"
+        },
         "page_pointers": {
           "type": "object",
           "additionalProperties": false,
           "required": ["currentPage", "lastPage", "pageSize", "totalItems"],
           "properties": {
-            "currentPage": { "$ref": "#/$defs/jsonPointer" },
-            "lastPage": { "$ref": "#/$defs/jsonPointer" },
-            "pageSize": { "$ref": "#/$defs/jsonPointer" },
-            "totalItems": { "$ref": "#/$defs/jsonPointer" }
+            "currentPage": {
+              "$ref": "#/$defs/jsonPointer"
+            },
+            "lastPage": {
+              "$ref": "#/$defs/jsonPointer"
+            },
+            "pageSize": {
+              "$ref": "#/$defs/jsonPointer"
+            },
+            "totalItems": {
+              "$ref": "#/$defs/jsonPointer"
+            }
           }
         }
       }
@@ -178,42 +249,66 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["kind"],
-      "properties": { "kind": { "const": "object" } }
+      "properties": {
+        "kind": {
+          "const": "object"
+        }
+      }
     },
     "fileResult": {
       "type": "object",
       "additionalProperties": false,
       "required": ["kind"],
-      "properties": { "kind": { "const": "file" } }
+      "properties": {
+        "kind": {
+          "const": "file"
+        }
+      }
     },
     "cacheBypass": {
       "type": "object",
       "additionalProperties": false,
       "required": ["mode"],
-      "properties": { "mode": { "const": "bypass" } }
+      "properties": {
+        "mode": {
+          "const": "bypass"
+        }
+      }
     },
     "cacheHost": {
       "type": "object",
       "additionalProperties": false,
       "required": ["mode", "scope", "refresh"],
       "properties": {
-        "mode": { "const": "host" },
-        "scope": { "enum": ["public", "principal", "tenant"] },
-        "refresh": { "const": "bypass" }
+        "mode": {
+          "const": "host"
+        },
+        "scope": {
+          "enum": ["public", "principal", "tenant"]
+        },
+        "refresh": {
+          "const": "bypass"
+        }
       }
     },
     "retryNone": {
       "type": "object",
       "additionalProperties": false,
       "required": ["mode"],
-      "properties": { "mode": { "const": "none" } }
+      "properties": {
+        "mode": {
+          "const": "none"
+        }
+      }
     },
     "retryAutomatic": {
       "type": "object",
       "additionalProperties": false,
       "required": ["mode", "max_attempts", "on"],
       "properties": {
-        "mode": { "const": "automatic" },
+        "mode": {
+          "const": "automatic"
+        },
         "max_attempts": {
           "type": "integer",
           "minimum": 1,
@@ -242,8 +337,12 @@
       "properties": {
         "cache": {
           "oneOf": [
-            { "$ref": "#/$defs/cacheBypass" },
-            { "$ref": "#/$defs/cacheHost" }
+            {
+              "$ref": "#/$defs/cacheBypass"
+            },
+            {
+              "$ref": "#/$defs/cacheHost"
+            }
           ]
         },
         "concurrency": {
@@ -254,14 +353,22 @@
           "additionalProperties": false,
           "required": ["on_superseded", "on_destroy"],
           "properties": {
-            "on_superseded": { "type": "boolean" },
-            "on_destroy": { "type": "boolean" }
+            "on_superseded": {
+              "type": "boolean"
+            },
+            "on_destroy": {
+              "type": "boolean"
+            }
           }
         },
         "retry": {
           "oneOf": [
-            { "$ref": "#/$defs/retryNone" },
-            { "$ref": "#/$defs/retryAutomatic" }
+            {
+              "$ref": "#/$defs/retryNone"
+            },
+            {
+              "$ref": "#/$defs/retryAutomatic"
+            }
           ]
         },
         "stale_data": {
@@ -269,8 +376,12 @@
           "additionalProperties": false,
           "required": ["on_reload", "on_error"],
           "properties": {
-            "on_reload": { "enum": ["preserve", "clear"] },
-            "on_error": { "enum": ["preserve", "clear"] }
+            "on_reload": {
+              "enum": ["preserve", "clear"]
+            },
+            "on_error": {
+              "enum": ["preserve", "clear"]
+            }
           }
         }
       }
@@ -285,24 +396,42 @@
         "execution"
       ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "operation_ref": { "$ref": "#/$defs/operationRef" },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation_ref": {
+          "$ref": "#/$defs/operationRef"
+        },
         "success_response_status": {
           "type": "integer",
           "minimum": 200,
           "maximum": 299
         },
-        "input": { "$ref": "#/$defs/input" },
+        "input": {
+          "$ref": "#/$defs/input"
+        },
         "result": {
           "oneOf": [
-            { "$ref": "#/$defs/pageResult" },
-            { "$ref": "#/$defs/pointerPageResult" },
-            { "$ref": "#/$defs/objectResult" },
-            { "$ref": "#/$defs/fileResult" }
+            {
+              "$ref": "#/$defs/pageResult"
+            },
+            {
+              "$ref": "#/$defs/pointerPageResult"
+            },
+            {
+              "$ref": "#/$defs/objectResult"
+            },
+            {
+              "$ref": "#/$defs/fileResult"
+            }
           ]
         },
-        "read_model": { "$ref": "#/$defs/readModel" },
-        "execution": { "$ref": "#/$defs/execution" }
+        "read_model": {
+          "$ref": "#/$defs/readModel"
+        },
+        "execution": {
+          "$ref": "#/$defs/execution"
+        }
       }
     }
   }

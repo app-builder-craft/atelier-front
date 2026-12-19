@@ -1,3 +1,4 @@
+import { parseInputJson } from './input-limits.mjs';
 // X3 : `compile:page-execution-plan --target-root`. Le plan d'exécution d'une
 // page est compilé depuis les seuls fichiers possédés de l'application : le
 // contrat de page de la coque, les modèles des commandes publiées par
@@ -15,7 +16,11 @@ import {
     publishRenderedPublication,
 } from './application-publication.mjs';
 import { sessionApplication } from './external-action-request.mjs';
-import { externalFailure } from './external-application-paths.mjs';
+import { resolvePageReference } from './page-session-reference.mjs';
+import {
+    externalFailure,
+    readProductFile,
+} from './external-application-paths.mjs';
 import {
     ACTION_REQUEST_TOOL,
     assertPageId,
@@ -62,7 +67,7 @@ async function publishedModels(app, pattern, tool) {
             id: match[1],
             uri: path,
             document,
-            model: JSON.parse(document.toString('utf8')),
+            model: parseInputJson(document, 'model'),
         });
     }
     return models;
@@ -105,7 +110,7 @@ export async function compileOwnedPagePlan(app, appName, pageId) {
     if (!app.manifest.generated_files.some((entry) => entry.path === pagePath))
         externalFailure('page is not declared by the application');
     const pageDocument = await ownedAppFile(app, pagePath);
-    const page = JSON.parse(pageDocument.toString('utf8')).page;
+    const page = parseInputJson(pageDocument, 'page').page;
     const models = await publishedModels(
         app,
         publishedModelPattern(appName, SOCLE_ACTIONS_DIR),
@@ -135,6 +140,10 @@ export async function compileOwnedPagePlan(app, appName, pageId) {
     let plan;
     try {
         plan = compilePageExecutionPlan({
+            sessionResolution: await resolvePageReference(
+                pageDocument,
+                (path) => readProductFile(app.productRoot, path)
+            ),
             pageContract: {
                 uri: pagePath,
                 sha256: sha256(pageDocument),

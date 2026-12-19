@@ -307,10 +307,19 @@ async function designShells(root) {
     const shells = await load('core/application-workspace.mjs');
     const prefix = await workspace(root);
     const design = await fixture.writeExternalDesign(root);
-    for (const [appName, profile] of [
+    const { prepareAppCatalogs } = await load(
+        'test-support/message-catalog-fixture.mjs'
+    );
+    const applications = [
         ['native-angular', 'angular-pwa'],
         ['native-react', 'react-spa'],
-    ])
+    ];
+    await prepareAppCatalogs(
+        root,
+        design.design,
+        applications.map(([name]) => name)
+    );
+    for (const [appName, profile] of applications)
         await reviewed(
             shells.planExternalApplicationShell,
             shells.publishExternalApplicationShell,

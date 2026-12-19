@@ -121,6 +121,10 @@ test('React C-1 : adresse, méthode, en-têtes et corps de chaque commande éten
                 `${label} : méthode`
             );
             assert.equal(
+                init.operation?.operation_id,
+                init.skipAuth ? undefined : action.transport.operation_id
+            );
+            assert.equal(
                 init.skipAuth,
                 false,
                 `${label} : opération protégée, jeton du transport`

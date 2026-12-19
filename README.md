@@ -1,7 +1,11 @@
 # atelier-front — atelier générique
 
-Atelier Nx (Bun, Angular) assisté par IA. Il génère des applications
-extérieures, Angular de la coque aux pages, React pour la coque seulement.
+Cet atelier Nx (Bun) assisté par IA génère des applications. Pour chaque
+application, choisissez Angular ou React. Dans les deux cas, un contrat serveur
+(OpenAPI ou équivalent) est obligatoire. Les deux piles permettent de générer la
+coque et la composition des pages. Les options et les tests natifs dépendent de
+la pile choisie.
+
 Chaque produit vit dans sa propre racine, hors de l'atelier, et l'atelier ne
 contient aucune donnée d'application. Sa direction est fixée par la charte
 [`PROJECT_AUTHORITY.md`](./PROJECT_AUTHORITY.md).

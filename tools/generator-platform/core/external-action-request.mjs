@@ -24,6 +24,8 @@ import {
     readAppManifest,
 } from './application-workspace-root.mjs';
 import { pageContractPath } from './application-ownership.mjs';
+import { assertPublishedOperation } from './published-session.mjs';
+export { assertPublishedOperation };
 import { UPDATE_HINT } from './application-sources.mjs';
 import { escapeRegExp } from './atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
@@ -226,6 +228,7 @@ async function renderExternalActionRequest(options) {
         definitionPath: resolve(root, definitionPath),
         definitionDocument: document,
         artifactRoot: root,
+        localized: app.manifest.sources?.some(({ genre }) => genre === 'texts'),
         hostBindings: (model) => {
             const serviceId = model.actions[0].transport.service_id;
             return {
@@ -243,6 +246,11 @@ async function renderExternalActionRequest(options) {
         },
     });
     await assertDeclaredContract(app, target.model.backend_contract);
+    await assertPublishedOperation(
+        app,
+        target.model.backend_contract,
+        target.model.actions[0]
+    );
     const base = actionOutputRoot(options.appName, target.actionId);
     const files = Object.fromEntries(
         Object.entries(target.files).map(([path, content]) => [

@@ -6,6 +6,7 @@
 // contrat, nom tiré de `Content-Disposition`, enregistrement par l'aide du
 // socle ; un autre type de média n'enregistre rien ; un nouvel appel
 // remplace l'appel en cours.
+import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
     HttpTestingController,
@@ -243,7 +244,8 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
                 });
             }
             const result = files.attach.result;
-            request.flush(
+            flushResponse(
+                request,
                 result === null ? null : { frame_id: UUID, bytes: 3 },
                 { status: files.attach.status, statusText: 'OK' }
             );
@@ -321,7 +323,7 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             const content = new Blob(['%fixture'], {
                 type: retrieve.mediaType,
             });
-            request.flush(content, {
+            flushResponse(request, content, {
                 headers: {
                     'Content-Type': retrieve.mediaType,
                     'Content-Disposition':
@@ -356,7 +358,7 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             await settle();
             expect(first.cancelled).toBe(true);
             const second = http.expectOne(() => true);
-            second.flush(new Blob(['<p>']), {
+            flushResponse(second, new Blob(['<p>']), {
                 headers: { 'Content-Type': 'text/html' },
             });
             await settle();
@@ -430,9 +432,13 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
             session.clear();
             await settle();
             if (!request.cancelled)
-                request.flush(new Blob(['%'], { type: retrieve.mediaType }), {
-                    headers: { 'Content-Type': retrieve.mediaType },
-                });
+                flushResponse(
+                    request,
+                    new Blob(['%'], { type: retrieve.mediaType }),
+                    {
+                        headers: { 'Content-Type': retrieve.mediaType },
+                    }
+                );
             await settle();
             expect(clicks).toEqual([]);
             expect(facade.state()).toBe('idle');
@@ -445,7 +451,8 @@ for (const runtime of [observatory, equipment] as readonly Runtime[]) {
                 expect(facade.error()).toBeUndefined();
                 expect(clicks).toEqual([]);
             } else {
-                http.expectOne(() => true).flush(
+                flushResponse(
+                    http.expectOne(() => true),
                     new Blob(['%'], { type: retrieve.mediaType }),
                     { headers: { 'Content-Type': retrieve.mediaType } }
                 );
