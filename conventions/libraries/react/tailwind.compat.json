@@ -21,10 +21,10 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "a9df5349215d395274118457b0b5c286c2cc4e35",
-        "source_context_sha256": "5b5219cce155b62b27db92e8f9254b491a15675063acf38fcf27c806e975f821",
+        "commit": "cf9c6fd813d36c81b442e10c9e2de2956f0ab16b",
+        "source_context_sha256": "90d844989c981887ae22d67214db6ed38aae97b192b8b99dadb1e70689c48f27",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:7a4c2030d84d0753eba5fc244d6b060e9478e93e6dd15c153d68b193fc45073f",
+        "plan_id": "library-plan:bd86f15fb941e7d2e3c17731ac3a9de09a58dbe139a82bcbf24a02e43510c26e",
         "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
         "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
         "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
@@ -74,7 +74,7 @@
           "tsconfig": "9ad4e1d053412efe82091d3deea6a498bd9ecb95a797f8a01b5d368d76b7993f",
           "gitattributes": "e85a53f73d839eb277369785d6a2faf052a642126ad001cb3b85b8ffcfbd272d",
           "proof_contracts": "b5aeced95a3d0fb950ae5e9f2bca8aff0dbd205d9ac4254dec61c2936c310526",
-          "runner": "11cc42c3561d53934c7b7368ba9a0d59e8f1995f1d085fec8ff91e295c1adad6",
+          "runner": "39176863b9b48e5aa891084508f033336fbf00903cd350c5e5df4169a5733ad9",
           "runner_sources": {
             "tools/check-library-setup-deps.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
             "tools/check-library-setup.mjs": "031f65666966841d24188bfa89f602d557f0340e585b5e051b7ff04ed662bb14",
@@ -86,7 +86,7 @@
             "tools/library-setup/compatibility-promotion-runner.mjs": "0905fab9264858ab2c60ca806731d99b339b4ea754491e81a368c94e31d9d6e3",
             "tools/library-setup/compatibility-promotion.mjs": "a16e528e6fd2ca22257cd5c45c7186264416489f6b20ffc6d895825cf3dad16f",
             "tools/library-setup/compatibility.mjs": "4da95d700d280f36b5f3243dcdaa49bc6eb626704d7a7ff4140c2e5b07a25a2c",
-            "tools/library-setup/dependency-resolution.mjs": "6e96011cf4fc0be8ecdc2e1e2b9c8fc74f5a11d55e683e0501501e04cf13c28f",
+            "tools/library-setup/dependency-resolution.mjs": "1d33567f7dbc4daa015d8de33a8a61b5871b068d3022c8aac347d8f45f56d13a",
             "tools/library-setup/filesystem-snapshot.mjs": "5811c240d74f7b9f3cb355f3cba1b4a8de966f575fbb9ef632ff89149401fd2b",
             "tools/library-setup/git-tree.mjs": "85f94f5f09adc9eee6798af4859766f9192443cf05ea7e0811b07dc2005f74c8",
             "tools/library-setup/install-protocol.mjs": "a9bba03808b743b7df6c7c646ced2b138e03828e142fdae35dacbc8db69aa0ce",
@@ -105,7 +105,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "84d29595d3d109d66e5a9ac5a4105ef401ed3c92e6fb1c06b59504379a60e9f5"
+        "evidence_sha256": "aecf69154c688d31e5355dd2cbffc4748e76bdc37a61318b1fa587c8e4ba2bbd"
       }
     }
   ]
