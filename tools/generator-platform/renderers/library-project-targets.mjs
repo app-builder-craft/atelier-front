@@ -15,12 +15,15 @@ const LAYER = { socle: SOCLE_TAG, interface: INTERFACE_TAG };
 
 export const STYLELINT_CONFIG = 'stylelint.config.mjs';
 const stylelint = 'stylelint';
+export const STYLELINT_BIN = `node_modules/${stylelint}/bin/${stylelint}.mjs`;
+export const COMPILED_CONFIG = 'stylelint.compiled.config.mjs';
+export const CHECK_STYLES = 'check-interface-styles';
 const upFromInterface = posix.relative(interfaceRoot('app'), '.');
 export const STYLELINT_CLI = Object.freeze({
     target: 'lint-styles',
     package: stylelint,
     cwd: '{projectRoot}',
-    command: `node ${upFromInterface}/node_modules/${stylelint}/bin/${stylelint}.mjs "src/**/*.css" --config ${STYLELINT_CONFIG} --max-warnings=0 --allow-empty-input`,
+    command: `node ${upFromInterface}/${STYLELINT_BIN} "src/**/*.css" --config ${STYLELINT_CONFIG} --max-warnings=0 --allow-empty-input`,
 });
 
 // L-1 (v5 V5.6) : la cible `check-socle` du socle lance le vérificateur scellé
@@ -57,6 +60,7 @@ export function libraryProject({
                       dependsOn: [
                           checkSocleDependency(appName),
                           STYLELINT_CLI.target,
+                          CHECK_STYLES,
                           ...(angular && localized
                               ? [
                                     {
@@ -80,6 +84,16 @@ export function libraryProject({
             options: {
                 cwd: STYLELINT_CLI.cwd,
                 command: STYLELINT_CLI.command,
+            },
+        };
+    if (layer === 'interface')
+        targets[CHECK_STYLES] = {
+            executor: 'nx:run-commands',
+            cache: false,
+            dependsOn: [STYLELINT_CLI.target],
+            options: {
+                cwd: STYLELINT_CLI.cwd,
+                command: `node ${up}/${SIGNATURE_FILES.support}/${CHECK_STYLES}.mjs ${appName} ${profile}`,
             },
         };
     if (layer === 'socle')

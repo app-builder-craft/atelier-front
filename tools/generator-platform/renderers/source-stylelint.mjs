@@ -156,7 +156,60 @@ export function sourceStyleRows(usage = THEME_ROLE_USAGE) {
 }
 
 export function renderSourceStylelint() {
+    return render(sourceStyleRows());
+}
+
+export const shadowVariables = [
+    'inset-shadow',
+    'inset-ring-shadow',
+    'ring-offset-shadow',
+    'ring-shadow',
+    'shadow',
+].map((name) => '--tw-' + name);
+
+// Tailwind 4.3.5, utilities.ts. Ne pas étendre les exceptions au CSS source.
+export function renderCompiledStylelint() {
     const rows = sourceStyleRows();
+    function options(rule, id) {
+        return rows[rule].find((row) => row.id === id).primary;
+    }
+    const shadows = shadowVariables;
+    const composition = shadows.map((name) => 'var(' + name + ')').join(', ');
+    const elevation = options(custom, 'élévation');
+    const values = options(allowed, 'élévation');
+    const both = '/^(?:box|text)-shadow$/i';
+    const box = '/^box-shadow$/i';
+    const text = '/^text-shadow$/i';
+    elevation[text] = elevation[both];
+    values[text] = values[both];
+    elevation[box] = [...elevation[both], ...shadows];
+    values[box] = [...values[both], composition];
+    values['/^--tw-shadow$/'] = [
+        'initial',
+        ...elevation[both].map((name) => 'var(' + name + ')'),
+    ];
+    delete values[both];
+    delete elevation[both];
+    for (const [property, internal] of [
+        ['line-height', 'leading'],
+        ['letter-spacing', 'tracking'],
+        ['font-weight', 'font-weight'],
+    ]) {
+        const key = '/^' + property + '$/i';
+        const tokens = options(custom, 'échelle')[key];
+        const variable = '--tw-' + internal;
+        const permitted = options(allowed, 'échelle')[key];
+        permitted.push(
+            ...tokens.map(
+                (token) => 'var(' + variable + ', var(' + token + '))'
+            )
+        );
+        tokens.push(variable);
+    }
+    return render(rows);
+}
+
+function render(rows) {
     return `const rows = ${JSON.stringify(rows, null, 4)};
 
 function matches(pattern, text) {

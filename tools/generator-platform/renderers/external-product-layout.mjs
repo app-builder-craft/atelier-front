@@ -10,8 +10,12 @@ import {
     json,
     libraryProject,
     STYLELINT_CONFIG,
+    COMPILED_CONFIG,
 } from './library-project-targets.mjs';
-import { renderSourceStylelint } from './source-stylelint.mjs';
+import {
+    renderSourceStylelint,
+    renderCompiledStylelint,
+} from './source-stylelint.mjs';
 import { LIBRARY_FILES, SPEC_FILE } from './product-source-weight.mjs';
 import { projectEslint } from './product-interface-eslint.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
@@ -384,6 +388,7 @@ export function layoutExternalProduct({
         }),
         ...libraryTsconfigs({ profile, specs: false, root: ui }),
         [STYLELINT_CONFIG]: renderSourceStylelint(),
+        [COMPILED_CONFIG]: renderCompiledStylelint(),
         'eslint.config.mjs': projectEslint({
             profile,
             layer: 'interface',

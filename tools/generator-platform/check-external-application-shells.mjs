@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { qualifyStyleWiring } from './proof-support/interface-m7-style-wiring.mjs';
+import { qualifyStyleOrder } from './proof-support/interface-style-order.mjs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
@@ -152,7 +154,7 @@ export async function main(argv = process.argv.slice(2)) {
                 );
             } else {
                 // Preserve recovery, mutation, confinement and browser T9–T18.
-                const run = (command, args, cwd) => {
+                const run = (command, args, cwd, prefix = []) => {
                     assert.equal(command, process.execPath);
                     assert.equal(cwd, root);
                     // Libellé stable, sans chemin du laboratoire.
@@ -162,18 +164,25 @@ export async function main(argv = process.argv.slice(2)) {
                             : args[0].endsWith('check-workspace.mjs')
                               ? 'workspace-contract'
                               : 'native-compiler';
-                    record(
+                    return record(
                         session,
                         `T9-T12/recovery/${label}`,
-                        confinedNode(session, root, args)
+                        confinedNode(session, root, [...prefix, ...args])
                     );
                 };
-                for (const shell of shells)
-                    assert.equal(
-                        (await publishExternalApplicationShell(shell, { run }))
-                            .recovered,
-                        true
-                    );
+                await qualifyStyleWiring(session, root, currentPlans);
+                for (const [index, shell] of shells.entries()) {
+                    const recover = async (observedRun) => {
+                        const result = await publishExternalApplicationShell(
+                            shell,
+                            { run: observedRun }
+                        );
+                        assert.equal(result.recovered, true);
+                    };
+                    const plan = currentPlans[index];
+                    assert.equal(plan.app_name, shell.appName);
+                    await qualifyStyleOrder(session, root, plan, recover, run);
+                }
                 product = root;
                 plans = currentPlans;
                 const publicPage = fixture.design.pages.find(

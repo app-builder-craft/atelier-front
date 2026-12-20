@@ -14,6 +14,8 @@ import {
     projectSources,
     scriptPattern,
 } from './product-source-weight.mjs';
+import { interfaceStylesCheck } from './product-interface-styles.mjs';
+import { CHECK_STYLES } from './library-project-targets.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
@@ -541,6 +543,8 @@ export default [
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:
             socleCheck(),
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${CHECK_STYLES}.mjs`]:
+            interfaceStylesCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/browser-smoke.mjs`]:
             browserSmoke(),
     };
