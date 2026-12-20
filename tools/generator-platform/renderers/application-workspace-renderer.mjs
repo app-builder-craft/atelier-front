@@ -1,8 +1,9 @@
 import { WORKING_TREE } from '../core/application-transaction.mjs';
 import {
-    importRestrictions,
+    INTERFACE_RESTRICTED_SYNTAX,
     inspectedImports,
 } from './product-import-policy.mjs';
+export { INTERFACE_RESTRICTED_SYNTAX };
 import { localPaths } from './client-bundle-config.mjs';
 import {
     productSourceWeight,
@@ -27,6 +28,7 @@ import {
     interfaceLibraryName,
     LIBS_ROOT,
     LAYER_CONSTRAINTS,
+    RELAY_API_PREFIX,
     ROOT_PATH_ALIASES,
     SERVICE_WORKER_POLICY,
     socleCoqueAlias,
@@ -40,28 +42,6 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-
-// Lot 2, correction de l'étape A (revue Fable, B-3) : sélecteurs de
-// \`no-restricted-syntax\` de l'interface (formes de Vite hors de la règle de
-// frontières de Nx), en données exportées par l'ESLint racine du produit.
-export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
-    Object.freeze({
-        selector:
-            "MemberExpression[object.type='MetaProperty'][property.name=/^glob/]",
-        message:
-            "`import.meta.glob` n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
-    // Tout `import.meta` DANS l'appel d'un worker (réserve R3 de la
-    // validation de l'étape A, mesurée : Vite empaquette aussi le fichier visé
-    // par `new URL(…, import.meta.url).href` et `.toString()`).
-    Object.freeze({
-        selector:
-            'NewExpression[callee.name=/^(?:Shared)?Worker$/] MetaProperty',
-        message:
-            "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
-    ...importRestrictions('interface', 'meta'),
-]);
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -636,12 +616,12 @@ bootstrapApplication(App, appConfig)
 const WORKER_ORIGIN_GUARD =
     '    if (requestUrl.origin !== self.location.origin) return;\n';
 
-function externalWorker(worker) {
+export function externalWorker(worker) {
     if (worker?.split(WORKER_ORIGIN_GUARD).length !== 2)
         throw new Error('application shell: sw.js is not the shell worker');
     return worker.replace(
         WORKER_ORIGIN_GUARD,
-        `${WORKER_ORIGIN_GUARD}    if (/^\\/api(?:\\/|$)/.test(requestUrl.pathname)) return;\n`
+        `${WORKER_ORIGIN_GUARD}    if (/^${new RegExp(RELAY_API_PREFIX).source}(?:\\/|$)/.test(requestUrl.pathname)) return;\n`
     );
 }
 

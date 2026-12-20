@@ -1,5 +1,5 @@
 {
-  "lot": "Réconciliation lot 4 langues et sans limite C8 X1 + PR 73 : surcharges de sécurité dérivées du verrou",
+  "lot": "lot 5, commit 1",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -14,7 +14,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
-      "eslint.config.mjs": "ca62997a7af03b3bbc2822aca2eb7f39e14441d7e478814803dcafe6358ca4f1",
+      "eslint.config.mjs": "d81b76be17ff3b34db0bee19626634852963c184f23e26d5ceaede4a26c10a54",
       "nx.json": "bfa2fc75d18fc359b30e4c9d469a3795dfff43cb5fa6b4f4f3522d9b6329fbc6",
       "package.json": "ad3bcbc5049fb99e501bc1a4ceab2f9ffbcff1788bf834cb8e145aac9bae22bf",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -30,7 +30,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
-      "eslint.config.mjs": "86bf6d54aab493e9b3abb6ac2aabb08a22b5668d0d1f0f2296cba147c89477b6",
+      "eslint.config.mjs": "bf9656aa3dae4941289f047424893ff6123f6374e3065bf13450672d20b3c001",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
       "package.json": "1aa630eedf00bf0a154b1e32c49da1f44cfe7af28d7ce5540ab8db4f635437fc",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -48,7 +48,7 @@
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
-      "eslint.config.mjs": "86bf6d54aab493e9b3abb6ac2aabb08a22b5668d0d1f0f2296cba147c89477b6",
+      "eslint.config.mjs": "bf9656aa3dae4941289f047424893ff6123f6374e3065bf13450672d20b3c001",
       "nx.json": "5dbb0210f83b93d31589c8a319776cae68d0796bdd49a8b04d878468edebe9a0",
       "package.json": "eb25fc7052ba8ed1abb9f21ed12c97c075b4597c1460b4e649ecd5f73901510e",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"

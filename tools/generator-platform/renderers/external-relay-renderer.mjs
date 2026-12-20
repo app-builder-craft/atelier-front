@@ -10,6 +10,7 @@ import {
     readNginxHarnessDockerfile,
 } from '../check-nginx-image.mjs';
 import { relayEnvshPath } from '../core/external-application-paths.mjs';
+import { RELAY_API_PREFIX } from '../core/socle-names.mjs';
 import { productForms } from '../core/product-identity.mjs';
 import { sessionServices } from './angular-application-session-renderer.mjs';
 
@@ -108,7 +109,7 @@ export function relayServiceTable(config, prefix) {
             return {
                 service_id: serviceId,
                 contract_id: contractId,
-                path: `/api/${serviceId}/`,
+                path: `${RELAY_API_PREFIX}/${serviceId}/`,
                 variable: variableOf(serviceId, ENV),
             };
         })
@@ -149,7 +150,7 @@ map $uri $${SNAKE}cache_control {
     /index.html "no-cache";
     /sw.js "no-cache";
     /manifest.webmanifest "no-cache";
-    "~^/api/" "";
+    "~^${RELAY_API_PREFIX}/" "";
     "~*\\.(?:js|css|svg|png|woff2)$" "public, max-age=31536000, immutable";
 }
 
@@ -174,11 +175,11 @@ server {
     add_header Cache-Control $${SNAKE}cache_control always;
 
 ${table.map((entry) => serviceBlock(entry, SNAKE)).join('\n')}
-    location ^~ /api/ {
+    location ^~ ${RELAY_API_PREFIX}/ {
         return 404;
     }
 
-    location = /api {
+    location = ${RELAY_API_PREFIX} {
         return 404;
     }
 

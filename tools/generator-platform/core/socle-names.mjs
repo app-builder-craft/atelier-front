@@ -5,6 +5,8 @@ import { BOOT_SCREEN } from './boot-screen.mjs';
 // chemin, et le code libre de l'IA importe ces alias. Les lots 3 et 4 ajoutent
 // ici leurs propres noms fixes.
 
+export const RELAY_API_PREFIX = '/api';
+
 // Espace de produit des bibliothèques Nx (le `libsDir` de `nx.json`).
 export const LIBS_ROOT = 'libs';
 

@@ -30,8 +30,10 @@ const angularRuntimeCompilers = [
     '@angular/compiler',
     '@angular/platform-browser-dynamic',
 ];
-const compilerMessage =
-    'La compilation dynamique est interdite dans l’interface Angular.';
+const staticCompilerMessage =
+    'Retirer l’import statique du compilateur Angular.';
+const dynamicCompilerMessage =
+    'Retirer le chargement dynamique du compilateur Angular.';
 
 export const TEXT_RULES = Object.freeze({
     angularTemplate: {
@@ -73,13 +75,13 @@ export const TEXT_RULES = Object.freeze({
     ],
     angularCompilerImports: angularRuntimeCompilers.map((name) => ({
         name,
-        message: compilerMessage,
+        message: staticCompilerMessage,
     })),
     angularInterface: [
         ...angularRuntimeCompilers.map((name) =>
             restriction(
                 'ImportExpression[source.value=' + JSON.stringify(name) + ']',
-                compilerMessage
+                dynamicCompilerMessage
             )
         ),
         restriction(

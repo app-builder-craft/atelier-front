@@ -65,6 +65,24 @@ export { checkSocleDependency, libraryProject, projectEslint };
 // L-5 (V5.5) : un projet porte une cible `test` si, et seulement si, ses
 // fichiers rendus contiennent au moins une spec. Source unique de la règle,
 // lue par le rendu ET par la liste des contrôles natifs (C-B2, C-A3).
+export const LIBRARY_FILES = Object.freeze({
+    angular: ['src/**/*.ts'],
+    angularExcluded: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+    react: ['src/**/*.ts', 'src/**/*.tsx'],
+    reactExcluded: [
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/*.spec.tsx',
+        'src/**/*.test.tsx',
+    ],
+    angularTest: ['src/**/*.spec.ts', 'src/**/*.d.ts'],
+    reactTest: [
+        'vite.config.mts',
+        'src/**/*.spec.ts',
+        'src/**/*.spec.tsx',
+        'src/**/*.d.ts',
+    ],
+});
 export const SPEC_FILE = /\.spec\.tsx?$/;
 export const hasSpecs = (paths) => paths.some((path) => SPEC_FILE.test(path));
 
@@ -161,8 +179,8 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['@angular/localize'],
                       },
-                      include: ['src/**/*.ts'],
-                      exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+                      include: LIBRARY_FILES.angular,
+                      exclude: LIBRARY_FILES.angularExcluded,
                   }
                 : {
                       extends: './tsconfig.json',
@@ -170,13 +188,8 @@ function libraryTsconfigs({ profile, specs, root }) {
                           outDir: '../../dist/out-tsc',
                           rootDir,
                       },
-                      include: ['src/**/*.ts', 'src/**/*.tsx'],
-                      exclude: [
-                          'src/**/*.spec.ts',
-                          'src/**/*.test.ts',
-                          'src/**/*.spec.tsx',
-                          'src/**/*.test.tsx',
-                      ],
+                      include: LIBRARY_FILES.react,
+                      exclude: LIBRARY_FILES.reactExcluded,
                   }
         ),
     };
@@ -190,7 +203,7 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['vitest/globals', '@angular/localize'],
                       },
-                      include: ['src/**/*.spec.ts', 'src/**/*.d.ts'],
+                      include: LIBRARY_FILES.angularTest,
                   }
                 : {
                       extends: './tsconfig.json',
@@ -199,12 +212,7 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['vitest/globals', 'vite/client', 'node'],
                       },
-                      include: [
-                          'vite.config.mts',
-                          'src/**/*.spec.ts',
-                          'src/**/*.spec.tsx',
-                          'src/**/*.d.ts',
-                      ],
+                      include: LIBRARY_FILES.reactTest,
                   }
         );
     return files;

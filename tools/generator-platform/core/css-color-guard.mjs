@@ -21,19 +21,35 @@ const ordinary = new Set([
 ]);
 const compound = new Set(['light-dark', 'color-mix']);
 
-const colorFunctions = new Set();
-const parsedTypes = new Set();
-function readColorGrammar(name) {
-    if (parsedTypes.has(name)) return;
-    parsedTypes.add(name);
-    const syntax = lexer.getType(name)?.syntax;
-    if (syntax)
-        definitionSyntax.walk(syntax, (node) => {
-            if (node.type === 'Type') readColorGrammar(node.name);
-            if (node.type === 'Function') colorFunctions.add(node.name);
-        });
+// Même lecture pour la garde et les dépendances des propriétés de présentation.
+export function readColorGrammar(name, property = false, recursive = true) {
+    const functions = new Set();
+    const types = new Set();
+    const properties = new Set();
+    function visit(key, isProperty) {
+        const seen = isProperty ? properties : types;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const syntax = (
+            isProperty ? lexer.getProperty(key) : lexer.getType(key)
+        )?.syntax;
+        if (syntax)
+            definitionSyntax.walk(syntax, (node) => {
+                if (node.type === 'Function') functions.add(node.name);
+                if (
+                    node.type === 'Type' ||
+                    (property && node.type === 'Property')
+                ) {
+                    const child = node.type === 'Property';
+                    if (recursive) visit(node.name, child);
+                    else (child ? properties : types).add(node.name);
+                }
+            });
+    }
+    visit(name, property);
+    return { functions, types, properties };
 }
-readColorGrammar('color');
+const { functions: colorFunctions } = readColorGrammar('color');
 
 const decode = (name) => ident.decode(name).toLowerCase();
 const canonical = (value) =>
