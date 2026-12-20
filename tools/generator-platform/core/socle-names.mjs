@@ -28,6 +28,7 @@ export const coqueRoot = (appName) => `${APPS_ROOT}/${appName}`;
 
 // Points d'entrée publics : l'API du socle pour l'interface et la coque,
 // l'entrée réservée à la coque, et la carte des pages de l'interface.
+export const SOCLE_JOURNAL = 'src/journal.ts';
 export const SOCLE_ENTRY = 'src/index.ts';
 export const SOCLE_COQUE_ENTRY = 'src/coque.ts';
 export const INTERFACE_ENTRY = 'src/index.ts';

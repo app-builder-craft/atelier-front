@@ -1,3 +1,4 @@
+import { journalLint } from './socle-journal-renderer.mjs';
 import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { appConstraint, DOCUMENT_TITLE_MODULE } from '../core/socle-names.mjs';
@@ -51,7 +52,7 @@ export function projectEslint({ profile, layer, appName, root }) {
         rules: {
 ${rules.join('\n')}
         },
-    },`;
+    },${layer === 'socle' ? '\n    ' + JSON.stringify(journalLint) + ',' : ''}`;
     if (profile === 'angular-pwa')
         return `import angular from 'angular-eslint';
 import ts from 'typescript-eslint';

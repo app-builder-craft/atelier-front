@@ -1,3 +1,4 @@
+import { socleJournal } from './socle-journal-renderer.mjs';
 import { localPaths, bindInterface } from './client-bundle-config.mjs';
 import {
     checkSocleDependency,
@@ -50,6 +51,7 @@ import {
     PAGE_MODULE,
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
+    SOCLE_JOURNAL,
     SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
     SOCLE_THEME_DIR,
@@ -236,7 +238,7 @@ const PUBLIC_SESSION = Object.freeze({
     ],
 });
 function socleIndex(profile, pages, session) {
-    const lines = [];
+    const lines = ["export { debug, info, warn } from './journal';"];
     if (session) lines.push(...PUBLIC_SESSION[profile]);
     for (const page of pages)
         lines.push(
@@ -333,6 +335,7 @@ export function layoutExternalProduct({
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
+        [SOCLE_JOURNAL]: socleJournal(profile),
         [SOCLE_ENTRY]: socleIndex(profile, pages, Boolean(session)),
         [SOCLE_COQUE_ENTRY]:
             (session ? PUBLIC_SESSION[profile].join('\n') + '\n' : '') +

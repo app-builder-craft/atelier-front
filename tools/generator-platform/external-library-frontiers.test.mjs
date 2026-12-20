@@ -171,6 +171,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                         source: `export * from '${specifier(fromUi('libs/app-socle/src/coque.ts'))}';\n`,
                         refusals: [RELATIVE],
                     },
+                    [`${ui}/probe-journal-prive.ts`]: {
+                        source: `export { warn } from '${specifier(fromUi('libs/app-socle/src/journal.ts'))}';\n`,
+                        refusals: [RELATIVE],
+                    },
                     [`${ui}/probe-socle-interne-relatif.ts`]: {
                         source: `export * from '${specifier(fromUi(socleInternal))}';\n`,
                         refusals: [RELATIVE],
