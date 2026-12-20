@@ -63,6 +63,7 @@ updates:
           - 'angular-eslint'
           - 'globals'
           - 'prettier*'
+          - 'stylelint'
           - '@commitlint/*'
           - 'knip'
         update-types:

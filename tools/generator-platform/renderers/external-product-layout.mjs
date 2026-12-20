@@ -9,7 +9,10 @@ import {
     checkSocleDependency,
     json,
     libraryProject,
+    STYLELINT_CONFIG,
 } from './library-project-targets.mjs';
+import { renderSourceStylelint } from './source-stylelint.mjs';
+import { LIBRARY_FILES, SPEC_FILE } from './product-source-weight.mjs';
 import { projectEslint } from './product-interface-eslint.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
@@ -69,28 +72,7 @@ import {
 
 export { checkSocleDependency, libraryProject, projectEslint };
 
-// L-5 (V5.5) : un projet porte une cible `test` si, et seulement si, ses
-// fichiers rendus contiennent au moins une spec. Source unique de la règle,
-// lue par le rendu ET par la liste des contrôles natifs (C-B2, C-A3).
-export const LIBRARY_FILES = Object.freeze({
-    angular: ['src/**/*.ts'],
-    angularExcluded: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
-    react: ['src/**/*.ts', 'src/**/*.tsx'],
-    reactExcluded: [
-        'src/**/*.spec.ts',
-        'src/**/*.test.ts',
-        'src/**/*.spec.tsx',
-        'src/**/*.test.tsx',
-    ],
-    angularTest: ['src/**/*.spec.ts', 'src/**/*.d.ts'],
-    reactTest: [
-        'vite.config.mts',
-        'src/**/*.spec.ts',
-        'src/**/*.spec.tsx',
-        'src/**/*.d.ts',
-    ],
-});
-export const SPEC_FILE = /\.spec\.tsx?$/;
+export { LIBRARY_FILES, SPEC_FILE };
 export const hasSpecs = (paths) => paths.some((path) => SPEC_FILE.test(path));
 
 export const coquePaths = (appName) => localPaths(appName, false);
@@ -401,6 +383,7 @@ export function layoutExternalProduct({
             localized: Boolean(texts),
         }),
         ...libraryTsconfigs({ profile, specs: false, root: ui }),
+        [STYLELINT_CONFIG]: renderSourceStylelint(),
         'eslint.config.mjs': projectEslint({
             profile,
             layer: 'interface',

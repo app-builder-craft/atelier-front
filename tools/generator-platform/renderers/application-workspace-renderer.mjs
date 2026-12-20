@@ -43,6 +43,7 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
+import { collectProjectConsumers } from './product-cli-consumers.mjs';
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -67,6 +68,7 @@ export const SHELL_PACKAGES = Object.freeze({
             '@nx/eslint-plugin',
             '@nx/web',
             'prettier',
+            'stylelint',
             '@playwright/test',
             'vitest',
             'jsdom',
@@ -138,7 +140,7 @@ function productCheck() {
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -204,6 +206,7 @@ export class WorkspaceDrift extends Error {}
 const drift = (message) => { throw new WorkspaceDrift(message); };
 
 ${workspacePluginConsumers.toString()}
+${collectProjectConsumers.toString()}
 
 ${stableStringify.toString()}
 
@@ -340,13 +343,9 @@ export async function checkWorkspace() {
         // Lot 2, commit 3 : la fraîcheur des sources liées est vérifiée par
         // appli, dans \`check-socle.mjs\` (\`staleSources\`, liaison \`sources\`).
         for (const projectRoot of await exactApplication(app)) {
-            const project = JSON.parse(await readFile(resolve(root, projectRoot, 'project.json'), 'utf8'));
-            for (const target of Object.values(project.targets ?? {})) {
-                if (!target.executor) continue;
-                const name = target.executor.split(':')[0];
-                assert.ok(Object.hasOwn(declared, name), 'Executor non déclaré');
-                consumers.add(name);
-            }
+            await collectProjectConsumers({
+                root, projectRoot, app, declared, packages: manifest.packages, consumers, hash, drift,
+            });
         }
     }
     try {

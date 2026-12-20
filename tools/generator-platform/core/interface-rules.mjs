@@ -11,11 +11,9 @@ import { importSyntaxRules } from '../renderers/client-bundle-config.mjs';
 import {
     sourceGlob,
     projectSources,
-} from '../renderers/product-source-weight.mjs';
-import {
     LIBRARY_FILES,
     SPEC_FILE,
-} from '../renderers/external-product-layout.mjs';
+} from '../renderers/product-source-weight.mjs';
 import {
     LAYER_CONSTRAINTS,
     appConstraint,
@@ -301,17 +299,35 @@ const prerequisites = {
             fonction: ['function-disallowed-list'],
             système: ['declaration-property-value-disallowed-list'],
             rôle: ['declaration-property-custom-property-allowed-list'],
-            famille: ['declaration-property-value-disallowed-list'],
-            échelle: ['declaration-property-value-disallowed-list'],
-            arrondi: ['declaration-property-value-disallowed-list'],
-            élévation: ['declaration-property-value-disallowed-list'],
+            famille: [
+                'declaration-property-value-allowed-list',
+                'declaration-property-custom-property-allowed-list',
+                'property-disallowed-list',
+            ],
+            échelle: [
+                'declaration-property-value-allowed-list',
+                'declaration-property-custom-property-allowed-list',
+            ],
+            arrondi: [
+                'declaration-property-value-allowed-list',
+                'declaration-property-custom-property-allowed-list',
+            ],
+            élévation: [
+                'declaration-property-value-allowed-list',
+                'declaration-property-custom-property-allowed-list',
+                'function-disallowed-list',
+            ],
             'mode-css': [
                 'media-feature-name-disallowed-list',
                 'property-disallowed-list',
                 'function-disallowed-list',
             ],
             'directives-css': ['at-rule-disallowed-list'],
-            'adresse-css': ['function-url-scheme-allowed-list'],
+            'adresse-css': [
+                'function-url-scheme-allowed-list',
+                'function-url-no-scheme-relative',
+                'declaration-property-value-disallowed-list',
+            ],
             'neutralisation-css': [],
             'police-externe': ['at-rule-disallowed-list'],
             espacement: ['declaration-property-value-allowed-list'],

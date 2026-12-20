@@ -34,6 +34,12 @@ const DEV_ONLY_EXCEPTIONS = new Map([
     ['lightningcss', 'MPL-2.0'],
 ]);
 
+// Stylelint → cosmiconfig → js-yaml. Autorisation de développement limitée
+// à la version et à l’archive npm examinées le 20 décembre 2026.
+const ARGPARSE = 'argparse@3.0.5';
+const ARGPARSE_ARCHIVE =
+    'sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==';
+
 // Le manifeste publié omet license. Le LICENSE MIT de cette archive et du
 // commit flatiron/union b69c2c0eb95d48b49e72182e53c1788efa195cc0 est identique.
 const UNION_ARCHIVE =
@@ -42,6 +48,15 @@ const UNION_LICENSE_SHA256 =
     'ce5a6467d5e685e6c6ce90ea94dd5764ce16aa5b0332803c1f0411e6cc682d36';
 
 function licenseOfPackage({ identity, manifest, path, locked }) {
+    if (identity === ARGPARSE) {
+        if (manifest.license !== 'PSF-2.0')
+            throw new Error(ARGPARSE + ' : licence différente de PSF-2.0');
+        if (
+            !locked.length ||
+            locked.some(({ integrity }) => integrity !== ARGPARSE_ARCHIVE)
+        )
+            throw new Error(ARGPARSE + ' : archive non reconnue');
+    }
     if (identity !== 'union@0.5.0' || manifest.license !== undefined)
         return manifest.license;
     if (
@@ -97,12 +112,17 @@ export function checkLicenses(directory, allowed = PERMISSIVE) {
         const lightning =
             name === 'lightningcss' || lightningBinaries.has(identity);
         try {
+            if (prod && identity === ARGPARSE)
+                throw new Error(
+                    'outil de développement interdit en production'
+                );
             if (prod && lightning)
                 throw new Error('Lightning CSS réservé à la compilation');
             const permissive = evaluateLicense(expression, allowed);
             const exception =
                 !prod &&
                 (DEV_ONLY_EXCEPTIONS.get(name) === expression ||
+                    (identity === ARGPARSE && expression === 'PSF-2.0') ||
                     (lightningBinaries.has(identity) &&
                         expression === 'MPL-2.0'));
             if (!permissive && !exception)

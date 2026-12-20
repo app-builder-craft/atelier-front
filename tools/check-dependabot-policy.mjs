@@ -71,6 +71,7 @@ export const COHERENT_UPDATE_GROUPS = {
         'angular-eslint',
         'globals',
         'prettier*',
+        'stylelint',
         '@commitlint/*',
         'knip',
     ],

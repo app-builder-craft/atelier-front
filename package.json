@@ -151,6 +151,7 @@
     "react-dom": "19.3.1",
     "sass": "^1.108.2",
     "semver": "7.8.6",
+    "stylelint": "catalog:tooling",
     "tailwindcss": "catalog:",
     "typescript": "catalog:tooling",
     "typescript-eslint": "^8.76.0",
@@ -196,6 +197,7 @@
         "@schematics/angular": "22.2.5",
         "css-tree": "3.2.1",
         "globals": "17.7.0",
+        "stylelint": "18.1.0",
         "typescript": "6.0.3"
       }
     }
