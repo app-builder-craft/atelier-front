@@ -21,25 +21,39 @@ export function projectEslint({ profile, layer, appName, root }) {
     const names = [
         'LAYER_CONSTRAINTS',
         ...(interfaceLayer
-            ? ['INTERFACE_RESTRICTED_SYNTAX', 'SOCLE_COQUE_RESTRICTION']
+            ? [
+                  'INTERFACE_RESTRICTED_SYNTAX',
+                  'SOCLE_COQUE_RESTRICTION',
+                  'INTERFACE_CODE',
+              ]
             : []),
     ];
     const layerRule = (allow) =>
         `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
     const imports = importSyntax(layer, appName);
+    const angular = profile === 'angular-pwa';
+    const code = interfaceLayer ? `INTERFACE_CODE['${profile}']` : '';
+    const typed = interfaceLayer
+        ? `
+    { languageOptions: { parserOptions: { tsconfigRootDir:import.meta.dirname } } },
+    ...ts.configs.recommendedTypeChecked.map(config=>({...config,files:${angular ? "['**/*.ts']" : "['**/*.ts','**/*.tsx']"}})),
+    {
+        files:${angular ? "['**/*.ts']" : "['**/*.ts','**/*.tsx']"},
+        languageOptions: { globals: globals.browser, parserOptions: {projectService:true} },
+        rules: ${code}.rules,
+    },`
+        : '';
     const rules = [
         ...shellRestrictions(layer, appName),
         ...(imports
             ? [
-                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX' : ''}],`,
+                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code` : ''}],`,
               ]
             : []),
         `            ${layerRule([])},`,
         ...(interfaceLayer
             ? [
-                  profile === 'angular-pwa'
-                      ? "            'no-restricted-imports': ['error', { ...SOCLE_COQUE_RESTRICTION, paths: TEXT_RULES.angularCompilerImports }],"
-                      : "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
+                  `            'no-restricted-imports': ['error', { patterns: [...SOCLE_COQUE_RESTRICTION.patterns, ...${code}.patterns], paths: [${angular ? '...TEXT_RULES.angularCompilerImports, ' : ''}...${code}.paths] }],`,
                   // Revue de l'étape A, B-3 : formes de Vite hors de la règle
                   // de Nx, fermées par deux règles standard.
                   "            '@typescript-eslint/triple-slash-reference': ['error', { lib: 'never', path: 'never', types: 'never' }],",
@@ -54,12 +68,12 @@ ${rules.join('\n')}
         },
     },${layer === 'socle' ? '\n    ' + JSON.stringify(journalLint) + ',' : ''}`;
     if (profile === 'angular-pwa')
-        return `import angular from 'angular-eslint';
+        return `${interfaceLayer ? "import globals from 'globals';\n" : ''}import angular from 'angular-eslint';
 import ts from 'typescript-eslint';
 import base, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
 export default ts.config(
-    ...base,
+    ...base,${typed}
     { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
     {
         files: ['**/*.ts'],
@@ -73,7 +87,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(layer, imports)}
+    },${frontiers}${angularTextLintGroups(layer, imports, code)}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -90,12 +104,12 @@ export default ts.config(
         },
     },`
             : '';
-    return `import jsxA11y from 'eslint-plugin-jsx-a11y';
+    return `${interfaceLayer ? "import globals from 'globals';\nimport ts from 'typescript-eslint';\n" : ''}import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
 export default [
-    ...baseConfig,
+    ...baseConfig,${typed}
     { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
     {
         files: ['**/*.ts', '**/*.tsx'],
@@ -105,7 +119,7 @@ export default [
     { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
-        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
+        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ` : ''}...TEXT_RULES.react] },
     },
 ];
 `;

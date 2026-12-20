@@ -1,3 +1,4 @@
+import { codeRules } from '../core/interface-code.mjs';
 import { WORKING_TREE } from '../core/application-transaction.mjs';
 import {
     INTERFACE_RESTRICTED_SYNTAX,
@@ -57,6 +58,7 @@ export const SHELL_PACKAGES = Object.freeze({
             'nx',
             'typescript',
             'eslint',
+            'globals',
             '@eslint/js',
             'typescript-eslint',
             '@nx/eslint',
@@ -392,7 +394,18 @@ export async function renderApplicationWorkspace(options) {
                 .map(([name, value]) => [name, value.version])
                 .sort(([a], [b]) => a.localeCompare(b))
         );
+    const modules = profiles.map((profile, index) => ({
+        profile,
+        name: 'interfaceRules' + index,
+        path: `${EXTERNAL_WORKSPACE_SIGNATURE.support}/eslint-${profile}.mjs`,
+    }));
     const files = {
+        ...Object.fromEntries(
+            modules.map(({ profile, path }) => [
+                path,
+                `export default ${JSON.stringify(codeRules(profile))};\n`,
+            ])
+        ),
         'package.json': json({
             name: `@${githubRepository.toLowerCase()}`,
             version: '0.0.0',
@@ -422,6 +435,7 @@ export async function renderApplicationWorkspace(options) {
                     '{projectRoot}/**/*',
                     '{workspaceRoot}/tsconfig.base.json',
                     '{workspaceRoot}/eslint.config.mjs',
+                    ...modules.map(({ path }) => '{workspaceRoot}/' + path),
                 ],
             },
             targetDefaults: {
@@ -481,6 +495,7 @@ export async function renderApplicationWorkspace(options) {
         'eslint.config.mjs': `import js from '@eslint/js';
 import nx from '@nx/eslint-plugin';
 import ts from 'typescript-eslint';
+${modules.map(({ name, path }) => `import ${name} from './${path}';`).join('\n')}
 
 // Frontières natives (lot 2, commit 2) : contraintes de COUCHE, fixes, en
 // DONNÉES ; chaque projet redéclare la règle en entier avec la contrainte de
@@ -494,6 +509,7 @@ export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(s
 // AUCUN \`import.meta\` dans l'interface (une URL relative à
 // \`import.meta.url\` fait publier le fichier visé par la construction).
 export const INTERFACE_RESTRICTED_SYNTAX = ${JSON.stringify(INTERFACE_RESTRICTED_SYNTAX)};
+export const INTERFACE_CODE = { ${modules.map(({ profile, name }) => `'${profile}': ${name}`).join(', ')} };
 export const TEXT_RULES = ${JSON.stringify({ ...TEXT_RULES, ...(profiles.includes('react-spa') ? { react: reactTextRules() } : {}) })};
 
 export default [

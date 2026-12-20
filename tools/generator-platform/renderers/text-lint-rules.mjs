@@ -95,7 +95,7 @@ export const TEXT_RULES = Object.freeze({
     ],
 });
 
-export function angularTextLintGroups(layer, imports = '') {
+export function angularTextLintGroups(layer, imports = '', code = '') {
     const interfaceLayer = layer === 'interface';
     return `
     {
@@ -103,7 +103,7 @@ export function angularTextLintGroups(layer, imports = '') {
         ${layer === 'coque' ? "ignores: ['**/src/index.html']," : ''}
         rules: {
             '@angular-eslint/template/i18n': ['error', TEXT_RULES.angularTemplate],
-            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml],
+            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml${code ? `, ...${code}.html` : ''}],${code ? `\n            '@angular-eslint/template/no-outerhtml': 'error',\n            '@angular-eslint/template/no-inline-styles': 'error',` : ''}
         },
     },
     {
@@ -113,7 +113,7 @@ export function angularTextLintGroups(layer, imports = '') {
                 interfaceLayer
                     ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
                     : ''
-            }...TEXT_RULES.angularCode],
+            }...TEXT_RULES.angularCode${code ? `, ...${code}.code` : ''}],
         },
     },`;
 }

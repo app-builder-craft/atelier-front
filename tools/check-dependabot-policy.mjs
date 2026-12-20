@@ -69,6 +69,7 @@ export const COHERENT_UPDATE_GROUPS = {
         '@typescript-eslint/*',
         'typescript-eslint',
         'angular-eslint',
+        'globals',
         'prettier*',
         '@commitlint/*',
         'knip',

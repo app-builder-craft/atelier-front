@@ -1,3 +1,8 @@
+import {
+    angularCompiler,
+    angularTemplates,
+    reactCompiler,
+} from '../core/interface-compiler-options.mjs';
 import { socleJournal } from './socle-journal-renderer.mjs';
 import { localPaths, bindInterface } from './client-bundle-config.mjs';
 import {
@@ -134,7 +139,7 @@ export default defineConfig(() => ({
 // racine du produit, calculée depuis celle du projet.
 export const productRootDir = (root) => posix.relative(root, '.');
 
-function libraryTsconfigs({ profile, specs, root }) {
+export function libraryTsconfigs({ profile, specs, root }) {
     const angular = profile === 'angular-pwa';
     const rootDir = productRootDir(root);
     const references = [{ path: './tsconfig.lib.json' }];
@@ -145,15 +150,10 @@ function libraryTsconfigs({ profile, specs, root }) {
                 ? {
                       extends: '../../tsconfig.base.json',
                       compilerOptions: {
-                          noPropertyAccessFromIndexSignature: true,
-                          isolatedModules: true,
-                          emitDecoratorMetadata: false,
+                          ...angularCompiler,
                       },
                       angularCompilerOptions: {
-                          enableI18nLegacyMessageIdFormat: false,
-                          strictInjectionParameters: true,
-                          strictInputAccessModifiers: true,
-                          strictTemplates: true,
+                          ...angularTemplates,
                       },
                       files: [],
                       include: [],
@@ -162,10 +162,7 @@ function libraryTsconfigs({ profile, specs, root }) {
                 : {
                       extends: '../../tsconfig.base.json',
                       compilerOptions: {
-                          jsx: 'react-jsx',
-                          allowJs: false,
-                          allowSyntheticDefaultImports: true,
-                          strict: true,
+                          ...reactCompiler,
                       },
                       files: [],
                       include: [],

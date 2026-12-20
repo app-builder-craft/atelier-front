@@ -33,7 +33,7 @@ test('page présente, JavaScript et carte sans message', async (t) => {
 
 test('silence du journal et chaîne conservée dans un chunk sont deux observations', async (t) => {
     const recorded = [];
-    const journal = { warn() {} };
+    const journal = { warn: () => undefined };
     journal.warn(messages.warn);
     assertJournalTrace('production', recorded);
     const root = await output(t, {

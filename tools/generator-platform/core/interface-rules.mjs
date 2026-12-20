@@ -23,10 +23,8 @@ import {
     RELAY_API_PREFIX,
 } from './socle-names.mjs';
 import { presentation } from './interface-presentation.mjs';
-import code from './interface-guide-code.mjs';
-import views from './interface-guide-presentation.mjs';
-import usage from './interface-guide-usage.mjs';
-
+import { INTERFACE_GUIDE } from './interface-guide.mjs';
+export { INTERFACE_GUIDE };
 const plugins = {
     '@nx': nx,
     '@typescript-eslint': ts.plugin,
@@ -34,33 +32,6 @@ const plugins = {
     '@angular-eslint/template': angular.templatePlugin,
     'jsx-a11y': jsx,
 };
-export const INTERFACE_GUIDE = [...code, ...views, ...usage].map(
-    ([
-        family,
-        id,
-        group,
-        level,
-        decision,
-        mechanism,
-        risk,
-        message,
-        example,
-        solution,
-    ]) => ({
-        family,
-        id,
-        group,
-        level,
-        decision,
-        mechanism,
-        risk,
-        message,
-        example,
-        solution,
-    })
-);
-for (const entry of INTERFACE_GUIDE) Object.freeze(entry);
-Object.freeze(INTERFACE_GUIDE);
 const guide = new Map(INTERFACE_GUIDE.map((item) => [item.id, item]));
 const severity = { E: 'error', W: 'warn', N: 'configuration' };
 const sourceGroups = {
