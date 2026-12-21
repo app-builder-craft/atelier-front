@@ -324,6 +324,11 @@ export async function publishCompilationWithContext(
             );
             const result = await publish(reviewed, failPlan);
             const after = await replan(options);
+            if (
+                current.overlay &&
+                after.output_before_sha256 !== current.output_sha256
+            )
+                fail('overlay output changed during publication');
             if (after.creation_plan_id !== current.creation_plan_id)
                 fail(
                     'context changed during publication; inspect the preserved output'

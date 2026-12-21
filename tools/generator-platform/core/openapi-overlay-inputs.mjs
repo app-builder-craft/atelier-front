@@ -1,0 +1,117 @@
+import { lstat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { assertCompilationPaths } from './compilation-context.mjs';
+import { readProductFile } from './external-application-paths.mjs';
+import { sha256 } from './generation-manifest.mjs';
+import {
+    checkSize,
+    readBoundedDocument,
+    InputLimitError,
+} from './input-limits.mjs';
+import { inputBudget } from './input-budget-options.mjs';
+import {
+    enrichOpenApi,
+    overlayJson,
+    overlayProfile,
+} from './openapi-overlay.mjs';
+import { requireOverlay as check } from './openapi-overlay-targets.mjs';
+
+export async function overlayInputs(
+    context,
+    definition,
+    overlayPath,
+    outputPath
+) {
+    const root = context.productRoot;
+    const inputs = new Map();
+    const additionalInputs = [];
+    const paths = new Set([outputPath]);
+    let remaining = inputBudget().bytes;
+    async function read(path) {
+        await assertCompilationPaths(context, path, outputPath);
+        check(!paths.has(path), 'duplicate input path');
+        paths.add(path);
+        const absolute = resolve(root, path);
+        const stat = await lstat(absolute);
+        check(stat.isFile() && stat.nlink === 1, 'linked input');
+        const { bytes } = await readBoundedDocument(absolute, remaining);
+        remaining -= bytes.length;
+        inputs.set(path, bytes);
+        return bytes;
+    }
+    const output = await lstat(resolve(root, outputPath)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+    });
+    if (output) {
+        check(output.isFile() && output.nlink === 1, 'linked output');
+        checkSize(output.size, 'existing output');
+    }
+    const content = await read(definition);
+    const supplement = await read(overlayPath);
+    const overlayHash = sha256(supplement);
+    additionalInputs.push({ snapshot_uri: overlayPath, sha256: overlayHash });
+    const enriched = await enrichOpenApi(
+        overlayJson(content),
+        overlayJson(supplement),
+        sha256(content),
+        async (ref) => {
+            let bytes;
+            try {
+                bytes = await read(ref.snapshot_uri);
+            } catch (error) {
+                if (error instanceof InputLimitError)
+                    throw new Error(
+                        'evidence budget exceeded, raise --max-input-bytes',
+                        { cause: error }
+                    );
+                throw new Error('evidence file unavailable', { cause: error });
+            }
+            check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
+            additionalInputs.push(ref);
+            return overlayJson(bytes);
+        }
+    );
+    const tools = {};
+    for (const path of [
+        'bun.lock',
+        'package.json',
+        ...[
+            'openapi-overlay',
+            'openapi-overlay-inputs',
+            'openapi-overlay-targets',
+            'input-limits',
+            'input-budget-options',
+        ].map((name) => 'tools/generator-platform/core/' + name + '.mjs'),
+    ]) {
+        tools[path] = sha256(await readProductFile(context.toolsRoot, path));
+    }
+    return {
+        content,
+        relative: definition,
+        readSnapshot: async (canonical) => {
+            check(
+                canonical === resolve(root, definition),
+                'unexpected source snapshot'
+            );
+            return content;
+        },
+        document: enriched.document,
+        target: enriched.target,
+        binding: {
+            additionalInputs,
+            inputReader: async (base, path) => {
+                check(base === root && inputs.has(path), 'unknown snapshot');
+                return inputs.get(path);
+            },
+        },
+        receipt: {
+            profile: overlayProfile(),
+            tools,
+            overlay_path: overlayPath,
+            overlay_sha256: overlayHash,
+            result_sha256: enriched.result_sha256,
+            changes: enriched.changes,
+        },
+    };
+}
