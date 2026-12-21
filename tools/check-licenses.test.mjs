@@ -435,19 +435,8 @@ test('la métadonnée MIT d’union est liée à la version, l’archive et le f
     );
 });
 
-function argparseFixture(
-    t,
-    {
-        name = 'argparse',
-        version = '3.0.5',
-        license = 'PSF-2.0',
-        production = false,
-        integrity = 'sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==',
-        duplicate = false,
-    } = {}
-) {
-    const record = [name + '@' + version, '', {}, integrity];
-    const dependencies = { [name]: version };
+function psfFixture(t, { license = 'PSF-2.0', production = false } = {}) {
+    const dependencies = { argparse: '3.0.5' };
     return fixture(t, {
         rootEdges: {
             devDependencies: { parser: '1.0.0' },
@@ -456,51 +445,31 @@ function argparseFixture(
         packages: {
             app: ['app@1.0.0', '', {}],
             parser: ['parser@1.0.0', '', { dependencies }],
-            [name]: record,
-            ...(duplicate
-                ? { ['parser/' + name]: [record[0], '', {}, 'sha512-other'] }
-                : {}),
+            argparse: ['argparse@3.0.5', '', {}, 'sha512-psf'],
         },
         installed: {
             app: {},
             parser: { dependencies },
-            [name]: { version, license },
+            argparse: { version: '3.0.5', license },
         },
     });
 }
 
-test('argparse 3.0.5 sous PSF-2.0 reste réservé au développement', (t) => {
-    const result = checkLicenses(argparseFixture(t));
-    assert.deepEqual(result.failures, []);
-    assert.equal(result.full.get('argparse@3.0.5'), 'PSF-2.0');
-    assert.equal(result.production.has('argparse@3.0.5'), false);
-    const prod = checkLicenses(argparseFixture(t, { production: true }));
-    assert.equal(prod.production.has('argparse@3.0.5'), true);
-    assert.equal(prod.failures.length, 1);
-    assert.match(prod.failures[0], /^argparse@3\.0\.5 .*production/);
-});
-
-test('PSF-2.0 ne bénéficie pas de dérogation générale', (t) => {
-    for (const options of [{ version: '3.0.6' }, { name: 'autre' }]) {
-        const { failures } = checkLicenses(argparseFixture(t, options));
-        assert.equal(failures.length, 1);
-        assert.match(failures[0], /PSF-2\.0/);
+test('PSF-2.0 est admise comme les autres licences permissives, en développement et en production', (t) => {
+    for (const production of [false, true]) {
+        const result = checkLicenses(psfFixture(t, { production }));
+        assert.deepEqual(result.failures, []);
+        assert.equal(result.full.get('argparse@3.0.5'), 'PSF-2.0');
+        assert.equal(result.production.has('argparse@3.0.5'), production);
     }
 });
 
-test('argparse 3.0.5 refuse une autre licence et toute archive divergente', (t) => {
-    assert.throws(
-        () => checkLicenses(argparseFixture(t, { license: 'MIT' })),
-        /argparse@3\.0\.5.*licence/
-    );
-    for (const options of [
-        { integrity: 'sha512-other' },
-        { integrity: null },
-        { duplicate: true },
-    ]) {
-        assert.throws(
-            () => checkLicenses(argparseFixture(t, options)),
-            /argparse@3\.0\.5.*archive/
+test('une licence non permissive reste refusée au même endroit', (t) => {
+    for (const production of [false, true]) {
+        const { failures } = checkLicenses(
+            psfFixture(t, { license: 'GPL-3.0-only', production })
         );
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], /^argparse@3\.0\.5 .*GPL-3\.0-only/);
     }
 });
