@@ -10,6 +10,7 @@ import {
 } from './input-limits.mjs';
 import { parseStructuredSource } from './source-document.mjs';
 import {
+    actionError,
     exact,
     record,
     inspectTree,
@@ -330,16 +331,13 @@ export async function enrichOpenApi(
             document = next;
             onStep?.(document);
         } catch (error) {
-            throw new Error(
-                'OpenAPI Overlay action ' + (i + 1) + ': ' + error.message,
-                { cause: error }
-            );
+            throw actionError(i + 1, error);
         }
     }
     const refs = inspectTree(document);
     check(
         refs.get('#/components/schemas/' + target.name) === 1,
-        'component must be exclusive'
+        'component must be exclusive at action ' + paths.length
     );
     return { document, target, changes, result_sha256: sha256(result) };
 }

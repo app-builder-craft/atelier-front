@@ -533,7 +533,15 @@ test('projected constraint cannot disappear', async () => {
             {
                 id: 'reading',
                 kind: 'object',
-                fields: [{ name: 'unit', constraints: { min_length: 2 } }],
+                fields: [
+                    {
+                        name: 'unit',
+                        type: { kind: 'primitive', name: 'string' },
+                        required: true,
+                        nullable: false,
+                        constraints: { min_length: 2 },
+                    },
+                ],
             },
         ],
     };
@@ -639,3 +647,136 @@ for (const [label, index] of [
         assert.throws(() => normalizedPath([index]), /invalid index/);
     });
 }
+
+test('normalized names reject lone surrogates and preserve pairs', () => {
+    const key = '\ud83d\ude80';
+    const path = normalizedPath([key]);
+    assert.equal(path, "$['🚀']");
+    const node = {};
+    assert.equal(query({ [key]: node }, path)[0], node);
+    assert.equal(normalizedPath(['\ud834\udd1e']), "$['𝄞']");
+    for (const unit of ['\ud83d', '\ude80', '\ud834', '\udd1e']) {
+        assert.throws(() => normalizedPath(['a' + unit + 'b']), /unicode/);
+        assert.throws(() => overlayJson(encode({ [unit]: 1 })), /unsafe/);
+    }
+});
+
+for (const [name, kind, index, mutate, reason] of [
+    [
+        'missing',
+        'reading',
+        3,
+        (f) => {
+            delete f.schemas.Reading.properties.unit;
+        },
+        /one original target/,
+    ],
+    [
+        'noncanonical',
+        'parcel',
+        4,
+        (f) => {
+            f.actions.at(-1).target = '$.privateTarget';
+        },
+        /one original target/,
+    ],
+    [
+        'direct',
+        'reading',
+        3,
+        (f) => {
+            f.operation.responses[201] = structuredClone(
+                f.operation.responses[200]
+            );
+        },
+        /one original target/,
+    ],
+    [
+        'indirect',
+        'reading',
+        3,
+        (f) => {
+            f.schemas.Auxiliary.properties.privateField = {
+                $ref: '#/components/schemas/Reading',
+            };
+        },
+        /one original target/,
+    ],
+    [
+        'component',
+        'booking',
+        3,
+        (f) => {
+            f.actions.at(-2).update.Booking.minProperties = 1;
+        },
+        /minProperties/,
+    ],
+    [
+        'new field',
+        'booking',
+        3,
+        (f) => {
+            f.actions.at(-2).update.Booking.properties.reference.const =
+                'privateValue';
+        },
+        /field.*const/,
+    ],
+    [
+        'link',
+        'booking',
+        4,
+        (f) => {
+            f.actions.at(-1).target = '$.privateTarget';
+        },
+        /one original target/,
+    ],
+    [
+        'reference parent',
+        'reading',
+        3,
+        (f) => {
+            f.operation.responses[200].content[
+                'application/json'
+            ].schema.minProperties = 2;
+        },
+        /response schema.*minProperties/,
+    ],
+    [
+        'media',
+        'booking',
+        4,
+        (f) => {
+            f.operation.responses[200].content[
+                'application/json'
+            ].schema.minProperties = 1;
+        },
+        /adjacent/,
+    ],
+]) {
+    test('action location ' + name, async () => {
+        const f = sample(kind);
+        mutate(f);
+        refresh(f);
+        await assert.rejects(apply(f), ({ message }) => {
+            assert.ok(
+                message.startsWith('OpenAPI Overlay action ' + index + ':')
+            );
+            assert.match(message, reason);
+            assert.doesNotMatch(
+                message,
+                /private|proof-|Booking|Reading|model\.ts/
+            );
+            return true;
+        });
+    });
+}
+
+test('action location hides private reader errors', async () => {
+    const { raw, overlay } = sample();
+    await assert.rejects(
+        enrichOpenApi(raw, overlay, sha256(encode(raw)), async () => {
+            throw new Error('private-path');
+        }),
+        { message: 'OpenAPI Overlay action 1: invalid target or evidence' }
+    );
+});

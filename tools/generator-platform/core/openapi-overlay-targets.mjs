@@ -1,8 +1,30 @@
+import { isDeepStrictEqual } from 'node:util';
+import { InputLimitError } from './input-limits.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { selectedOpenApiPrimitives as api } from '../adapters/openapi-adapter.mjs';
 
+class OverlayRefusal extends Error {}
+
 export function requireOverlay(ok, reason) {
-    if (!ok) throw new Error('OpenAPI Overlay: ' + reason);
+    if (!ok) throw new OverlayRefusal('OpenAPI Overlay: ' + reason);
+}
+
+export function actionError(number, error) {
+    const reason =
+        error instanceof OverlayRefusal
+            ? error.message
+            : error instanceof InputLimitError
+              ? error.publicDiagnostic
+              : 'invalid target or evidence';
+    return new Error('OpenAPI Overlay action ' + number + ': ' + reason);
+}
+
+function atAction(number, evaluate) {
+    try {
+        return evaluate();
+    } catch (error) {
+        throw actionError(number, error);
+    }
 }
 
 export const record = (value) =>
@@ -25,6 +47,10 @@ export function normalizedPath(parts) {
                     );
                     return '[' + part + ']';
                 }
+                requireOverlay(
+                    typeof part === 'string' && part.isWellFormed(),
+                    'invalid unicode'
+                );
                 const escapes = {
                     "'": "\\'",
                     '\\': '\\\\',
@@ -156,18 +182,190 @@ function exclusive(raw, refs, name, expected) {
     }
 }
 
-const constraints = {
-    minLength: ['string', 'min_length'],
-    maxLength: ['string', 'max_length'],
-    minimum: ['integer', 'minimum'],
-    maximum: ['integer', 'maximum'],
+// Une seule table pour les projections sans perte du profil. Les clés
+// inconnues ne sont jamais reprises telles quelles dans un diagnostic.
+const scalars = ['string', 'integer', 'number', 'boolean'];
+const formats = {
+    date: 'date',
+    'date-time': 'datetime',
+    uuid: 'uuid',
+    binary: 'binary',
 };
+const constraints = {
+    minLength: { types: ['string'], key: 'min_length', add: 'string' },
+    maxLength: { types: ['string'], key: 'max_length', add: 'string' },
+    minimum: { types: ['integer', 'number'], key: 'minimum', add: 'integer' },
+    maximum: { types: ['integer', 'number'], key: 'maximum', add: 'integer' },
+    pattern: { types: ['string'], key: 'pattern' },
+    minItems: { types: ['array'], key: 'min_items' },
+    maxItems: { types: ['array'], key: 'max_items' },
+};
+const described = ['type', 'description'];
+const objectKeys = [
+    ...described,
+    'properties',
+    'required',
+    'additionalProperties',
+];
+const fieldKeys = [
+    ...described,
+    'nullable',
+    'enum',
+    'format',
+    'items',
+    ...Object.keys(constraints),
+];
+const publicKeywords = new Set([
+    'minProperties',
+    'maxProperties',
+    'const',
+    'multipleOf',
+    'exclusiveMinimum',
+    'exclusiveMaximum',
+    'uniqueItems',
+    'allOf',
+    'anyOf',
+    'oneOf',
+    'not',
+    '$ref',
+    ...objectKeys,
+    ...fieldKeys,
+]);
+
+function allowedKeys(schema, allowed, location) {
+    requireOverlay(record(schema), 'expected ' + location);
+    for (const key of Object.keys(schema)) {
+        if (!allowed.includes(key))
+            requireOverlay(
+                false,
+                'unsupported ' +
+                    location +
+                    ' constraint: ' +
+                    (publicKeywords.has(key) ? key : 'unknown keyword')
+            );
+    }
+}
+
+function objectShape(model) {
+    allowedKeys(model, objectKeys, 'non-null object');
+    requireOverlay(
+        model.type === 'object' &&
+            record(model.properties) &&
+            (!Object.hasOwn(model, 'additionalProperties') ||
+                model.additionalProperties === false),
+        'unsupported object shape'
+    );
+    if (Object.hasOwn(model, 'required')) {
+        const required = model.required;
+        requireOverlay(
+            Array.isArray(required) &&
+                new Set(required).size === required.length &&
+                required.every(
+                    (k) =>
+                        typeof k === 'string' &&
+                        Object.hasOwn(model.properties, k)
+                ),
+            'invalid required fields'
+        );
+    }
+}
+
+function projectedType(schema, item = false) {
+    if (record(schema) && Object.hasOwn(schema, '$ref')) {
+        allowedKeys(schema, ['$ref', 'description'], 'field');
+        requireOverlay(schema.$ref.startsWith(schemaPrefix), 'field reference');
+        return {
+            kind: 'model',
+            model_id: api.canonicalId(
+                schema.$ref.slice(schemaPrefix.length),
+                'field'
+            ),
+        };
+    }
+    allowedKeys(schema, item ? described : fieldKeys, 'field');
+    const { type } = schema;
+    if (Object.hasOwn(schema, 'format'))
+        requireOverlay(
+            type === 'string' &&
+                typeof schema.format === 'string' &&
+                Object.hasOwn(formats, schema.format),
+            'unsupported field format'
+        );
+    if (type === 'array' && !item)
+        return { kind: 'array', items: projectedType(schema.items, true) };
+    requireOverlay(
+        scalars.includes(type) && !Object.hasOwn(schema, 'items'),
+        'unsupported field type'
+    );
+    return { kind: 'primitive', name: formats[schema.format] ?? type };
+}
+
+function expectedField(schema, required) {
+    const type = projectedType(schema);
+    const values = schema.enum;
+    const nullable = schema.nullable ?? false;
+    requireOverlay(
+        !Object.hasOwn(schema, 'nullable') ||
+            typeof schema.nullable === 'boolean',
+        'unsupported field nullable'
+    );
+    if (values !== undefined)
+        requireOverlay(
+            type.kind === 'primitive' &&
+                !nullable &&
+                Array.isArray(values) &&
+                values.length > 0 &&
+                !values.includes(null),
+            'unsupported field enum'
+        );
+    const bounds = {};
+    for (const [name, { types, key }] of Object.entries(constraints)) {
+        if (!Object.hasOwn(schema, name)) continue;
+        const value = schema[name];
+        requireOverlay(
+            types.includes(schema.type) &&
+                (name === 'pattern'
+                    ? typeof value === 'string' && value.length > 0
+                    : schema.type === 'string' || schema.type === 'array'
+                      ? Number.isSafeInteger(value) && value >= 0
+                      : Number.isFinite(value)),
+            'unsupported field constraint: ' + name
+        );
+        bounds[key] = value;
+    }
+    requireOverlay(
+        (bounds.min_length ?? 0) <= (bounds.max_length ?? Infinity) &&
+            (bounds.min_items ?? 0) <= (bounds.max_items ?? Infinity) &&
+            (bounds.minimum ?? -Infinity) <= (bounds.maximum ?? Infinity),
+        'contradictory limits'
+    );
+    return {
+        type,
+        required,
+        nullable,
+        allowed_values: values,
+        constraints: Object.keys(bounds).length ? bounds : undefined,
+    };
+}
+
+function expectedFields(model, field, update) {
+    const required = new Set(model.required ?? []);
+    return new Map(
+        Object.entries(model.properties).map(([name, schema]) => [
+            name,
+            expectedField(
+                name === field ? { ...schema, ...update } : schema,
+                required.has(name)
+            ),
+        ])
+    );
+}
+
 function fieldTarget(raw, refs, action) {
     const matches = [];
     for (const response of responses(raw)) {
         const { schema } = response;
-        if (!exact(schema, ['$ref']) || !schema.$ref.startsWith(schemaPrefix))
-            continue;
+        if (!schema.$ref?.startsWith(schemaPrefix)) continue;
         const name = schema.$ref.slice(schemaPrefix.length);
         const model = raw.components.schemas[name];
         if (
@@ -185,13 +383,16 @@ function fieldTarget(raw, refs, action) {
         }
     }
     const target = uniqueTarget(matches);
+    allowedKeys(target.response.schema, ['$ref'], 'response schema');
     exclusive(raw, refs, target.name, 1);
     const [key] = Object.keys(action.update);
     requireOverlay(
-        exact(action.update, [key]) && Object.hasOwn(constraints, key),
+        exact(action.update, [key]) &&
+            Object.hasOwn(constraints, key) &&
+            constraints[key].add,
         'one representable constraint required'
     );
-    const [type, canonical] = constraints[key];
+    const { add: type } = constraints[key];
     const value = action.update[key];
     const { property } = target;
     requireOverlay(
@@ -206,84 +407,38 @@ function fieldTarget(raw, refs, action) {
             (type !== 'string' || value >= 0),
         'constraint type'
     );
-    const [low, high] =
-        type === 'string' ? ['minLength', 'maxLength'] : ['minimum', 'maximum'];
-    const next = { ...property, ...action.update };
     requireOverlay(
-        (next[low] ?? -Infinity) <= (next[high] ?? Infinity),
-        'contradictory limits'
-    );
-    requireOverlay(
-        ![
-            'enum',
-            'const',
-            'pattern',
-            'exclusiveMaximum',
-            'exclusiveMinimum',
-            'multipleOf',
-        ].some((k) => Object.hasOwn(property, k)),
+        !Object.hasOwn(property, 'enum') && !Object.hasOwn(property, 'pattern'),
         'unsupported field constraints'
     );
-    return { ...target, canonical, value };
+    const model = raw.components.schemas[target.name];
+    objectShape(model);
+    const fields = expectedFields(model, target.field, action.update);
+    return { ...target, fields };
 }
 
 function completeObject(model) {
+    objectShape(model);
     requireOverlay(
-        record(model) &&
-            model.type === 'object' &&
-            record(model.properties) &&
-            Object.keys(model.properties).length > 0 &&
+        Object.keys(model.properties).length > 0 &&
             model.additionalProperties === false &&
             typeof model.description === 'string' &&
             model.description.trim() &&
-            Object.keys(model).every((k) =>
-                [
-                    'type',
-                    'properties',
-                    'required',
-                    'additionalProperties',
-                    'description',
-                ].includes(k)
-            ),
+            (model.required === undefined || model.required.length > 0),
         'complete non-null object required'
     );
-    if (Object.hasOwn(model, 'required')) {
-        const required = model.required;
-        requireOverlay(
-            Array.isArray(required) &&
-                required.length > 0 &&
-                new Set(required).size === required.length &&
-                required.every(
-                    (k) =>
-                        typeof k === 'string' &&
-                        Object.hasOwn(model.properties, k)
-                ),
-            'invalid required fields'
-        );
-    }
     for (const property of Object.values(model.properties)) {
+        allowedKeys(property, described, 'component field');
         requireOverlay(
-            exact(property, ['type', 'description']) &&
-                typeof property.description === 'string' &&
+            typeof property.description === 'string' &&
                 property.description.trim() &&
-                ['string', 'integer', 'number', 'boolean'].includes(
-                    property.type
-                ),
+                scalars.includes(property.type),
             'unsupported component field'
         );
     }
 }
 
-export function responseTargets(raw, refs, actions) {
-    requireOverlay(
-        record(raw.components?.schemas),
-        'missing components.schemas'
-    );
-    if (actions.length === 1) {
-        const target = fieldTarget(raw, refs, actions[0]);
-        return { ...target, paths: [target.parts] };
-    }
-    requireOverlay(actions.length === 2, 'response action count');
+function newComponent(raw, refs, add) {
     requireOverlay(
         /^3\.1\.\d+$/.test(raw.openapi) &&
             (!Object.hasOwn(raw, 'jsonSchemaDialect') ||
@@ -293,7 +448,6 @@ export function responseTargets(raw, refs, actions) {
                 ].includes(raw.jsonSchemaDialect)),
         'OpenAPI 3.1 dialect required'
     );
-    const [add, link] = actions;
     const [name] = Object.keys(add.update);
     requireOverlay(
         exact(add.update, [name]) &&
@@ -303,6 +457,10 @@ export function responseTargets(raw, refs, actions) {
     );
     exclusive(raw, refs, name, 0);
     completeObject(add.update[name]);
+    return { name, fields: expectedFields(add.update[name]) };
+}
+
+function adjacentResponse(raw, name, link) {
     const response = uniqueTarget(
         [...responses(raw)].filter(
             (r) => normalizedPath(r.path) === link.target
@@ -315,47 +473,68 @@ export function responseTargets(raw, refs, actions) {
             link.update.$ref === schemaPrefix + name,
         'expected object and adjacent local reference'
     );
+    return response;
+}
+
+export function responseTargets(raw, refs, actions) {
+    const first = raw.servers.length + 2;
+    const target = atAction(first, () => {
+        requireOverlay(
+            record(raw.components?.schemas),
+            'missing components.schemas'
+        );
+        if (actions.length === 1) return fieldTarget(raw, refs, actions[0]);
+        requireOverlay(actions.length === 2, 'response action count');
+        return newComponent(raw, refs, actions[0]);
+    });
+    if (target.parts)
+        return { ...target, action: first, paths: [target.parts] };
+    const response = atAction(first + 1, () =>
+        adjacentResponse(raw, target.name, actions[1])
+    );
     return {
-        name,
+        ...target,
+        action: first,
         response,
-        model: add.update[name],
         paths: [['components', 'schemas'], response.path],
     };
 }
 
 export function checkProjection(contract, target) {
-    const { response, name, field, canonical, value, model } = target;
-    const operation = contract.operations.find(
-        (op) =>
-            op.path === response.route &&
-            op.method === response.method.toUpperCase()
-    );
-    const body = operation?.responses.find(
-        (r) => r.status === Number(response.status)
-    )?.body;
-    const id = api.canonicalId(name, 'component');
-    const projected = contract.models.find((m) => m.id === id);
-    requireOverlay(
-        body?.model_id === id && projected?.kind === 'object',
-        'response projection mismatch'
-    );
-    if (model) {
-        requireOverlay(
-            projected.fields.length === Object.keys(model.properties).length &&
-                projected.fields.every(
-                    (f) =>
-                        !f.nullable &&
-                        f.type.name === model.properties[f.name]?.type &&
-                        f.required === (model.required ?? []).includes(f.name)
-                ),
-            'component projection mismatch'
+    const { response, name, fields, action } = target;
+    const projected = atAction(action + target.paths.length - 1, () => {
+        const operation = contract.operations.find(
+            (op) =>
+                op.path === response.route &&
+                op.method === response.method.toUpperCase()
         );
-    } else {
+        const body = operation?.responses.find(
+            (r) => r.status === Number(response.status)
+        )?.body;
+        const id = api.canonicalId(name, 'component');
+        const model = contract.models.find((m) => m.id === id);
         requireOverlay(
-            projected.fields.find((f) => f.name === field)?.constraints?.[
-                canonical
-            ] === value,
-            'constraint projection mismatch'
+            body?.model_id === id && model?.kind === 'object',
+            'response projection mismatch'
         );
-    }
+        return model;
+    });
+    atAction(action, () => {
+        const remaining = new Map(fields);
+        const mismatch = target.parts
+            ? 'constraint projection mismatch'
+            : 'component projection mismatch';
+        for (const field of projected.fields) {
+            const expected = remaining.get(field.name);
+            requireOverlay(
+                expected &&
+                    Object.entries(expected).every(([key, value]) =>
+                        isDeepStrictEqual(field[key], value)
+                    ),
+                mismatch
+            );
+            remaining.delete(field.name);
+        }
+        requireOverlay(remaining.size === 0, mismatch);
+    });
 }

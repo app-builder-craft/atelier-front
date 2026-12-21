@@ -4,12 +4,14 @@ import {
     readFile,
     writeFile,
     symlink,
+    unlink,
     rename,
     link,
     stat,
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { parseArgs } from '../compile-backend-contract.mjs';
 import {
     prepareFixture,
@@ -336,3 +338,199 @@ test('overlay result digest alone invalidates the plan', async (t) => {
     );
     await assert.rejects(stat(outputAbsolute), { code: 'ENOENT' });
 });
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    for (const kind of ['reading', 'parcel', 'booking', 'moved']) {
+        test('receipt bytes ' + profile + ' ' + kind, async (t) => {
+            const { root, options, fixture } = await prepare(t, profile, kind);
+            const { changes } = show(await plan(options)).overlay;
+            assert.equal(changes.length, fixture.actions.length);
+            for (const [i, action] of fixture.actions.entries()) {
+                const path = join(root, 'descriptions', 'proof-' + i + '.json');
+                const bytes = await readFile(path);
+                const digest = createHash('sha256').update(bytes).digest('hex');
+                const piece = JSON.parse(bytes);
+                const change = changes[i];
+                assert.equal(piece.target, action.target);
+                assert.equal(change.target, action.target);
+                assert.equal(change.update_sha256, piece.update_sha256);
+                assert.notEqual(digest, piece.update_sha256);
+                assert.equal(
+                    change.evidence_sha256,
+                    digest,
+                    'piece digest at action ' + (i + 1)
+                );
+            }
+        });
+    }
+
+    test('interrupted creation ' + profile, async (t) => {
+        const { options } = await prepare(t, profile, 'reading');
+        const reviewed = await plan(options);
+        const { candidate, outputAbsolute, content, plan_id } = reviewed;
+        // État après link, avant unlink, sans processus concurrent.
+        await writeFile(candidate, content, { flag: 'wx' });
+        await link(candidate, outputAbsolute);
+        const gesture =
+            /linked output.*multiple hard links.*stop writers.*exactly two.*same device and inode.*output_sha256.*unlink only .*\.candidate.*--dry-run.*otherwise leave both untouched/;
+        await assert.rejects(plan(options), gesture);
+        await assert.rejects(publish({ ...options, planId: plan_id }), gesture);
+        const a = await stat(candidate);
+        const b = await stat(outputAbsolute);
+        assert.equal(a.nlink, 2);
+        assert.equal(a.dev, b.dev);
+        assert.equal(a.ino, b.ino);
+        assert.equal(
+            candidate,
+            join(
+                reviewed.outputParent,
+                '.result.json.' + plan_id + '.candidate'
+            )
+        );
+        assert.equal(sha256(await readFile(candidate)), reviewed.output_sha256);
+        await unlink(candidate);
+        const fresh = await plan(options);
+        const result = await publish({ ...options, planId: fresh.plan_id });
+        assert.equal(result.already_published, true);
+        assert.deepEqual(await readFile(outputAbsolute), content);
+    });
+
+    test('unattributed links ' + profile, async (t) => {
+        const { options } = await prepare(t, profile, 'reading');
+        const { candidate, outputAbsolute, content } = await plan(options);
+        const other = outputAbsolute + '.other';
+        await writeFile(other, content, { flag: 'wx' });
+        await link(other, outputAbsolute);
+        await assert.rejects(plan(options), /linked output/);
+        await link(other, candidate);
+        await assert.rejects(plan(options), /linked output/);
+        await unlink(other);
+        await writeFile(candidate, '{}');
+        await assert.rejects(plan(options), /linked output/);
+        for (const file of [candidate, outputAbsolute]) {
+            assert.equal((await stat(file)).nlink, 2);
+            assert.equal(await readFile(file, 'utf8'), '{}');
+        }
+    });
+}
+
+// Maintenir les liaisons aux octets quand seule la définition change.
+async function editSource({ root, fixture }, edit) {
+    const { raw, overlay, actions, documents, reference } = fixture;
+    edit(raw.components.schemas);
+    edit(reference.components.schemas);
+    const bytes = encode(raw);
+    const hash = sha256(bytes);
+    overlay[keys['source-sha256']] = hash;
+    await writeFile(join(root, definitionPath), bytes);
+    for (const action of actions) {
+        const ref = action[keys.provenance];
+        const piece = JSON.parse(documents.get(ref.snapshot_uri));
+        piece.source_sha256 = hash;
+        const updated = encode(piece);
+        ref.sha256 = sha256(updated);
+        await writeFile(join(root, ref.snapshot_uri), updated);
+    }
+    await writeFile(join(root, openApiOverlayPath), encode(overlay));
+}
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    for (const [label, extra, reason] of [
+        ['parent', { minProperties: 2 }, /object.*minProperties/],
+        ['sibling', { const: 'K' }, /field.*const/],
+        ['unknown', { privateKeyword: 1 }, /field.*unknown keyword/],
+        ['format', { format: 'email' }, /field.*format/],
+        ['numeric', { type: 'integer', multipleOf: 2 }, /field.*multipleOf/],
+    ]) {
+        test('projection refusal ' + profile + ' ' + label, async (t) => {
+            const setup = await prepare(t, profile, 'reading');
+            const { root, options, fixture } = setup;
+            await editSource(setup, ({ Reading }) => {
+                Reading.properties.secretNeighbor = {
+                    type: 'string',
+                    description: 'private annotation',
+                };
+                Reading.required = ['secretNeighbor'];
+                Object.assign(
+                    label === 'parent'
+                        ? Reading
+                        : Reading.properties.secretNeighbor,
+                    extra
+                );
+            });
+            await assert.rejects(plan(options), ({ message }) => {
+                assert.match(message, /OpenAPI Overlay action 3:/);
+                assert.match(message, reason);
+                assert.doesNotMatch(message, /secretNeighbor|private|proof-/);
+                return true;
+            });
+            await assert.rejects(stat(join(root, outputPath)), {
+                code: 'ENOENT',
+            });
+            if (label === 'parent' || label === 'sibling') {
+                await writeFile(
+                    join(root, definitionPath),
+                    encode(fixture.reference)
+                );
+                const manual = await plan({
+                    ...options,
+                    openApiOverlayPath: undefined,
+                });
+                const model = manual.contract.models.find(
+                    (m) => m.id === 'reading'
+                );
+                assert.equal(
+                    model.fields.find((f) => f.name === 'unit').required,
+                    false
+                );
+                assert.equal(
+                    model.fields.find((f) => f.name === 'secretNeighbor')
+                        .allowed_values,
+                    undefined
+                );
+            }
+        });
+    }
+
+    for (const kind of ['reading', 'booking']) {
+        test('projection scope ' + profile + ' ' + kind, async (t) => {
+            const setup = await prepare(t, profile, kind);
+            const { options, fixture, root } = setup;
+            await editSource(setup, ({ Auxiliary, Reading }) => {
+                Auxiliary.properties.label.const = 'independent';
+                Auxiliary.minProperties = 1;
+                if (!Reading) return;
+                Reading.properties.unit.maxLength = 8;
+                Reading.properties.scale = {
+                    type: 'string',
+                    description: 'Scale',
+                    enum: ['C', 'F'],
+                    pattern: '^[CF]$',
+                };
+            });
+            const { contract, source_sha256 } = await plan(options);
+            await writeFile(
+                join(root, definitionPath),
+                encode(fixture.reference)
+            );
+            const manual = await plan({
+                ...options,
+                openApiOverlayPath: undefined,
+            });
+            manual.contract.sources[0].sha256 = source_sha256;
+            assert.deepEqual(contract, manual.contract);
+            assert.ok(contract.models.some((m) => m.id === 'auxiliary'));
+            if (kind === 'reading') {
+                const { fields } = contract.models.find((m) => m.id === kind);
+                const [scale, unit] = fields;
+                assert.deepEqual(scale.allowed_values, ['C', 'F']);
+                assert.equal(scale.constraints.pattern, '^[CF]$');
+                assert.equal(scale.required, false);
+                assert.deepEqual(unit.constraints, {
+                    min_length: 1,
+                    max_length: 8,
+                });
+            }
+        });
+    }
+}

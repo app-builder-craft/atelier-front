@@ -44,7 +44,17 @@ export async function overlayInputs(
         return null;
     });
     if (output) {
-        check(output.isFile() && output.nlink === 1, 'linked output');
+        check(output.isFile(), 'linked output or non-regular file');
+        check(
+            output.nlink === 1,
+            'linked output: multiple hard links, possible interrupted creation. ' +
+                'First stop writers. Verify the reviewed creation plan, exactly two ' +
+                'regular names (no symlinks), same device and inode, both matching ' +
+                'output_sha256. Only for this verified pair in the output directory, ' +
+                'unlink only .<output basename>.<creation plan_id>.candidate, ' +
+                'keep the output and review a fresh --dry-run, ' +
+                'otherwise leave both untouched.'
+        );
         checkSize(output.size, 'existing output');
     }
     const content = await read(definition);
@@ -60,12 +70,12 @@ export async function overlayInputs(
             try {
                 bytes = await read(ref.snapshot_uri);
             } catch (error) {
-                if (error instanceof InputLimitError)
-                    throw new Error(
-                        'evidence budget exceeded, raise --max-input-bytes',
-                        { cause: error }
-                    );
-                throw new Error('evidence file unavailable', { cause: error });
+                check(
+                    false,
+                    error instanceof InputLimitError
+                        ? 'evidence budget exceeded, raise --max-input-bytes'
+                        : 'evidence file unavailable'
+                );
             }
             check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
             additionalInputs.push(ref);
