@@ -15,7 +15,7 @@ const fail = () => {
 };
 
 // Chemin d'opération d'API déclaré par la session (opérations protégées) :
-// segments [A-Za-z0-9_.-]+, pour les API versionnées (`/v1.0/…`). Les
+// segments [A-Za-z0-9_.-]+, pour les API versionnées (`/v2.3/…`). Les
 // segments `.` et `..`, le segment vide, la barre finale, `%`, `?`, `#`, `\`,
 // le protocole et l'hôte restent refusés. Les chemins de page gardent
 // canonicalSessionPath, plus strict.
@@ -26,7 +26,7 @@ const fail = () => {
 // déclarés, la règle est celle d'avant (O-C5a-2 : un gabarit sans paramètre
 // déclaré est refusé). Un gabarit dont le PREMIER segment est un paramètre est
 // refusé (il attirerait le Bearer vers `/login`, `/health`…), y compris sous
-// une base déjà versionnée (`https://api/v1.0/` puis `/{id}`) : limite écrite.
+// une base déjà versionnée (`https://api/v2.3/` puis `/{id}`) : limite écrite.
 // Rend `null`, ou la raison du refus.
 const PLACEHOLDER_SEGMENT = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
 export function operationPathRefusal(value, declared = []) {

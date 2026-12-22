@@ -33,6 +33,7 @@ function parseCommandArgs(argv) {
     const options = { dryRun: false };
     const seen = new Set();
     const valueOptions = new Set([
+        '--openapi-overlay',
         '--definition',
         '--out',
         '--adapter',
@@ -51,6 +52,8 @@ function parseCommandArgs(argv) {
         )
             fail('Valeur d’option requise.');
         if (argument === '--definition') options.definitionPath = argv[++index];
+        else if (argument === '--openapi-overlay')
+            options.openApiOverlayPath = argv[++index];
         else if (argument === '--out') options.outputPath = argv[++index];
         else if (argument === '--adapter') options.adapter = argv[++index];
         else if (argument === '--target-root')
@@ -85,6 +88,13 @@ function parseCommandArgs(argv) {
             '--adapter attendu : structured, openapi, postman ou runtime-observation.'
         );
     }
+    if (
+        options.openApiOverlayPath !== undefined &&
+        (!options.targetRoot ||
+            options.adapter !== 'openapi' ||
+            options.adoptReference)
+    )
+        fail('Overlay requires external OpenAPI');
     if (
         (options.privateRoot || options.snapshotId) &&
         options.adapter !== 'runtime-observation'
@@ -133,6 +143,7 @@ async function runCommand(options) {
         privateRoot: options.privateRoot,
         snapshotId: options.snapshotId,
         adoptReference: options.adoptReference,
+        openApiOverlayPath: options.openApiOverlayPath,
         definitionPath: options.definitionPath,
         outputPath: options.outputPath,
         adapter: options.adapter ?? 'structured',
@@ -152,10 +163,13 @@ async function runCommand(options) {
     });
     for (const diagnostic of result.plan.diagnostics ?? [])
         console.error(`${diagnostic.code} ${diagnostic.path}`);
-    console.log(
-        `${result.already_published ? 'Déjà publié' : 'Publié'} : ${result.plan.output} ` +
-            `(sha256 ${result.plan.output_sha256})`
-    );
+    if (result.plan.overlay)
+        console.log(JSON.stringify(publicBackendPublicationPlan(result.plan)));
+    else
+        console.log(
+            `${result.already_published ? 'Déjà publié' : 'Publié'} : ${result.plan.output} ` +
+                `(sha256 ${result.plan.output_sha256})`
+        );
     await reportSourcesToBind({ ...common, kind: 'backend' });
 }
 

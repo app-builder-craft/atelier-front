@@ -1,3 +1,5 @@
+import { overlayInputs } from './openapi-overlay-inputs.mjs';
+import { checkProjection } from './openapi-overlay-targets.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { readInputBytes, parseInputJson } from './input-limits.mjs';
 import { createHash } from 'node:crypto';
@@ -96,6 +98,7 @@ async function readDefinition(root, path) {
 }
 
 function compileSource({
+    enriched,
     diagnostics,
     adapter,
     content,
@@ -118,7 +121,7 @@ function compileSource({
         });
     }
     if (adapter === 'openapi') {
-        document = parseStructuredSource(content, 'OpenAPI source');
+        document = enriched ?? parseStructuredSource(content, 'OpenAPI source');
         return compileOpenApiBackendContract({
             diagnostics,
             document,
@@ -171,7 +174,18 @@ export async function planStructuredBackendPublication({
     privateRoot,
     snapshotId,
     adoptReference = false,
+    openApiOverlayPath,
 }) {
+    const overlay = openApiOverlayPath !== undefined;
+    if (
+        overlay &&
+        (!targetRoot ||
+            adapter !== 'openapi' ||
+            adoptReference ||
+            privateRoot !== undefined ||
+            snapshotId !== undefined)
+    )
+        fail('Overlay requires external OpenAPI without promotion');
     if (adoptReference) {
         return planAdoptedBackendPublication({
             workspaceRoot,
@@ -203,11 +217,19 @@ export async function planStructuredBackendPublication({
     await assertCompilationPaths(context, definitionPath, outputPath);
     const root =
         context?.productRoot ?? (await realpath(resolve(workspaceRoot)));
-    const definition = await readDefinition(root, definitionPath);
+    const definition = overlay
+        ? await overlayInputs(
+              context,
+              definitionPath,
+              openApiOverlayPath,
+              outputPath
+          )
+        : await readDefinition(root, definitionPath);
     const output = await resolveOutput(root, outputPath);
     const sourceSha256 = structuredDefinitionSha256(definition.content);
     const diagnostics = [];
     const contract = compileSource({
+        enriched: definition.document,
         diagnostics,
         adapter,
         content: definition.content,
@@ -215,7 +237,10 @@ export async function planStructuredBackendPublication({
         snapshotSha256: sourceSha256,
         backendContractSchema,
     });
+    if (overlay) checkProjection(contract, definition.target);
+    const receipt = overlay ? { overlay: definition.receipt } : {};
     const compilationContext = await bindCompilationContext(context, {
+        ...definition.binding,
         kind: 'backend',
         sourcePath: definitionPath,
         sourceContent: definition.content,
@@ -223,12 +248,17 @@ export async function planStructuredBackendPublication({
         document: contract,
         schemas: { 'backend-contract': backendContractSchema },
     });
-    const snapshotErrors = await verifyBackendContractSnapshots(contract, root);
+    const snapshotErrors = await verifyBackendContractSnapshots(
+        contract,
+        root,
+        definition.readSnapshot
+    );
     if (snapshotErrors.length > 0) fail(snapshotErrors.join('\n'));
     const content = Buffer.from(serializeCanonicalBackendContract(contract));
     const outputSha256 = sha256(content);
     const identity = await documentPlan(
         {
+            ...receipt,
             adapter,
             definition: definition.relative,
             source_sha256: sourceSha256,
@@ -243,6 +273,7 @@ export async function planStructuredBackendPublication({
     );
     return {
         ...identity,
+        ...receipt,
         ...(diagnostics.length ? { diagnostics } : {}),
         ...(compilationContext
             ? { compilation_context: compilationContext }
@@ -281,6 +312,7 @@ export async function publishStructuredBackendContract(options) {
 export function publicBackendPublicationPlan(plan) {
     return {
         ...publicCompilationContext(plan),
+        ...(plan.overlay ? { overlay: plan.overlay } : {}),
         ...(plan.diagnostics ? { diagnostics: plan.diagnostics } : {}),
         plan_id: plan.plan_id,
         adapter: plan.adapter,

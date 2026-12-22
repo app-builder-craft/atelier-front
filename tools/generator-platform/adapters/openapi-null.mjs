@@ -1,4 +1,4 @@
-const annotations = new Set([
+export const annotations = new Set([
     'description',
     'title',
     'default',
