@@ -19,6 +19,7 @@ import {
     renderCompiledStylelint,
 } from './source-stylelint.mjs';
 import { LIBRARY_FILES, SPEC_FILE } from './product-source-weight.mjs';
+import { renderAdvice } from './product-interface-advice.mjs';
 import { projectEslint } from './product-interface-eslint.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
@@ -404,6 +405,7 @@ export function layoutExternalProduct({
             appName,
             root: ui,
         }),
+        ...renderAdvice(profile, appName),
         [INTERFACE_ENTRY]: interfaceIndex(profile, pages),
     };
     bindInterface(interfaceFiles, appName);

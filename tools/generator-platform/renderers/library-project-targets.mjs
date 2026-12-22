@@ -77,6 +77,15 @@ export function libraryProject({
         },
     };
     if (layer === 'interface')
+        targets['lint-advice'] = {
+            executor: 'nx:run-commands',
+            cache: false,
+            options: {
+                cwd: '{projectRoot}',
+                command: 'node lint-advice.mjs',
+            },
+        };
+    if (layer === 'interface')
         targets[STYLELINT_CLI.target] = {
             executor: 'nx:run-commands',
             cache: false,
