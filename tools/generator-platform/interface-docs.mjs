@@ -66,6 +66,13 @@ function witnesses({ family, group, id }) {
     }
 }
 
+// Le corpus refuse au moins une faute par fiche bloquante des pages.
+function judged({ family, level }) {
+    return level === 'E' && !['fichiers', 'essais'].includes(family)
+        ? ['interface-corpus']
+        : [];
+}
+
 const fields = {
     family: 'Mission',
     group: 'Groupe',
@@ -98,7 +105,7 @@ function card(entry) {
                 : quote(entry[key]);
         return '- ' + label + ' ' + value;
     });
-    const proofs = witnesses(entry).map((name) => {
+    const proofs = [...witnesses(entry), ...judged(entry)].map((name) => {
         const file = name + '.test.mjs';
         return '[' + file + '](../../tools/generator-platform/' + file + ')';
     });

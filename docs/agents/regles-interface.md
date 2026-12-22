@@ -122,7 +122,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser un fichier HTML voisin pour le gabarit Angular.`
 - Exemple `template: ''`
 - Solution `templateUrl: './vue.html'`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -139,7 +139,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Indiquer un chemin HTML littéral à la racine du composant.`
 - Exemple `templateUrl: './dist/vue.html'`
 - Solution `templateUrl: './vue.html'`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -156,7 +156,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer le chargement dynamique du compilateur Angular.`
 - Exemple `import('@angular/platform-browser-dynamic')`
 - Solution `charger le composant précompilé`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -173,7 +173,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer l’import statique du compilateur Angular.`
 - Exemple `import '@angular/compiler'`
 - Solution `composant précompilé avec fichier HTML`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -190,7 +190,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Déclarer les types par les imports autorisés.`
 - Exemple `/// <reference path="./x.ts" />`
 - Solution `import type {X} from './x'`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -207,7 +207,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Respecter la couche et le périmètre de cette application.`
 - Exemple `import depuis une autre interface`
 - Solution `import local de composant`
-- Preuves [external-library-boundaries.test.mjs](../../tools/generator-platform/external-library-boundaries.test.mjs), [interface-imports.test.mjs](../../tools/generator-platform/interface-imports.test.mjs)
+- Preuves [external-library-boundaries.test.mjs](../../tools/generator-platform/external-library-boundaries.test.mjs), [interface-imports.test.mjs](../../tools/generator-platform/interface-imports.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -224,7 +224,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Remplacer la collecte Vite par une API publique.`
 - Exemple `import.meta.glob('./*.ts')`
 - Solution `import local nommé`
-- Preuves [session-source-boundary.test.mjs](../../tools/generator-platform/session-source-boundary.test.mjs)
+- Preuves [session-source-boundary.test.mjs](../../tools/generator-platform/session-source-boundary.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -241,7 +241,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser une capacité publiée pour le travail déporté.`
 - Exemple `new Worker(new URL('./w.ts',import.meta.url))`
 - Solution `traitement local autorisé ou §34`
-- Preuves [external-library-boundaries.test.mjs](../../tools/generator-platform/external-library-boundaries.test.mjs), [interface-imports.test.mjs](../../tools/generator-platform/interface-imports.test.mjs)
+- Preuves [external-library-boundaries.test.mjs](../../tools/generator-platform/external-library-boundaries.test.mjs), [interface-imports.test.mjs](../../tools/generator-platform/interface-imports.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -258,7 +258,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Importer une API publique Angular.`
 - Exemple `import * as ng from '@angular/core'`
 - Solution `import {Component} from '@angular/core'`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -275,7 +275,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Respecter la convention du sélecteur Angular.`
 - Exemple `composant nommé mauvaisNom`
 - Solution `app-ma-page et directive appOuverture`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -309,7 +309,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Réduire le type avant lecture.`
 - Exemple `valeur: any`
 - Solution `unknown avec garde`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -326,7 +326,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Écrire le code dans un module du projet.`
 - Exemple `eval(expression)`
 - Solution `fonction nommée, choisie dans une table écrite`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -343,7 +343,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Migrer vers le substitut publié.`
 - Exemple `appel d’une fonction déclarée @deprecated`
 - Solution `appel de son remplacement`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -360,7 +360,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Corriger la signature au lieu de masquer le diagnostic.`
 - Exemple `// @ts-nocheck`
 - Solution `signature conforme sans directive`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -377,7 +377,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Nommer le module à charger.`
 - Exemple `import(nom)`
 - Solution `import('./detail')`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -394,7 +394,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer import.meta de la page.`
 - Exemple `import.meta.url`
 - Solution `import local autorisé`
-- Preuves [session-source-boundary.test.mjs](../../tools/generator-platform/session-source-boundary.test.mjs)
+- Preuves [session-source-boundary.test.mjs](../../tools/generator-platform/session-source-boundary.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -447,7 +447,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Traduire le libellé littéral lié.`
 - Exemple `[title]="'Bonjour'"`
 - Solution `[title]="titre"`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -464,7 +464,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Traduire le texte littéral du bloc.`
 - Exemple `@if (nom ?? 'Ami'; as x) {}`
 - Solution `valeur de repli traduite`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -481,7 +481,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Traduire le texte littéral déclaré.`
 - Exemple `@let x = 'Bonjour';`
 - Solution `@let x = titre;`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -498,7 +498,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Traduire le texte du littéral de gabarit.`
 - Exemple `` {{ `Bonjour ${nom}` }} ``
 - Solution `{{ accueilTraduit }}`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -515,7 +515,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Traduire le texte littéral interpolé.`
 - Exemple `{{ ok ? 'Oui' : nom }}`
 - Solution `{{ ok ? ouiTraduit : nom }}`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -532,7 +532,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Identifier et décrire le message.`
 - Exemple `<p>Bonjour</p>`
 - Solution `<p i18n="Accueil@@hello">Bonjour</p>`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -549,7 +549,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Écrire les ICU dans le gabarit Angular.`
 - Exemple `` $localize`{n, plural, other {objets}}` ``
 - Solution `ICU dans un bloc HTML traduit`
-- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs)
+- Preuves [text-lint-rules.test.mjs](../../tools/generator-platform/text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -566,7 +566,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Typer le modèle du gabarit.`
 - Exemple `$any(item).nom`
 - Solution `item.nom typé`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -583,7 +583,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Composer les éléments dans le gabarit.`
 - Exemple `[outerHTML]="valeur"`
 - Solution `élément avec texte lié`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -600,7 +600,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser une interpolation Angular.`
 - Exemple `[innerHTML]="valeur"`
 - Solution `{{ valeur }}`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -617,7 +617,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Transmettre la donnée du clic.`
 - Exemple `(click)="agir($event.view)"`
 - Solution `(click)="agir($event.type)", $event transmis entier ou donnée nommée view`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -634,7 +634,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Employer la liaison sûre du framework.`
 - Exemple `sanitizer.bypassSecurityTrustHtml(valeur)`
 - Solution `texte interpolé`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -651,7 +651,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Écrire les liaisons vérifiables explicitement.`
 - Exemple `host: {...liaisons}`
 - Solution `'(keydown)': 'agir($event)', liaison explicite du gabarit`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -668,7 +668,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Limiter les arguments à des données locales.`
 - Exemple `@HostListener('click',['$event.view'])`
 - Solution `@HostListener('click',['$event']), gestionnaire du bouton dans le HTML`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -685,7 +685,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Fournir une alternative traduite.`
 - Exemple `image sans alt`
 - Solution `A [alt]="titre", R alt={titre}, alt vide seulement si décorative`
-- Preuves [interface-c6-accessibility.test.mjs](../../tools/generator-platform/interface-c6-accessibility.test.mjs)
+- Preuves [interface-c6-accessibility.test.mjs](../../tools/generator-platform/interface-c6-accessibility.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -702,7 +702,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Conserver la base définie par la coque.`
 - Exemple `<base href="/ailleurs/">`
 - Solution `route interne`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -719,7 +719,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Composer le contenu dans la vue.`
 - Exemple `iframe srcdoc ou srcDoc`
 - Solution `section locale, besoin de cadre §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -736,7 +736,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Préférer un bouton nommé.`
 - Exemple `A div (click), R div onClick seuls`
 - Solution `bouton natif avec nom traduit`
-- Preuves [interface-c6-accessibility.test.mjs](../../tools/generator-platform/interface-c6-accessibility.test.mjs)
+- Preuves [interface-c6-accessibility.test.mjs](../../tools/generator-platform/interface-c6-accessibility.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -753,7 +753,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Isoler l’onglet ouvert.`
 - Exemple `rel="opener"`
 - Solution `rel="noopener"`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -770,7 +770,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Décrire la transition au routeur.`
 - Exemple `A meta http-equiv="refresh", R meta httpEquiv="refresh"`
 - Solution `lien de route avec libellé traduit`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -787,7 +787,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Associer l’action à un bouton.`
 - Exemple `href="javascript:void(0)"`
 - Solution `A (click), R onClick sur bouton nommé`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -804,7 +804,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser un message du catalogue pour le texte visible.`
 - Exemple `<button title="Fermer">Fermer</button>`
 - Solution `<button title={titre}>{titre}</button>`
-- Preuves [react-text-lint-rules.test.mjs](../../tools/generator-platform/react-text-lint-rules.test.mjs)
+- Preuves [react-text-lint-rules.test.mjs](../../tools/generator-platform/react-text-lint-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -821,7 +821,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Rendre un enfant JSX.`
 - Exemple `dangerouslySetInnerHTML={bloc}`
 - Solution `<p>{valeur}</p>`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -838,7 +838,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Laisser les métadonnées de navigation à la coque.`
 - Exemple `{httpEquiv: mode}`
 - Solution `titre traduit via la capacité publiée`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -855,7 +855,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Rendre le contenu comme texte.`
 - Exemple `Object.assign(el,{innerHTML})`
 - Solution `liaison de texte`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -872,7 +872,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Naviguer avec le routeur de la pile.`
 - Exemple `history.back()`
 - Solution `A Router, R navigation du routeur, lecture location seule à distinguer`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -891,7 +891,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Importer le module public autorisé pour ce projet.`
 - Exemple `import '@socle-client/autre/a'`
 - Solution `module publié @socle-client/demo/a si présent`
-- Preuves [interface-m7-client.test.mjs](../../tools/generator-platform/interface-m7-client.test.mjs)
+- Preuves [interface-m7-client.test.mjs](../../tools/generator-platform/interface-m7-client.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -908,7 +908,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Réserver cet alias à la coque.`
 - Exemple `import '@socle-coque/demo'`
 - Solution `API publique @socle/demo`
-- Preuves [client-import-boundary.test.mjs](../../tools/generator-platform/client-import-boundary.test.mjs)
+- Preuves [client-import-boundary.test.mjs](../../tools/generator-platform/client-import-boundary.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -925,7 +925,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Passer par la commande du socle.`
 - Exemple `import {XhrFactory} from '@angular/common'`
 - Solution `import public de lecture`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -942,7 +942,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser une ressource admise de l’application.`
 - Exemple `A ngSrc="//example.test/x", R poster="//example.test/x"`
 - Solution `ressource locale autorisée, distinguer lien de navigation externe`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -959,7 +959,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Distinguer navigation et accès aux données.`
 - Exemple `href="/api"`
 - Solution `lien de navigation externe autorisé par le projet`
-- Preuves [interface-relay.test.mjs](../../tools/generator-platform/interface-relay.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-relay.test.mjs](../../tools/generator-platform/interface-relay.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -976,7 +976,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Décrire le service dans le contrat.`
 - Exemple `const url = 'https://example.test/x'`
 - Solution `identifiant de service via le socle`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -993,7 +993,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Déléguer la communication au socle.`
 - Exemple `new Worker(url)`
 - Solution `traitement en mémoire ou §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1010,7 +1010,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer la redéclaration du global.`
 - Exemple `declare const window: Window`
 - Solution `paramètre local typé`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1027,7 +1027,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Laisser les tâches réseau et le worker à la coque.`
 - Exemple `navigator.sendBeacon(url)`
 - Solution `commande déclarée ou §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1044,7 +1044,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Passer par la session publique.`
 - Exemple `document.cookie`
 - Solution `état public de session si disponible, sinon §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1061,7 +1061,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Limiter la lecture au contexte local.`
 - Exemple `return parent`
 - Solution `paramètre local parent au même endroit`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1078,7 +1078,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Passer par le service publié.`
 - Exemple `const chemin = '/api/objets'`
 - Solution `chemin local /apiary hors préfixe`
-- Preuves [interface-relay.test.mjs](../../tools/generator-platform/interface-relay.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-relay.test.mjs](../../tools/generator-platform/interface-relay.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1095,7 +1095,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser une lecture ou commande publiée.`
 - Exemple `fetch(chemin)`
 - Solution `lecture du socle pour cette page ou §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1112,7 +1112,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Garder la saisie en mémoire ou demander une capacité.`
 - Exemple `localStorage.getItem(cle)`
 - Solution `état local éphémère, reprise hors connexion §34`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1129,7 +1129,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer le transport de la page.`
 - Exemple `import('rxjs/ajax')`
 - Solution `opérateur local RxJS si admis ou API du socle`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1146,7 +1146,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Lire uniquement la donnée utile de l’événement.`
 - Exemple `document.defaultView`
 - Solution `event.type`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1165,7 +1165,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer les balises style et link du fichier HTML.`
 - Exemple `<style></style>`
 - Solution `styleUrl voisin`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1182,7 +1182,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Placer le CSS dans un fichier voisin.`
 - Exemple `styles: [css]`
 - Solution `styleUrl: './vue.css'`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1199,7 +1199,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Nommer chaque feuille CSS du dossier.`
 - Exemple `styleUrls: [...liste]`
 - Solution `styleUrls: ['./vue.css']`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1216,7 +1216,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Basculer une classe autorisée.`
 - Exemple `@HostBinding('style.color')`
 - Solution `liaison de classe`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1233,7 +1233,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Remplacer la présentation historique par une classe.`
 - Exemple `<td bgcolor="red">`
 - Solution `text sur un composant maison hors paire, respecter L4`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1250,7 +1250,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Choisir une élévation publiée.`
 - Exemple `<feDropShadow dx="1" dy="1"/>`
 - Solution `géométrie sans ombre`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1267,7 +1267,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Définir la police via la charte.`
 - Exemple `A font-family="Arial", R fontFamily="Arial"`
 - Solution `texte avec classe typographique`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1284,7 +1284,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Relier le dessin au rôle de données approuvé.`
 - Exemple `<rect fill="#c00"/>`
 - Solution `<rect fill="currentColor"/> si couleur héritée conforme`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1301,7 +1301,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Appliquer une classe contrôlée.`
 - Exemple `A [ngStyle]="s", R style={s}`
 - Solution `A class, R className`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1318,7 +1318,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer la feuille du sous-arbre rendu.`
 - Exemple `<svg><style/></svg>`
 - Solution `classe sur svg`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1335,7 +1335,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Référencer un visuel local admis.`
 - Exemple `background:url(/api/v1)`
 - Solution `ressource locale autorisée hors relais`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1352,7 +1352,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Choisir un angle du thème.`
 - Exemple `border-radius:3px`
 - Solution `border-radius:var(--socle-shape-corner-medium)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1369,7 +1369,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Conserver les directives de construction dans le support scellé.`
 - Exemple `@import "./suite.css"`
 - Solution `classe CSS locale`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1386,7 +1386,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Choisir une famille publiée.`
 - Exemple `font-family:Arial`
 - Solution `font-family:var(--socle-font-family-plain)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1403,7 +1403,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Laisser le contour au thème.`
 - Exemple `.btn{outline:none}`
 - Solution `.btn{border-color:var(--socle-color-outline)}`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1420,7 +1420,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Supprimer le mélange hors charte.`
 - Exemple `color:rgb(1 2 3)`
 - Solution `couleur du rôle seule`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1437,7 +1437,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Remplacer le code hexadécimal par son rôle.`
 - Exemple `color:#f00`
 - Solution `color:var(--socle-color-primary)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1454,7 +1454,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Laisser le socle piloter le mode.`
 - Exemple `color-scheme:dark`
 - Solution `variable du thème actif`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1471,7 +1471,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer les instructions qui neutralisent Stylelint.`
 - Exemple `/* stylelint-disable */`
 - Solution `feuille sans désactivation`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1488,7 +1488,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser le rôle de texte adapté.`
 - Exemple `color:red`
 - Solution `color:var(--socle-color-primary)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1505,7 +1505,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Employer une famille livrée par le thème.`
 - Exemple `@font-face dans la feuille locale`
 - Solution `famille de charte`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1522,7 +1522,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Employer le nom exact du rôle autorisé pour cet usage.`
 - Exemple `color:var(--socle-color-primay)`
 - Solution `color:var(--socle-color-primary)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1539,7 +1539,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Sélectionner un rôle de la charte active.`
 - Exemple `color:CanvasText`
 - Solution `couleur de texte du thème`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1556,7 +1556,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Utiliser l’échelle typographique.`
 - Exemple `font-size:13px`
 - Solution `font-size:var(--socle-typography-body-medium-size)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1573,7 +1573,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Appliquer une élévation définie.`
 - Exemple `box-shadow:0 1px 2px`
 - Solution `box-shadow:var(--socle-elevation-level1)`
-- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs)
+- Preuves [interface-m7-style.test.mjs](../../tools/generator-platform/interface-m7-style.test.mjs), [interface-compiled-styles.test.mjs](../../tools/generator-platform/interface-compiled-styles.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1590,7 +1590,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Lire le rôle dans le mode courant.`
 - Exemple `const encre = '#c00'`
 - Solution `themeColor('primary') si ce rôle convient`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1607,7 +1607,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Composer la structure dans la vue.`
 - Exemple `document.createElement('style')`
 - Solution `élément ordinaire dans la vue`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1624,7 +1624,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Changer une classe plutôt que la feuille.`
 - Exemple `document.adoptedStyleSheets = []`
 - Solution `état de classe, String.replace reste légitime`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1641,7 +1641,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Lire le mode public du socle.`
 - Exemple `matchMedia('(prefers-color-scheme: dark)')`
 - Solution `A colorScheme, R useColorScheme`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1658,7 +1658,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Activer une classe au lieu de modifier le style.`
 - Exemple `el.style.color = valeur`
 - Solution `classe liée à un booléen`
-- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1764,7 +1764,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Retirer le point d’arrêt source.`
 - Exemple `debugger`
 - Solution `point d’arrêt local des outils du navigateur`
-- Preuves [journal-socle.test.mjs](../../tools/generator-platform/journal-socle.test.mjs), [journal-build-native.test.mjs](../../tools/generator-platform/journal-build-native.test.mjs)
+- Preuves [journal-socle.test.mjs](../../tools/generator-platform/journal-socle.test.mjs), [journal-build-native.test.mjs](../../tools/generator-platform/journal-build-native.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 
@@ -1781,7 +1781,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Employer le journal de développement du socle.`
 - Exemple `console.info(compteur)`
 - Solution `journal.info(message) depuis @socle/demo après C2`
-- Preuves [journal-socle.test.mjs](../../tools/generator-platform/journal-socle.test.mjs), [journal-build-native.test.mjs](../../tools/generator-platform/journal-build-native.test.mjs)
+- Preuves [journal-socle.test.mjs](../../tools/generator-platform/journal-socle.test.mjs), [journal-build-native.test.mjs](../../tools/generator-platform/journal-build-native.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
 

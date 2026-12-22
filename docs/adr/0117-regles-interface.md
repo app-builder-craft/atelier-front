@@ -28,6 +28,15 @@ Pour reprendre un avis, conserver décision, motif, périmètre, version et preu
 - Les valeurs ou alias calculés, l’étalement JSX, certains filtres CSS ou SVG, les définitions Ivy manuelles, un `http-equiv` calculé et `@HostListener` sans argument peuvent échapper à l’analyse. Le constructeur `Function` nommé est refusé, seul son accès par une chaîne de propriétés échappe. En TypeScript, `event.view` et `event.source` restent lisibles : ces noms servent aussi aux données, et l’usage de la fenêtre obtenue reste jugé. Pour 17 sondes historiques, seul `no-explicit-any` signalait le type explicite. Le refus de l’accès indirect après retrait de `any` reste à établir.
 - Vérifier au paquetage le rejet d’un sous-chemin non exporté de `rxjs/dist/esm/`. La CSP agit à l’exécution. Avec `style-src 'unsafe-inline'`, elle ne garantit pas le refus des styles en ligne. Les preuves d’exécution du lot 6, les essais du lot 7 et le diagnostic d’incidents réels sur un premier projet restent distincts et différés.
 
+## Corpus jugé
+
+Le [corpus](../../tools/generator-platform/interface-corpus.test.mjs) conserve les 204 sondes et les 38 contre-sondes de l’[ADR 0104](./0104-retrait-de-la-grammaire-heritee.md), ainsi que des écritures courantes. Chaque écriture a un verdict par pile, écrit d’après son intention : refusée par une fiche nommée, permise avec sa raison, ou sans objet sur cette pile. Les outils du produit jugent ensuite chaque fichier. Tout écart échoue, qu’une faute passe ou qu’une écriture ordinaire soit refusée.
+
+- Chaque fiche bloquante doit refuser au moins une faute sur chaque pile où elle est publiée. Une règle décrite dans le guide mais jamais active est ainsi détectée.
+- Les gabarits Angular sont transcrits en TSX quand la forme existe en React. Sinon la raison est écrite.
+- Un seul jugement par pile suffit, car la configuration ne dépend que de la pile et du nom de l’application. Un test compare ses octets entre deux domaines, avec et sans session.
+- Une sonde permise parce que son adresse n’est connue qu’à l’exécution relève de la politique de sécurité et des preuves du lot 6.
+
 ## Suivi des changements d’espace
 
 Le tableau concerne les produits extérieurs. Pour chaque profil et leur combinaison, comparer le [contrat d’espace](../../tools/generator-platform/workspace-contract.json) et les fichiers effectivement rendus. Les configurations propres à chaque application se trouvent sous `libs/<app>-interface/`.
