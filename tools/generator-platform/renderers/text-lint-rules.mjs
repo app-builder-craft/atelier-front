@@ -95,8 +95,20 @@ export const TEXT_RULES = Object.freeze({
     ],
 });
 
+export function angularTypeScriptSyntax(layer, imports, code) {
+    const interfaceRules =
+        layer === 'interface'
+            ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
+            : '';
+    return (
+        imports +
+        interfaceRules +
+        '...TEXT_RULES.angularCode' +
+        (code ? ', ...' + code + '.code' : '')
+    );
+}
+
 export function angularTextLintGroups(layer, imports = '', code = '') {
-    const interfaceLayer = layer === 'interface';
     return `
     {
         files: ['**/*.html'],
@@ -109,11 +121,7 @@ export function angularTextLintGroups(layer, imports = '', code = '') {
     {
         files: ['**/*.ts'],
         rules: {
-            'no-restricted-syntax': ['error', ${imports}${
-                interfaceLayer
-                    ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
-                    : ''
-            }...TEXT_RULES.angularCode${code ? `, ...${code}.code` : ''}],
+            'no-restricted-syntax': ['error', ${angularTypeScriptSyntax(layer, imports, code)}],
         },
     },`;
 }

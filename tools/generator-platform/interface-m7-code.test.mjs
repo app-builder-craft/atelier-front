@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { interfaceRoot } from './core/socle-names.mjs';
-import { bindInterface } from './renderers/client-bundle-config.mjs';
-import { libraryTsconfigs } from './renderers/external-product-layout.mjs';
+import { withSpecs } from './test-support/m7-specs.mjs';
 import { checkCode, codeCases } from './test-support/m7-code-cases.mjs';
 import { checkTyped } from './test-support/m7-scope.mjs';
 import {
@@ -13,34 +12,6 @@ import {
     nativeProduct,
     run,
 } from './test-support/native-product.mjs';
-
-// La première spec est créée au lot 7. Ici, seuls les fichiers de la
-// fixture reçoivent la variante de la bibliothèque qui porte des specs.
-async function withSpecs(cwd, profile) {
-    const configs = libraryTsconfigs({
-        profile,
-        specs: true,
-        root: interfaceRoot('app'),
-    });
-    bindInterface(configs, 'app');
-    const read = (file) => readFile(join(cwd, file), 'utf8');
-    const actual = JSON.parse(await read('tsconfig.lib.json'));
-    const expected = JSON.parse(configs['tsconfig.lib.json']);
-    const checkLibrary = (config) => assert.deepEqual(config, expected);
-    checkLibrary(actual);
-    const changed = structuredClone(actual);
-    changed.compilerOptions.rootDir = './src';
-    assert.throws(() => checkLibrary(changed), assert.AssertionError);
-    const before = JSON.parse(await read('tsconfig.json'));
-    before.references.push({ path: './tsconfig.spec.json' });
-    assert.deepEqual(JSON.parse(configs['tsconfig.json']), before);
-    await writeFile(
-        join(cwd, 'tsconfig.spec.json'),
-        configs['tsconfig.spec.json'],
-        { flag: 'wx' }
-    );
-    await writeFile(join(cwd, 'tsconfig.json'), configs['tsconfig.json']);
-}
 
 function typedCases(profile) {
     const paths = ['preuve.ts', 'preuve.spec.ts'];

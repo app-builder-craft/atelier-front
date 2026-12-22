@@ -73,6 +73,7 @@ export const SHELL_PACKAGES = Object.freeze({
             'stylelint',
             '@playwright/test',
             'vitest',
+            '@vitest/eslint-plugin',
             'jsdom',
             'sass',
             '@types/node',

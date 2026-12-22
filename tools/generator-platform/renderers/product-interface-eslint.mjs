@@ -2,9 +2,93 @@ import { journalLint } from './socle-journal-renderer.mjs';
 import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { appConstraint, DOCUMENT_TITLE_MODULE } from '../core/socle-names.mjs';
-import { projectSources } from './product-source-weight.mjs';
+import {
+    interfaceReferences,
+    interfaceRules,
+} from '../core/interface-rules.mjs';
+import {
+    LIBRARY_FILES,
+    projectSources,
+    SPEC_FILE,
+} from './product-source-weight.mjs';
 import { shellRestrictions, importSyntax } from './client-bundle-config.mjs';
-import { angularTextLintGroups } from './text-lint-rules.mjs';
+import {
+    angularTextLintGroups,
+    angularTypeScriptSyntax,
+} from './text-lint-rules.mjs';
+
+// Le tsconfig de test comprend aussi des déclarations et, en React,
+// la configuration Vite. Seules les specs de l'interface reçoivent Vitest.
+function unitTests(angular, syntax, jsxSyntax) {
+    const includes = angular
+        ? LIBRARY_FILES.angularTest
+        : LIBRARY_FILES.reactTest;
+    const files = includes.filter((pattern) => SPEC_FILE.test(pattern));
+    const rules = Object.fromEntries(
+        interfaceReferences()
+            .filter(
+                (entry) =>
+                    entry.group === 'U' &&
+                    entry.required?.engine === '@vitest/eslint-plugin'
+            )
+            .flatMap(({ required, severity }) =>
+                required.names.map((name) => ['vitest/' + name, severity])
+            )
+    );
+    const { rows } = interfaceRules();
+    const { variants } = rows.find(
+        (row) => row.group === 'U' && row.rule === 'no-restricted-syntax'
+    );
+    const options = JSON.stringify(variants.flatMap((entry) => entry.options));
+    const restricted = (patterns, inherited) => `
+    {
+        files: ${JSON.stringify(patterns)},
+        rules: { 'no-restricted-syntax': ['error', ${inherited}, ...${options}] },
+    },`;
+    const ts = restricted(
+        files.filter((pattern) => pattern.endsWith('.ts')),
+        syntax
+    );
+    const tsx = angular
+        ? ''
+        : restricted(
+              files.filter((pattern) => pattern.endsWith('.tsx')),
+              jsxSyntax
+          );
+    return `
+    {
+        files: ${JSON.stringify(files)},
+        plugins: { vitest },
+        rules: { ...vitest.configs.recommended.rules, ...${JSON.stringify(rules)} },
+    },${ts}${tsx}`;
+}
+
+function journeyTests(code, syntax) {
+    const { rows, groups } = interfaceRules();
+    const options = Object.fromEntries(
+        rows
+            .filter(({ group }) => group === 'P')
+            .map(({ rule, variants }) => [
+                rule,
+                variants.flatMap((variant) => variant.options),
+            ])
+    );
+    // Les options d'une règle déjà active sont remplacées par ESLint.
+    return `
+    {
+        files: ${JSON.stringify(groups.P)},
+        rules: {
+            'no-restricted-properties': [
+                ...${code}.rules['no-restricted-properties'],
+                ...${JSON.stringify(options['no-restricted-properties'])},
+            ],
+            'no-restricted-syntax': [
+                'error', ${syntax},
+                ...${JSON.stringify(options['no-restricted-syntax'])},
+            ],
+        },
+    },`;
+}
 
 // ESLint d'un projet de l'appli (coque, socle, interface) : celui de la pile,
 // plus les frontières natives (commit 2, v4 §V4.3) : la règle
@@ -33,6 +117,37 @@ export function projectEslint({ profile, layer, appName, root }) {
     const imports = importSyntax(layer, appName);
     const angular = profile === 'angular-pwa';
     const code = interfaceLayer ? `INTERFACE_CODE['${profile}']` : '';
+    const sourceSyntax =
+        imports +
+        (interfaceLayer
+            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code`
+            : '');
+    const jsxSyntax =
+        imports +
+        (interfaceLayer
+            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, `
+            : '') +
+        '...TEXT_RULES.react';
+    const units = interfaceLayer
+        ? unitTests(
+              angular,
+              angular
+                  ? angularTypeScriptSyntax(layer, imports, code)
+                  : sourceSyntax,
+              jsxSyntax
+          )
+        : '';
+    const journeys = interfaceLayer
+        ? journeyTests(
+              code,
+              angular
+                  ? angularTypeScriptSyntax(layer, imports, code)
+                  : sourceSyntax
+          )
+        : '';
+    const interfaceImports = interfaceLayer
+        ? "import globals from 'globals';\nimport vitest from '@vitest/eslint-plugin';\n"
+        : '';
     const typed = interfaceLayer
         ? `
     { languageOptions: { parserOptions: { tsconfigRootDir:import.meta.dirname } } },
@@ -47,7 +162,7 @@ export function projectEslint({ profile, layer, appName, root }) {
         ...shellRestrictions(layer, appName),
         ...(imports
             ? [
-                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code` : ''}],`,
+                  `            'no-restricted-syntax': ['error', ${sourceSyntax}],`,
               ]
             : []),
         `            ${layerRule([])},`,
@@ -68,7 +183,7 @@ ${rules.join('\n')}
         },
     },${layer === 'socle' ? '\n    ' + JSON.stringify(journalLint) + ',' : ''}`;
     if (profile === 'angular-pwa')
-        return `${interfaceLayer ? "import globals from 'globals';\n" : ''}import angular from 'angular-eslint';
+        return `${interfaceImports}import angular from 'angular-eslint';
 import ts from 'typescript-eslint';
 import base, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
@@ -87,7 +202,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(layer, imports, code)}
+    },${frontiers}${angularTextLintGroups(layer, imports, code)}${units}${journeys}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
@@ -104,7 +219,7 @@ export default ts.config(
         },
     },`
             : '';
-    return `${interfaceLayer ? "import globals from 'globals';\nimport ts from 'typescript-eslint';\n" : ''}import jsxA11y from 'eslint-plugin-jsx-a11y';
+    return `${interfaceImports}${interfaceLayer ? "import ts from 'typescript-eslint';\n" : ''}import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
@@ -119,8 +234,8 @@ export default [
     { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
-        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ` : ''}...TEXT_RULES.react] },
-    },
+        rules: { 'no-restricted-syntax': ['error', ${jsxSyntax}] },
+    },${units}${journeys}
 ];
 `;
 }

@@ -14,6 +14,44 @@ function message(id) {
 function restrict(id, ...selectors) {
     return selectors.map((selector) => ({ selector, message: message(id) }));
 }
+
+// Noms canoniques importés ou globaux. Un paramètre homonyme ne masque
+// la racine que dans la fonction qui le déclare, y compris ses fermetures.
+export function unitInversionOptions() {
+    const selectors = ['it', 'test'].flatMap((name) => {
+        const identifier = `Identifier[name="${name}"]`;
+        const local = `[local.name="${name}"]`;
+        const binding = `*:matches(${identifier}, :has(${identifier}))`;
+        const shadow = [
+            `ImportDeclaration[source.value!="vitest"] > *${local}`,
+            `ImportDeclaration[source.value="vitest"] > *${local}:not(ImportSpecifier[imported.name=/^(?:it|test)$/])`,
+            `VariableDeclarator > ${binding}.id`,
+            `:matches(FunctionDeclaration, FunctionExpression, ClassDeclaration, ClassExpression)[id.name="${name}"]`,
+            `CatchClause > ${binding}.param`,
+        ].join(',');
+        const program = `Program:not(:has(${shadow}))`;
+        // Le sélecteur > dans :has limite la recherche aux paramètres
+        // directs, sans prendre ceux d’une fonction imbriquée.
+        const visible = `:not(:function:has(> ${binding}.params) *)`;
+        const runner = `[object.type="Identifier"][object.name="${name}"]`;
+        const chain =
+            'MemberExpression[object.type="MemberExpression"]' +
+            `[object.object.type="Identifier"][object.object.name="${name}"]` +
+            ':matches([object.computed=false][object.property.name=/^(?:concurrent|sequential)$/],' +
+            '[object.computed=true][object.property.value=/^(?:concurrent|sequential)$/])';
+        return [
+            `${program} :matches(MemberExpression${runner},${chain})${visible}` +
+                ':matches([computed=false][property.name="fails"],' +
+                '[computed=true][property.value="fails"]) > *.property',
+            `${program} CallExpression[callee.type="Identifier"][callee.name="${name}"]${visible}` +
+                ' > ObjectExpression.arguments:nth-child(2)' +
+                ' > Property[value.type="Literal"][value.value=type(boolean)][value.value=true]' +
+                ':matches([computed=false][key.name="fails"],[key.value="fails"]) > *.key',
+        ];
+    });
+    return restrict('inversion', `:matches(${selectors.join(',')})`);
+}
+
 const globalGroups = {
     fenêtre: [
         'window',

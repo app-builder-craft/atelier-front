@@ -20,6 +20,7 @@ import {
     socleCoqueAlias,
     RELAY_API_PREFIX,
 } from './socle-names.mjs';
+import { unitInversionOptions } from './interface-code.mjs';
 import { presentation } from './interface-presentation.mjs';
 import { INTERFACE_GUIDE } from './interface-guide.mjs';
 export { INTERFACE_GUIDE };
@@ -44,6 +45,8 @@ const sourceGroups = {
     AH: ['**/*.html'],
     RH: ['**/*.tsx'],
     H: ['**/*.html', '**/*.tsx'],
+    P: ['src/**/*.e2e.ts'],
+    U: LIBRARY_FILES.reactTest.filter((pattern) => SPEC_FILE.test(pattern)),
 };
 const textPaths = {
     traduction: ['angularTemplate'],
@@ -86,6 +89,52 @@ function textOptions(texts, react) {
             ),
         ])
     );
+}
+
+function journeyBindings() {
+    const suspended = ['skip', 'only', 'fixme'];
+    const groupMember = '/^(' + suspended.join('|') + ')$/';
+    const restriction = (id, selector) => [
+        id,
+        [{ selector, message: guide.get(id).message }],
+    ];
+    const testProperty = (id, names) => [
+        id,
+        names.map((property) => ({
+            object: 'test',
+            property,
+            message: guide.get(id).message,
+        })),
+    ];
+    const describe =
+        'MemberExpression[object.type="MemberExpression"]' +
+        '[object.object.type="Identifier"][object.object.name="test"]' +
+        ':matches([object.computed=false][object.property.name="describe"],' +
+        '[object.computed=true][object.property.value="describe"])' +
+        `:matches([computed=false][property.name=${groupMember}],` +
+        `[computed=true][property.value=${groupMember}])`;
+    const emptyTest =
+        'CallExpression[callee.type="Identifier"][callee.name="test"]' +
+        ' > :matches(ArrowFunctionExpression, FunctionExpression).arguments:last-child' +
+        ' > BlockStatement.body[body.length=0]';
+    return [
+        [
+            'no-restricted-properties',
+            'P',
+            [
+                testProperty('parcours-suspendu', suspended),
+                testProperty('parcours-inversé', ['fail']),
+            ],
+        ],
+        [
+            'no-restricted-syntax',
+            'P',
+            [
+                restriction('parcours-groupe-suspendu', describe),
+                restriction('parcours-vide', emptyTest),
+            ],
+        ],
+    ];
 }
 
 // Une seule configuration par règle et par groupe. Les variantes gardent
@@ -141,6 +190,8 @@ function inherited(texts, react, appName) {
             'A html',
             [['traduction', options.traduction]],
         ],
+        ...journeyBindings(),
+        ['no-restricted-syntax', 'U', [['inversion', unitInversionOptions()]]],
         ...['A html', 'A ts', 'R tsx'].map((group) => [
             'no-restricted-syntax',
             group,
@@ -174,7 +225,15 @@ export function validateInterfaceRules(
         'no-restricted-imports': ['AR code'],
         '@typescript-eslint/triple-slash-reference': ['AR TS'],
         '@angular-eslint/template/i18n': ['A html'],
-        'no-restricted-syntax': ['AR code', 'A html', 'A ts', 'R tsx'],
+        'no-restricted-properties': ['P'],
+        'no-restricted-syntax': [
+            'AR code',
+            'A html',
+            'A ts',
+            'R tsx',
+            'P',
+            'U',
+        ],
     };
     const seen = new Set(),
         messages = new Set(),
@@ -244,6 +303,11 @@ export function validateInterfaceRules(
         'vite-worker',
         'meta',
         'dynamic-import-computed',
+        'parcours-suspendu',
+        'parcours-inversé',
+        'parcours-groupe-suspendu',
+        'parcours-vide',
+        'inversion',
     ])
         if (!ids.has(id)) throw new Error('INTERFACE_RULE_COVERAGE ' + id);
 }
@@ -339,6 +403,7 @@ const prerequisites = {
         rules: {
             'tests-suspendus': ['no-disabled-tests'],
             'tests-isolés': ['no-focused-tests'],
+            'tests-à-faire': ['warn-todo'],
             assertion: ['expect-expect'],
         },
     },
@@ -389,6 +454,7 @@ const available = {
         'cookie',
         'html-code',
         'parcours-suspendu',
+        'parcours-inversé',
     ],
     'no-script-url': ['script-url'],
     'no-restricted-imports': ['http-angular', 'transport', 'privée'],
@@ -404,9 +470,8 @@ const available = {
     'no-restricted-syntax': [
         'navigation',
         'transport',
-        'tests-à-faire',
         'inversion',
-        'parcours-inversé',
+        'parcours-groupe-suspendu',
         'parcours-vide',
         'adresse',
         'adresse-vue',
@@ -589,8 +654,6 @@ const references = new Set([
 ]);
 const groupNames = new Set([
     ...Object.keys(sourceGroups),
-    'U',
-    'P',
     'S',
     'AR arbre',
     'AR racine',
