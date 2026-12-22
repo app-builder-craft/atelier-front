@@ -281,6 +281,52 @@ export function nginxWiringErrors(workflows, pkgScripts, requiredContexts) {
     return errors;
 }
 
+// ─── Coques externes : preuve native et contrôles en deux jobs parallèles ───
+// Déplacer une étape d'un job à l'autre peut la perdre, la doubler ou la
+// masquer sans aucun rouge. Chaque appel tourne donc une seule fois dans
+// ci.yml, sous sa forme exacte, sur une étape bloquante du job prévu, et ce
+// job, avec toute sa chaîne `needs`, est requis sur main. Le navigateur ouvre
+// les coques construites par la preuve native : même job, même racine.
+const PROOF_ROOT = '"${{ env.ATELIER_EXTERNAL_APPLICATION_PROOF_ROOT }}"';
+export const EXTERNAL_SHELL_CALLS = Object.freeze({
+    'external-application-shells': [
+        `bun run check:external-application-shells --proof-root ${PROOF_ROOT} --backend docker`,
+        `bun run check:nginx-relay-browser ${PROOF_ROOT}`,
+    ],
+    'external-application-shells-checks': [
+        'bun run test:external-application-shells',
+        `bun run ${NGINX_STRUCTURE_SCRIPT}`,
+        'bun run check:nginx-relay',
+    ],
+});
+
+/**
+ * @param {object} workflow ci.yml lu
+ * @param {string[]} requiredContexts contextes requis sur main
+ */
+export function externalShellErrors(workflow, requiredContexts) {
+    const errors = [];
+    for (const [jobId, calls] of Object.entries(EXTERNAL_SHELL_CALLS))
+        for (const expected of calls) {
+            const [, , script] = expected.split(' ');
+            const mention = new RegExp(`${script}(?![\\w:-])`);
+            const found = runSteps(workflow, (run) => mention.test(run));
+            const [call] = found;
+            if (
+                found.length !== 1 ||
+                call.jobId !== jobId ||
+                call.step.run.trim() !== expected ||
+                !blocking(call) ||
+                !requiredContexts.includes(call.job.name) ||
+                !requiredChain(call, requiredContexts)
+            )
+                errors.push(
+                    `ci.yml › ${jobId} : ${script} doit y être appelé une seule fois (« ${expected} »), sur une étape bloquante d'un job requis sur main`
+                );
+        }
+    return errors;
+}
+
 function loadCheckAllScripts() {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
     const checkAll = pkg.scripts?.['check:all'];
@@ -541,18 +587,18 @@ async function main() {
     }
 
     const workflows = loadParsedWorkflows();
-    const nginxErrors = nginxWiringErrors(
-        workflows,
-        pkg.scripts,
-        JSON.parse(
-            readFileSync(
-                join(ROOT, '.github/branch-protection.main.json'),
-                'utf8'
-            )
-        ).required_status_checks.contexts
-    );
-    if (nginxErrors.length) {
-        for (const error of nginxErrors) console.error(`✖ ${error}`);
+    const requiredContexts = JSON.parse(
+        readFileSync(join(ROOT, '.github/branch-protection.main.json'), 'utf8')
+    ).required_status_checks.contexts;
+    const callErrors = [
+        ...nginxWiringErrors(workflows, pkg.scripts, requiredContexts),
+        ...externalShellErrors(
+            workflows.find(({ file }) => file === 'ci.yml')?.workflow,
+            requiredContexts
+        ),
+    ];
+    if (callErrors.length) {
+        for (const error of callErrors) console.error(`✖ ${error}`);
         process.exit(1);
     }
 
