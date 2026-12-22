@@ -9,7 +9,7 @@
 // construction de production de la coque (page de référence ACCEPTÉE).
 // Le build est servi par le relais nginx rendu par SA coque (image épinglée,
 // en-têtes et politique réels), qui joint le faux serveur du banc sur l'hôte.
-// Cas S1 à S13 (`proof-support/session-browser-scenarios.mjs`) : Chromium
+// Cas S1 à S14 (`proof-support/session-browser-scenarios.mjs`) : Chromium
 // pour tous ; S5, S5-b et S5 bis aussi dans Firefox et WebKit (S5-b et S5 bis
 // sont des MESURES, écrites telles quelles). Une ligne par cas et par moteur ;
 // rc 1 au moindre échec, ou si le nombre de résultats diffère du compte

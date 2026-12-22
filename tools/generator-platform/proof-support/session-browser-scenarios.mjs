@@ -1,14 +1,16 @@
 // Lot 2, étape D, commit 14 (v3 V3.7.7, V3.7.10 ; v4 V4.7) : cas S1 à S13 de
-// la session gardée dans l'onglet, dans un NAVIGATEUR RÉEL, sur un produit
-// construit, servi par son relais nginx (en-têtes et politique réels), contre
-// le faux serveur du banc. Chaque cas rend `PASS`, `FAIL <cause>`, ou, pour
-// les mesures (S5-b, S5 bis : limites L3 de V4.7), `MESURE <état>`.
+// la session gardée dans l'onglet, et S14 (page dont le module manque), dans un
+// NAVIGATEUR RÉEL, sur un produit construit, servi par son relais nginx
+// (en-têtes et politique réels), contre le faux serveur du banc. Chaque cas
+// rend `PASS`, `FAIL <cause>`, ou, pour les mesures (S5-b, S5 bis : limites L3
+// de V4.7), `MESURE <état>`.
 // Les noms des cas sont STATIQUES (`SESSION_BROWSER_CASES`) ; S11 (langue)
 // est au lot 4, S12 (renommage) est unitaire (`application-session-tab.
 // test.mjs`), tous deux nommés ici sans être joués.
 import assert from 'node:assert/strict';
 
 import { proveBrowserTheme } from './session-browser-theme.mjs';
+import { provePageFailure } from './session-browser-page-failure.mjs';
 import { revocationCases } from './session-browser-revocation.mjs';
 import { PAGE_TITLES } from './session-browser-pages.mjs';
 
@@ -28,6 +30,7 @@ export const CHROMIUM_CASES = Object.freeze([
     'S9',
     'S10',
     'S13',
+    'S14',
     'THÈME',
     'RV4',
 ]);
@@ -693,6 +696,7 @@ export function sessionCases({
                 await context.close();
             }
         },
+        S14: (browser) => provePageFailure(browser, origin, expectPage),
     };
 }
 

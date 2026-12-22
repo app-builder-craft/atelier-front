@@ -41,6 +41,11 @@ const shared = {
         'État de réalisation',
         'Cette page doit être réalisée depuis son contrat validé.'
     ),
+    'socle.page.failed': definition(
+        'Page non chargée',
+        'La page n’a pas pu être chargée.'
+    ),
+    'socle.page.retry': definition('Bouton de rechargement', 'Réessayer'),
     'socle.language.label': definition('Choix de la langue', 'Langue'),
     'socle.color-scheme.label': definition('Choix du schéma', 'Apparence'),
     'socle.color-scheme.system': definition('Schéma du système', 'Système'),
