@@ -7,6 +7,7 @@ import { qualifyStyleOrder } from './proof-support/interface-style-order.mjs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
+import { qualifyFaq } from './proof-support/interface-faq.mjs';
 import { provisionBrowser } from '../library-setup/browser-provisioning.mjs';
 import {
     planApplicationWorkspace,
@@ -141,6 +142,11 @@ export async function main(argv = process.argv.slice(2)) {
             )) {
                 await verifyPlanTrees(plan);
                 assertNativeCellLabels(receipt, plan);
+                await qualifyFaq(
+                    session,
+                    plan,
+                    `EXT03a/${kind}/${plan.profile}`
+                );
                 currentPlans.push(plan);
                 allPlans.push(plan);
                 shells.push(shell);
@@ -222,6 +228,8 @@ export async function main(argv = process.argv.slice(2)) {
             session.lines.push(
                 `X0/${domain} elapsed_ms=${Math.round(performance.now() - started)}`
             );
+            for (const plan of [shell.plan, shell.react.plan])
+                await qualifyFaq(session, plan, `X0/${domain}/${plan.profile}`);
             // X1 : publications scellées sous plan dans cette coque.
             const publishing = performance.now();
             const published = await proveNativePublication(session, shell);

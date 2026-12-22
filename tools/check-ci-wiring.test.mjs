@@ -2,6 +2,7 @@ import './runtime-version-policy.test.mjs';
 // Contre-tests NGINX-FRAICHEUR (C1), dans le même contexte CI.
 import './check-ci-wiring-nginx.test.mjs';
 import './check-ci-wiring-shards.test.mjs';
+import './check-ci-wiring-c9.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -17,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { parse } from 'yaml';
+import { parse, stringify } from 'yaml';
 import test from 'node:test';
 import { nxWorkflowErrors } from './nx-migration-plan.mjs';
 
@@ -472,7 +473,8 @@ function requireCanonicalExternalProof(workflow, t) {
     const upload = steps.find((step) =>
         step.uses?.startsWith('actions/upload-artifact@')
     );
-    const argument = proof?.run.match(/--proof-root "([^"]+)"/)?.[1];
+    assert.ok(proof, 'external-application-shells : appel de la preuve absent');
+    const argument = proof.run.match(/--proof-root "([^"]+)"/)?.[1];
     const artifact = upload?.with?.path;
     assert.equal(argument, '${{ env.' + PROOF_ROOT + ' }}');
     assert.equal(artifact, argument + '/report.txt');
@@ -516,6 +518,28 @@ test('T17 v10 : preuve et artefact canoniques, hors checkout même via un lien',
         'utf8'
     );
     requireCanonicalExternalProof(workflow, t);
+    const withoutProof = parse(workflow);
+    const shells = withoutProof.jobs['external-application-shells'];
+    const index = shells.steps.findIndex(
+        (step) =>
+            typeof step.run === 'string' &&
+            commandInvokes(
+                step.run,
+                'bun run check:external-application-shells'
+            )
+    );
+    assert.ok(index >= 0);
+    const [removed] = shells.steps.splice(index, 1);
+    const missing = /external-application-shells : appel de la preuve absent/;
+    assert.throws(
+        () => requireCanonicalExternalProof(stringify(withoutProof), t),
+        missing
+    );
+    withoutProof.jobs['c9-other-job'] = { steps: [removed] };
+    assert.throws(
+        () => requireCanonicalExternalProof(stringify(withoutProof), t),
+        missing
+    );
     const root = '${{ env.' + PROOF_ROOT + ' }}';
     assert.throws(() =>
         requireCanonicalExternalProof(

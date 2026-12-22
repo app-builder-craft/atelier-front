@@ -1,7 +1,11 @@
 import { checkTextsDesign } from './core/application-texts.mjs';
 import { resolveDesignDigests } from './core/application-sources.mjs';
 import ts from 'typescript';
-import { renderApplicationForUpdate } from './core/application-update.mjs';
+import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
+import {
+    renderApplicationForUpdate,
+    renderWorkspaceFiles,
+} from './core/application-update.mjs';
 import { isInterfaceFreePath } from './core/application-ownership.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -18,6 +22,7 @@ import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mj
 import { renderReactSpaShell } from './renderers/react-spa-shell-renderer.mjs';
 import { renderProductShell } from './core/application-workspace.mjs';
 import {
+    hash,
     shellFixture,
     snapshotTree,
     TOOLS_ROOT,
@@ -128,6 +133,52 @@ test('create-app dry-run contrôle le plafond logo et l’opacité avant toute �
     assert.deepEqual(await snapshotTree(fixture.root, []), before);
 });
 
+// R-8a, D18. Chemins attendus indépendants des noms du générateur.
+function checkOwned(files, inventory, path) {
+    assert.ok(Object.hasOwn(files, path) && files[path].length > 0, path);
+    const matches = inventory.filter((entry) => entry.path === path);
+    assert.equal(matches.length, 1, path);
+    assert.equal(matches[0].sha256, hash(files[path]), path);
+}
+
+function checkLayout(app, render) {
+    const ui = 'libs/' + app + '-interface/';
+    const src = ui + 'src/';
+    const { files, seeds, pages, manifest } = render;
+    const inventory = manifest.generated_files;
+    const index = src + 'index.ts';
+    assert.ok(isInterfaceFreePath(app, index), index);
+    for (const path of [
+        ...Object.keys(files),
+        ...inventory.map((entry) => entry.path),
+    ]) {
+        if (path.startsWith(src) || isInterfaceFreePath(app, path))
+            assert.ok(path === index, 'R-8a possédé en zone libre ' + path);
+    }
+    checkOwned(files, inventory, index);
+    checkOwned(files, inventory, 'libs/' + app + '-socle/src/journal.ts');
+    for (const name of [
+        'stylelint.config.mjs',
+        'stylelint.compiled.config.mjs',
+        'eslint.advice.config.mjs',
+        'stylelint.advice.config.mjs',
+        'lint-advice.mjs',
+    ])
+        checkOwned(files, inventory, ui + name);
+
+    assert.ok(Object.keys(seeds).length > 0);
+    for (const path of Object.keys(seeds)) {
+        assert.ok(isInterfaceFreePath(app, path), path);
+        assert.ok(
+            pages.some(({ id }) => path.startsWith(src + 'pages/' + id + '/')),
+            path
+        );
+        assert.doesNotMatch(path, /(?:^|[./])config\.[^/]+$/i, path);
+        assert.ok(!Object.hasOwn(files, path), path);
+        assert.ok(!inventory.some((entry) => entry.path === path), path);
+    }
+}
+
 test('coques extérieures Angular et React : sources scellées, API de lecture et mêmes couleurs', async (t) => {
     const fixture = await shellFixture(t);
     const options = {
@@ -228,22 +279,37 @@ test('coques extérieures Angular et React : sources scellées, API de lecture e
         angular.files[`apps/${app}/src/index.html`],
         /name="color-scheme"/
     );
-    const updated = await renderApplicationForUpdate(
-        { ...options, manifest: fixture.plan.manifest },
-        angular.manifest
-    );
-    for (const render of [angular, updated]) {
-        assert.deepEqual(
-            Object.keys(render.files).filter((path) =>
-                isInterfaceFreePath(app, path)
-            ),
-            [`libs/${app}-interface/src/index.ts`]
+    // Le support appartient à l’espace commun des deux piles.
+    const plan = fixture.plan;
+    const workspace = await renderWorkspaceFiles(plan);
+    for (const name of [
+        'eslint-angular-pwa.mjs',
+        'eslint-react-spa.mjs',
+        'check-interface-styles.mjs',
+    ]) {
+        const path = SIGNATURE_FILES.support + '/' + name;
+        checkOwned(plan.files, plan.manifest.files, path);
+        checkOwned(workspace, plan.manifest.files, path);
+    }
+    for (const [profile, created] of [
+        ['angular-pwa', angular],
+        ['react-spa', react],
+    ]) {
+        const updated = await renderApplicationForUpdate(
+            plan,
+            created.manifest
         );
-        assert.ok(
-            Object.keys(render.seeds).every((path) =>
-                isInterfaceFreePath(app, path)
-            )
-        );
+        for (const render of [created, updated]) {
+            assert.equal(render.manifest.profile, profile);
+            checkLayout(app, render);
+            // Injection dans le rendu possédé, sans écriture dans le produit.
+            const path = 'libs/' + app + '-interface/src/postcss.config.mjs';
+            const files = { ...render.files, [path]: 'export default {};\n' };
+            assert.throws(() => checkLayout(app, { ...render, files }), {
+                name: 'AssertionError',
+                message: 'R-8a possédé en zone libre ' + path,
+            });
+        }
     }
     assert.match(react.files[`apps/${app}/index.html`], /name="theme-color"/);
 });
