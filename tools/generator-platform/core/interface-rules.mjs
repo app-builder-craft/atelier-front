@@ -1,3 +1,4 @@
+import { interfaceGroups } from './interface-file-types.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { builtinRules } from 'eslint/use-at-your-own-risk';
 import angular from 'angular-eslint';
@@ -40,9 +41,9 @@ const sourceGroups = {
     'A html': ['**/*.html'],
     'R tsx': ['**/*.tsx'],
     T: sourceGlob,
-    AT: ['**/*.ts'],
-    RT: ['**/*.ts', '**/*.tsx'],
-    AH: ['**/*.html'],
+    AT: interfaceGroups.AT,
+    RT: interfaceGroups.RT,
+    AH: interfaceGroups.AH,
     RH: ['**/*.tsx'],
     H: ['**/*.html', '**/*.tsx'],
     P: ['src/**/*.e2e.ts'],

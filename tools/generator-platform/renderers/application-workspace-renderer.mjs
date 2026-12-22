@@ -1,3 +1,4 @@
+import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { WORKING_TREE } from '../core/application-transaction.mjs';
 import {
@@ -208,6 +209,7 @@ const APP_MANIFEST = ${JSON.stringify(SIGNATURE_FILES.appManifest)};
 export class WorkspaceDrift extends Error {}
 const drift = (message) => { throw new WorkspaceDrift(message); };
 
+${interfaceFileSupport}
 ${workspacePluginConsumers.toString()}
 ${collectProjectConsumers.toString()}
 
@@ -237,6 +239,7 @@ async function treeFiles(directory, prefix, found) {
 // Lot 2 (v1 §4.2, V3.1 point 4) : coque et socle EXACTS ; interface exacte
 // hors de ses sources, libres. Tout fichier possédé est vérifié par empreinte.
 async function exactApplication(app) {
+    const free = [];
     const owned = new Map(app.generated_files.map((file) => [file.path, file]));
     for (const file of app.generated_files) {
         let bytes;
@@ -250,13 +253,14 @@ async function exactApplication(app) {
     for (const [index, prefix] of roots.entries()) {
         for (const path of await treeFiles(resolve(root, prefix), prefix + '/', [])) {
             if (owned.has(path) || path === roots[0] + '/' + APP_MANIFEST) continue;
-            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) {
-                if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
-                if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
-                continue;
-            }
-            drift('Fichier ajouté hors du générateur : ' + path);
+            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) free.push(path);
+            else drift('Fichier ajouté hors du générateur : ' + path);
         }
+    }
+    checkInterfaceFiles(app.profile, roots[2] + '/' + INTERFACE_FREE, free, drift);
+    for (const path of free) {
+        if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
+        if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
     }
     return roots;
 }

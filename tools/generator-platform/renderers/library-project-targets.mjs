@@ -1,3 +1,4 @@
+import { interfaceGroups } from '../core/interface-file-types.mjs';
 import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import {
@@ -23,7 +24,7 @@ export const STYLELINT_CLI = Object.freeze({
     target: 'lint-styles',
     package: stylelint,
     cwd: '{projectRoot}',
-    command: `node ${upFromInterface}/${STYLELINT_BIN} "src/**/*.css" --config ${STYLELINT_CONFIG} --max-warnings=0 --allow-empty-input`,
+    command: `node ${upFromInterface}/${STYLELINT_BIN} "${interfaceGroups.S}" --config ${STYLELINT_CONFIG} --max-warnings=0 --allow-empty-input`,
 });
 
 // L-1 (v5 V5.6) : la cible `check-socle` du socle lance le vérificateur scellé

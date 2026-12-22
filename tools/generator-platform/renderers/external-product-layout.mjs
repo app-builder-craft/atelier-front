@@ -3,6 +3,8 @@ import {
     angularTemplates,
     reactCompiler,
 } from '../core/interface-compiler-options.mjs';
+import { checkInterfaceFiles } from '../core/interface-file-types.mjs';
+import { externalFailure } from '../core/external-application-paths.mjs';
 import { socleJournal } from './socle-journal-renderer.mjs';
 import { localPaths, bindInterface } from './client-bundle-config.mjs';
 import {
@@ -57,6 +59,7 @@ import {
     coqueRoot,
     EMPTY_PAGE_MODULE,
     INTERFACE_ENTRY,
+    INTERFACE_FREE_DIR,
     INTERFACE_PAGES_DIR,
     interfaceAlias,
     interfaceRoot,
@@ -375,6 +378,12 @@ export function layoutExternalProduct({
             socleLibraryName(appName)
         );
     const interfaceSeeds = under(`${ui}/${INTERFACE_PAGES_DIR}`, seeds);
+    checkInterfaceFiles(
+        profile,
+        `${ui}/${INTERFACE_FREE_DIR}/`,
+        Object.keys(interfaceSeeds),
+        externalFailure
+    );
     // L'interface n'a aucune spec à sa création : pas de cible `test` (L-5) ;
     // le lot 7 la crée avec la première spec.
     const interfaceFiles = {
