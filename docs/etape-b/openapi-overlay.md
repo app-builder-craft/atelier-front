@@ -105,7 +105,19 @@ option, le parcours reste inchangé.
 
 Dans ce périmètre, un mot-clé n’est admis que s’il n’a aucun effet sur la
 validation de la réponse, ou si le parcours sans complément le projette sans
-perte. La liste ci-dessous est fermée.
+perte. La liste ci-dessous est fermée. La valeur nulle fait exception dans trois
+cas, où le contrat reste celui du parcours sans complément :
+
+- `nullable` vrai dans un document OpenAPI 3.1. Cette version a retiré le
+  mot-clé, mais l’atelier l’honore : le contrat admet la valeur nulle.
+- `oneOf` entre une référence et `null`, quand le modèle désigné admet déjà la
+  valeur nulle. Un validateur strict la refuse, car les deux branches
+  correspondent. Le contrat l’admet.
+- Une référence simple vers un modèle qui admet la valeur nulle. Le contrat rend
+  le champ non nullable, donc plus strict que le schéma. Écrire une union avec
+  `null` pour l’admettre.
+
+Les mots-clés admis sont les suivants.
 
 - Le schéma du média qui désigne un modèle existant contient seulement `$ref`.
   Un autre mot-clé au même niveau entraîne un refus. Dans la variante en ligne,
@@ -127,11 +139,11 @@ perte. La liste ci-dessous est fermée.
   scalaires, avec les mêmes formats, des références locales ou des tableaux. Ils
   n’admettent ni borne, ni énumération, ni valeur nulle. Les longueurs et
   tailles sont des entiers sûrs positifs ou nuls.
-- Une liste à un seul type vaut ce type. La nullabilité d’un champ s’écrit
-  `nullable` vrai, une liste d’un type et de `null`, ou `anyOf` ou `oneOf` à
-  deux branches dont une nulle. À type égal, ces écritures donnent le même
-  contrat. Pour une référence, seule l’union est admise. À côté d’une union ou
-  du type `null` seul, n’ajouter que les annotations standard, sans borne,
+- Une liste à un seul type non nul vaut ce type. La nullabilité d’un champ
+  s’écrit `nullable` vrai, une liste d’un type et de `null`, ou `anyOf` ou
+  `oneOf` à deux branches dont une nulle. À type égal, ces écritures donnent le
+  même contrat. Pour une référence, seule l’union est admise. À côté d’une union
+  ou du type `null` seul, n’ajouter que les annotations standard, sans borne,
   `$comment` ni `x-*`, que le parcours commun ne sait pas y projeter.
 - Une liste `enum` est admise sur un scalaire si elle contient une valeur non
   nulle. Sur un champ nullable écrit sans union, elle doit aussi contenir
@@ -149,12 +161,14 @@ perte. La liste ci-dessous est fermée.
 - Par exemple, `minProperties`, `maxProperties`, `const`, `multipleOf`, `allOf`,
   les bornes exclusives et les unions de plusieurs types non nuls sont refusés.
 
-Les diagnostics indiquent le rang de l’action à partir de 1. Pour un défaut dans
-un modèle, `field 2` ou `component field 2` désigne la deuxième entrée de
-`properties`, et `schema 3` la troisième entrée de `components.schemas`. Une clé
-inconnue est signalée sans reproduire son nom, celui du champ, ni le contenu de
-la pièce. Un fichier d’entrée absent est nommé par son chemin relatif au
-produit.
+Les diagnostics du complément indiquent le rang de l’action à partir de 1. Un
+refus du parcours commun, par exemple un motif invalide, garde son propre
+message, sans ce rang. Pour un défaut dans un modèle, `field 2` ou
+`component field 2` désigne la deuxième entrée de `properties`, et `schema 3` la
+troisième entrée de `components.schemas`. Les noms entiers, comme `404`,
+comptent en premier, par ordre croissant. Une clé inconnue est signalée sans
+reproduire son nom, celui du champ, ni le contenu de la pièce. Un fichier
+d’entrée absent est nommé par son chemin relatif au produit.
 
 ## Reprendre une création interrompue
 
