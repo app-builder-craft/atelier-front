@@ -352,6 +352,7 @@ export function interfaceRules({
 // Les règles ESLint déjà disponibles sont vérifiées dès C1.
 const prerequisites = {
     stylelint: {
+        load: () => import('stylelint'),
         step: 4,
         group: 'S',
         rules: {
@@ -399,6 +400,7 @@ const prerequisites = {
         },
     },
     '@vitest/eslint-plugin': {
+        load: () => import('@vitest/eslint-plugin'),
         step: 6,
         group: 'U',
         rules: {
@@ -420,11 +422,11 @@ export const deferred = Object.entries(prerequisites).flatMap(
         }))
 );
 export async function checkPrerequisites(step = 1) {
-    for (const [name, { step: required, rules }] of Object.entries(
+    for (const { load, step: required, rules } of Object.values(
         prerequisites
     )) {
         if (step < required) continue;
-        const module = await import(name);
+        const module = await load();
         const plugin = module.default ?? module;
         for (const rule of new Set(Object.values(rules).flat())) {
             const resolved = await plugin.rules?.[rule];
