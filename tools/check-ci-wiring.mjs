@@ -40,6 +40,7 @@ import {
     NGINX_FRESHNESS_WORKFLOW,
     workflowEvents,
 } from './check-workflow-privileges.mjs';
+import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const REQUIRED_STANDALONE_SCRIPTS = [
@@ -287,7 +288,7 @@ export function nginxWiringErrors(workflows, pkgScripts, requiredContexts) {
 // ci.yml, sous sa forme exacte, sur une étape bloquante du job prévu, et ce
 // job, avec toute sa chaîne `needs`, est requis sur main. Le navigateur ouvre
 // les coques construites par la preuve native : même job, même racine.
-const PROOF_ROOT = '"${{ env.ATELIER_EXTERNAL_APPLICATION_PROOF_ROOT }}"';
+const PROOF_ROOT = `"\${{ env.${toolEnv('EXTERNAL_APPLICATION_PROOF_ROOT')} }}"`;
 export const EXTERNAL_SHELL_CALLS = Object.freeze({
     'external-application-shells': [
         `bun run check:external-application-shells --proof-root ${PROOF_ROOT} --backend docker`,
