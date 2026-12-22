@@ -1,5 +1,5 @@
 {
-  "lot": "lot 5, commit 7",
+  "lot": "lot 5, commit 4",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -7,7 +7,7 @@
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "61af35538ebcbac2c1df95212992d38200cd3fc63bdf6069fe102373f7a0a4df",
+      ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "0dd9524d836b7dec1d6761148fe03ded1b3052aacf173e323cce28180e69cbd1",
@@ -25,7 +25,7 @@
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "61af35538ebcbac2c1df95212992d38200cd3fc63bdf6069fe102373f7a0a4df",
+      ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-react-spa.mjs": "da73ec3f93a9301210825010c96f8ffdf792132f891835356d306e08cce6d5a5",
@@ -45,7 +45,7 @@
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "61af35538ebcbac2c1df95212992d38200cd3fc63bdf6069fe102373f7a0a4df",
+      ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "0dd9524d836b7dec1d6761148fe03ded1b3052aacf173e323cce28180e69cbd1",

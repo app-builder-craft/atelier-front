@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile, realpath } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
+import { interfaceRoot } from '../core/socle-names.mjs';
+import { INTERFACE_CLIS } from './library-project-targets.mjs';
+
+const interfaceProject = interfaceRoot('<app>');
 
 // Émise dans check-workspace.mjs, après vérification du sceau de l'application.
 export async function collectProjectConsumers({
@@ -16,7 +20,20 @@ export async function collectProjectConsumers({
     const projectPath = projectRoot + '/project.json';
     const bytes = await readFile(resolve(root, projectPath));
     const project = JSON.parse(bytes);
-    for (const [targetName, target] of Object.entries(project.targets ?? {})) {
+    const targets = project.targets ?? {};
+    const required =
+        projectRoot === interfaceProject.replace('<app>', app.app_name)
+            ? INTERFACE_CLIS
+            : [];
+    // Une autre cible ou un import du même paquet ne remplace pas cette CLI.
+    for (const { target } of required) {
+        const location = projectPath + ':' + target;
+        if (!Object.hasOwn(targets, target))
+            drift('Cible CLI requise absente : ' + location);
+        if (!Object.hasOwn(targets[target]?.metadata ?? {}, 'cliConsumer'))
+            drift('Déclaration CLI requise absente : ' + location);
+    }
+    for (const [targetName, target] of Object.entries(targets)) {
         if (target.executor) {
             const name = target.executor.split(':')[0];
             assert.ok(Object.hasOwn(declared, name), 'Executor non déclaré');
@@ -42,6 +59,14 @@ export async function collectProjectConsumers({
             drift('Paquet CLI non déclaré : ' + location);
 
         const { options } = target;
+        const expected = required.find((cli) => cli.target === targetName);
+        if (
+            expected &&
+            (name !== expected.package ||
+                options?.cwd !== expected.cwd ||
+                options?.command !== expected.command)
+        )
+            drift('Commande CLI incompatible : ' + location);
         const cwd =
             options?.cwd === '{projectRoot}'
                 ? projectRoot
@@ -96,3 +121,7 @@ export async function collectProjectConsumers({
         consumers.add(name);
     }
 }
+
+export const cliConsumerSupport = `const interfaceProject = ${JSON.stringify(interfaceProject)};
+const INTERFACE_CLIS = ${JSON.stringify(INTERFACE_CLIS)};
+${collectProjectConsumers.toString()}`;

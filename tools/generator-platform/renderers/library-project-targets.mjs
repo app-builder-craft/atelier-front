@@ -26,6 +26,7 @@ export const STYLELINT_CLI = Object.freeze({
     cwd: '{projectRoot}',
     command: `node ${upFromInterface}/${STYLELINT_BIN} "${interfaceGroups.S}" --config ${STYLELINT_CONFIG} --max-warnings=0 --allow-empty-input`,
 });
+export const INTERFACE_CLIS = Object.freeze([STYLELINT_CLI]);
 
 // L-1 (v5 V5.6) : la cible `check-socle` du socle lance le vérificateur scellé
 // du produit ; le `lint` de la coque et celui de l'interface en dépendent
@@ -76,7 +77,7 @@ export function libraryProject({
             options: { config: 'eslint.config.mjs', 'max-warnings': 0 },
         },
     };
-    if (layer === 'interface')
+    if (layer === 'interface') {
         targets['lint-advice'] = {
             executor: 'nx:run-commands',
             cache: false,
@@ -85,18 +86,17 @@ export function libraryProject({
                 command: 'node lint-advice.mjs',
             },
         };
-    if (layer === 'interface')
-        targets[STYLELINT_CLI.target] = {
-            executor: 'nx:run-commands',
-            cache: false,
-            dependsOn: [checkSocleDependency(appName)],
-            metadata: { cliConsumer: STYLELINT_CLI.package },
-            options: {
-                cwd: STYLELINT_CLI.cwd,
-                command: STYLELINT_CLI.command,
-            },
-        };
-    if (layer === 'interface')
+        for (const cli of INTERFACE_CLIS) {
+            if (Object.hasOwn(targets, cli.target))
+                throw new Error('Cible CLI en double : ' + cli.target);
+            targets[cli.target] = {
+                executor: 'nx:run-commands',
+                cache: false,
+                dependsOn: [checkSocleDependency(appName)],
+                metadata: { cliConsumer: cli.package },
+                options: { cwd: cli.cwd, command: cli.command },
+            };
+        }
         targets[CHECK_STYLES] = {
             executor: 'nx:run-commands',
             cache: false,
@@ -106,6 +106,7 @@ export function libraryProject({
                 command: `node ${up}/${SIGNATURE_FILES.support}/${CHECK_STYLES}.mjs ${appName} ${profile}`,
             },
         };
+    }
     if (layer === 'socle')
         targets[CHECK_SOCLE] = {
             executor: 'nx:run-commands',

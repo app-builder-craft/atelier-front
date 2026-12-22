@@ -46,7 +46,7 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-import { collectProjectConsumers } from './product-cli-consumers.mjs';
+import { cliConsumerSupport } from './product-cli-consumers.mjs';
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -211,7 +211,7 @@ const drift = (message) => { throw new WorkspaceDrift(message); };
 
 ${interfaceFileSupport}
 ${workspacePluginConsumers.toString()}
-${collectProjectConsumers.toString()}
+${cliConsumerSupport}
 
 ${stableStringify.toString()}
 
