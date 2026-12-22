@@ -12,6 +12,36 @@ export const keys = Object.fromEntries(
     ].map((key) => [key, prefix + key])
 );
 export const encode = (value) => Buffer.from(JSON.stringify(value));
+const updateDigest = (update) =>
+    sha256(
+        JSON.stringify(update, (_, v) =>
+            v && typeof v === 'object' && !Array.isArray(v)
+                ? Object.fromEntries(
+                      Object.entries(v).sort(([a], [b]) =>
+                          a < b ? -1 : a > b ? 1 : 0
+                      )
+                  )
+                : v
+        )
+    );
+
+// Relier de nouveau les pièces après une modification du témoin.
+export function refresh(f) {
+    const hash = sha256(encode(f.raw));
+    f.overlay[keys['source-sha256']] = hash;
+    for (const a of f.actions) {
+        const p = a[keys.provenance];
+        const receipt = JSON.parse(f.documents.get(p.snapshot_uri));
+        const bytes = encode({
+            ...receipt,
+            target: a.target,
+            source_sha256: hash,
+            update_sha256: updateDigest(a.update),
+        });
+        p.sha256 = sha256(bytes);
+        f.documents.set(p.snapshot_uri, bytes);
+    }
+}
 const field = (description) => ({ type: 'string', description });
 const model = (properties) => ({
     type: 'object',
@@ -102,17 +132,7 @@ export function sample(which = 'reading', moved = false, count = 1) {
             level,
             target,
             source_sha256: sha256(encode(raw)),
-            update_sha256: sha256(
-                JSON.stringify(update, (_, v) =>
-                    v && typeof v === 'object' && !Array.isArray(v)
-                        ? Object.fromEntries(
-                              Object.entries(v).sort(([a], [b]) =>
-                                  a < b ? -1 : a > b ? 1 : 0
-                              )
-                          )
-                        : v
-                )
-            ),
+            update_sha256: updateDigest(update),
             revision: 'b'.repeat(40),
             ...(level === 'declared'
                 ? { declaration: 'Catalogue produit' }

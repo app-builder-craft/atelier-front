@@ -27,12 +27,15 @@ export async function overlayInputs(
     const additionalInputs = [];
     const paths = new Set([outputPath]);
     let remaining = inputBudget().bytes;
-    async function read(path) {
+    async function read(path, role) {
         await assertCompilationPaths(context, path, outputPath);
         check(!paths.has(path), 'duplicate input path');
         paths.add(path);
         const absolute = resolve(root, path);
-        const stat = await lstat(absolute);
+        const stat = await lstat(absolute).catch((error) => {
+            check(error.code !== 'ENOENT', role + ' missing: ' + path);
+            throw error;
+        });
         check(stat.isFile() && stat.nlink === 1, 'linked input');
         const { bytes } = await readBoundedDocument(absolute, remaining);
         remaining -= bytes.length;
@@ -57,8 +60,8 @@ export async function overlayInputs(
         );
         checkSize(output.size, 'existing output');
     }
-    const content = await read(definition);
-    const supplement = await read(overlayPath);
+    const content = await read(definition, 'definition');
+    const supplement = await read(overlayPath, 'overlay');
     const overlayHash = sha256(supplement);
     additionalInputs.push({ snapshot_uri: overlayPath, sha256: overlayHash });
     const enriched = await enrichOpenApi(
@@ -68,7 +71,7 @@ export async function overlayInputs(
         async (ref) => {
             let bytes;
             try {
-                bytes = await read(ref.snapshot_uri);
+                bytes = await read(ref.snapshot_uri, 'evidence');
             } catch (error) {
                 check(
                     false,
@@ -86,6 +89,7 @@ export async function overlayInputs(
     for (const path of [
         'bun.lock',
         'package.json',
+        'tools/generator-platform/adapters/openapi-null.mjs',
         ...[
             'openapi-overlay',
             'openapi-overlay-inputs',

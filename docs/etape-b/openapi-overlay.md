@@ -50,9 +50,9 @@ média contient uniquement `{"type":"object"}`, remplacer l’étape 3 par deux
 actions. Ajouter d’abord un modèle objet neuf sous `$['components']['schemas']`.
 Donner `type` égal à `object`, une description, `additionalProperties` égal à
 `false`, des propriétés scalaires décrites (`string`, `integer`, `number`,
-`boolean`) et éventuellement une liste `required` non vide sans doublon. Ajouter
-ensuite uniquement le lien `$ref` local sur le schéma du média, en conservant
-son type objet. Le
+`boolean`), nullables ou non, et éventuellement une liste `required` non vide
+sans doublon. Ajouter ensuite uniquement le lien `$ref` local sur le schéma du
+média, en conservant son type objet. Le
 [voisinage du lien](https://json-schema.org/draft/2020-12/json-schema-core#section-8.2.3.1)
 est contrôlé sur ce schéma seul. Les unions et les références ambiguës sont
 refusées. Aucun autre consommateur du nouveau modèle n’est autorisé.
@@ -98,36 +98,63 @@ dans `overlay.profile`. En cas de changement, relire un nouveau plan.
 ## Périmètre des contraintes
 
 La vérification suit la réponse visée, du schéma du média au modèle et à **tous
-ses champs directs**. Elle s’arrête aux références des champs voisins. Les
-modèles étrangers gardent la projection habituelle, même si elle ignore une
-contrainte. Sans option, le parcours reste inchangé.
+ses champs directs**. Elle s’arrête aux références des champs voisins, sans
+vérifier si le modèle désigné admet déjà la valeur nulle. Les modèles étrangers
+gardent la projection habituelle, même si elle ignore une contrainte. Sans
+option, le parcours reste inchangé.
+
+Dans ce périmètre, un mot-clé n’est admis que s’il n’a aucun effet sur la
+validation de la réponse, ou si le parcours sans complément le projette sans
+perte. La liste ci-dessous est fermée.
 
 - Le schéma du média qui désigne un modèle existant contient seulement `$ref`.
   Un autre mot-clé au même niveau entraîne un refus. Dans la variante en ligne,
   le seul voisin du nouveau lien reste `type` égal à `object`.
 - Un modèle objet accepte `type`, `description`, `properties`, `required` et
-  `additionalProperties` absent ou faux. Le mode en ligne impose en plus la
-  forme complète décrite plus haut, dont la fermeture explicite. Chaque nom
-  requis doit être déclaré une seule fois dans la liste. Le contrôle compare la
-  liste des champs et, pour chacun, type, présence obligatoire, nullabilité,
-  valeurs admises et contraintes.
-- Sur le modèle existant, un champ scalaire décrit peut porter `type` égal à
-  `string`, `integer`, `number` ou `boolean`. Les chaînes admettent `minLength`,
-  `maxLength`, `pattern` non vide et les formats `date`, `date-time`, `uuid`,
-  `binary` projetés en types. Les entiers et nombres admettent `minimum` et
-  `maximum`. Une liste `enum` non vide sans valeur nulle est admise sur un
-  scalaire non nullable. Le champ enrichi exclut `enum` et `pattern`, les ajouts
-  restent limités aux quatre bornes de l’étape 3.
-- Un champ voisin peut aussi porter une référence locale avec description, ou
-  être de type `array` avec `items`, `minItems` et `maxItems`. Les éléments sont
-  des scalaires simples ou des références locales, avec éventuellement une
-  description. Les longueurs et tailles sont des entiers sûrs positifs ou nuls.
-  Un champ scalaire ou tableau accepte le booléen `nullable`.
-- La liste est fermée. Par exemple, `minProperties`, `maxProperties`, `const`,
-  `multipleOf`, les bornes exclusives, les unions et les contraintes imbriquées
-  sur les éléments sont refusés dans ce périmètre. Les diagnostics de ciblage
-  indiquent le rang de l’action à partir de 1. Une clé inconnue est signalée
-  sans reproduire son nom ni le contenu de la pièce.
+  `additionalProperties` absent ou faux. Il ne peut pas être nullable, car la
+  projection perdrait cette valeur. Le mode en ligne impose en plus la forme
+  complète décrite plus haut, dont la fermeture explicite. Chaque nom requis
+  doit être déclaré une seule fois dans la liste. Le contrôle compare la liste
+  des champs et, pour chacun, type, présence obligatoire, nullabilité, valeurs
+  admises et contraintes.
+- Sur le modèle existant, chaque champ a une description. Son `type` est
+  `string`, `integer`, `number`, `boolean`, `array` ou `null`. Une référence
+  locale peut remplacer le type. Les chaînes admettent `minLength`, `maxLength`,
+  `pattern` non vide et les formats `date`, `date-time` et `uuid`, projetés en
+  types. Le format `binary` est refusé, car le contrat ne l’admet pas dans une
+  réponse JSON. Les entiers et nombres admettent `minimum` et `maximum`.
+- Un tableau porte `items`, `minItems` et `maxItems`. Ses éléments sont des
+  scalaires, avec les mêmes formats, des références locales ou des tableaux. Ils
+  n’admettent ni borne, ni énumération, ni valeur nulle. Les longueurs et
+  tailles sont des entiers sûrs positifs ou nuls.
+- Une liste à un seul type vaut ce type. La nullabilité d’un champ s’écrit
+  `nullable` vrai, une liste d’un type et de `null`, ou `anyOf` ou `oneOf` à
+  deux branches dont une nulle. À type égal, ces écritures donnent le même
+  contrat. Pour une référence, seule l’union est admise. À côté d’une union ou
+  du type `null` seul, n’ajouter que les annotations standard, sans borne,
+  `$comment` ni `x-*`, que le parcours commun ne sait pas y projeter.
+- Une liste `enum` est admise sur un scalaire si elle contient une valeur non
+  nulle. Sur un champ nullable écrit sans union, elle doit aussi contenir
+  `null`. Sinon, le schéma refuse la valeur nulle et le contrat l’admettrait.
+- Le champ enrichi exclut `enum`, `pattern` et les unions. Pour un champ
+  nullable, utiliser la liste de types ou `nullable`. Les ajouts restent limités
+  aux quatre bornes de l’étape 3.
+- Les annotations `title`, `default`, `example`, `examples`, `deprecated`,
+  `readOnly`, `$comment` et `x-*` sont admises sur le modèle, ses champs et
+  leurs éléments. Elles ne figurent pas dans le contrat. `writeOnly` est refusé.
+  En OpenAPI 3.0, il dispense la réponse d’un champ requis, alors que la
+  projection le garde obligatoire.
+- Un champ du nouveau composant en ligne se limite à un type scalaire, une
+  description, la nullabilité et les annotations.
+- Par exemple, `minProperties`, `maxProperties`, `const`, `multipleOf`, `allOf`,
+  les bornes exclusives et les unions de plusieurs types non nuls sont refusés.
+
+Les diagnostics indiquent le rang de l’action à partir de 1. Pour un défaut dans
+un modèle, `field 2` ou `component field 2` désigne la deuxième entrée de
+`properties`, et `schema 3` la troisième entrée de `components.schemas`. Une clé
+inconnue est signalée sans reproduire son nom, celui du champ, ni le contenu de
+la pièce. Un fichier d’entrée absent est nommé par son chemin relatif au
+produit.
 
 ## Reprendre une création interrompue
 

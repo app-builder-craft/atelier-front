@@ -435,6 +435,76 @@ async function editSource({ root, fixture }, edit) {
 }
 
 for (const profile of ['angular-pwa', 'react-spa']) {
+    test('missing inputs ' + profile, async (t) => {
+        const { root, options } = await prepare(t, profile, 'reading');
+        const absent = 'descriptions/absent.json';
+        for (const [input, message] of [
+            ['definitionPath', 'definition missing: ' + absent],
+            ['openApiOverlayPath', 'overlay missing: ' + absent],
+        ])
+            await assert.rejects(plan({ ...options, [input]: absent }), {
+                message: 'OpenAPI Overlay: ' + message,
+            });
+        await assert.rejects(stat(join(root, outputPath)), { code: 'ENOENT' });
+    });
+
+    // Les écritures natives de la nullité donnent le contrat du brut complété.
+    test('native writings ' + profile, async (t) => {
+        const setup = await prepare(t, profile, 'reading');
+        const { options, fixture, root } = setup;
+        await editSource(setup, ({ Reading, Auxiliary }) => {
+            Object.assign(Reading, { type: ['object'], title: 'Titre' });
+            Object.assign(Reading.properties.unit, {
+                type: ['string', 'null'],
+                example: 'a',
+            });
+            Reading.properties.link = {
+                description: 'Lien',
+                oneOf: [
+                    { $ref: '#/components/schemas/Auxiliary' },
+                    { type: 'null' },
+                ],
+            };
+            Auxiliary.title = 'Titre';
+        });
+        const { contract, source_sha256, overlay } = await plan(options);
+        const reader = 'tools/generator-platform/adapters/openapi-null.mjs';
+        assert.equal(
+            overlay.tools[reader],
+            sha256(await readFile(join(TOOLS_ROOT, reader)))
+        );
+        await writeFile(join(root, definitionPath), encode(fixture.reference));
+        const manual = await plan({
+            ...options,
+            openApiOverlayPath: undefined,
+        });
+        manual.contract.sources[0].sha256 = source_sha256;
+        assert.deepEqual(contract, manual.contract);
+        const { fields } = contract.models.find((m) => m.id === 'reading');
+        assert.deepEqual(
+            fields.map(({ name, nullable, type, constraints }) => [
+                name,
+                nullable,
+                type,
+                constraints,
+            ]),
+            [
+                [
+                    'link',
+                    true,
+                    { kind: 'model', model_id: 'auxiliary' },
+                    undefined,
+                ],
+                [
+                    'unit',
+                    true,
+                    { kind: 'primitive', name: 'string' },
+                    { min_length: 1 },
+                ],
+            ]
+        );
+    });
+
     for (const [label, extra, reason] of [
         ['parent', { minProperties: 2 }, /object.*minProperties/],
         ['sibling', { const: 'K' }, /field.*const/],

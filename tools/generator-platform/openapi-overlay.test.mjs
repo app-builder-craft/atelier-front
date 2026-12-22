@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { query, paths as normalizedMatches } from 'jsonpath-rfc9535';
-import { sample, keys, encode } from './fixtures/openapi-overlay.mjs';
+import { sample, keys, encode, refresh } from './fixtures/openapi-overlay.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
 import {
     appendProperties,
@@ -237,23 +237,6 @@ test('invalid JSON or unsafe references', () => {
         assert.throws(() => overlayJson(Buffer.from(bad)), /unsafe/);
     assert.throws(() => inspectTree({ a: [1] }, 2), /traversal/);
 });
-
-function refresh(f) {
-    const hash = sha256(encode(f.raw));
-    f.overlay[keys['source-sha256']] = hash;
-    for (const a of f.actions) {
-        const p = a[keys.provenance];
-        const receipt = JSON.parse(f.documents.get(p.snapshot_uri));
-        const bytes = encode({
-            ...receipt,
-            target: a.target,
-            source_sha256: hash,
-            update_sha256: sha256(overlayBytes(a.update)),
-        });
-        p.sha256 = sha256(bytes);
-        f.documents.set(p.snapshot_uri, bytes);
-    }
-}
 
 for (const [name, mutate, reason, kind] of [
     [

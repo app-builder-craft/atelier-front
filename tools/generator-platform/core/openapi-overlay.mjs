@@ -11,6 +11,7 @@ import {
 import { parseStructuredSource } from './source-document.mjs';
 import {
     actionError,
+    atAction,
     exact,
     record,
     inspectTree,
@@ -55,9 +56,7 @@ export function overlayJson(bytes) {
         return value;
     } catch (error) {
         if (error instanceof InputLimitError) throw error;
-        throw new Error('OpenAPI Overlay: invalid, unsafe or ambiguous JSON', {
-            cause: error,
-        });
+        return check(false, 'invalid, unsafe or ambiguous JSON', error);
     }
 }
 
@@ -198,6 +197,12 @@ function evidence(action, url, sourceHash, receipt, administrative) {
         );
 }
 
+const expectTarget = (action, path) =>
+    check(
+        action?.target === normalizedPath(path),
+        'unexpected target or order'
+    );
+
 function prepare(raw, overlay, sourceHash) {
     check(
         exact(overlay, ['overlay', 'info', 'actions', source]) &&
@@ -237,17 +242,16 @@ function prepare(raw, overlay, sourceHash) {
         check(!targets.has(a.target), 'repeated target at action ' + (i + 1));
         targets.add(a.target);
     }
+    // Une action absente décale les suivantes. La nommer avant la réponse.
+    const declared = [[], ...raw.servers.map((_, i) => ['servers', i])];
+    for (const [i, path] of declared.entries())
+        atAction(i + 1, () => expectTarget(actions[i], path));
     const target = responseTargets(
         raw,
         inspectTree(raw),
-        actions.slice(1 + raw.servers.length)
+        actions.slice(declared.length)
     );
-    const paths = [
-        [],
-        ...raw.servers.map((_, i) => ['servers', i]),
-        ...target.paths,
-    ];
-    return { paths, target };
+    return { paths: [...declared, ...target.paths], target };
 }
 
 function locate(object, path) {
@@ -300,10 +304,7 @@ export async function enrichOpenApi(
     for (const [i, path] of paths.entries()) {
         const action = overlay.actions[i];
         try {
-            check(
-                action.target === normalizedPath(path),
-                'unexpected target or order'
-            );
+            expectTarget(action, path);
             const original = locate(raw, path);
             const current = locate(document, path);
             check(isDeepStrictEqual(current, original), 'changed target');

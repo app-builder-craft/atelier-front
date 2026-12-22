@@ -2,11 +2,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { InputLimitError } from './input-limits.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { selectedOpenApiPrimitives as api } from '../adapters/openapi-adapter.mjs';
+import { annotations, normalizeNullSchema } from '../adapters/openapi-null.mjs';
 
 class OverlayRefusal extends Error {}
 
-export function requireOverlay(ok, reason) {
-    if (!ok) throw new OverlayRefusal('OpenAPI Overlay: ' + reason);
+export function requireOverlay(ok, reason, cause) {
+    if (!ok)
+        throw new OverlayRefusal(
+            'OpenAPI Overlay: ' + reason,
+            cause && { cause }
+        );
 }
 
 export function actionError(number, error) {
@@ -19,13 +24,27 @@ export function actionError(number, error) {
     return new Error('OpenAPI Overlay action ' + number + ': ' + reason);
 }
 
-function atAction(number, evaluate) {
+export function atAction(number, evaluate) {
     try {
         return evaluate();
     } catch (error) {
         throw actionError(number, error);
     }
 }
+
+// Le message du parcours commun cite un nom. Le refus donne une position.
+function attempt(evaluate, reason) {
+    try {
+        return evaluate();
+    } catch (error) {
+        return requireOverlay(false, reason, error);
+    }
+}
+const modelId = (name, position) =>
+    attempt(
+        () => api.canonicalId(name, position),
+        'no canonical id from ' + position
+    );
 
 export const record = (value) =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -171,13 +190,15 @@ function exclusive(raw, refs, name, expected) {
         (refs.get(schemaPrefix + name) ?? 0) === expected,
         'shared or dangling component'
     );
-    for (const [other, model] of Object.entries(schemas)) {
-        if (other !== name)
-            requireOverlay(
-                api.canonicalId(other, 'schema') !==
-                    api.canonicalId(name, 'schema'),
-                'component id collision'
-            );
+    const ids = Object.keys(schemas).map((other, i) =>
+        modelId(other, 'schema ' + (i + 1))
+    );
+    const id = modelId(name, 'component');
+    for (const [i, [other, model]] of Object.entries(schemas).entries()) {
+        requireOverlay(
+            other === name || ids[i] !== id,
+            'component id collision'
+        );
         requireOverlay(!model.discriminator, 'implicit discriminator mapping');
     }
 }
@@ -185,12 +206,8 @@ function exclusive(raw, refs, name, expected) {
 // Une seule table pour les projections sans perte du profil. Les clés
 // inconnues ne sont jamais reprises telles quelles dans un diagnostic.
 const scalars = ['string', 'integer', 'number', 'boolean'];
-const formats = {
-    date: 'date',
-    'date-time': 'datetime',
-    uuid: 'uuid',
-    binary: 'binary',
-};
+// `binary` manque : le contrat le refuse dans une réponse JSON.
+const formats = { date: 'date', 'date-time': 'datetime', uuid: 'uuid' };
 const constraints = {
     minLength: { types: ['string'], key: 'min_length', add: 'string' },
     maxLength: { types: ['string'], key: 'max_length', add: 'string' },
@@ -200,21 +217,22 @@ const constraints = {
     minItems: { types: ['array'], key: 'min_items' },
     maxItems: { types: ['array'], key: 'max_items' },
 };
-const described = ['type', 'description'];
+const described = ['type', 'description', 'nullable'];
 const objectKeys = [
     ...described,
     'properties',
     'required',
     'additionalProperties',
 ];
-const fieldKeys = [
-    ...described,
-    'nullable',
-    'enum',
-    'format',
-    'items',
-    ...Object.keys(constraints),
-];
+const itemKeys = [...described, 'format', 'items'];
+const fieldKeys = [...itemKeys, 'enum', ...Object.keys(constraints)];
+const referenceKeys = ['$ref', 'description', 'nullable'];
+// Sans effet sur la validation d'une réponse. `writeOnly` n'en est pas : en
+// OpenAPI 3.0, il lève `required` dans une réponse et la projection le garde.
+const neutral = (key) =>
+    (annotations.has(key) && key !== 'writeOnly') ||
+    key === '$comment' ||
+    key.startsWith('x-');
 const publicKeywords = new Set([
     'minProperties',
     'maxProperties',
@@ -228,6 +246,7 @@ const publicKeywords = new Set([
     'oneOf',
     'not',
     '$ref',
+    ...annotations,
     ...objectKeys,
     ...fieldKeys,
 ]);
@@ -246,10 +265,41 @@ function allowedKeys(schema, allowed, location) {
     }
 }
 
-function objectShape(model) {
-    allowedKeys(model, objectKeys, 'non-null object');
+// Écriture unique d'un schéma, par la normalisation du parcours commun : un
+// type simple et un booléen `nullable`. `union` garde l'origine de la nullité.
+function readSchema(source, position, keys, withReference = keys) {
+    requireOverlay(record(source), 'expected ' + position);
+    const union = ['oneOf', 'anyOf'].find((key) => Object.hasOwn(source, key));
+    const schema = attempt(
+        () => normalizeNullSchema(source, position),
+        'unsupported ' + position + (union ? ' constraint: ' + union : ' enum')
+    );
+    allowedKeys(
+        schema,
+        [
+            ...(Object.hasOwn(schema, '$ref') ? withReference : keys),
+            ...Object.keys(schema).filter(neutral),
+        ],
+        position
+    );
+    const { type, nullable } = attempt(
+        () => api.schemaBaseType(schema, position),
+        'unsupported ' + position + ' type'
+    );
+    // À côté de `$ref`, seule une union admet vraiment la valeur nulle.
     requireOverlay(
-        model.type === 'object' &&
+        (!Object.hasOwn(schema, 'nullable') || schema.nullable === nullable) &&
+            (!nullable || union || !Object.hasOwn(schema, '$ref')),
+        'unsupported ' + position + ' nullable'
+    );
+    return { ...schema, type, nullable, union };
+}
+
+function objectShape(model) {
+    const { type, nullable } = readSchema(model, 'non-null object', objectKeys);
+    requireOverlay(!nullable, 'unsupported non-null object nullable');
+    requireOverlay(
+        type === 'object' &&
             record(model.properties) &&
             (!Object.hasOwn(model, 'additionalProperties') ||
                 model.additionalProperties === false),
@@ -270,54 +320,63 @@ function objectShape(model) {
     }
 }
 
-function projectedType(schema, item = false) {
-    if (record(schema) && Object.hasOwn(schema, '$ref')) {
-        allowedKeys(schema, ['$ref', 'description'], 'field');
-        requireOverlay(schema.$ref.startsWith(schemaPrefix), 'field reference');
+function projectedType(schema, position) {
+    if (Object.hasOwn(schema, '$ref')) {
+        requireOverlay(
+            schema.$ref.startsWith(schemaPrefix),
+            'unsupported ' + position + ' reference'
+        );
         return {
             kind: 'model',
-            model_id: api.canonicalId(
+            model_id: modelId(
                 schema.$ref.slice(schemaPrefix.length),
-                'field'
+                position + ' reference'
             ),
         };
     }
-    allowedKeys(schema, item ? described : fieldKeys, 'field');
-    const { type } = schema;
+    const { type, nullable } = schema;
     if (Object.hasOwn(schema, 'format'))
         requireOverlay(
             type === 'string' &&
                 typeof schema.format === 'string' &&
                 Object.hasOwn(formats, schema.format),
-            'unsupported field format'
+            'unsupported ' + position + ' format'
         );
-    if (type === 'array' && !item)
-        return { kind: 'array', items: projectedType(schema.items, true) };
+    if (type === 'array') {
+        const inner = position + ' items';
+        const items = readSchema(schema.items, inner, itemKeys, referenceKeys);
+        requireOverlay(!items.nullable, 'unsupported ' + inner + ' nullable');
+        return { kind: 'array', items: projectedType(items, inner) };
+    }
     requireOverlay(
-        scalars.includes(type) && !Object.hasOwn(schema, 'items'),
-        'unsupported field type'
+        (scalars.includes(type) || (type === 'null' && nullable)) &&
+            !Object.hasOwn(schema, 'items'),
+        'unsupported ' + position + ' type'
     );
     return { kind: 'primitive', name: formats[schema.format] ?? type };
 }
 
-function expectedField(schema, required) {
-    const type = projectedType(schema);
-    const values = schema.enum;
-    const nullable = schema.nullable ?? false;
+const readField = (source, position) =>
+    readSchema(source, position, fieldKeys, referenceKeys);
+
+function expectedField(source, position, required) {
+    const schema = readField(source, position);
+    const type = projectedType(schema, position);
+    const { nullable, union } = schema;
     requireOverlay(
-        !Object.hasOwn(schema, 'nullable') ||
-            typeof schema.nullable === 'boolean',
-        'unsupported field nullable'
+        typeof schema.description === 'string' && schema.description.trim(),
+        position + ' description required'
     );
-    if (values !== undefined)
+    // Hors union, un champ nullable n'admet la valeur nulle que si `enum` la cite.
+    if (Object.hasOwn(schema, 'enum'))
         requireOverlay(
             type.kind === 'primitive' &&
-                !nullable &&
-                Array.isArray(values) &&
-                values.length > 0 &&
-                !values.includes(null),
-            'unsupported field enum'
+                Array.isArray(schema.enum) &&
+                schema.enum.some((value) => value !== null) &&
+                (!nullable || union || schema.enum.includes(null)),
+            'unsupported ' + position + ' enum'
         );
+    const values = schema.enum?.filter((value) => value !== null);
     const bounds = {};
     for (const [name, { types, key }] of Object.entries(constraints)) {
         if (!Object.hasOwn(schema, name)) continue;
@@ -329,7 +388,7 @@ function expectedField(schema, required) {
                     : schema.type === 'string' || schema.type === 'array'
                       ? Number.isSafeInteger(value) && value >= 0
                       : Number.isFinite(value)),
-            'unsupported field constraint: ' + name
+            'unsupported ' + position + ' constraint: ' + name
         );
         bounds[key] = value;
     }
@@ -337,7 +396,7 @@ function expectedField(schema, required) {
         (bounds.min_length ?? 0) <= (bounds.max_length ?? Infinity) &&
             (bounds.min_items ?? 0) <= (bounds.max_items ?? Infinity) &&
             (bounds.minimum ?? -Infinity) <= (bounds.maximum ?? Infinity),
-        'contradictory limits'
+        position + ' contradictory limits'
     );
     return {
         type,
@@ -351,10 +410,11 @@ function expectedField(schema, required) {
 function expectedFields(model, field, update) {
     const required = new Set(model.required ?? []);
     return new Map(
-        Object.entries(model.properties).map(([name, schema]) => [
+        Object.entries(model.properties).map(([name, schema], i) => [
             name,
             expectedField(
                 name === field ? { ...schema, ...update } : schema,
+                'field ' + (i + 1),
                 required.has(name)
             ),
         ])
@@ -368,18 +428,12 @@ function fieldTarget(raw, refs, action) {
         if (!schema.$ref?.startsWith(schemaPrefix)) continue;
         const name = schema.$ref.slice(schemaPrefix.length);
         const model = raw.components.schemas[name];
-        if (
-            model?.type !== 'object' ||
-            refs.get(schema.$ref) !== 1 ||
-            !record(model.properties)
-        )
-            continue;
-        for (const [field, property] of Object.entries(
-            model.properties ?? {}
-        )) {
+        if (refs.get(schema.$ref) !== 1 || !record(model?.properties)) continue;
+        for (const [i, field] of Object.keys(model.properties).entries()) {
             const parts = ['components', 'schemas', name, 'properties', field];
+            const position = 'field ' + (i + 1);
             if (normalizedPath(parts) === action.target)
-                matches.push({ parts, name, field, property, response });
+                matches.push({ parts, name, field, position, response });
         }
     }
     const target = uniqueTarget(matches);
@@ -394,26 +448,22 @@ function fieldTarget(raw, refs, action) {
     );
     const { add: type } = constraints[key];
     const value = action.update[key];
-    const { property } = target;
+    const model = raw.components.schemas[target.name];
+    requireOverlay(!Object.hasOwn(model, '$ref'), 'component alias');
+    const { field, position } = target;
+    const property = readField(model.properties[field], position);
     requireOverlay(
-        !Object.hasOwn(raw.components.schemas[target.name], '$ref'),
-        'component alias'
-    );
-    requireOverlay(
-        record(property) &&
-            property.type === type &&
-            !property.$ref &&
+        property.type === type &&
             Number.isSafeInteger(value) &&
             (type !== 'string' || value >= 0),
-        'constraint type'
+        position + ' constraint type'
     );
     requireOverlay(
         !Object.hasOwn(property, 'enum') && !Object.hasOwn(property, 'pattern'),
-        'unsupported field constraints'
+        'unsupported ' + position + ' constraints'
     );
-    const model = raw.components.schemas[target.name];
     objectShape(model);
-    const fields = expectedFields(model, target.field, action.update);
+    const fields = expectedFields(model, field, action.update);
     return { ...target, fields };
 }
 
@@ -427,13 +477,12 @@ function completeObject(model) {
             (model.required === undefined || model.required.length > 0),
         'complete non-null object required'
     );
-    for (const property of Object.values(model.properties)) {
-        allowedKeys(property, described, 'component field');
+    for (const [i, source] of Object.values(model.properties).entries()) {
+        const position = 'component field ' + (i + 1);
+        const { type } = readSchema(source, position, described);
         requireOverlay(
-            typeof property.description === 'string' &&
-                property.description.trim() &&
-                scalars.includes(property.type),
-            'unsupported component field'
+            scalars.includes(type),
+            'unsupported ' + position + ' type'
         );
     }
 }
