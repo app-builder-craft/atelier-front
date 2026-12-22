@@ -65,6 +65,17 @@ async function expectPageOr(page, role, cause) {
     }
 }
 
+// Attend l'état de la lecture protégée du catalogue. « success » et « error »
+// n'arrivent qu'après la réponse : la requête est alors au journal du serveur.
+const expectRead = (page, state) =>
+    page.waitForFunction(
+        (expected) =>
+            document.querySelector('[data-etat]')?.getAttribute('data-etat') ===
+            expected,
+        state,
+        { timeout: READY_MS }
+    );
+
 const storage = (page, key) =>
     page.evaluate((name) => {
         try {
@@ -114,17 +125,22 @@ export function sessionCases({
             expectPage,
         }),
         async S1(browser) {
+            // Le journal ne garde que la première ligne : elle nomme l'attente
+            // en cause. Le détail de Playwright reste dans la cause.
+            const at = (step) => (cause) => {
+                throw new Error(`S1/${step}`, { cause });
+            };
             const context = await browser.newContext();
             try {
                 const page = await context.newPage();
-                await login(page, origin, 'un');
-                await expectPage(page, 'dashboard');
+                await login(page, origin, 'un').catch(at('login'));
+                await expectPage(page, 'dashboard').catch(at('dashboard'));
                 await page.goto(`${origin}/catalogue?q=1`);
-                await expectPage(page, 'catalogue');
+                await expectPage(page, 'catalogue').catch(at('catalogue'));
                 const before = enterCalls();
                 const mark = backend.requests.length;
                 await page.reload();
-                await expectPage(page, 'catalogue');
+                await expectPage(page, 'catalogue').catch(at('catalogue-F5'));
                 assert.equal(
                     new URL(page.url()).pathname + new URL(page.url()).search,
                     '/fr/catalogue?q=1',
@@ -135,10 +151,7 @@ export function sessionCases({
                     'menu absent après le F5'
                 );
                 assert.equal(enterCalls(), before, 'producteur rappelé au F5');
-                await page
-                    .locator('[data-etat]')
-                    .first()
-                    .waitFor({ timeout: READY_MS });
+                await expectRead(page, 'success').catch(at('lecture-F5'));
                 const after = protectedCalls(mark);
                 assert.ok(
                     after.length > 0,
@@ -210,10 +223,7 @@ export function sessionCases({
                     const mark = backend.requests.length;
                     await page.goto(`${origin}/catalogue`);
                     await expectPage(page, 'catalogue');
-                    await page
-                        .locator('[data-etat]')
-                        .first()
-                        .waitFor({ timeout: READY_MS });
+                    await expectRead(page, 'success');
                     assert.equal(
                         protectedCalls(mark)[0]?.authorization,
                         token,
@@ -557,14 +567,7 @@ export function sessionCases({
                 const mark = backend.requests.length;
                 await page.goto(`${origin}/catalogue`);
                 await expectPage(page, 'catalogue');
-                await page.waitForFunction(
-                    () =>
-                        document
-                            .querySelector('[data-etat]')
-                            ?.getAttribute('data-etat') === 'error',
-                    null,
-                    { timeout: READY_MS }
-                );
+                await expectRead(page, 'error');
                 assert.ok(
                     protectedCalls(mark).length > 0,
                     'aucune opération protégée'
