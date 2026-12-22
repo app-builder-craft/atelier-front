@@ -68,8 +68,15 @@ contrôles résolus et le rapport du parcours sur le produit concerné.
 
 Les valeurs calculées et les alias, l’étalement JSX, les définitions Ivy
 écrites à la main et certains filtres CSS ou SVG peuvent échapper à l’analyse.
-Examinez aussi le constructeur `Function`, une clé `http-equiv` calculée et
-un `@HostListener` sans argument suivi d’un accès à `event.view`.
+Examinez aussi le constructeur `Function` atteint par une chaîne de propriétés
+et une clé `http-equiv` calculée. En TypeScript, `event.view` et
+`event.source` restent lisibles, car ces noms servent aussi aux données. Le
+contrôle juge alors l’usage de la fenêtre obtenue, par exemple son stockage.
+
+Dans un gabarit Angular, `$event.location` et `$event.parent` sont refusés même
+si l’événement porte une donnée métier. Transmettez `$event` au composant, qui lit
+le champ.
+
 Dans le corpus historique, 17 sondes ne rencontraient que
 `@typescript-eslint/no-explicit-any`. Ce diagnostic porte sur la forme
 explicite de `any`. Il ne prouve rien sur l’accès indirect une fois le type
@@ -302,6 +309,23 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Réduire le type avant lecture.`
 - Exemple `valeur: any`
 - Solution `unknown avec garde`
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
+
+<!-- fin-fiche -->
+
+### évaluation
+
+- Mission `pages`
+- Groupe `T`
+- Profils `angular-pwa`, `react-spa`
+- Niveau `E`
+- Effet `error`
+- Décision `15.8.A U245 U246 U247`
+- Mécanisme `no-eval, no-new-func, no-implied-eval et import data: ou blob:`
+- Risque `une donnée reçue devient du code exécuté`
+- Message `Écrire le code dans un module du projet.`
+- Exemple `eval(expression)`
+- Solution `fonction nommée, choisie dans une table écrite`
 - Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs)
 
 <!-- fin-fiche -->
@@ -588,11 +612,11 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.E V528`
-- Mécanisme `PropertyRead SafePropertyRead KeyedRead SafeKeyedRead sur $event`
+- Mécanisme `noms propres au DOM partout, noms ordinaires et accès par clé sur $event seulement`
 - Risque `le clic donne accès à la fenêtre`
 - Message `Transmettre la donnée du clic.`
 - Exemple `(click)="agir($event.view)"`
-- Solution `(click)="agir($event.type)"`
+- Solution `(click)="agir($event.type)", $event transmis entier ou donnée nommée view`
 - Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
 
 <!-- fin-fiche -->
@@ -622,11 +646,11 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.E V529`
-- Mécanisme `host H1 à H7, propriétés calculées, propagation, accès événement`
+- Mécanisme `host H1 à H7, propriétés calculées, propagation, accès à la fenêtre depuis $event, argument calculé de HostBinding`
 - Risque `une liaison cachée contourne la restriction`
 - Message `Écrire les liaisons vérifiables explicitement.`
 - Exemple `host: {...liaisons}`
-- Solution `liaison explicite du gabarit`
+- Solution `'(keydown)': 'agir($event)', liaison explicite du gabarit`
 - Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
 
 <!-- fin-fiche -->
@@ -639,11 +663,11 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.E V530`
-- Mécanisme `HostListener arguments du décorateur`
+- Mécanisme `HostListener arguments calculés ou accès à la fenêtre depuis $event`
 - Risque `la chaîne demande une vue interdite`
 - Message `Limiter les arguments à des données locales.`
 - Exemple `@HostListener('click',['$event.view'])`
-- Solution `gestionnaire du bouton dans le HTML`
+- Solution `@HostListener('click',['$event']), gestionnaire du bouton dans le HTML`
 - Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs)
 
 <!-- fin-fiche -->
@@ -690,7 +714,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.B V537 P283`
-- Mécanisme `srcdoc lié ou littéral, srcDoc JSX`
+- Mécanisme `srcdoc lié, littéral ou écrit par code, srcDoc JSX`
 - Risque `un document intégré ne passe pas par une URL`
 - Message `Composer le contenu dans la vue.`
 - Exemple `iframe srcdoc ou srcDoc`
@@ -826,7 +850,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.A U249 V204 V535`
-- Mécanisme `innerHTML outerHTML insertAdjacentHTML, propriétés et clés`
+- Mécanisme `innerHTML outerHTML insertAdjacentHTML setHTMLUnsafe parseHTMLUnsafe createContextualFragment, propriétés, clés et chaînes`
 - Risque `du contenu est interprété comme balisage`
 - Message `Rendre le contenu comme texte.`
 - Exemple `Object.assign(el,{innerHTML})`
@@ -843,7 +867,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.8.E U258 V192-198`
-- Mécanisme `history navigation open, affectation et appels de navigation location`
+- Mécanisme `history navigation open, affectation et appels de navigation location, y compris par le document injecté`
 - Risque `la sortie perd l’état de la page`
 - Message `Naviguer avec le routeur de la pile.`
 - Exemple `history.back()`
@@ -896,7 +920,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.2.A U184 V531`
-- Mécanisme `no-restricted-imports @angular/common/http et XhrFactory`
+- Mécanisme `no-restricted-imports @angular/common/http et XhrFactory, import() compris`
 - Risque `un transport parallèle ignore le client prévu`
 - Message `Passer par la commande du socle.`
 - Exemple `import {XhrFactory} from '@angular/common'`
@@ -1083,7 +1107,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `27.Q4=A U186`
-- Mécanisme `localStorage sessionStorage indexedDB caches cookieStore`
+- Mécanisme `localStorage sessionStorage indexedDB caches cookieStore, globaux et propriétés de toute fenêtre`
 - Risque `un brouillon privé persiste après déconnexion`
 - Message `Garder la saisie en mémoire ou demander une capacité.`
 - Exemple `localStorage.getItem(cle)`
@@ -1116,8 +1140,8 @@ node tools/generator-platform/interface-docs.mjs --check
 - Profils `angular-pwa`, `react-spa`
 - Niveau `E`
 - Effet `error`
-- Décision `15.2.A V429-434 U182`
-- Mécanisme `defaultView et accès documentés à view`
+- Décision `15.2.A V169 V429-434 U182`
+- Mécanisme `no-restricted-properties defaultView contentWindow contentDocument, destructuration comprise`
 - Risque `la fenêtre est retrouvée par le document`
 - Message `Lire uniquement la donnée utile de l’événement.`
 - Exemple `document.defaultView`
@@ -1306,7 +1330,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.2.A U209 D11`
-- Mécanisme `function-url-scheme-allowed-list et préfixe relais dérivé`
+- Mécanisme `function-url-scheme-allowed-list, chaînes de image-set, échappement et préfixe relais dérivé`
 - Risque `une feuille appelle un service`
 - Message `Référencer un visuel local admis.`
 - Exemple `background:url(/api/v1)`

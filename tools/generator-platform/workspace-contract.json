@@ -1,5 +1,5 @@
 {
-  "lot": "lot 5, commit 4",
+  "lot": "lot 5, commit 9",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -10,7 +10,7 @@
       ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
-      ".atelier/support/eslint-angular-pwa.mjs": "0dd9524d836b7dec1d6761148fe03ded1b3052aacf173e323cce28180e69cbd1",
+      ".atelier/support/eslint-angular-pwa.mjs": "873ce593f744b19d2ab21fbb7d8cc6d6e78e1b49f64c9bca78481288c9d9fbb3",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
       ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
@@ -28,7 +28,7 @@
       ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
-      ".atelier/support/eslint-react-spa.mjs": "da73ec3f93a9301210825010c96f8ffdf792132f891835356d306e08cce6d5a5",
+      ".atelier/support/eslint-react-spa.mjs": "9c8214a065dc6b492ea7f8fdc22afdc503a2c280158f22a9691ad403cb327330",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
       ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",
@@ -48,8 +48,8 @@
       ".atelier/support/check-workspace.mjs": "d4d8ea914fb0ce32d958ab712e4560446ce42f6057d5da7ad3983b5dccdfd371",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
-      ".atelier/support/eslint-angular-pwa.mjs": "0dd9524d836b7dec1d6761148fe03ded1b3052aacf173e323cce28180e69cbd1",
-      ".atelier/support/eslint-react-spa.mjs": "da73ec3f93a9301210825010c96f8ffdf792132f891835356d306e08cce6d5a5",
+      ".atelier/support/eslint-angular-pwa.mjs": "873ce593f744b19d2ab21fbb7d8cc6d6e78e1b49f64c9bca78481288c9d9fbb3",
+      ".atelier/support/eslint-react-spa.mjs": "9c8214a065dc6b492ea7f8fdc22afdc503a2c280158f22a9691ad403cb327330",
       ".gitignore": "0c37ed0e739c256986198a5ca75be7a2db7c24db290513b8c25d637bc47b10a3",
       ".prettierignore": "b1c2dc3f92c9a76a8e00e79355aa2e417713057147e71ae929c3cbd78cf648a2",
       ".prettierrc.json": "feee3b27cda1e6332139aaad4032fcca142ff5a9465565cfa214867e2f6ee21c",

@@ -208,8 +208,15 @@ contrôles résolus et le rapport du parcours sur le produit concerné.
 
 Les valeurs calculées et les alias, l’étalement JSX, les définitions Ivy
 écrites à la main et certains filtres CSS ou SVG peuvent échapper à l’analyse.
-Examinez aussi le constructeur \`Function\`, une clé \`http-equiv\` calculée et
-un \`@HostListener\` sans argument suivi d’un accès à \`event.view\`.
+Examinez aussi le constructeur \`Function\` atteint par une chaîne de propriétés
+et une clé \`http-equiv\` calculée. En TypeScript, \`event.view\` et
+\`event.source\` restent lisibles, car ces noms servent aussi aux données. Le
+contrôle juge alors l’usage de la fenêtre obtenue, par exemple son stockage.
+
+Dans un gabarit Angular, \`$event.location\` et \`$event.parent\` sont refusés même
+si l’événement porte une donnée métier. Transmettez \`$event\` au composant, qui lit
+le champ.
+
 Dans le corpus historique, 17 sondes ne rencontraient que
 \`@typescript-eslint/no-explicit-any\`. Ce diagnostic porte sur la forme
 explicite de \`any\`. Il ne prouve rien sur l’accès indirect une fois le type

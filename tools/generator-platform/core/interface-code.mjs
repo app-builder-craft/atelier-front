@@ -90,7 +90,17 @@ const forbiddenNames = globals.map((item) => item.name).join('|');
 const properties = {
     beacon: ['sendBeacon', 'serviceWorker'],
     cookie: ['cookie'],
-    'html-code': ['innerHTML', 'outerHTML', 'insertAdjacentHTML'],
+    stockage: ['localStorage', 'sessionStorage', 'indexedDB', 'cookieStore'],
+    vue: ['defaultView', 'contentWindow', 'contentDocument'],
+    cadre: ['srcdoc'],
+    'html-code': [
+        'innerHTML',
+        'outerHTML',
+        'insertAdjacentHTML',
+        'setHTMLUnsafe',
+        'parseHTMLUnsafe',
+        'createContextualFragment',
+    ],
     cssom: [
         'styleSheets',
         'adoptedStyleSheets',
@@ -104,16 +114,42 @@ const restrictedProperties = Object.entries(properties).flatMap(([id, names]) =>
     names.map((property) => ({ property, message: message(id) }))
 );
 const network = String.raw`^(?:axios(?:\x2f.*)?|rxjs\x2f(?:ajax|fetch|webSocket|internal)(?:\x2f.*)?)$`;
+const htmlNames = properties['html-code'].join('|');
+// La destination du navigateur, écrite par son nom, par `document` ou par le
+// document injecté (`this.document`, `inject(DOCUMENT)`). Une propriété métier
+// nommée `location` reste libre, y compris `location.replace(avant, après)`.
+const destination = [
+    '[left.object.object.name=/^(?:document|window)$/][left.object.property.name="location"]',
+    '[left.object.property.name="location"]:matches([left.property.name="href"],[left.property.value="href"])',
+    '[left.property.name="location"]:matches([left.object.name=/^(?:document|window)$/],[left.object.property.name="document"],[left.object.arguments.0.name="DOCUMENT"])',
+    '[left.object.name="location"]',
+    '[left.type="Identifier"][left.name="location"]',
+];
+const departure =
+    ':matches([callee.object.name="location"],[callee.object.property.name="location"])';
 const navigation = restrict(
     'navigation',
-    'AssignmentExpression[left.type="Identifier"][left.name="location"]',
-    'AssignmentExpression[left.object.name="location"]',
-    'AssignmentExpression[left.object.name=/^(?:document|window)$/][left.property.name="location"]',
-    'AssignmentExpression[left.object.object.name=/^(?:document|window)$/][left.object.property.name="location"]',
-    'CallExpression[callee.object.name="location"][callee.property.name=/^(?:assign|replace)$/]',
-    'CallExpression[callee.object.object.name=/^(?:window|document)$/][callee.object.property.name="location"][callee.property.name=/^(?:assign|replace)$/]'
+    `AssignmentExpression:matches(${destination.join(',')})`,
+    `CallExpression${departure}:matches([callee.property.name="assign"],[callee.property.value="assign"])`,
+    `CallExpression${departure}[arguments.length=1]:matches([callee.property.name="replace"],[callee.property.value="replace"])`
 );
+// Noms propres au DOM, sans usage métier, puis noms ordinaires qui ne mènent
+// à la fenêtre que depuis l'événement (L10-2 à L10-4).
+const domPath =
+    'ownerDocument|defaultView|getRootNode|composedPath|contentWindow|contentDocument';
+const windowPath = 'view|navigation|location|opener|parent|top';
+const eventAccess = [
+    String.raw`\$event[\s\S]*(?:\.|\?\.)\s*(?:${domPath}|${windowPath})\b`,
+    String.raw`\$event[\s\S]*\[`,
+];
+const eventRead = 'PropertyRead[name="$event"]';
+const reads = ':matches(PropertyRead,SafePropertyRead)';
+const keyedReads = ':matches(KeyedRead,SafeKeyedRead)';
 const host = "Property:matches([key.name='host'], [key.value='host'])";
+const decorated = (name) =>
+    `Decorator[expression.callee.name="${name}"] > CallExpression`;
+const hostListener = decorated('HostListener');
+const hostBinding = decorated('HostBinding');
 const stylePath = String.raw`^\.\x2f[\w-]+(?:\.[\w-]+)*\.css$`;
 const styleArray =
     'Decorator ObjectExpression > Property:matches([key.name="styleUrls"],[key.value="styleUrls"])';
@@ -124,15 +160,33 @@ const angularCode = [
         `Decorator ${host} > ObjectExpression > Property[value.type!='Literal']`,
         `Decorator ${host} > :not(ObjectExpression).value`,
         `Decorator ${host} > ObjectExpression > :matches(SpreadElement,Property[computed=true])`,
-        `Decorator ${host} > ObjectExpression > Property > Literal.value[value=/\\$event|window:|document:|body:/]`
+        ...eventAccess.map(
+            (access) =>
+                `Decorator ${host} > ObjectExpression > Property > Literal.value[value=/${access}/]`
+        ),
+        `${hostBinding} > :not(Literal, Identifier[name="HostBinding"])`
     ),
     ...restrict(
         'écouteur',
-        "Decorator[expression.callee.name='HostListener'] > CallExpression > ArrayExpression > Literal[value=/\\$event/]"
+        ...eventAccess.map(
+            (access) =>
+                `${hostListener} > ArrayExpression > Literal[value=/${access}/]`
+        ),
+        `${hostListener} > ArrayExpression > :not(Literal)`,
+        `${hostListener} > :not(Literal, ArrayExpression, Identifier[name="HostListener"])`
     ),
     ...restrict(
         'confiance',
-        'MemberExpression[property.name=/^bypassSecurityTrust/]'
+        'MemberExpression:matches([property.name=/^bypassSecurityTrust/],[property.value=/^bypassSecurityTrust/])',
+        'ObjectPattern > Property[key.name=/^bypassSecurityTrust/]'
+    ),
+    ...restrict(
+        'http-angular',
+        String.raw`ImportExpression[source.value=/^@angular\x2fcommon\x2fhttp(?:\x2f|$)/]`
+    ),
+    ...restrict(
+        'style-dom',
+        'CallExpression[callee.property.name="setStyle"][arguments.length>2]'
     ),
     ...restrict(
         'privée',
@@ -151,7 +205,27 @@ const angularCode = [
     ),
     ...restrict(
         'style-hôte',
-        `Decorator ${host} > ObjectExpression > Property[key.value=/style/i]`
+        `Decorator ${host} > ObjectExpression > Property:matches([key.name=/^style$/i],[key.value=/^(?:style|\\[(?:attr\\.)?style(?:\\.[^\\]]*)?\\]|\\[ngStyle\\])$/i])`,
+        `${hostBinding} > Literal[value=/^(?:attr\\.)?style(?:\\.|$)/i]`,
+        'PropertyDefinition[key.name="style"] > Decorator[expression.callee.name="HostBinding"][expression.arguments.length=0]'
+    ),
+];
+const createElement =
+    'CallExpression:matches([callee.name=/^createElement(?:NS)?$/],[callee.property.name=/^createElement(?:NS)?$/])';
+// `setAttribute(nom, valeur)` du DOM, `setAttribute(élément, nom, valeur)` de
+// Renderer2 et `setAttributeNS(espace, nom, valeur)`.
+const setAttribute = (name) =>
+    'CallExpression[callee.property.name=/^setAttribute(?:NS)?$/]' +
+    `:matches([arguments.0.value=/^${name}$/i],[arguments.length>2][arguments.1.value=/^${name}$/i])`;
+const reactCode = [
+    ...restrict(
+        'html-jsx',
+        'Property:matches([key.name="dangerouslySetInnerHTML"],[key.value="dangerouslySetInnerHTML"])'
+    ),
+    ...restrict(
+        'style-ligne',
+        `${createElement} > ObjectExpression > Property:matches([key.name="style"],[key.value="style"])`,
+        'JSXSpreadAttribute > ObjectExpression > Property:matches([key.name="style"],[key.value="style"])'
     ),
 ];
 const visual = visualRules(restrict);
@@ -169,28 +243,35 @@ const code = [
         `ImportExpression[source.value=/${network}/]`,
         `ImportExpression > TemplateLiteral > TemplateElement[value.cooked=/${network}/]`
     ),
+    // Le paqueteur intègre ce module sans qu'aucun contrôle ne le lise.
+    ...restrict(
+        'évaluation',
+        ':matches(ImportDeclaration,ImportExpression,ExportNamedDeclaration,ExportAllDeclaration)[source.value=/^\\s*(?:data|blob):/i]'
+    ),
     ...restrict(
         'clé-meta',
         'Property:matches([key.name=/^(?:httpEquiv|http-equiv)$/i],[key.value=/^(?:httpEquiv|http-equiv)$/i])'
     ),
     ...restrict(
         'html-code',
-        ...['name', 'value'].map(
-            (key) =>
-                `Property[key.${key}=/^(${properties['html-code'].join('|')})$/]`
-        )
+        `Property[key.name=/^(?:${htmlNames})$/]:not(ObjectPattern > Property)`,
+        `Literal[value=/^\\[?(?:${htmlNames})\\]?$/]:not(MemberExpression > Literal.property)`
     ),
-    ...restrict('cadre', 'MemberExpression[property.name="srcdoc"]'),
-    ...restrict('vue', 'MemberExpression[property.name="defaultView"]'),
+    ...restrict('cadre', setAttribute('srcdoc')),
     ...restrict(
         'création',
-        'CallExpression[callee.property.name=/^createElement(?:NS)?$/] > Literal[value=/^(?:style|link|base|meta|font)$/i]'
+        `${createElement} > Literal[value=/^(?:style|link|base|meta|font)$/i]`
     ),
-    ...restrict('style-dom', 'MemberExpression[property.name="style"]'),
+    ...restrict(
+        'style-dom',
+        'MemberExpression:matches([computed=false][property.name="style"],[property.value="style"])',
+        'VariableDeclarator > ObjectPattern > Property[key.name="style"]',
+        setAttribute('style')
+    ),
     ...restrict('mode-code', 'Literal[value=/prefers-color-scheme/i]'),
     ...restrict(
         'adresse',
-        String.raw`Literal[value=/^(?:(?:https?|wss?):)?\x2f\x2f/i]`,
+        String.raw`Literal[value=/^(?:(?:https?|wss?):)?\x2f\x2f/i]:not(JSXAttribute > Literal)`,
         String.raw`TemplateElement[value.cooked=/^(?:(?:https?|wss?):)?\x2f\x2f/i]`
     ),
     ...restrict(
@@ -204,23 +285,38 @@ const code = [
 const addresses = String.raw`^(?:src|srcset|ngSrc|ngSrcset|action|formaction|poster|data|ping|background)$`;
 const absolute = String.raw`^(?:(?:https?|wss?):)?\x2f\x2f`;
 const relay = '^' + RELAY_API_PREFIX.replace('/', '\\x2f') + '(?:\\x2f|$)';
+const script = String.raw`^\s*javascript:`;
+// Un littéral lié ou le début d'une interpolation fixe la même adresse que
+// l'attribut statique.
+function attributes(filter, pattern, parent = '') {
+    return [
+        `${parent}TextAttribute${filter}[value=/${pattern}/i]`,
+        `${parent}BoundAttribute${filter} LiteralPrimitive[value=/${pattern}/i]`,
+        `${parent}BoundAttribute${filter} Interpolation[strings.0=/${pattern}/i]`,
+        `${parent}BoundAttribute${filter} TemplateLiteralElement[text=/${pattern}/i]`,
+    ];
+}
 const html = [
     ...visual.html,
     ...restrict(
         'adresse-vue',
-        `TextAttribute[name=/${addresses}/i][value=/${absolute}/i]`,
-        `Element[name=/^(?::svg:)?(?:use|image|feImage)$/i] > TextAttribute[name=/^(?:href|xlink:href|:xlink:href)$/i][value=/${absolute}/i]`
+        ...attributes(`[name=/${addresses}/i]`, absolute),
+        ...attributes(
+            '[name=/^(?:href|xlink:href|:xlink:href)$/i]',
+            absolute,
+            'Element[name=/^(?::svg:)?(?:use|image|feImage)$/i] > '
+        )
     ),
     ...restrict(
         'relais-lien',
-        `TextAttribute[name=/^(?:href|${addresses})$/i][value=/${relay}/]`
+        ...attributes(`[name=/^href$|${addresses}/i]`, relay)
     ),
-    ...restrict('script-url', 'TextAttribute[value=/^javascript:/i]'),
+    ...restrict('script-url', ...attributes('', script)),
     ...restrict(
         'html-vue',
         'BoundAttribute[name=/^innerHTML$/i]',
-        `:matches(PropertyRead, SafePropertyRead)[name=/^(${properties['html-code'].join('|')})$/]`,
-        `:matches(KeyedRead, SafeKeyedRead) > LiteralPrimitive[value=/^(${properties['html-code'].join('|')})$/]`
+        `${reads}[name=/^(?:${htmlNames})$/]`,
+        `${keyedReads} > LiteralPrimitive[value=/^(?:${htmlNames})$/]`
     ),
     ...restrict(
         'template-style-text',
@@ -228,7 +324,10 @@ const html = [
     ),
     ...restrict(
         'événement',
-        ':matches(PropertyRead,SafePropertyRead)[name=/^(?:view|ownerDocument|defaultView|getRootNode)$/]'
+        `${reads}[name=/^(?:${domPath})$/]`,
+        `${keyedReads} > LiteralPrimitive[value=/^(?:${domPath})$/]`,
+        `${reads}[name=/^(?:${windowPath})$/]:has(${eventRead})`,
+        `${keyedReads} > :matches(${eventRead}, :has(${eventRead})).receiver`
     ),
     ...restrict(
         'redirection',
@@ -252,7 +351,8 @@ const jsx = [
     ...visual.jsx,
     ...restrict(
         'adresse-vue',
-        `JSXAttribute[name.name=/${addresses}/i][value.value=/${absolute}/i]`
+        `JSXAttribute[name.name=/${addresses}/i][value.value=/${absolute}/i]`,
+        `JSXOpeningElement[name.name=/^(?:use|image|feImage)$/] > JSXAttribute:matches([name.name=/^(?:href|xlinkHref)$/],[name.name.name="href"])[value.value=/${absolute}/i]`
     ),
     ...restrict(
         'relais-lien',
@@ -260,8 +360,7 @@ const jsx = [
     ),
     ...restrict(
         'html-jsx',
-        'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
-        'Property[key.name="dangerouslySetInnerHTML"]'
+        'JSXAttribute[name.name="dangerouslySetInnerHTML"]'
     ),
     ...restrict('style-ligne', 'JSXAttribute[name.name="style"]'),
     ...restrict(
@@ -282,7 +381,7 @@ const jsx = [
 export function codeRules(profile) {
     const angular = profile === 'angular-pwa';
     return {
-        code: angular ? [...code, ...angularCode] : code,
+        code: [...code, ...(angular ? angularCode : reactCode)],
         html,
         jsx,
         patterns: [
@@ -316,6 +415,8 @@ export function codeRules(profile) {
                 { globals, checkGlobalObject: true },
             ],
             'no-restricted-properties': ['error', ...restrictedProperties],
+            'no-eval': 'error',
+            'no-new-func': 'error',
             'no-script-url': 'error',
             '@typescript-eslint/no-deprecated': 'error',
             '@typescript-eslint/ban-ts-comment': [

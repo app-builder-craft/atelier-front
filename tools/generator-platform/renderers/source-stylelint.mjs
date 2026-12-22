@@ -144,7 +144,11 @@ export function sourceStyleRows(usage = THEME_ROLE_USAGE) {
     // Franchir une chaîne entière avant de chercher la fonction hors guillemets.
     const outside = String.raw`^(?:[^"']|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')*`;
     const url = String.raw`/${outside}\burl\(\s*["']?${prefix}(?=[\x2f?#"'\s)])/i`;
-    add(valueRule, 'adresse-css', { '/^.+$/': [url] });
+    // Une chaîne d'image-set() est une adresse. Un échappement hors d'une
+    // chaîne masque le nom d'une fonction (`\75rl(…)` vaut `url(…)`).
+    const choice = String.raw`/image-set\((?:[^()]|\([^()]*\))*(?<!url\(\s*)["'](?:(?:(?:https?|wss?):)?\x2f\x2f|${prefix}(?=[\x2f?#"']))/i`;
+    const masked = String.raw`/${outside}\\/`;
+    add(valueRule, 'adresse-css', { '/^.+$/': [url, choice, masked] });
 
     for (const { id, required } of guide)
         if (
