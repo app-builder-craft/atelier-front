@@ -2,11 +2,11 @@
 
 Ce guide suit ton application de l’idée à la première page. Il décrit les décisions à prendre, les commandes de l’IA et les reprises en cas d’échec. Pour installer l’atelier, consulte [atelier.md](./atelier.md). Pour piloter les agents, consulte [agents.md](./agents.md).
 
-Remplace les valeurs entre `<` et `>`. Après chaque commande, vérifie la sortie annoncée. Si elle diffère, arrête-toi.
+Les agents remplacent les valeurs entre `<` et `>` et exécutent les commandes dans les limites de tes autorisations. Après chaque commande, ils vérifient la sortie annoncée. En cas d’écart, ils arrêtent l’étape concernée, en recherchent la cause et consignent le résultat.
 
 ## 1. Le parcours, vu de ta place
 
-Le produit a **sa propre racine** hors de l’atelier et son propre dépôt GitHub. Tes contrats, ta conception et tes faits métier y restent. Tu réponds aux questions, corriges et valides. L’IA écrit les documents et lance les commandes de planification, de publication et de vérification.
+Le produit a **sa propre racine** hors de l’atelier et son propre dépôt GitHub. Tes contrats, ta conception et tes faits métier y restent. Tu exprimes ton besoin, tu essaies chaque tranche et tu décides de la mise en production. Les agents préparent les documents, valident les choix techniques, construisent et vérifient l’application.
 
 ### 1.1 Parler avec l'IA
 
@@ -16,23 +16,29 @@ L’IA pose ensuite une à trois questions à la fois. Elle marque comme inconnu
 
 ### 1.2 La fiche du projet
 
-Vérifie le problème, les utilisateurs, le caractère public ou interne de l’application, le premier lot (MVP), les contraintes et le hors périmètre. Chaque point porte un statut.
+Décris avec tes mots le résultat que tu veux obtenir. Les agents préparent la fiche du projet avec le problème, les utilisateurs, le caractère public ou interne de l’application, le premier lot (MVP), les contraintes et le hors périmètre. Ils indiquent la source et le statut de chaque point.
 
 - `CONFIRMÉ` indique ce que tu as déclaré ou validé.
 - `DÉDUIT` indique ce qui vient du dépôt ou d’une convention.
 - `INCONNU` signale une donnée ou une décision qui manque.
 
-Après ta validation, l’IA enregistre la fiche dans `<racine du produit>/descriptions/project-brief.md`.
+Les agents vérifient d’abord les sources disponibles. Ils te demandent de confirmer seulement les faits métier que toi seul connais. Si un choix d’usage, de coût ou de périmètre t’appartient, ils t’expliquent les conséquences et te recommandent une option. Ils vérifient la fiche et la conservent dans `<racine du produit>/descriptions/project-brief.md`.
 
 ### 1.3 La carte des pages
 
-Pour chaque page du MVP, vérifie son objectif, ses utilisateurs, son action principale, sa priorité et son accès. Prévois aussi les cas de page introuvable, accès interdit, session expirée, erreur, absence de données, chargement et affichage mobile. Valide la carte et l’ordre de construction dans `descriptions/page-map.md`.
+Les agents proposent les pages du MVP et leur ordre de construction. Pour chacune, ils vérifient l’objectif, les utilisateurs, l’action principale, la priorité et les droits d’accès. Ils prévoient le chargement, l’absence de données, les erreurs, une page introuvable, un accès interdit, une session expirée et l’affichage mobile.
 
-### 1.4 Le contrat de page, que tu valides
+Les agents qui pilotent le projet valident explicitement la carte et l’ordre de construction avant de commencer. Ils consignent cette décision dans `descriptions/page-map.md`.
 
-Valide **une page à la fois**. Vérifie son objectif, son contenu, ses états (chargement, succès, vide, erreurs, accès interdit), ses actions et ses contrats techniques. Si le backend manque, choisis entre attendre, faire valider un contrat par l’équipe backend ou utiliser un bouchon isolé.
+### 1.4 Le contrat de page et ton essai
 
-À la question « Valides-tu ce contrat de page avant son implémentation ? », réponds clairement oui ou non. Une réponse ambiguë ne vaut pas validation. Ton accord couvre cette page uniquement.
+Avant de construire **chaque page**, les agents valident explicitement son contrat technique pour la variante concernée. Ils vérifient son contenu, ses états, ses actions, ses permissions, les contrats du serveur et les tests prévus. Ils gardent les preuves et signalent les inconnues. Tant qu’une inconnue subsiste sur la page, ils ne la déclarent pas validée. Chaque validation vaut pour cette page et cette variante seulement.
+
+Si un contrat du serveur manque, les agents cherchent à l’obtenir, le font valider par l’équipe backend ou proposent une simulation isolée. Ils précisent ce que la simulation laisse à vérifier sur le serveur réel.
+
+Tu juges le résultat en essayant chaque tranche dès qu’elle est manipulable. Les agents te proposent une tâche familière et te laissent choisir ton chemin. Par exemple, si tu hésites après avoir confirmé une saisie, dis simplement ce que tu pensais voir. Ils traduisent ton retour en critère vérifiable, corrigent la page et te la font réessayer.
+
+Ton essai complète les tests des agents. Après la revue technique indépendante et l’approbation humaine indépendante, Soumaila décide de la fusion de chaque tranche. Tu décides de la mise en production, des coûts et de l’utilisation de données réelles. Les autorisations du § 1.8 restent nécessaires.
 
 ### 1.5 La génération
 
@@ -44,7 +50,9 @@ La génération s’arrête au plan et à la composition de la page en attendant
 
 ### 1.7 La vérification
 
-Les outils du produit compilent, construisent, contrôlent le code et exécutent les tests à chaque publication. Après le bloc `PAGE TERMINÉE`, choisis de corriger, d’ajouter un cas, de valider et passer à la suite ou d’arrêter.
+À chaque publication, les outils du produit compilent, construisent, contrôlent le code et exécutent les tests. Les agents vérifient les résultats et conservent les preuves. Ils indiquent ce qui a échoué ou reste à vérifier. Ils présentent le bilan `PAGE TERMINÉE` quand tous les contrôles obligatoires de la page ont réussi.
+
+Lors de l’essai de la tranche, dis ce qui fonctionne pour toi, ce qui te gêne ou ce qui manque. Les agents vérifient les corrections et te proposent de réessayer. Tu peux interrompre l’essai à tout moment.
 
 ### 1.8 Le déploiement
 

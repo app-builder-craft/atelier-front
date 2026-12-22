@@ -6,6 +6,8 @@ connaissance préalable du dépôt.
 
 ## Lectures
 
+- [Règles de l’interface](./regles-interface.md) — choisir une mission et
+  un profil Angular ou React, puis retrouver les contrôles associés.
 - [`operating-model.md`](./operating-model.md) : autorité, rôles, transitions,
   preuves et handoffs ; document normatif pour les agents.
 - [`../proprietaire/agents.md`](../proprietaire/agents.md) : commandes et contrôles en

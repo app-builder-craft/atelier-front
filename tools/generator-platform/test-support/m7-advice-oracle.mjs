@@ -11,7 +11,7 @@ export const notice = {
         'A routerLink="/autre" ou R Link to="/autre", rechargement voulu possible',
 };
 
-export function checkAdvice(result, fixture, scenario, hasAdvice) {
+export function adviceReport(result) {
     assert.equal(result.code, 0);
     const lines = result.output
         .split(/\r?\n/)
@@ -19,6 +19,13 @@ export function checkAdvice(result, fixture, scenario, hasAdvice) {
         .filter((line) => line.startsWith('{'));
     assert.equal(lines.length, 1, 'rapport de conseils absent ou répété');
     const report = JSON.parse(lines[0]);
+    assert.deepEqual(Object.keys(report), ['advice']);
+    assert.ok(Array.isArray(report.advice));
+    return report;
+}
+
+export function checkAdvice(result, fixture, scenario, hasAdvice) {
+    const report = adviceReport(result);
     if (!hasAdvice) {
         assert.deepEqual(report, { advice: [] });
         return;
