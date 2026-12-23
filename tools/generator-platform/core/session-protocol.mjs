@@ -68,7 +68,23 @@ export function composeSession(design, session, protocol) {
         fail('SESSION_PROTOCOL_STAGES');
     const { protocol_ref: _reference, ...local } = session;
     const { schema_version: _version, kind: _kind, ...shared } = protocol;
+    if (Boolean(local.challenge) !== Boolean(shared.challenge))
+        fail('SESSION_PROTOCOL_OPERATION');
+    const challenge = structuredClone(shared.challenge);
+    if (challenge) {
+        for (const name of ['verification', 'resend']) {
+            const binding = {
+                page_id: local.producer.page_id,
+                action_id: local.challenge[name + '_action_id'],
+            };
+            const step = challenge[name];
+            if (Boolean(step) !== Boolean(binding.action_id))
+                fail('SESSION_PROTOCOL_OPERATION');
+            if (step) step.producer = linked(binding, step.producer);
+        }
+    }
     return {
+        ...(challenge ? { challenge } : {}),
         storage: shared.storage,
         producer: linked(local.producer, shared.producer),
         projection: shared.projection,

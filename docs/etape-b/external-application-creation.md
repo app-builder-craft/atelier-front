@@ -619,8 +619,52 @@ renvoie vers la reconnexion. Une condition de résultat booléenne peut être
 requise avant cet effet. Le sujet peut être optionnel dans une réponse de
 challenge ; établir la session exige néanmoins le sujet et un jeton valides. Les
 champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
-valeurs n’établit aucune session ; le parcours interactif de second facteur
-reste hors du périmètre rendu.
+valeurs n’établit aucune session. Cette forme conserve la connexion directe.
+
+### Défi avant ouverture de session
+
+Pour une application extérieure, garder la conception 1.4.0 et choisir
+explicitement le [protocole partagé 1.1.0](../../tools/generator-platform/schemas/session-protocol.schema.json).
+La version 1.0.0 reste disponible pour la connexion directe. La version 1.1.0
+conserve le producteur de la page publique. Sur cette même page, déclarer dans
+`session.challenge` les identifiants des actions de vérification
+(`verification_action_id`) et de renvoi éventuel (`resend_action_id`). Chaque
+action doit correspondre à l’opération du producteur déclaré dans le protocole.
+La coque charge le formulaire de connexion sur la route de cette page. Les
+autres routes conservent leurs gardes.
+
+Dans `challenge` du protocole, fournir les noms des deux champs de connexion
+et les modèles fermés des deux issues. Les pointeurs partent du corps JSON
+intact. Déclarer `envelope_pointer` vide à la racine, ou indiquer le chemin
+de l’objet contenant les deux alternatives. Le contrat de transport décrit
+le corps complet, sans décodage préalable. Les opérations sont publiques,
+sur le même service lié, à chemin fixe et corps JSON obligatoire. Les modèles
+d’entrée portent les champs textuels liés aux contrôles. Déclarer les
+réponses d’erreur et, le cas échéant, le statut d’expiration.
+
+| Sélection | Liaison exigée |
+| --- | --- |
+| `status` | Le statut du producteur établit la session et `challenge_status` désigne un second succès distinct. |
+| `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle. |
+| `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. |
+
+Chaque modèle d’issue doit respecter le modèle du statut. Une sélection
+ambiguë, un champ inconnu, des droits manquants ou un autre défi à la
+vérification ferment l’accès. Ce mécanisme concerne uniquement la connexion.
+Les lectures et les commandes ordinaires gardent leurs règles.
+
+Lier `reference_pointer` au champ `reference_field` de chaque demande
+suivante. La vérification déclare aussi `code_field`, `length` et `numeric`.
+Le code reste du texte. La référence vit en mémoire jusqu’à la réussite,
+l’abandon, le changement de compte, l’expiration ou le rechargement.
+`lifetime_seconds_pointer` indique une durée éventuelle. Seul un geste
+déclenche le renvoi. Sur un refus 429, `delay_seconds_pointer` peut
+indiquer un délai entier en secondes. Sans délai exploitable, le formulaire
+explique le refus. Le renvoi ne crée jamais de session.
+
+Les [témoins fictifs](../../tools/generator-platform/test-support/session-challenge-fixture.mjs)
+déclinent chaque mode à la racine et sous un objet, avec des chemins et
+des noms différents.
 
 `action-request` 2.1 produit un modèle d’exécution 1.1. Cette variante autorise
 les graphes de résultats finis : objets fermés, tableaux, maps typées, champs

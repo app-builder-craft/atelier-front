@@ -79,13 +79,17 @@ describe('ApplicationConnectivity', () => {
 // X4-sécurité-3, P-A4, mode extérieur seulement : pour toutes les
 // combinaisons d'étapes et de prédicats, la session ne rend qu'un chemin de
 // `routes[]`, conforme au motif de route du schéma d'application.
-export function renderExternalSessionNavigationSpec(routePattern) {
+export function renderExternalSessionNavigationSpec(
+    routePattern,
+    challengeApp,
+    angular = true
+) {
     return `import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ApplicationSession, SESSION_CONFIGURATION } from './session.store';
+import { ApplicationSession, SESSION_CONFIGURATION${challengeApp ? ', SESSION_CONFIGURATION_SHA256' : ''} } from './session.store';
 
-const ROUTES: readonly string[] = SESSION_CONFIGURATION.routes.map((route) => route.path);
+${challengeApp ? restoredNavigation(challengeApp, angular) : ''}const ROUTES: readonly string[] = SESSION_CONFIGURATION.routes.map((route) => route.path);
 const ROUTE_PATTERN = new RegExp(${JSON.stringify(routePattern)});
 const STAGES = SESSION_CONFIGURATION.stages;
 
@@ -141,11 +145,17 @@ describe('ApplicationSession : navigation bornée aux routes déclarées', () =>
 
     for (const pending of COMBINATIONS) {
         it('étapes en attente ' + JSON.stringify(pending) + ' : établir puis compléter ne rend que des routes déclarées', () => {
-            const session = TestBed.inject(ApplicationSession);
-            expectDeclared(session.establish(SESSION_CONFIGURATION.producer, sessionResult(pending), session.epoch()));
+            ${
+                challengeApp
+                    ? `const session=fromTab(pending);
+            const expected=STAGES.filter((_,index)=>pending[index]);
+            expectDeclared(session.nextPath());`
+                    : `const session = TestBed.inject(ApplicationSession);
+            expectDeclared(session.establish(SESSION_CONFIGURATION.producer, sessionResult(pending), session.epoch()));`
+            }
             for (const route of SESSION_CONFIGURATION.routes) expectDeclared(session.destination(route.page_id));
             for (let step = 0; step <= STAGES.length; step++) {
-                const stage = session.stage();
+                const stage = session.stage();${challengeApp ? '\n                expect(stage?.id??null).toBe(expected.shift()?.id??null);' : ''}
                 if (!stage) break;
                 const completion: Record<string, unknown> = {};
                 const condition = stage.completion.result_condition;
@@ -158,5 +168,58 @@ describe('ApplicationSession : navigation bornée aux routes déclarées', () =>
         });
     }
 });
+`;
+}
+
+// Cette spec de navigation démarre après une véritable reprise d’onglet.
+// Sa réponse partielle ne fournit aucun moyen d’ouvrir une session.
+function restoredNavigation(appName, angular) {
+    const imports = angular
+        ? `import { DOCUMENT } from '@angular/common';
+import { Injector,runInInjectionContext } from '@angular/core';
+import { SESSION_ENDPOINTS,SESSION_STORAGE_KEY } from './session.types';
+`
+        : '';
+    const create = angular
+        ? `const injector=Injector.create({providers:[
+        {provide:DOCUMENT,useValue:{defaultView:view}},
+        {provide:SESSION_ENDPOINTS,useValue:[]},
+        {provide:SESSION_STORAGE_KEY,useValue:storageKey}
+    ]});
+    const create=()=>runInInjectionContext(injector,()=>new ApplicationSession());`
+        : 'const create=()=>new ApplicationSession({storageKey,view});';
+    return `${imports}import {projectSession,serializeTabSession} from './session.projection';
+
+function fromTab(pending: readonly boolean[]):ApplicationSession {
+    const storageKey='navigation';
+    const values=new Map<string,string>();
+    let writes=0;
+    const sessionStorage:Storage={
+        get length(){return values.size;},
+        key:(index:number)=>[...values.keys()][index]??null,
+        getItem:(key:string)=>values.get(key)??null,
+        setItem(key:string,value:string){writes++;values.set(key,value);},
+        removeItem(key:string){writes++;values.delete(key);},
+        clear(){writes++;values.clear();}
+    };
+    const view={opener:null,sessionStorage} as Window;
+    ${create}
+    const empty=create();
+    const result=sessionResult(pending);
+    const epoch=empty.epoch();
+    expect(()=>empty.establish(SESSION_CONFIGURATION.producer,result,epoch)).toThrow(expect.objectContaining({code:'SESSION_RESULT'}));
+    expect(empty.epoch()).toBe(epoch);
+    expect(empty.connected()).toBe(false);
+    expect(empty.identity()).toBeNull();
+    expect(writes).toBe(0);
+    expect(values.size).toBe(0);
+    const projection=projectSession(result,SESSION_CONFIGURATION);
+    values.set(storageKey,serializeTabSession(projection,${JSON.stringify(appName)},SESSION_CONFIGURATION_SHA256));
+    const restored=create();
+    expect(restored.connected()).toBe(true);
+    expect(restored.identity()).toBe(projection.token);
+    expect(restored.stage()?.id??null).toBe(STAGES.find((_,index)=>pending[index])?.id??null);
+    return restored;
+}
 `;
 }

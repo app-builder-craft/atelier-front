@@ -131,7 +131,7 @@ function fixtureAction(contract, backend, operation, domain) {
     };
 }
 
-function fixtureDesign(declared, backend, briefDocument, domain) {
+export function fixtureDesign(declared, backend, briefDocument, domain) {
     const design = JSON.parse(
         JSON.stringify(
             applicationDesign(digest(briefDocument), backend.sha256)

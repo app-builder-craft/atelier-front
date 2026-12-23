@@ -4,6 +4,7 @@ import { pascalCase } from './shared.mjs';
 // protocole complet. Le magasin ne consomme que la configuration de session.
 export function sessionStoreConfiguration(config) {
     const runtime = { ...config };
+    delete runtime.challenge;
     delete runtime.logout_operation_ref;
     delete runtime.protected_operations;
     return runtime;

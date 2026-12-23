@@ -34,9 +34,10 @@ import { SessionGuard } from '${layout.coque}';
 ${localized ? `import { m } from '${layout.coque}';\nimport { RouteTitle } from './route-title';\n` : ''}
 ${pageIds}
 ${routes
-    .map(
-        (route) =>
-            `const ${componentName(route.page_id)} = lazy(() =>\n    import('${layout.pages}').then((module) => module.pages.${route.page_id}()).then((Page) => ({ default: Page }))\n);`
+    .map((route) =>
+        config.challenge && route.page_id === config.reconnect_page_id
+            ? `const ${componentName(route.page_id)} = lazy(() => import('./sign-in-${route.page_id}'));`
+            : `const ${componentName(route.page_id)} = lazy(() =>\n    import('${layout.pages}').then((module) => module.pages.${route.page_id}()).then((Page) => ({ default: Page }))\n);`
     )
     .join('\n')}
 

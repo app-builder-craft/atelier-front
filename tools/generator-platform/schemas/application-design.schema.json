@@ -1582,6 +1582,15 @@
             }
           }
         },
+        "challenge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verification_action_id"],
+          "properties": {
+            "verification_action_id": { "$ref": "#/$defs/id" },
+            "resend_action_id": { "$ref": "#/$defs/id" }
+          }
+        },
         "stages": {
           "type": "array",
           "minItems": 1,

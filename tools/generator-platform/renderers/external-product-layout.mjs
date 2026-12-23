@@ -257,7 +257,7 @@ function socleCoque(profile, session, revocation) {
     if (profile === 'react-spa')
         return (
             reactSocleCoque(relay) +
-            (revocation
+            (revocation || Object.hasOwn(session, 'session.challenge.ts')
                 ? "export { useSocle } from './session/session.context';\n"
                 : '')
         );

@@ -1,3 +1,7 @@
+import {
+    challengeFiles,
+    challengeStore,
+} from './session-challenge-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import {
     angularLimitSource,
@@ -206,8 +210,8 @@ ${PATH_TEMPLATE_MATCH_SOURCE}
 ${renderTabSessionProjection()}`;
 }
 
-function sessionStore(config, appName) {
-    return `import { DOCUMENT } from '@angular/common';
+function sessionStore(config, appName, challenge) {
+    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
 import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
 import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem } from './session.types';
@@ -218,7 +222,7 @@ import { operationMatches, OPERATION_ACCESS } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
-export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(config))};
+export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(challenge ? { ...config, challenge } : config))};
 const SESSION_APP = ${JSON.stringify(appName)};
 function sameProducer(left: SessionProducer, right: SessionProducer): boolean {
     return left.page_id === right.page_id && left.action_id === right.action_id &&
@@ -303,7 +307,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         return route.path;
     }
     nextPath(): string { return this.path(!this.connected() ? SESSION_CONFIGURATION.reconnect_page_id : this.stage()?.page_id ?? SESSION_CONFIGURATION.landing_page_id); }
-    establish(producer: SessionProducer, result: unknown, epoch: number): string {
+    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
@@ -620,7 +624,7 @@ function sessionRoutes(config, layout) {
 ${sessionImports(layout).guard}
 
 export const appRoutes: Routes = [
-${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${angularPageLoader(route.page_id, layout)} },`).join('\n')}
+${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${config.challenge && route.page_id === config.reconnect_page_id ? "() => import('./sign-in-" + route.page_id + "').then((module) => module.SignIn)" : angularPageLoader(route.page_id, layout)} },`).join('\n')}
     { path: '**', redirectTo: ${JSON.stringify(config.routes.find((route) => route.page_id === config.reconnect_page_id).path)} },
 ];
 `;
@@ -693,6 +697,7 @@ export const tabSessionKey = (prefix, appName) =>
     `${productForms(prefix).kebab}session-v1:${appName}`;
 
 export async function renderAngularApplicationSession({
+    challenge,
     design,
     experience,
     prefix,
@@ -717,13 +722,18 @@ export async function renderAngularApplicationSession({
             Boolean(boundApplicationTexts(design))
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
-        'src/app/session/session.store.ts': sessionStore(config, appName),
+        'src/app/session/session.store.ts': sessionStore(
+            config,
+            appName,
+            challenge
+        ),
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
         'src/app/session/session-menu.ts': navigationComponent(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
+        ...challengeFiles(config, challenge, layout, true),
         'src/app/app.ts': wireAngularRevocation(
             boundApplicationTexts(design)
                 ? markAngularSessionApp(

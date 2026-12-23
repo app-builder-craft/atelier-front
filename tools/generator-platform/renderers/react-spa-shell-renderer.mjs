@@ -622,6 +622,7 @@ export function App() {
         Object.assign(
             files,
             await renderReactApplicationSession({
+                challenge: client?.challenge,
                 design,
                 experience,
                 prefix,

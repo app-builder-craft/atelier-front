@@ -1,7 +1,7 @@
 import { DOCUMENT_TITLE_ID } from './socle-names.mjs';
 import { parseIcuMessage } from './icu-message.mjs';
 import { messageCatalogErrors } from './message-catalog.mjs';
-import { SOCLE_MESSAGES } from './socle-messages.mjs';
+import { SOCLE_MESSAGES, signInMessages } from './socle-messages.mjs';
 
 const definition = (description, source) => ({
     description,
@@ -12,6 +12,7 @@ const definition = (description, source) => ({
 export function designMessages(design, experience) {
     const messages = {
         ...SOCLE_MESSAGES,
+        ...(experience.session?.challenge ? signInMessages : {}),
         [DOCUMENT_TITLE_ID]: definition(
             'Titre du document',
             design.design.title
