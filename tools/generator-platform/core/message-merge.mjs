@@ -61,17 +61,38 @@ export function assertDeclaredMessages(design, experienceId, catalog, app) {
         );
 }
 
+// Ce que l'extraction d'Angular ne sait pas rendre au catalogue, et quoi
+// écrire à la place (F14, F15).
+const EXTRACTION_REFUSALS = [
+    [
+        /\{\$INTERPOLATION(?:_\d+)?\}/,
+        'MESSAGE_PLACEHOLDER_UNNAMED',
+        'nommer chaque interpolation, {{ total // i18n(ph="total") }}',
+    ],
+    [
+        /\{\$(?:(?:START|CLOSE)_|TAG_)/,
+        'MESSAGE_MARKUP',
+        'marquer chaque élément à part, sans balise dans un message',
+    ],
+    [
+        /\{\$ICU(?:_\d+)?\}/,
+        'MESSAGE_ICU_EMBEDDED',
+        'laisser le pluriel ou le choix seul dans son élément, sans texte, blanc ni retour à la ligne autour ; <!-- prettier-ignore --> devant l’élément garde cette écriture',
+    ],
+];
+
+// Tous les refus d'un passage sont rendus ensemble, un par ligne.
 export function messagesFromArb(arb) {
     const result = {};
+    const refusals = [];
     for (const [id, raw] of Object.entries(arb)) {
         if (id.startsWith('@')) continue;
         if (typeof raw !== 'string') throw new Error('MESSAGE_ARB ' + id);
-        if (/\{\$INTERPOLATION(?:_\d+)?\}/.test(raw))
-            throw new Error('MESSAGE_PLACEHOLDER_UNNAMED ' + id);
-        if (/\{\$(?:(?:START|CLOSE)_|TAG_)/.test(raw))
-            throw new Error('MESSAGE_MARKUP ' + id);
-        if (/\{\$ICU(?:_\d+)?\}/.test(raw))
-            throw new Error('MESSAGE_ICU_EMBEDDED ' + id);
+        const refused = EXTRACTION_REFUSALS.find(([form]) => form.test(raw));
+        if (refused) {
+            refusals.push(`${refused[1]} ${id} : ${refused[2]}`);
+            continue;
+        }
         const source = raw.trim().replace(/\{\$([A-Z0-9_]+)\}/g, '{$1}');
         parseIcuMessage(source);
         result[id] = {
@@ -80,6 +101,7 @@ export function messagesFromArb(arb) {
             origin: 'code',
         };
     }
+    if (refusals.length) throw new Error(refusals.join('\n'));
     return result;
 }
 

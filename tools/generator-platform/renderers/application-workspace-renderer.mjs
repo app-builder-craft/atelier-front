@@ -23,7 +23,10 @@ import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
 import { renderedTextRules } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
-import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
+import {
+    canonicalizeGeneratedFiles,
+    generatedFormat,
+} from '../core/canonicalize-generated.mjs';
 import { stableStringify } from '../core/generation-manifest.mjs';
 import {
     ALIAS_SCOPES,
@@ -524,12 +527,7 @@ export default [
     { files: ['${projectSources}'], rules: { '@nx/enforce-module-boundaries': ['error', { allow: [], depConstraints: LAYER_CONSTRAINTS }] } },
 ];
 `,
-        '.prettierrc.json': json({
-            printWidth: 80,
-            tabWidth: 4,
-            singleQuote: true,
-            trailingComma: 'es5',
-        }),
+        '.prettierrc.json': json(generatedFormat),
         '.prettierignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n',
         '.gitignore':

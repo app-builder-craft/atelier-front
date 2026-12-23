@@ -4,7 +4,7 @@ Chaque application a son propre catalogue et ses traductions. Les catalogues et 
 
 ## Textes d’une page
 
-1. Angular. Marquer les textes de gabarit avec `i18n` et les attributs avec `i18n-*`. Fournir une description et un identifiant stable. Utiliser `$localize` dans TypeScript et nommer les arguments. Une interpolation de gabarit peut porter `// i18n(ph="nom")`.
+1. Angular. Marquer les textes de gabarit avec `i18n` et les attributs avec `i18n-*`. Fournir une description et un identifiant stable. Utiliser `$localize` dans TypeScript et nommer les arguments. Chaque interpolation d’un gabarit porte son nom, `{{ total // i18n(ph="total") }}`. Un pluriel ou un choix occupe seul son élément, sans blanc autour ; `<!-- prettier-ignore -->` devant l’élément garde cette écriture.
    Le format d’un tube Angular (`date: 'mediumDate'`) n’est pas un texte ; un mot cité dans un format en est un.
 2. React. Déclarer les messages dans le catalogue, puis appeler les fonctions typées de `m` depuis l’interface. Le socle génère les fonctions par langue, sans bibliothèque supplémentaire.
 3. Planifier l’extraction et vérifier les changements du catalogue. Appliquer le plan exact, fournir les traductions et mettre à jour l’application avant de commencer la page suivante.
@@ -24,7 +24,7 @@ Pour une application publiée, ajouter `--app "<nom>"` aux deux commandes d’ex
 
 Pour préparer un catalogue avant la création, ajouter à chaque commande d’extraction `--design "<conception.json>" --experience "<id>" --app "<nom>" --profile angular-pwa` ou utiliser `react-spa`. Refaire le plan si l’entrée a changé depuis la simulation. Ajouter une langue ultérieurement dans `target_locales`, traduire tout le catalogue pour cette langue, puis passer par les deux commandes `update-app`.
 
-Le sous-ensemble ICU admet les arguments nommés, `select` et `plural` avec leur branche `other`. Les cas exacts `=N` ont priorité. Les catégories du pluriel exigées dépendent de la langue et les arguments restent les mêmes dans toutes les traductions. Les balises, les formats ICU de date ou de nombre et `selectordinal` sont hors de ce sous-ensemble. Les formulations d’absence obéissent à la liste de caractères du produit.
+Le sous-ensemble ICU admet les arguments nommés, `select` et `plural` avec leur branche `other`. Les cas exacts `=N` ont priorité. Les catégories du pluriel exigées dépendent de la langue (en français, `one`, `many` pour les millions, et `other`) et les arguments restent les mêmes dans toutes les traductions. Les balises, les formats ICU de date ou de nombre et `selectordinal` sont hors de ce sous-ensemble. Les formulations d’absence obéissent à la liste de caractères du produit.
 
 ## Contrôles
 

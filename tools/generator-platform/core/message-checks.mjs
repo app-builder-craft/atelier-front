@@ -61,7 +61,9 @@ export function checkMessages(
             const available = new Set(cases.map(({ selector }) => selector));
             for (const category of categories.get(locale))
                 if (!available.has(category))
-                    errors.push(`K6 ${id} ${locale} ${name} ${category}`);
+                    errors.push(
+                        `K6 ${id} ${locale} ${name} ${category} : ajouter la branche ${category} {…}, exigée par la langue ; son texte peut répéter celui de other`
+                    );
         };
     for (const [id, message] of Object.entries(catalog.messages)) {
         const { source, origin, translations } = message;
