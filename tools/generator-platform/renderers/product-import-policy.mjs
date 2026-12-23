@@ -37,3 +37,25 @@ export function inspectedImports() {
         )
         .join('\n');
 }
+
+// Lot 2, correction de l'étape A (revue Fable, B-3) : sélecteurs de
+// \`no-restricted-syntax\` de l'interface (formes de Vite hors de la règle de
+// frontières de Nx), en données exportées par l'ESLint racine du produit.
+export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
+    Object.freeze({
+        selector:
+            "MemberExpression[object.type='MetaProperty'][property.name=/^glob/]",
+        message:
+            "`import.meta.glob` n'est pas une API de l'interface : importer l'API publique du socle.",
+    }),
+    // Tout `import.meta` DANS l'appel d'un worker (réserve R3 de la
+    // validation de l'étape A, mesurée : Vite empaquette aussi le fichier visé
+    // par `new URL(…, import.meta.url).href` et `.toString()`).
+    Object.freeze({
+        selector:
+            'NewExpression[callee.name=/^(?:Shared)?Worker$/] MetaProperty',
+        message:
+            "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
+    }),
+    ...importRestrictions('interface', 'meta'),
+]);

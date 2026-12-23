@@ -1,3 +1,4 @@
+import { withoutFileTypes } from './test-support/interface-file-mutant.mjs';
 import {
     workingTreeName,
     TRANSACTION_GENRES,
@@ -65,9 +66,14 @@ async function checkContract(root, files) {
         module: target,
         browser: target,
     });
-    await writeFile(join(folder, 'data.json'), '{}');
-    await exactApplication(app);
+    const legacy = await withoutFileTypes(root);
+    const clean = async () => {
+        await exactApplication(app);
+        await legacy.exactApplication(app);
+    };
+    await clean();
     for (const name of [
+        'data.json',
         'package.json',
         'tsconfig.json',
         'tsconfig.app.json',
@@ -75,13 +81,22 @@ async function checkContract(root, files) {
         'Package.json',
     ]) {
         const file = join(folder, name);
-        await writeFile(file, redirect);
-        await assert.rejects(
-            exactApplication(app),
-            /Configuration interdite dans les sources libres/,
-            name
-        );
-        await unlink(file);
+        await writeFile(file, name === 'data.json' ? '{}' : redirect);
+        try {
+            await assert.rejects(exactApplication(app), {
+                message: 'INTERFACE_FILE_TYPE ' + relative(root, file),
+            });
+            if (name === 'data.json') await legacy.exactApplication(app);
+            else
+                await assert.rejects(legacy.exactApplication(app), {
+                    message:
+                        'Configuration interdite dans les sources libres : ' +
+                        relative(root, file),
+                });
+        } finally {
+            await unlink(file);
+        }
+        await clean();
     }
     await localProjects('app');
     for (const project of applicationRoots('app')) {
@@ -232,6 +247,7 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 ].entries())
                     await writeFile(join(root, path(i)), source + '\n');
                 // Témoins indépendants de la liste du générateur, dont Vite en JS.
+                // TypeScript écarte x.tsx si x.ts existe dans le même dossier.
                 const cases = [];
                 for (const extension of [
                     'js',
@@ -244,8 +260,7 @@ for (const profile of ['angular-pwa', 'react-spa'])
                     'cts',
                 ]) {
                     const add = async (label, code, reason) => {
-                        const file =
-                            project + '/src/' + label + '.' + extension;
+                        const file = `${project}/src/${label}.${extension}-probe.${extension}`;
                         await writeFile(join(root, file), code + '\n');
                         cases.push([file, reason]);
                     };

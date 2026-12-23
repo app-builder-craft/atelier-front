@@ -21,3 +21,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0115 | [Écran de démarrage](./0115-ecran-de-demarrage.md) | acceptée |
 
 | 0116 | [Taille des contrats et ressources de génération](./0116-aucune-limite-de-taille.md) | proposée |
+| 0117 | [Règles de l’interface](./0117-regles-interface.md) | proposée |

@@ -9,11 +9,17 @@ import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 const fieldName = (node) =>
     ts.isComputedPropertyName(node) ? node.expression.text : node.text;
 
-// Les diagnostics des sélecteurs ESLint s’adressent au développeur.
+// Ce que chaque règle de restriction nomme à côté de son message.
+const restricted = {
+    'no-restricted-syntax': 'selector',
+    'no-restricted-properties': 'property',
+};
+
+// Les diagnostics des restrictions ESLint s’adressent au développeur.
 // Continuer à parcourir le fichier et les autres propriétés de la règle.
 function lintDiagnostic(path, node) {
     if (
-        !/^(?:apps\/[^/]+|libs\/[^/]+-interface)\/eslint\.config\.mjs$/.test(
+        !/^(?:apps\/[^/]+|libs\/[^/]+-interface)\/eslint(?:\.advice)?\.config\.mjs$/.test(
             path
         ) ||
         !ts.isPropertyAssignment(node) ||
@@ -21,23 +27,56 @@ function lintDiagnostic(path, node) {
     )
         return false;
     const entry = node.parent;
-    if (
-        !entry.properties.some(
-            (p) =>
-                ts.isPropertyAssignment(p) &&
-                fieldName(p.name) === 'selector' &&
-                ts.isStringLiteral(p.initializer)
-        )
-    )
-        return false;
     const list = entry.parent;
     if (!ts.isArrayLiteralExpression(list) || !ts.isSpreadElement(list.parent))
         return false;
     const rule = list.parent.parent;
+    if (
+        !ts.isArrayLiteralExpression(rule) ||
+        !ts.isPropertyAssignment(rule.parent)
+    )
+        return false;
+    const named = restricted[fieldName(rule.parent.name)];
     return (
-        ts.isArrayLiteralExpression(rule) &&
-        ts.isPropertyAssignment(rule.parent) &&
-        fieldName(rule.parent.name) === 'no-restricted-syntax'
+        named !== undefined &&
+        entry.properties.some(
+            (p) =>
+                ts.isPropertyAssignment(p) &&
+                fieldName(p.name) === named &&
+                ts.isStringLiteral(p.initializer)
+        )
+    );
+}
+
+// Les fichiers scellés de l'interface portent aussi ceux de Stylelint et du
+// rapport de conseils. Chacun se reconnaît à ses voisins dans la même ligne.
+const sealedRows = [
+    [/\/stylelint(?:\.compiled)?\.config\.mjs$/, ['id', 'primary', 'severity']],
+    [/\/lint-advice\.mjs$/, ['id', 'rule', 'motif', 'solution']],
+];
+const named = (node, name) =>
+    ts.isPropertyAssignment(node) && fieldName(node.name) === name;
+function sealedDiagnostic(path, node) {
+    if (
+        !/^libs\/[^/]+-interface\/[^/]+$/.test(path) ||
+        !ts.isPropertyAssignment(node) ||
+        !ts.isStringLiteral(node.initializer)
+    )
+        return false;
+    const entry = node.parent;
+    const row = sealedRows.find(([file]) => file.test(path));
+    if (row)
+        return row[1].every((name) =>
+            entry.properties.some((item) => named(item, name))
+        );
+    // Forme native de Stylelint : rules: { règle: [option, { message }] }.
+    const options = entry.parent;
+    return (
+        path.endsWith('/stylelint.advice.config.mjs') &&
+        ts.isArrayLiteralExpression(options) &&
+        options.elements[1] === entry &&
+        ts.isPropertyAssignment(options.parent) &&
+        named(options.parent.parent.parent, 'rules')
     );
 }
 
@@ -192,7 +231,9 @@ export function inventory(files, catalog) {
                   ? fieldName(node.name)
                   : undefined;
             const sink =
-                (target === 'message' && !lintDiagnostic(path, node)) ||
+                (target === 'message' &&
+                    !lintDiagnostic(path, node) &&
+                    !sealedDiagnostic(path, node)) ||
                 target === 'textContent' ||
                 (ts.isCallExpression(node) &&
                     node.expression.kind === ts.SyntaxKind.SuperKeyword &&

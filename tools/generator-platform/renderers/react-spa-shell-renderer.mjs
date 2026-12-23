@@ -1,3 +1,4 @@
+import { reactCompiler } from '../core/interface-compiler-options.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
     assertShellThemeColors,
@@ -490,10 +491,7 @@ ${viteTestSection(root, appName)}}));
         'tsconfig.json': json({
             extends: '../../tsconfig.base.json',
             compilerOptions: {
-                jsx: 'react-jsx',
-                allowJs: false,
-                allowSyntheticDefaultImports: true,
-                strict: true,
+                ...reactCompiler,
                 types: ['vite/client', 'vitest'],
             },
             files: [],

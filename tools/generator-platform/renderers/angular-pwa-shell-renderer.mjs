@@ -1,3 +1,7 @@
+import {
+    angularCompiler,
+    angularTemplates,
+} from '../core/interface-compiler-options.mjs';
 import { externalAngularSeed } from './angular-external-texts.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import {
@@ -456,15 +460,10 @@ export async function renderAngularPwaShell({
         'tsconfig.json': json({
             extends: '../../tsconfig.base.json',
             compilerOptions: {
-                noPropertyAccessFromIndexSignature: true,
-                isolatedModules: true,
-                emitDecoratorMetadata: false,
+                ...angularCompiler,
             },
             angularCompilerOptions: {
-                enableI18nLegacyMessageIdFormat: false,
-                strictInjectionParameters: true,
-                strictInputAccessModifiers: true,
-                strictTemplates: true,
+                ...angularTemplates,
             },
             files: [],
             include: [],

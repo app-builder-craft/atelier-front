@@ -30,8 +30,10 @@ const angularRuntimeCompilers = [
     '@angular/compiler',
     '@angular/platform-browser-dynamic',
 ];
-const compilerMessage =
-    'La compilation dynamique est interdite dans l’interface Angular.';
+const staticCompilerMessage =
+    'Retirer l’import statique du compilateur Angular.';
+const dynamicCompilerMessage =
+    'Retirer le chargement dynamique du compilateur Angular.';
 
 export const TEXT_RULES = Object.freeze({
     angularTemplate: {
@@ -73,13 +75,13 @@ export const TEXT_RULES = Object.freeze({
     ],
     angularCompilerImports: angularRuntimeCompilers.map((name) => ({
         name,
-        message: compilerMessage,
+        message: staticCompilerMessage,
     })),
     angularInterface: [
         ...angularRuntimeCompilers.map((name) =>
             restriction(
                 'ImportExpression[source.value=' + JSON.stringify(name) + ']',
-                compilerMessage
+                dynamicCompilerMessage
             )
         ),
         restriction(
@@ -93,25 +95,33 @@ export const TEXT_RULES = Object.freeze({
     ],
 });
 
-export function angularTextLintGroups(layer, imports = '') {
-    const interfaceLayer = layer === 'interface';
+export function angularTypeScriptSyntax(layer, imports, code) {
+    const interfaceRules =
+        layer === 'interface'
+            ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
+            : '';
+    return (
+        imports +
+        interfaceRules +
+        '...TEXT_RULES.angularCode' +
+        (code ? ', ...' + code + '.code' : '')
+    );
+}
+
+export function angularTextLintGroups(layer, imports = '', code = '') {
     return `
     {
         files: ['**/*.html'],
         ${layer === 'coque' ? "ignores: ['**/src/index.html']," : ''}
         rules: {
             '@angular-eslint/template/i18n': ['error', TEXT_RULES.angularTemplate],
-            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml],
+            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml${code ? `, ...${code}.html` : ''}],${code ? `\n            '@angular-eslint/template/no-any': 'error',\n            '@angular-eslint/template/no-outerhtml': 'error',\n            '@angular-eslint/template/no-inline-styles': 'error',` : ''}
         },
     },
     {
         files: ['**/*.ts'],
         rules: {
-            'no-restricted-syntax': ['error', ${imports}${
-                interfaceLayer
-                    ? '...INTERFACE_RESTRICTED_SYNTAX, ...TEXT_RULES.angularInterface, '
-                    : ''
-            }...TEXT_RULES.angularCode],
+            'no-restricted-syntax': ['error', ${angularTypeScriptSyntax(layer, imports, code)}],
         },
     },`;
 }

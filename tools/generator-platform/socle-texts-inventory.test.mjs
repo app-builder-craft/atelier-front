@@ -166,10 +166,22 @@ test('seul le diagnostic ESLint de la règle échappe aux textes affichés', () 
         ...[{ selector: 'ImportExpression', message: 'Import interdit' }]
     ] };`;
     inventory({ [path]: rule });
-    assert.throws(
-        () => inventory({ 'page.ts': rule }),
-        /SOCLE_TEXTE_EN_DUR .* Import interdit/
-    );
+    const property = rule
+        .replace('no-restricted-syntax', 'no-restricted-properties')
+        .replace('selector', 'property');
+    inventory({ [path]: property });
+    for (const [file, source] of [
+        ['page.ts', rule],
+        // Le repère d'une règle ne vaut pas pour une autre.
+        [path, rule.replace('selector', 'property')],
+        [path, property.replace('property:', 'selector:')],
+        [path, rule.replace('no-restricted-syntax', 'no-console')],
+    ])
+        assert.throws(
+            () => inventory({ [file]: source }),
+            /SOCLE_TEXTE_EN_DUR .* Import interdit/,
+            source
+        );
     assert.throws(
         () =>
             inventory({
@@ -177,4 +189,39 @@ test('seul le diagnostic ESLint de la règle échappe aux textes affichés', () 
             }),
         /SOCLE_TEXTE_EN_DUR .* Texte figé/
     );
+});
+
+test('seul le diagnostic d’une règle scellée de l’interface échappe aux textes affichés', () => {
+    const message = "message: 'Texte interdit'";
+    for (const [name, sound, altered] of [
+        [
+            'stylelint.config.mjs',
+            `const rows = [{ id: 'hex', primary: true, severity: 'error', ${message} }];`,
+            ["severity: 'error', ", ''],
+        ],
+        [
+            'lint-advice.mjs',
+            `const rows = [{ id: 'a', rule: 'b', motif: 'c', solution: 'd', ${message} }];`,
+            ["motif: 'c', ", ''],
+        ],
+        [
+            'stylelint.advice.config.mjs',
+            `export default { rules: { 'color-no-hex': [true, { ${message} }] } };`,
+            ['rules', 'autre'],
+        ],
+    ]) {
+        const path = 'libs/demo-interface/' + name;
+        inventory({ [path]: sound });
+        assert.notEqual(sound.replace(...altered), sound);
+        for (const [file, source] of [
+            ['libs/demo-socle/' + name, sound],
+            ['libs/demo-interface/src/' + name, sound],
+            [path, sound.replace(...altered)],
+        ])
+            assert.throws(
+                () => inventory({ [file]: source }),
+                /SOCLE_TEXTE_EN_DUR .* Texte interdit/,
+                file
+            );
+    }
 });

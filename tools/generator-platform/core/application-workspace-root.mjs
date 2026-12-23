@@ -1,3 +1,4 @@
+import { checkInterfaceFiles } from './interface-file-types.mjs';
 import { boundCatalog, catalogPath } from './application-catalog.mjs';
 // Vérification de la racine d'un produit extérieur : marqueur, fichiers
 // possédés, applications scellées (ADR-0103) et fermeture des entrées.
@@ -44,6 +45,7 @@ import { prefixRefusals } from './product-identity.mjs';
 import {
     coqueRoot,
     interfaceLibraryName,
+    INTERFACE_FREE_DIR,
     interfaceRoot,
     LIBS_ROOT,
     socleLibraryName,
@@ -358,11 +360,19 @@ export async function verifyApplicationTrees(productRoot, app) {
     const ui = interfaceRoot(app.app_name);
     const uiOwned = byRoot.get(ui);
     const uiRoot = resolve(productRoot, ui);
+    const free = [];
     for (const entry of await treeInventory(uiRoot)) {
         if (Object.hasOwn(uiOwned, entry.path)) continue;
         if (!isInterfaceFreePath(app.app_name, `${ui}/${entry.path}`))
-            externalFailure('unowned interface file');
+            externalFailure('unowned interface file: ' + ui + '/' + entry.path);
+        free.push(`${ui}/${entry.path}`);
     }
+    checkInterfaceFiles(
+        app.profile,
+        `${ui}/${INTERFACE_FREE_DIR}/`,
+        free,
+        externalFailure
+    );
     // Un dossier vide hors de la zone libre n'acquiert pas de propriété.
     const visit = async (directory, prefix) => {
         for (const entry of await readdir(directory, { withFileTypes: true })) {
