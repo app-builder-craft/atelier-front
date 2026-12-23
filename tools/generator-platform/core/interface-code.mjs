@@ -70,6 +70,7 @@ const globalGroups = {
         'WebSocket',
         'EventSource',
         'WebTransport',
+        'RTCPeerConnection',
     ],
     agent: ['Worker', 'SharedWorker'],
     navigation: ['open', 'history', 'navigation'],
@@ -221,6 +222,10 @@ const reactCode = [
     ...restrict(
         'html-jsx',
         'Property:matches([key.name="dangerouslySetInnerHTML"],[key.value="dangerouslySetInnerHTML"])'
+    ),
+    ...restrict(
+        'cadre',
+        'Property:matches([key.name=/^srcDoc$/i],[key.value=/^srcDoc$/i])'
     ),
     ...restrict(
         'style-ligne',

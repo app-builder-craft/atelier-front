@@ -378,7 +378,7 @@ export default [
         'T',
         'E',
         '15.2.A U181 P283',
-        'no-restricted-globals fetch XMLHttpRequest WebSocket EventSource WebTransport',
+        'no-restricted-globals fetch XMLHttpRequest WebSocket EventSource WebTransport RTCPeerConnection',
         'un appel contourne le contrat',
         'Utiliser une lecture ou commande publiée.',
         'fetch(chemin)',

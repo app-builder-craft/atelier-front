@@ -1090,7 +1090,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.2.A U181 P283`
-- Mécanisme `no-restricted-globals fetch XMLHttpRequest WebSocket EventSource WebTransport`
+- Mécanisme `no-restricted-globals fetch XMLHttpRequest WebSocket EventSource WebTransport RTCPeerConnection`
 - Risque `un appel contourne le contrat`
 - Message `Utiliser une lecture ou commande publiée.`
 - Exemple `fetch(chemin)`
@@ -1585,7 +1585,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.4.1.C U213 V150`
-- Mécanisme `Literal TemplateElement, exclusions techniques L4`
+- Mécanisme `code ou fonction partout, nom à une place de couleur, exclusions techniques L4`
 - Risque `un graphique ne suit plus la palette`
 - Message `Lire le rôle dans le mode courant.`
 - Exemple `const encre = '#c00'`

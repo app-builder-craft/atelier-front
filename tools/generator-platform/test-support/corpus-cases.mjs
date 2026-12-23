@@ -229,6 +229,51 @@ const code = rows(undefined, 'ts', [
         ordinaire,
     ],
     [
+        'mots courants qui nomment aussi une couleur',
+        "export const etats = ['menu', 'mark', 'orange'];\nexport const choix = { value: 'orange', filter: 'field', content: 'window' };\n",
+        ordinaire,
+    ],
+    [
+        "mot courant dans le corps d'une fonction de couleur",
+        "export const g = {\n    color: (lire: (cle: string) => string): string => {\n        return lire('menu');\n    },\n};\n",
+        ordinaire,
+    ],
+    [
+        'couleur nommée en propriété',
+        "export const g = { backgroundColor: 'red' };\n",
+        refus('couleur-code'),
+    ],
+    [
+        'couleurs nommées en liste',
+        "export const colors = ['red', 'navy'];\n",
+        refus('couleur-code'),
+    ],
+    [
+        'couleur nommée du canevas',
+        fn('c: CanvasRenderingContext2D', "c.fillStyle = 'red';"),
+        refus('couleur-code'),
+    ],
+    [
+        "couleur nommée d'un dégradé",
+        fn('g: CanvasGradient', "g.addColorStop(0, 'red');"),
+        refus('couleur-code'),
+    ],
+    [
+        'couleur nommée en gabarit',
+        'export const g = { stroke: `navy` };\n',
+        refus('couleur-code'),
+    ],
+    [
+        'fonction de couleur hors de toute place',
+        "export const g = ['rgb(1 2 3)'];\n",
+        refus('couleur-code'),
+    ],
+    [
+        'connexion pair à pair',
+        'export const c = new RTCPeerConnection();\n',
+        refus('requête'),
+    ],
+    [
         'événement.preventDefault()',
         fn('e: Event', 'e.preventDefault();\n    e.stopPropagation();'),
         ordinaire,
@@ -480,6 +525,34 @@ const react = [
         ],
 
         [
+            'couleur nommée en attribut',
+            '<svg aria-hidden="true"><circle fill="red" /></svg>',
+            refus('couleur-code'),
+        ],
+        [
+            'couleur nommée en état',
+            component2(
+                "const [color] = useState('red');\n    return <p data-encre={color}>{p.t}</p>;",
+                "import { useState } from 'react';\n"
+            ),
+            refus('couleur-code'),
+        ],
+        [
+            'srcDoc par étalement',
+            '<iframe title={p.t} {...{ srcDoc: p.t }} />',
+            refus('cadre'),
+        ],
+        [
+            'rôle menu',
+            '<ul role="menu"><li role="menuitem" tabIndex={-1}>{p.t}</li></ul>',
+            ordinaire,
+        ],
+        [
+            'valeur métier qui nomme une couleur',
+            '<option value="orange">{p.t}</option>',
+            ordinaire,
+        ],
+        [
             'SVG avec son espace de noms',
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" aria-hidden="true"><circle fill="currentColor" /></svg>',
             ordinaire,
@@ -534,6 +607,11 @@ const react = [
             "createElement('style')",
             "import { createElement } from 'react';\nexport const v = createElement('style', null);\n",
             refus('création'),
+        ],
+        [
+            'createElement avec srcDoc',
+            "import { createElement } from 'react';\nexport const v = createElement('iframe', { title: 'x', srcDoc: 'x' });\n",
+            refus('cadre'),
         ],
         [
             'createElement avec dangerouslySetInnerHTML',

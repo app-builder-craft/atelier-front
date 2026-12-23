@@ -306,7 +306,7 @@ export default [
         'T',
         'E',
         '15.4.1.C U213 V150',
-        'Literal TemplateElement, exclusions techniques L4',
+        'code ou fonction partout, nom à une place de couleur, exclusions techniques L4',
         'un graphique ne suit plus la palette',
         'Lire le rôle dans le mode courant.',
         "const encre = '#c00'",
