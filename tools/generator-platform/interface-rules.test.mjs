@@ -10,8 +10,10 @@ import {
     deferred,
     INTERFACE_GUIDE,
     interfaceRules,
+    nativeRuleNames,
     validateInterfaceRules,
 } from './core/interface-rules.mjs';
+import { checkNativeRule } from './core/interface-native-rules.mjs';
 
 const react = reactTextRules();
 const base = interfaceRules({ react });
@@ -37,9 +39,9 @@ test('table saine puis une seule anomalie par cas', () => {
         [variant({ example: '' }), /INTERFACE_RULE_EXAMPLE/],
         [
             change({ rule: '@typescript-eslint/no-restricted-imports' }),
-            /INTERFACE_RULE_DEPRECATED/,
+            /INTERFACE_RULE_GROUP/,
         ],
-        [change({ rule: 'unknown-interface-rule' }), /INTERFACE_RULE_UNKNOWN/],
+        [change({ rule: 'unknown-interface-rule' }), /INTERFACE_RULE_GROUP/],
         [
             variant({ message: row.variants[0].message }),
             /INTERFACE_RULE_MESSAGE/,
@@ -50,6 +52,19 @@ test('table saine puis une seule anomalie par cas', () => {
             () => validateInterfaceRules(mutant, { react }),
             diagnostic
         );
+});
+
+test('chaque règle ESLint de la table existe au verrou et n’est pas dépréciée', () => {
+    const names = nativeRuleNames();
+    for (const name of ['no-eval', '@nx/enforce-module-boundaries'])
+        assert.ok(names.includes(name), name);
+    for (const name of names) checkNativeRule(name);
+    assert.throws(
+        () => checkNativeRule('@typescript-eslint/no-restricted-imports'),
+        /INTERFACE_RULE_DEPRECATED/
+    );
+    for (const name of ['unknown-interface-rule', '@nx/unknown', 'unknown/a'])
+        assert.throws(() => checkNativeRule(name), /INTERFACE_RULE_UNKNOWN/);
 });
 
 test('les rôles suivent les couples et fill dépend indirectement de color', () => {

@@ -1,10 +1,5 @@
 import { interfaceGroups } from './interface-file-types.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { builtinRules } from 'eslint/use-at-your-own-risk';
-import angular from 'angular-eslint';
-import ts from 'typescript-eslint';
-import nx from '@nx/eslint-plugin';
-import jsx from 'eslint-plugin-jsx-a11y';
 import { TEXT_RULES } from '../renderers/text-lint-rules.mjs';
 import { reactTextRules } from '../renderers/react-text-lint-rules.mjs';
 import { INTERFACE_RESTRICTED_SYNTAX } from '../renderers/product-import-policy.mjs';
@@ -25,13 +20,6 @@ import { unitInversionOptions } from './interface-code.mjs';
 import { presentation } from './interface-presentation.mjs';
 import { INTERFACE_GUIDE } from './interface-guide.mjs';
 export { INTERFACE_GUIDE };
-const plugins = {
-    '@nx': nx,
-    '@typescript-eslint': ts.plugin,
-    '@angular-eslint': angular.tsPlugin,
-    '@angular-eslint/template': angular.templatePlugin,
-    'jsx-a11y': jsx,
-};
 const guide = new Map(INTERFACE_GUIDE.map((item) => [item.id, item]));
 const severity = { E: 'error', W: 'warn', N: 'configuration' };
 const sourceGroups = {
@@ -205,17 +193,6 @@ function inherited(texts, react, appName) {
     ];
 }
 
-export function checkNativeRule(name) {
-    const index = name.lastIndexOf('/');
-    const rule =
-        index === -1
-            ? builtinRules.get(name)
-            : plugins[name.slice(0, index)]?.rules?.[name.slice(index + 1)];
-    if (!rule?.meta) throw new Error('INTERFACE_RULE_UNKNOWN ' + name);
-    if ('deprecated' in rule.meta)
-        throw new Error('INTERFACE_RULE_DEPRECATED ' + name);
-}
-
 export function validateInterfaceRules(
     rows,
     { texts = TEXT_RULES, react = reactTextRules(), appName = 'app' } = {}
@@ -240,7 +217,6 @@ export function validateInterfaceRules(
         messages = new Set(),
         ids = new Set();
     for (const { rule, group, variants } of rows) {
-        checkNativeRule(rule);
         if (!validGroups[rule]?.includes(group))
             throw new Error('INTERFACE_RULE_GROUP ' + rule);
         const key = group + ' ' + rule;
@@ -742,8 +718,7 @@ export function checkGuide(entries = INTERFACE_GUIDE, productNames = []) {
         keys.set(id, group);
         messages.add(message);
     }
-    for (const [rule, ids] of Object.entries(available)) {
-        checkNativeRule(rule);
+    for (const ids of Object.values(available)) {
         for (const id of ids)
             if (!keys.has(id)) throw new Error('INTERFACE_RULE_COVERAGE ' + id);
     }
@@ -755,6 +730,17 @@ export function checkGuide(entries = INTERFACE_GUIDE, productNames = []) {
             throw new Error('INTERFACE_RULE_SOURCE ' + item.id);
     for (const id of guide.keys())
         if (!keys.has(id)) throw new Error('INTERFACE_RULE_COVERAGE ' + id);
+}
+
+// Règles ESLint nommées par la table, pour leur vérification native.
+export function nativeRuleNames() {
+    const { rows } = interfaceRules();
+    return [
+        ...new Set([
+            ...Object.keys(available),
+            ...rows.map(({ rule }) => rule),
+        ]),
+    ];
 }
 
 // Les conseils ne deviennent jamais des erreurs du lint de production.

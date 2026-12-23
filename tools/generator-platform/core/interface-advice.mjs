@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { checkNativeRule, interfaceReferences } from './interface-rules.mjs';
+import { interfaceReferences } from './interface-rules.mjs';
 
 // Le profil fournit les options. La table décide du niveau, du groupe,
 // du moteur et des textes. Ne jamais importer les presets bloquants ici.
@@ -13,7 +13,6 @@ export function checkAngularAdvice(advice, rows = interfaceReferences()) {
         const entry = advice.find((item) => item?.id === row.id);
         if (!entry || typeof entry.rule !== 'string')
             throw new Error('INTERFACE_ADVICE_PROFILE ' + row.id);
-        checkNativeRule(entry.rule);
         if (!row.rules.includes(entry.rule) || !Array.isArray(entry.options))
             throw new Error('INTERFACE_ADVICE_RULE ' + row.id);
         const names = new Set();
