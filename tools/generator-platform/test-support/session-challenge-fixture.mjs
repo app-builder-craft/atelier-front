@@ -10,7 +10,199 @@ import {
 import { externalizeSession } from './session-protocol-fixture.mjs';
 import { externalDesign } from './external-application-fixture.mjs';
 
-export const variants = ['root', 'nested'].flatMap((shape) =>
+const field = (name, type = 'string', extra = {}) => ({
+    name,
+    description: 'Synthetic value.',
+    nullable: false,
+    required: true,
+    type: typeof type === 'string' ? { kind: 'primitive', name: type } : type,
+    ...extra,
+});
+const optional = (f) => ({ ...f, required: false });
+const value = (name, ...allowed_values) =>
+    field(name, typeof allowed_values[0], { allowed_values });
+
+// Trois services fictifs. Noms, chemins, statuts et longueurs diffèrent.
+const WITNESSES = {
+    // A : tout au premier niveau, code numérique, sans renvoi.
+    root: {
+        domain: 'observatory',
+        access: 'AuthenticationResult',
+        owner: 'participant',
+        proof: 'pass',
+        key: 'receipt',
+        marker: 'ChallengeName',
+        unsupported: '/ChallengeName',
+        choice: 'State',
+        pending: 'pending',
+        ready: 'issued',
+        username: 'identity',
+        password: 'passphrase',
+        ticket: 'Reference',
+        input: 'answer',
+        code: '003751',
+        numeric: true,
+        path: '/gate',
+        names: { enter: 'start', check: 'check', repeat: 'repeat' },
+        statuses: { challenge: 202, bad: 400, expired: 403 },
+        reference: { source: 'response', pointer: '/Session' },
+        lifetime: '/lifetime',
+        delay: '/wait',
+        challenge: {
+            fields: () => [
+                value('ChallengeName', 'single'),
+                field('Session'),
+                field('lifetime', 'integer'),
+            ],
+            body: {
+                ChallengeName: 'single',
+                Session: 'temporary',
+                lifetime: 120,
+            },
+        },
+        denied: {
+            fields: () => [field('Explanation')],
+            body: { Explanation: 'no' },
+        },
+        limited: {
+            fields: () => [optional(field('wait', 'integer'))],
+            body: (seconds) => ({ wait: seconds }),
+        },
+    },
+    // B : tout sous un objet, code alphanumérique, renvoi à délai déclaré.
+    nested: {
+        domain: 'equipment-hire',
+        wrapper: 'suite',
+        access: 'acces',
+        owner: 'personne',
+        proof: 'preuve',
+        key: 'valeur',
+        marker: 'verification',
+        unsupported: '/suite/verification/genre',
+        choice: 'phase',
+        pending: false,
+        ready: true,
+        username: 'alias',
+        password: 'phrase',
+        ticket: 'dossier',
+        input: 'saisie',
+        code: '0T27',
+        numeric: false,
+        path: '/espace',
+        names: { enter: 'ouvrir', check: 'confirmer', repeat: 'relancer' },
+        statuses: { challenge: 202, bad: 409, expired: 410 },
+        reference: {
+            source: 'response',
+            pointer: '/suite/verification/numero',
+        },
+        lifetime: '/suite/verification/duree',
+        delay: '/limite/secondes',
+        challenge: {
+            fields: (object) => [
+                field(
+                    'verification',
+                    object('request', [
+                        field('numero'),
+                        value('genre', 'simple'),
+                        field('duree', 'integer'),
+                    ])
+                ),
+            ],
+            body: {
+                verification: {
+                    numero: 'temporary',
+                    genre: 'simple',
+                    duree: 120,
+                },
+            },
+        },
+        denied: {
+            fields: (object) => [
+                field('cause', object('reason', [field('raison')])),
+            ],
+            body: { cause: { raison: 'non' } },
+        },
+        limited: {
+            fields: (object) => [
+                field(
+                    'limite',
+                    object('limit', [optional(field('secondes', 'integer'))])
+                ),
+            ],
+            body: (seconds) => ({ limite: { secondes: seconds } }),
+        },
+    },
+    // C : le compte est une adresse, et elle seule désigne la demande de code.
+    // Deux champs communs entourent les issues. Le sujet porte des valeurs
+    // nulles. La vérification nomme ses propres modèles, à contenu égal.
+    account: {
+        domain: 'equipment-hire',
+        wrapper: 'contenu',
+        envelope: {
+            fields: [field('reussite', 'boolean'), field('texte')],
+            body: { reussite: true, texte: 'Bonjour' },
+        },
+        access: 'entree',
+        owner: 'membre',
+        proof: 'badge',
+        key: 'chaine',
+        marker: 'etape',
+        unsupported: '/contenu/etape',
+        choice: 'etat',
+        pending: 'attente',
+        ready: 'ouvert',
+        username: 'courriel',
+        password: 'secret',
+        email: true,
+        ticket: 'adresse',
+        input: 'chiffres',
+        code: '00482915',
+        numeric: true,
+        path: '/compte',
+        names: { enter: 'entrer', check: 'valider', repeat: 'nouveau-code' },
+        statuses: { challenge: 201, bad: 422, expired: 404 },
+        reference: { source: 'username' },
+        lifetime: '/contenu/validite',
+        subject: {
+            fields: (object) => [
+                field('courriel', 'string', { format: 'email' }),
+                field('telephone', 'string', { nullable: true }),
+                field(
+                    'agence',
+                    object('agency', [
+                        field('libelle'),
+                        field('ville', 'string', { nullable: true }),
+                    ]),
+                    { nullable: true }
+                ),
+            ],
+            body: {
+                courriel: 'visitor@example.test',
+                telephone: null,
+                agence: { libelle: 'Nord', ville: null },
+            },
+        },
+        twin: true,
+        challenge: {
+            fields: () => [
+                value('etape', 'code'),
+                field('validite', 'integer'),
+            ],
+            body: { etape: 'code', validite: 300 },
+        },
+        denied: {
+            fields: (object) => [
+                field('motif'),
+                field('details', object('details', [field('champ')]), {
+                    nullable: true,
+                }),
+            ],
+            body: { motif: 'refus', details: null },
+        },
+    },
+};
+
+export const variants = Object.keys(WITNESSES).flatMap((shape) =>
     ['status', 'literal', 'members'].map((mode) => ({ shape, mode }))
 );
 
@@ -18,10 +210,10 @@ export function challengeFixture({
     shape,
     mode,
     moved = false,
-    resend = shape === 'nested',
+    resend = shape !== 'root',
 }) {
-    const nested = shape === 'nested';
-    const domain = nested ? 'equipment-hire' : 'observatory';
+    const w = WITNESSES[shape];
+    const { domain, wrapper, owner, proof, access, code, statuses } = w;
     const declared = declaration(domain);
     const { models, operations, names: n } = declared;
     const id = (name) => domain + '-' + name;
@@ -30,102 +222,83 @@ export function challengeFixture({
         models.push({ ...model('token'), id: id(name), fields });
         return { kind: 'model', model_id: id(name) };
     };
-    const field = (name, type = 'string', extra = {}) => ({
-        name,
-        description: 'Synthetic value.',
-        nullable: false,
-        required: true,
-        type:
-            typeof type === 'string' ? { kind: 'primitive', name: type } : type,
-        ...extra,
-    });
-    const optional = (f) => ({ ...f, required: false });
     const link = (name, target) =>
         field(name, { kind: 'model', model_id: id(target) });
-    const value = (name, ...allowed_values) =>
-        field(name, typeof allowed_values[0], { allowed_values });
-    const key = moved ? 'relocated' : nested ? 'valeur' : 'receipt';
-    const ref = nested ? 'numero' : 'Session';
-    const owner = nested ? 'personne' : 'participant';
-    const proof = nested ? 'preuve' : 'pass';
-    const access = nested ? 'acces' : 'AuthenticationResult';
-    const marker = nested ? 'verification' : 'ChallengeName';
-    const choice = nested ? 'phase' : 'State';
-    const pending = nested ? false : 'pending';
-    const ready = nested ? true : 'issued';
-    const code = nested ? '0T27' : '003751';
-    const input = nested ? 'saisie' : 'answer';
-    const ticket = nested ? 'dossier' : 'Reference';
-    const username = nested ? 'alias' : 'identity';
-    const password = nested ? 'phrase' : 'passphrase';
-    model('enter-input').fields = [field(username), field(password)];
+    // Un export natif nomme un modèle par opération, même à contenu égal.
+    function twin(name) {
+        const copy = (type) =>
+            type.kind === 'model'
+                ? {
+                      ...type,
+                      model_id: id(
+                          twin(type.model_id.slice(domain.length + 1))
+                      ),
+                  }
+                : type.kind === 'array'
+                  ? { ...type, items: copy(type.items) }
+                  : type;
+        const { fields } = model(name);
+        if (!model(name + '-bis'))
+            object(
+                name + '-bis',
+                fields.map((f) => ({ ...f, type: copy(f.type) }))
+            );
+        return name + '-bis';
+    }
+    const key = moved ? 'relocated' : w.key;
+    const account = w.email ? { format: 'email' } : {};
+    model('enter-input').fields = [
+        field(w.username, 'string', account),
+        field(w.password),
+    ];
     model('token').fields = [field(key)];
-    model('subject').fields.push(field('cle'));
+    model('subject').fields.push(
+        field('cle'),
+        ...(w.subject?.fields(object) ?? [])
+    );
     const sessionFields = [
         field(
             access,
             object('granted', [link(owner, 'subject'), link(proof, 'token')])
         ),
     ];
-    const challengeFields = nested
-        ? [
-              field(
-                  marker,
-                  object('request', [
-                      field(ref),
-                      value('genre', 'simple'),
-                      field('duree', 'integer'),
-                  ])
-              ),
-          ]
-        : [value(marker, 'single'), field(ref), field('lifetime', 'integer')];
+    const challengeFields = w.challenge.fields(object);
     const branch = (name, fields) => {
-        const list = nested
-            ? [field('suite', object(name + '-inner', fields))]
+        const list = wrapper
+            ? [
+                  ...(w.envelope?.fields ?? []),
+                  field(wrapper, object(name + '-inner', fields)),
+              ]
             : fields;
         if (name === 'session-result') model(name).fields = list;
         else object(name, list);
     };
     const selector = (...values) =>
-        mode === 'literal' ? [value(choice, ...values)] : [];
-    branch('accepted', [...selector(ready), ...sessionFields]);
-    branch('pending', [...selector(pending), ...challengeFields]);
+        mode === 'literal' ? [value(w.choice, ...values)] : [];
+    branch('accepted', [...selector(w.ready), ...sessionFields]);
+    branch('pending', [...selector(w.pending), ...challengeFields]);
     branch(
         'session-result',
         mode === 'status'
             ? sessionFields
             : [
-                  ...selector(pending, ready),
+                  ...selector(w.pending, w.ready),
                   ...[...sessionFields, ...challengeFields].map(optional),
               ]
     );
+    const confirmed = w.twin ? twin('accepted') : 'accepted';
     object('check-input', [
-        field(ticket),
-        field(input, 'string', {
+        field(w.ticket, 'string', account),
+        field(w.input, 'string', {
             constraints: { min_length: code.length, max_length: code.length },
         }),
     ]);
-    object('repeat-input', [field(ticket)]);
+    object('repeat-input', [field(w.ticket, 'string', account)]);
     object('sent', [value('accepted', true)]);
-    object(
-        'denied',
-        nested
-            ? [field('cause', object('reason', [field('raison')]))]
-            : [field('Explanation')]
-    );
-    object(
-        'limited',
-        nested
-            ? [
-                  field(
-                      'limite',
-                      object('limit', [optional(field('secondes', 'integer'))])
-                  ),
-              ]
-            : [optional(field('wait', 'integer'))]
-    );
+    object('denied', w.denied.fields(object));
+    // Sans délai déclaré, le refus de limite a la forme des autres refus.
+    if (w.limited) object('limited', w.limited.fields(object));
     const login = operations[0];
-    const path = nested ? '/espace' : '/gate';
     const response = (status, name) => ({
         ...login.responses[0],
         status,
@@ -136,12 +309,11 @@ export function challengeFixture({
             envelope: { kind: 'none' },
         },
     });
-    login.path = path + (nested ? '/ouvrir' : '/start');
-    const bad = nested ? 409 : 400;
-    const expired = nested ? 410 : 403;
+    const { bad, expired } = statuses;
+    login.path = w.path + '/' + w.names.enter;
     login.responses = [
         response(200, 'session-result'),
-        ...(mode === 'status' ? [response(202, 'pending')] : []),
+        ...(mode === 'status' ? [response(statuses.challenge, 'pending')] : []),
         response(bad, 'denied'),
     ];
     for (const name of resend ? ['check', 'repeat'] : ['check']) {
@@ -149,18 +321,18 @@ export function challengeFixture({
         operations.push({
             ...login,
             id: id(name),
-            path:
-                path +
-                (nested ? (repeat ? '/relancer' : '/confirmer') : '/' + name),
+            path: w.path + '/' + w.names[name],
             request: {
                 parameters: [],
                 body: { ...login.request.body, model_id: id(name + '-input') },
             },
             responses: [
-                response(200, repeat ? 'sent' : 'accepted'),
+                response(200, repeat ? 'sent' : confirmed),
                 response(bad, 'denied'),
                 response(expired, 'denied'),
-                ...(repeat ? [response(429, 'limited')] : []),
+                ...(repeat
+                    ? [response(429, w.limited ? 'limited' : 'denied')]
+                    : []),
             ],
         });
     }
@@ -179,7 +351,7 @@ export function challengeFixture({
         domain
     );
     externalDesign(design, domain);
-    const prefix = nested ? '/suite' : '';
+    const prefix = wrapper ? '/' + wrapper : '';
     const base = prefix + '/' + access;
     const local = design.experiences[0].session;
     for (const stage of local.stages)
@@ -229,9 +401,9 @@ export function challengeFixture({
     protocol.schema_version = '1.1.0';
     protocol.challenge = {
         envelope_pointer: prefix,
-        username_field: username,
-        password_field: password,
-        challenge_status: mode === 'status' ? 202 : 200,
+        username_field: w.username,
+        password_field: w.password,
+        challenge_status: mode === 'status' ? statuses.challenge : 200,
         session_model_id: id('accepted'),
         challenge_model_id: id('pending'),
         selection:
@@ -240,35 +412,31 @@ export function challengeFixture({
                 : mode === 'literal'
                   ? {
                         mode,
-                        pointer: prefix + '/' + choice,
-                        challenge_value: pending,
-                        session_value: ready,
+                        pointer: prefix + '/' + w.choice,
+                        challenge_value: w.pending,
+                        session_value: w.ready,
                     }
                   : {
                         mode,
-                        challenge_pointer: prefix + '/' + marker,
+                        challenge_pointer: prefix + '/' + w.marker,
                         session_pointer: base,
                     },
-        reference_pointer: nested ? '/suite/verification/numero' : '/Session',
-        lifetime_seconds_pointer: nested
-            ? '/suite/verification/duree'
-            : '/lifetime',
+        reference: structuredClone(w.reference),
+        lifetime_seconds_pointer: w.lifetime,
         verification: {
-            producer: step('check', [ticket, input], 'accepted'),
-            reference_field: ticket,
-            code_field: input,
+            producer: step('check', [w.ticket, w.input], confirmed),
+            reference_field: w.ticket,
+            code_field: w.input,
             length: code.length,
-            numeric: !nested,
+            numeric: w.numeric,
             expired_status: expired,
         },
         ...(resend
             ? {
                   resend: {
-                      producer: step('repeat', [ticket], 'sent'),
-                      reference_field: ticket,
-                      delay_seconds_pointer: nested
-                          ? '/limite/secondes'
-                          : '/wait',
+                      producer: step('repeat', [w.ticket], 'sent'),
+                      reference_field: w.ticket,
+                      ...(w.delay ? { delay_seconds_pointer: w.delay } : {}),
                       expired_status: expired,
                   },
               }
@@ -279,6 +447,7 @@ export function challengeFixture({
         toString: 'Name',
         is_admin: false,
         cle: 'member',
+        ...w.subject?.body,
         [n.privacy]: { [n.accepted]: 'accepted' },
         [n.rotate]: false,
         [n.menu]: [],
@@ -287,61 +456,39 @@ export function challengeFixture({
     };
     const wrap = (fields, state) => {
         const inner = {
-            ...fields,
-            ...(mode === 'literal' ? { [choice]: state } : {}),
+            ...structuredClone(fields),
+            ...(mode === 'literal' ? { [w.choice]: state } : {}),
         };
-        return nested ? { suite: inner } : inner;
+        return wrapper ? { ...w.envelope?.body, [wrapper]: inner } : inner;
     };
-    const challenge = wrap(
-        nested
-            ? {
-                  verification: {
-                      numero: 'temporary',
-                      genre: 'simple',
-                      duree: 120,
-                  },
-              }
-            : { ChallengeName: 'single', Session: 'temporary', lifetime: 120 },
-        pending
-    );
     const accepted = wrap(
         { [access]: { [owner]: person, [proof]: { [key]: 'synthetic' } } },
-        ready
+        w.ready
     );
-    const denied = nested
-        ? { cause: { raison: 'non' } }
-        : { Explanation: 'no' };
     return {
-        source,
-        contract,
-        design,
-        protocol,
-        challenge,
-        accepted,
-        denied,
-        person,
-        code,
-        key,
-        owner,
-        proof,
-        access,
-        marker,
-        prefix,
-        choice,
-        ready,
-        pending,
-        ref,
-        input,
-        ticket,
-        username,
-        password,
-        bad,
-        expired,
-        id,
-        nested,
-        resend,
-        mode,
-        limited: (seconds) =>
-            nested ? { limite: { secondes: seconds } } : { wait: seconds },
+        ...{ source, contract, design, protocol, accepted, person },
+        ...{ code, key, owner, proof, access, prefix, bad, expired },
+        ...{ id, resend, mode, wrapper },
+        challenge: wrap(w.challenge.body, w.pending),
+        denied: w.denied.body,
+        limited: w.limited?.body ?? (() => w.denied.body),
+        delayed: Boolean(w.delay),
+        permissions: n.permissions,
+        marker: w.marker,
+        unsupported: w.unsupported,
+        choice: w.choice,
+        ready: w.ready,
+        numeric: w.numeric,
+        email: Boolean(w.email),
+        input: w.input,
+        ticket: w.ticket,
+        username: w.username,
+        password: w.password,
+        // Le compte `who`, puis ce qui désigne sa demande de code.
+        account: (who) => (w.email ? who + '@example.test' : who),
+        reference: (who) =>
+            w.reference.source === 'username'
+                ? who + '@example.test'
+                : 'temporary',
     };
 }

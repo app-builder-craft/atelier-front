@@ -43,7 +43,12 @@ async function bind(f) {
 }
 
 const nested = { shape: 'nested', mode: 'members' };
-for (const [name, edit, expected] of [
+const account = { shape: 'account', mode: 'members' };
+const fieldOf = (f, model, name) =>
+    f.contract.models
+        .find((m) => m.id === f.id(model))
+        .fields.find((entry) => entry.name === name);
+for (const [name, edit, expected, options = nested] of [
     [
         'producteur',
         (f) => (f.protocol.producer.operation_ref.operation_id = 'wrong'),
@@ -116,9 +121,66 @@ for (const [name, edit, expected] of [
         'SCHEMA',
     ],
     ['1.1.0 incomplet', (f) => delete f.protocol.challenge, 'SCHEMA'],
+    [
+        'référence absente',
+        (f) => delete f.protocol.challenge.reference,
+        'SCHEMA',
+    ],
+    [
+        'référence aux deux sources',
+        (f) => (f.protocol.challenge.reference.source = 'username'),
+        'SCHEMA',
+    ],
+    [
+        'référence de source inconnue',
+        (f) => (f.protocol.challenge.reference = { source: 'subject' }),
+        'SCHEMA',
+    ],
+    [
+        'référence absente du défi',
+        (f) =>
+            (f.protocol.challenge.reference = {
+                source: 'response',
+                pointer: '/contenu/numero',
+            }),
+        'AR_GRAPH_POINTER',
+        account,
+    ],
+    [
+        'référence aussi présente dans la session',
+        (f) => (f.protocol.challenge.reference.pointer = '/State'),
+        'CHALLENGE_OVERLAP',
+        { shape: 'root', mode: 'literal' },
+    ],
+    [
+        'code au format adresse',
+        (f) => (fieldOf(f, 'check-input', 'chiffres').format = 'email'),
+        'OPERATION',
+        account,
+    ],
+    [
+        'mot de passe au format adresse',
+        (f) => (fieldOf(f, 'enter-input', 'secret').format = 'email'),
+        'OPERATION',
+        account,
+    ],
+    [
+        'jeton de vérification facultatif',
+        (f) => (fieldOf(f, 'granted-bis', 'badge').required = false),
+        'CHALLENGE_MODEL',
+        account,
+    ],
+    [
+        'sujet de vérification sans un champ',
+        (f) =>
+            f.contract.models.find((m) => m.id === f.id('subject-bis')).fields
+                .length--,
+        'CHALLENGE_MODEL',
+        account,
+    ],
 ]) {
     test('refus de liaison ' + name, async () => {
-        const f = challengeFixture(nested);
+        const f = challengeFixture(options);
         edit(f);
         await assert.rejects(bind(f), new RegExp(expected));
     });
@@ -173,14 +235,32 @@ async function execute(t, stack, options) {
     if (stack === 'angular') {
         assert.equal(form.split('[method]="formMethod"').length, 3);
         assert.match(form, /formMethod='post'/);
-        assert.equal(form.includes('[attr.inputmode]="keyboard"'), !f.nested);
-        assert.equal(form.includes('[attr.pattern]="digits"'), !f.nested);
+        assert.equal(form.includes('[attr.inputmode]="keyboard"'), f.numeric);
     } else {
         assert.ok(form.includes('method={formMethod}'));
         assert.ok(form.includes("const formMethod='post'"));
-        assert.equal(form.includes('inputMode={keyboard}'), !f.nested);
-        assert.equal(form.includes("const keyboard='numeric'"), !f.nested);
+        assert.equal(form.includes('inputMode={keyboard}'), f.numeric);
+        assert.equal(form.includes("const keyboard='numeric'"), f.numeric);
     }
+    // Une adresse a la validation native du champ, un autre compte non.
+    assert.equal(
+        form.includes(
+            `type="email" ${stack === 'angular' ? 'autocomplete' : 'autoComplete'}="username"`
+        ),
+        f.email
+    );
+    const shape = new RegExp(
+        '^(?:' +
+            /shape='([^']+)'/.exec(form)[1].replaceAll('\\\\', '\\') +
+            ')$',
+        'v'
+    );
+    assert.match(f.code, shape);
+    assert.match(' ' + f.code.slice(0, 2) + ' ' + f.code.slice(2), shape);
+    assert.doesNotMatch(f.code.slice(1), shape);
+    assert.doesNotMatch(f.code + '0', shape);
+    assert.equal(shape.test('A'.repeat(f.code.length)), !f.numeric);
+    assert.doesNotMatch(form, /maxlength/i, 'un code collé reste entier');
     assert.equal(form.includes('flow.resend()'), f.resend);
     assert.doesNotMatch(form, /console\.|localStorage|sessionStorage/);
     const r = await openRuntime(
@@ -193,13 +273,17 @@ async function execute(t, stack, options) {
     const store = r.create();
     const flow = store.signIn();
     t.after(() => flow.cancel());
-    const login = (who = 'visitor') => flow.login(who, 'fixture');
+    const login = (who = 'visitor') => flow.login(f.account(who), 'fixture');
     const status = f.protocol.challenge.challenge_status;
-    const ask = async () => {
+    const ask = async (who = 'visitor') => {
         reply(f.challenge, status);
-        await login();
-        sent('enter', { [f.username]: 'visitor', [f.password]: 'fixture' });
+        await login(who);
+        sent('enter', {
+            [f.username]: f.account(who),
+            [f.password]: 'fixture',
+        });
         assert.equal(flow.snapshot().challenge, true, 'défi déclaré');
+        assert.equal(flow.snapshot().lifetime, f.email ? 300 : 120);
     };
     function closed() {
         assert.equal(store.connected(), false, 'aucun accès');
@@ -225,7 +309,7 @@ async function execute(t, stack, options) {
         store.clear();
         assert.equal(r.create().connected(), false);
     }
-    const content = (o) => (f.nested ? o.suite : o);
+    const content = (o) => (f.wrapper ? o[f.wrapper] : o);
 
     const both = structuredClone(f.accepted);
     Object.assign(content(both), content(f.challenge));
@@ -236,7 +320,9 @@ async function execute(t, stack, options) {
         );
         content(both)[f.marker] = null;
         assert.throws(() => r.pending(200, both), 'null reste présent');
-        assert.throws(() => r.pending(200, {}));
+        delete content(both)[f.marker];
+        delete content(both)[f.access];
+        assert.throws(() => r.pending(200, both), 'aucun membre');
     }
     closed();
     assert.throws(() =>
@@ -261,10 +347,13 @@ async function execute(t, stack, options) {
         const now = t.mock.method(Date, 'now', () => clock);
         reply(f.limited(5), 429);
         await flow.resend();
-        sent('repeat', { [f.ticket]: 'temporary' });
-        assert.equal(flow.snapshot().waiting, true);
+        sent('repeat', { [f.ticket]: f.reference('visitor') });
+        // Sans délai déclaré, le refus est dit et aucune durée n'est inventée.
+        assert.equal(flow.snapshot().waiting, f.delayed);
+        assert.equal(flow.snapshot().notice, f.delayed ? 'wait' : 'limited');
+        assert.equal(flow.snapshot().delay, f.delayed ? 5 : undefined);
         const count = calls.length;
-        await flow.resend();
+        if (f.delayed) await flow.resend();
         assert.equal(calls.length, count);
         clock += 5001;
         assert.equal(calls.length, count);
@@ -292,21 +381,28 @@ async function execute(t, stack, options) {
     closed();
     reply(f.accepted);
     established(await flow.verify(f.code));
-    sent('check', { [f.ticket]: 'temporary', [f.input]: f.code });
+    sent('check', { [f.ticket]: f.reference('visitor'), [f.input]: f.code });
     const invalid = structuredClone(f.accepted);
-    delete content(invalid)[f.access][f.owner][f.nested ? 'claims' : 'grants'];
+    delete content(invalid)[f.access][f.owner][f.permissions];
     const incomplete = structuredClone(f.accepted);
     delete content(incomplete)[f.access][f.owner].cle;
     const wrong = structuredClone(f.accepted);
     const proof = content(wrong)[f.access][f.proof];
     proof.unannounced = proof[f.key];
     delete proof[f.key];
-    const unsupported = structuredClone(f.challenge);
-    if (f.nested) unsupported.suite.verification.genre = 'other';
-    else unsupported.ChallengeName = 'other';
-    const empty = structuredClone(f.challenge);
-    if (f.nested) empty.suite.verification.numero = '';
-    else empty.Session = '';
+    const change = (pointer, next) => {
+        const body = structuredClone(f.challenge);
+        const path = pointer.split('/').slice(1);
+        const last = path.pop();
+        path.reduce((node, name) => node[name], body)[last] = next;
+        return body;
+    };
+    const unsupported = change(f.unsupported, 'other');
+    const { reference, lifetime_seconds_pointer } = f.protocol.challenge;
+    const empty = change(
+        reference.pointer ?? lifetime_seconds_pointer,
+        reference.pointer ? '' : -1
+    );
     const missing = structuredClone(f.accepted);
     delete content(missing)[f.access];
     const malformed = structuredClone(f.accepted);
@@ -336,7 +432,7 @@ async function execute(t, stack, options) {
     }
     if (f.mode === 'literal') {
         const mismatch = structuredClone(f.accepted);
-        content(mismatch)[f.choice] = f.nested ? String(f.ready) : 1;
+        content(mismatch)[f.choice] = f.ready === true ? 'true' : 1;
         reply(mismatch);
         await login();
         closed();
@@ -362,6 +458,30 @@ async function execute(t, stack, options) {
     await login('someone-else');
     assert.equal(flow.snapshot().challenge, false);
     closed();
+    // Un autre compte porte sa propre référence, jamais celle du précédent.
+    await ask('guest');
+    const count = calls.length;
+    reply(f.accepted);
+    let shown = 0;
+    const stop = flow.subscribe(() => shown++);
+    established(await flow.verify(' ' + f.code + ' '));
+    stop();
+    assert.equal(shown, 1, 'la réussite ne montre pas de nouvelle étape');
+    assert.equal(calls.length, count + 1);
+    sent('check', { [f.ticket]: f.reference('guest'), [f.input]: f.code });
+    await flow.verify(f.code);
+    await flow.resend();
+    assert.equal(calls.length, count + 1, 'référence effacée à la réussite');
+    if (f.email) {
+        await flow.login('visitor', 'fixture');
+        assert.equal(calls.length, count + 1, 'adresse refusée avant envoi');
+        assert.equal(flow.snapshot().notice, 'refused');
+        const address = structuredClone(f.accepted);
+        content(address)[f.access][f.owner].courriel = 'visitor';
+        reply(address);
+        await login();
+        closed();
+    }
     await ask();
     const now = t.mock.method(Date, 'now', () => Number.MAX_SAFE_INTEGER);
     await flow.verify(f.code);

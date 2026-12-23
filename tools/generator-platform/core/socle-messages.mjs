@@ -87,6 +87,7 @@ export const signInMessages = Object.freeze({
     'app.signin.username': definition('Compte', 'Identifiant'),
     'app.signin.password': definition('Secret du compte', 'Mot de passe'),
     'app.signin.login': definition('Envoyer les identifiants', 'Se connecter'),
+    'app.signin.step': definition('Titre de l’étape du code', 'Saisie du code'),
     'app.signin.code': definition('Code temporaire', 'Code de vérification'),
     'app.signin.verify': definition('Vérifier le code', 'Valider le code'),
     'app.signin.resend': definition(
@@ -109,6 +110,14 @@ export const signInMessages = Object.freeze({
     'app.signin.wait': definition(
         'Limitation avec délai',
         'Patientez avant de demander un autre code.'
+    ),
+    'app.signin.delay': definition(
+        'Suivi du nombre de secondes à attendre',
+        'Attente en secondes :'
+    ),
+    'app.signin.lifetime': definition(
+        'Suivi du nombre de secondes de validité du code',
+        'Validité du code en secondes :'
     ),
     'app.signin.sent': definition(
         'Confirmation du renvoi',

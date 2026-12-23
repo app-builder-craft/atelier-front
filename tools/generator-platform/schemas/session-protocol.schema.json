@@ -253,7 +253,7 @@
         "challenge_model_id",
         "session_model_id",
         "selection",
-        "reference_pointer",
+        "reference",
         "verification"
       ],
       "properties": {
@@ -284,8 +284,8 @@
         "selection": {
           "$ref": "#/$defs/selection"
         },
-        "reference_pointer": {
-          "$ref": "#/$defs/pointer"
+        "reference": {
+          "$ref": "#/$defs/reference"
         },
         "lifetime_seconds_pointer": {
           "$ref": "#/$defs/pointer"
@@ -318,6 +318,33 @@
         },
         {
           "type": "boolean"
+        }
+      ]
+    },
+    "reference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source", "pointer"],
+          "properties": {
+            "source": {
+              "const": "response"
+            },
+            "pointer": {
+              "$ref": "#/$defs/pointer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source"],
+          "properties": {
+            "source": {
+              "const": "username"
+            }
+          }
         }
       ]
     },

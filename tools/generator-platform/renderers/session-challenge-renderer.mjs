@@ -24,11 +24,7 @@ export function challengeFiles(config, descriptor, layout, angular) {
         'src/app/session/session.challenge.ts': challengeSource(descriptor),
         ['src/app/sign-in-' +
         config.reconnect_page_id +
-        (angular ? '.ts' : '.tsx')]: signInForm(
-            layout,
-            angular,
-            descriptor.challenge
-        ),
+        (angular ? '.ts' : '.tsx')]: signInForm(layout, angular, descriptor),
     };
 }
 
@@ -40,7 +36,7 @@ ${responseStreamSource()}
 
 type TypeRef = { kind:'primitive';name:string } | {kind:'array';items:TypeRef} | {kind:'model';model_id:string};
 interface Field {
- name:string;type:TypeRef;required:boolean;nullable:boolean;
+ name:string;type:TypeRef;required:boolean;nullable:boolean;format?:string;
  allowed_values?:readonly unknown[];
  constraints?:{minimum?:number;maximum?:number;min_items?:number;max_items?:number;min_length?:number;max_length?:number};
 }
@@ -53,7 +49,7 @@ interface Step {reference_field:string;expired_status?:number;producer:unknown}
 interface Protocol {
  envelope_pointer:string;username_field:string;password_field:string;
  challenge_status:number;session_model_id:string;challenge_model_id:string;
- reference_pointer:string;lifetime_seconds_pointer?:string;
+ reference:{source:'response';pointer:string}|{source:'username'};lifetime_seconds_pointer?:string;
  verification:Step&{code_field:string;length:number;numeric:boolean};
  resend?:Step&{delay_seconds_pointer?:string};
  selection:{mode:'status'}|{mode:'members';challenge_pointer:string;session_pointer:string}|
@@ -85,6 +81,7 @@ function validate(type:TypeRef,value:unknown):void {
     if(entry===null&&field.nullable)continue;
     validate(field.type,entry);
     if(field.allowed_values&&!field.allowed_values.includes(entry))reject();
+    if(field.format==='email'&&(typeof entry!=='string'||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(entry)))reject();
     const limits=field.constraints;
     if(!limits)continue;
     if(typeof entry==='number'&&(entry<(limits.minimum??-Infinity)||entry>(limits.maximum??Infinity)))reject();
@@ -107,38 +104,45 @@ export function pending(status:number,value:unknown):boolean{
  if(challenge===session)reject();
  return challenge;
 }
-function deadline(seconds:unknown):number{
+function duration(seconds:unknown):number{
  if(typeof seconds!=='number'||!Number.isSafeInteger(seconds)||seconds<0)reject();
- const result=Date.now()+seconds*1000;
- if(!Number.isSafeInteger(result))reject();
- return result;
+ if(!Number.isSafeInteger(Date.now()+seconds*1000))reject();
+ return seconds;
 }
 type Notice='refused'|'expired'|'limited'|'sent'|'wait'|'';
-export interface View {challenge:boolean;busy:boolean;waiting:boolean;notice:Notice}
+// Les durées sont celles du contrat, en secondes, pour être dites en texte.
+export interface View {challenge:boolean;busy:boolean;waiting:boolean;notice:Notice;lifetime:number|undefined;delay:number|undefined}
 export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string){
  const listeners=new Set<()=>void>();
  let reference:string|undefined;
  let expires=Infinity, retry=0;
+ let lifetime:number|undefined, delay:number|undefined;
  let generation=epoch();
  let request:AbortController|undefined;
  let timer:ReturnType<typeof setTimeout>|undefined;
- let view:View={challenge:false,busy:false,waiting:false,notice:''};
+ let view:View={challenge:false,busy:false,waiting:false,notice:'',lifetime,delay};
  function publish(notice:Notice=''){
     clearTimeout(timer);
     const now=Date.now();
     const waiting=retry>now;
-    view={challenge:reference!==undefined,busy:Boolean(request),waiting,notice};
+    view={challenge:reference!==undefined,busy:Boolean(request),waiting,notice,lifetime,delay:notice==='wait'?delay:undefined};
     const next=Math.min(expires,waiting?retry:Infinity);
     if(Number.isFinite(next))timer=setTimeout(refresh,Math.min(2147483647,Math.max(0,next-now)));
     for(const listener of listeners)listener();
  }
- function cancel(notice:Notice=''){
+ function forget(){
     const previous=request;
     request=undefined;
     reference=undefined;
+    lifetime=undefined;
+    delay=undefined;
     expires=Infinity;
     retry=0;
+    clearTimeout(timer);
     previous?.abort();
+ }
+ function cancel(notice:Notice=''){
+    forget();
     publish(notice);
  }
  function refresh(){
@@ -179,7 +183,8 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
                 body(rule.model,result);
                 const path=c.resend?.delay_seconds_pointer;
                 if(path&&pointer(result,path)!==undefined){
-                    retry=deadline(pointer(result,path));
+                    delay=duration(pointer(result,path));
+                    retry=Date.now()+delay*1000;
                     if(retry>Date.now())notice='wait';
                 }
             }else body(rule.model,result);
@@ -192,20 +197,23 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
         }
         const challenge=op===binding.login&&pending(response.status,result);
         body(rule.model,result);
-        body(challenge?c.challenge_model_id:c.session_model_id,result);
+        if(op===binding.login)body(challenge?c.challenge_model_id:c.session_model_id,result);
         if(challenge){
-            const value=pointer(result,c.reference_pointer);
+            // L'identifiant est celui de cette connexion, jamais une nouvelle saisie.
+            const value=c.reference.source==='username'?data[c.username_field]:pointer(result,c.reference.pointer);
             if(typeof value!=='string'||!value.trim())reject();
             if(c.lifetime_seconds_pointer){
-                expires=deadline(pointer(result,c.lifetime_seconds_pointer));
-                if(expires<=Date.now()){cancel('expired');return;}
+                lifetime=duration(pointer(result,c.lifetime_seconds_pointer));
+                if(!lifetime){cancel('expired');return;}
+                expires=Date.now()+lifetime*1000;
             }
             reference=value;
             notice='';
             return;
         }
         const route=install(result,generation);
-        cancel();
+        // Rien n'est publié : la page suivante prend le focus et l'annonce.
+        forget();
         return route;
     }catch{
         // Aucune donnée du corps, du transport ou de l'exception dans la vue.
@@ -220,7 +228,9 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
     cancel:()=>cancel(),
     login:(username:string,password:string)=>send(binding.login,{[c.username_field]:username,[c.password_field]:password}),
-    async verify(code:string){
+    async verify(typed:string){
+        if(request)return;
+        const code=typed.replace(/\\s/g,'');
         if(code.length!==v.length||(v.numeric&&!/^[0-9]+$/.test(code))){publish('refused');return;}
         if(reference)return send(binding.check,{[v.reference_field]:reference,[v.code_field]:code});
         return;

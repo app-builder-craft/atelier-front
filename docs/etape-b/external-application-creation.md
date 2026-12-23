@@ -36,11 +36,11 @@ sections plus bas :
   socle couvre tout le contrat
   ([ADR 0111](../adr/0111-client-sur-tout-le-contrat.md)).
 
-
 Le catalogue de textes fait partie des sources de la conception extérieure.
 `create-app` et `update-app` vérifient sa présence et ses traductions. Les
 diagnostics `TEXTS_*`, `MESSAGE_*` et `DOCUMENT_TITLE_*` orientent la correction
-vers la conception, le message ou le titre concerné. [Langues du produit](./langues-du-produit.md).
+vers la conception, le message ou le titre concerné.
+[Langues du produit](./langues-du-produit.md).
 
 ## Deux racines
 
@@ -624,7 +624,8 @@ valeurs n’établit aucune session. Cette forme conserve la connexion directe.
 ### Défi avant ouverture de session
 
 Pour une application extérieure, garder la conception 1.4.0 et choisir
-explicitement le [protocole partagé 1.1.0](../../tools/generator-platform/schemas/session-protocol.schema.json).
+explicitement le
+[protocole partagé 1.1.0](../../tools/generator-platform/schemas/session-protocol.schema.json).
 La version 1.0.0 reste disponible pour la connexion directe. La version 1.1.0
 conserve le producteur de la page publique. Sur cette même page, déclarer dans
 `session.challenge` les identifiants des actions de vérification
@@ -633,38 +634,56 @@ action doit correspondre à l’opération du producteur déclaré dans le proto
 La coque charge le formulaire de connexion sur la route de cette page. Les
 autres routes conservent leurs gardes.
 
-Dans `challenge` du protocole, fournir les noms des deux champs de connexion
-et les modèles fermés des deux issues. Les pointeurs partent du corps JSON
-intact. Déclarer `envelope_pointer` vide à la racine, ou indiquer le chemin
-de l’objet contenant les deux alternatives. Le contrat de transport décrit
-le corps complet, sans décodage préalable. Les opérations sont publiques,
-sur le même service lié, à chemin fixe et corps JSON obligatoire. Les modèles
-d’entrée portent les champs textuels liés aux contrôles. Déclarer les
-réponses d’erreur et, le cas échéant, le statut d’expiration.
+Dans `challenge` du protocole, fournir les noms des deux champs de connexion et
+les modèles fermés des deux issues. Les pointeurs partent du corps JSON intact.
+Déclarer `envelope_pointer` vide à la racine, ou indiquer le chemin de l’objet
+contenant les deux alternatives. Le contrat de transport décrit le corps
+complet, sans décodage préalable. Les opérations sont publiques, sur le même
+service lié, à chemin fixe et corps JSON obligatoire. Les modèles d’entrée
+portent les champs textuels liés aux contrôles. Déclarer les réponses d’erreur
+et, le cas échéant, le statut d’expiration.
 
-| Sélection | Liaison exigée |
-| --- | --- |
-| `status` | Le statut du producteur établit la session et `challenge_status` désigne un second succès distinct. |
-| `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle. |
+| Sélection | Liaison exigée                                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`  | Le statut du producteur établit la session et `challenge_status` désigne un second succès distinct.                                       |
+| `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle.                               |
 | `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. |
 
-Chaque modèle d’issue doit respecter le modèle du statut. Une sélection
-ambiguë, un champ inconnu, des droits manquants ou un autre défi à la
-vérification ferment l’accès. Ce mécanisme concerne uniquement la connexion.
-Les lectures et les commandes ordinaires gardent leurs règles.
+Chaque modèle d’issue doit respecter le modèle du statut. Une sélection ambiguë,
+un champ inconnu, des droits manquants ou un autre défi à la vérification
+ferment l’accès. Ce mécanisme concerne uniquement la connexion. Les lectures et
+les commandes ordinaires gardent leurs règles.
 
-Lier `reference_pointer` au champ `reference_field` de chaque demande
-suivante. La vérification déclare aussi `code_field`, `length` et `numeric`.
-Le code reste du texte. La référence vit en mémoire jusqu’à la réussite,
-l’abandon, le changement de compte, l’expiration ou le rechargement.
-`lifetime_seconds_pointer` indique une durée éventuelle. Seul un geste
-déclenche le renvoi. Sur un refus 429, `delay_seconds_pointer` peut
-indiquer un délai entier en secondes. Sans délai exploitable, le formulaire
-explique le refus. Le renvoi ne crée jamais de session.
+`reference` déclare une seule source pour désigner la demande de code.
 
-Les [témoins fictifs](../../tools/generator-platform/test-support/session-challenge-fixture.mjs)
-déclinent chaque mode à la racine et sous un objet, avec des chemins et
-des noms différents.
+| `reference`                                | Valeur envoyée dans `reference_field`                          |
+| ------------------------------------------ | -------------------------------------------------------------- |
+| `{ "source": "response", "pointer": "…" }` | Le texte lu à ce chemin dans la réponse du défi.               |
+| `{ "source": "username" }`                 | L’identifiant envoyé à la connexion. Il n’est jamais ressaisi. |
+
+La référence vit en mémoire jusqu’à la réussite, l’abandon, le changement de
+compte, l’expiration ou le rechargement. Les champs de l’identifiant et de la
+référence peuvent porter le format `email` du contrat. La validation native du
+champ s’applique alors, puis celle du contrat. Un code et un mot de passe n’ont
+pas de format.
+
+La vérification déclare aussi `code_field`, `length` et `numeric`. Le code reste
+du texte, avec son zéro initial. Un code collé avec des espaces reste accepté.
+La réponse de la vérification peut porter son propre modèle. Chaque valeur que
+lit la session y garde sa place, son obligation et sa forme.
+`lifetime_seconds_pointer` indique une durée éventuelle. Seul un geste déclenche
+le renvoi. Sur un refus 429, `delay_seconds_pointer` peut indiquer un délai
+entier en secondes. Sans délai exploitable, le formulaire explique le refus. Le
+renvoi ne crée jamais de session.
+
+Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
+titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le
+refus et les durées déclarées sont du texte relié aux champs.
+
+Les
+[témoins fictifs](../../tools/generator-platform/test-support/session-challenge-fixture.mjs)
+déclinent chaque mode à la racine et sous un objet, avec des chemins et des noms
+différents.
 
 `action-request` 2.1 produit un modèle d’exécution 1.1. Cette variante autorise
 les graphes de résultats finis : objets fermés, tableaux, maps typées, champs
@@ -1210,13 +1229,13 @@ contre-mutations) ; seule la CI Linux prouve nginx. `check:nginx-relay-browser`
 ouvre la coque construite par la preuve native, servie par le relais, dans son
 Chromium, pour chaque coque Angular avec service worker (avec et sans session) :
 politique exacte en en-tête et en `meta`, aucune violation, service worker
-enregistré et actif (URL et portée), nouveau document au rechargement, `socle-sw`
-fermée (doublon et nom hors liste refusés), `innerHTML` et `new Worker` par
-chaîne toujours bloqués, cache conforme à la variante déclarée, document servi
-relais arrêté ; une soumission native de même origine bloquée et signalée par
-chaque politique qui porte `form-action 'none'`, document inchangé, et un
-`<form method="dialog">` fermé sans violation. Ses vérifications forment une
-liste statique, dont le compte attendu dérive ; trois contre-mutations de
+enregistré et actif (URL et portée), nouveau document au rechargement,
+`socle-sw` fermée (doublon et nom hors liste refusés), `innerHTML` et
+`new Worker` par chaîne toujours bloqués, cache conforme à la variante déclarée,
+document servi relais arrêté ; une soumission native de même origine bloquée et
+signalée par chaque politique qui porte `form-action 'none'`, document inchangé,
+et un `<form method="dialog">` fermé sans violation. Ses vérifications forment
+une liste statique, dont le compte attendu dérive ; trois contre-mutations de
 `form-action` (en-tête, `meta`, les deux) sont tuées chacune par sa vérification
 nommée. Garde des deux variantes : la page appelle le relais (fetch GET, fetch
 POST, image GET) et le cache ne contient jamais `/api/`, jamais une requête
@@ -1396,4 +1415,6 @@ fermés dans la table `api` de la composition :
       généraux (table `api` exacte, gestion asynchrone des erreurs de rxjs) sont
       dans la spec des lectures.
 
-Pour déclarer la charte, comprendre ses refus et la mettre à jour avec le protocole de session, voir le [guide des sources communes et de la charte](./sources-communes-et-charte.md).
+Pour déclarer la charte, comprendre ses refus et la mettre à jour avec le
+protocole de session, voir le
+[guide des sources communes et de la charte](./sources-communes-et-charte.md).

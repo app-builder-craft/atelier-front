@@ -11,7 +11,7 @@ function requireBinding(ok, reason = 'OPERATION') {
 // Une issue fermée est un raffinement du corps annoncé pour le statut.
 // Chaque champ existe sur le fil. Un champ obligatoire ne peut disparaître,
 // un domaine peut seulement être restreint. Les noms internes de modèles
-// peuvent différer sur les objets englobants.
+// peuvent différer, sur les objets englobants comme dans leurs listes.
 function covers(models, wire, branch, visited = new Set()) {
     const key = JSON.stringify([wire, branch]);
     if (visited.has(key)) return;
@@ -24,25 +24,50 @@ function covers(models, wire, branch, visited = new Set()) {
                 target.some((f) => f.name === field.name && f.required),
             'CHALLENGE_MODEL'
         );
-    for (const field of target) {
-        const raw = source.find((f) => f.name === field.name);
-        requireBinding(
-            raw &&
-                (!field.nullable || raw.nullable) &&
-                isDeepStrictEqual(field.constraints, raw.constraints) &&
-                (!raw.allowed_values ||
-                    field.allowed_values?.every((v) =>
-                        raw.allowed_values.includes(v)
-                    )),
-            'CHALLENGE_MODEL'
+    for (const field of target)
+        narrows(
+            models,
+            source.find((f) => f.name === field.name),
+            field,
+            visited
         );
-        if (raw.type.kind === 'model' && field.type.kind === 'model')
-            covers(models, raw.type.model_id, field.type.model_id, visited);
-        else
-            requireBinding(
-                isDeepStrictEqual(raw.type, field.type),
-                'CHALLENGE_MODEL'
-            );
+}
+
+function narrows(models, raw, field, visited) {
+    requireBinding(
+        raw &&
+            (!field.nullable || raw.nullable) &&
+            (!raw.format || field.format === raw.format) &&
+            isDeepStrictEqual(field.constraints, raw.constraints) &&
+            (!raw.allowed_values ||
+                field.allowed_values?.every((v) =>
+                    raw.allowed_values.includes(v)
+                )),
+        'CHALLENGE_MODEL'
+    );
+    let [from, to] = [raw.type, field.type];
+    while (from.kind === 'array' && to.kind === 'array')
+        [from, to] = [from.items, to.items];
+    if (from.kind === 'model' && to.kind === 'model')
+        covers(models, from.model_id, to.model_id, visited);
+    else requireBinding(isDeepStrictEqual(from, to), 'CHALLENGE_MODEL');
+}
+
+// Un export natif donne à la vérification son propre modèle. Elle ouvre la
+// même session quand chaque valeur lue garde sa place, son obligation et sa
+// forme. La réponse reste jugée par le modèle que son opération annonce.
+function sameSession(session, graph, verified) {
+    const models = new Map(graph.map((m) => [m.id, m]));
+    for (const path of [
+        ...Object.values(session.projection),
+        ...session.stages.map(({ predicate }) => predicate.pointer),
+    ]) {
+        const [a, b] = [session.challenge.session_model_id, verified].map(
+            (root) => actionGraphTypeAtPointer(graph, root, path)
+        );
+        requireBinding(a.required === b.required, 'CHALLENGE_MODEL');
+        narrows(models, a, b, new Set());
+        narrows(models, b, a, new Set());
     }
 }
 
@@ -97,8 +122,11 @@ function validateIssues(session, graph, login) {
             'CHALLENGE_ENVELOPE'
         );
     }
-    required(pending, c.reference_pointer, 'string');
-    absent(accepted, c.reference_pointer);
+    // Sinon, la référence est l'identifiant envoyé à la connexion.
+    if (c.reference.source === 'response') {
+        required(pending, c.reference.pointer, 'string');
+        absent(accepted, c.reference.pointer);
+    }
     if (c.lifetime_seconds_pointer)
         required(pending, c.lifetime_seconds_pointer, 'integer');
     for (const path of Object.values(session.projection))
@@ -242,7 +270,6 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
         c.password_field,
     ]);
     const check = operation(v.producer, [v.reference_field, v.code_field], v);
-    requireBinding(v.producer.result_model_id === c.session_model_id);
     const repeat = r
         ? operation(r.producer, [r.reference_field], r)
         : undefined;
@@ -253,26 +280,25 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
     );
     for (const m of graph)
         requireBinding(
-            m.kind === 'object' &&
-                !m.additional_properties &&
-                m.fields.length &&
-                m.fields.every((f) => !f.format),
+            m.kind === 'object' && !m.additional_properties && m.fields.length,
             'CHALLENGE_MODEL'
         );
-    for (const [op, fields] of [
-        [login, [c.username_field, c.password_field]],
-        [check, [v.reference_field, v.code_field]],
-        ...(r ? [[repeat, [r.reference_field]]] : []),
+    for (const [op, identity, secret] of [
+        [login, c.username_field, c.password_field],
+        [check, v.reference_field, v.code_field],
+        ...(r ? [[repeat, r.reference_field]] : []),
     ]) {
         const body = graph.find((m) => m.id === op.input);
         requireBinding(
-            body.fields.length === fields.length &&
+            body.fields.length === (secret ? 2 : 1) &&
                 body.fields.every(
                     (f) =>
-                        fields.includes(f.name) &&
+                        [identity, secret].includes(f.name) &&
                         f.type.name === 'string' &&
                         f.required &&
-                        !f.nullable
+                        !f.nullable &&
+                        // Une adresse désigne un compte, jamais un secret.
+                        (!f.format || f.name === identity)
                 )
         );
     }
@@ -300,6 +326,7 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
         );
     }
     validateIssues(session, graph, login);
+    sameSession(session, graph, v.producer.result_model_id);
     return {
         contract_id: contract.contract.id,
         service_id: service,
