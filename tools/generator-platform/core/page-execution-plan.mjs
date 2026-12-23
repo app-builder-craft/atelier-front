@@ -6,6 +6,7 @@ import { validateCompiledActionAuthorization } from './action-authorization.mjs'
 import {
     assertActionOutputBinding,
     assertQueryOutputBinding,
+    bindingProducer,
 } from './data-binding-projection.mjs';
 import { validateListQueryV2ExecutionModel } from './list-query-v2-compiler.mjs';
 import {
@@ -66,25 +67,11 @@ function resolveOperation(operations, reference, label) {
 }
 
 function compileOutputBinding(binding, producers) {
-    const identity = `${binding.operation_ref.contract_id}:${binding.operation_ref.operation_id}`;
-    const matches = producers.filter(
-        (producer) => producer.resolved.identity === identity
-    );
-    if (matches.length === 0)
-        fail(`${binding.id} has no producer node for ${identity}`);
-    if (matches.length > 1)
-        fail(
-            `${binding.id} has ambiguous producer nodes for ${identity}; application-design must name producer_node_id`
-        );
-    const [{ kind, node, resolved }] = matches;
+    const { kind, node, resolved } = bindingProducer(binding, producers, fail);
     const operation = resolved.operation;
     let output;
     if (kind === 'query') {
         assertQueryOutputBinding(binding, operation, fail);
-        if (binding.field_names.length > 0)
-            fail(
-                `${binding.id} cannot select fields directly from a list response`
-            );
         output = {
             // Lot 2, commit 10 (L-10-5) : une fiche lie UN enregistrement.
             kind:
@@ -500,11 +487,13 @@ export function compilePageExecutionPlan({
     const producers = [
         ...queryPairs.map(({ source, resolved }) => ({
             kind: 'query',
+            identity: resolved.identity,
             node: source,
             resolved,
         })),
         ...commandPairs.map(({ source, resolved }) => ({
             kind: 'command',
+            identity: resolved.identity,
             node: source,
             resolved,
         })),

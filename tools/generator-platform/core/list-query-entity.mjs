@@ -40,7 +40,7 @@ export const isObjectResult = (result) => result?.kind === 'object';
 export const isPointerPage = (result) =>
     result?.kind === 'page' && Object.hasOwn(result ?? {}, 'items_pointer');
 
-function pointerTokens(pointer) {
+export function pointerTokens(pointer) {
     return pointer
         .slice(1)
         .split('/')
@@ -76,6 +76,15 @@ export function resolveObjectResult(responseModel) {
     return { item: responseModel, bindingModelId: responseModel.id };
 }
 
+// Lignes atteintes par les segments d'un pointeur : la règle de la lecture
+// désignée, et celle d'une liaison de la conception (F11).
+export function resolvePointerRows(resolveModel, pageModel, tokens) {
+    const parent = parentOf(resolveModel, pageModel, tokens.slice(0, -1));
+    return parent.error
+        ? parent
+        : resolvePageCollection(resolveModel, parent.model, tokens.at(-1));
+}
+
 // Page désignée : pointeur des lignes (tableau de modèles objets, forme
 // nommée ou en ligne, par le résolveur unique) et des quatre méta (entiers
 // requis non nuls), cinq pointeurs distincts.
@@ -95,20 +104,10 @@ export function resolvePointerPage(resolveModel, pageModel, result) {
     if (invalid !== undefined) return fail(`${invalid} is not a JSON pointer`);
     if (new Set(pointers).size !== pointers.length)
         return fail('pointers must be distinct');
-    const itemsTokens = pointerTokens(result.items_pointer);
-    const itemsParent = parentOf(
+    const collection = resolvePointerRows(
         resolveModel,
         pageModel,
-        itemsTokens.slice(0, -1)
-    );
-    if (itemsParent.error)
-        return fail(
-            `items pointer ${result.items_pointer} ${itemsParent.error}`
-        );
-    const collection = resolvePageCollection(
-        resolveModel,
-        itemsParent.model,
-        itemsTokens.at(-1)
+        pointerTokens(result.items_pointer)
     );
     if (collection.error)
         return fail(

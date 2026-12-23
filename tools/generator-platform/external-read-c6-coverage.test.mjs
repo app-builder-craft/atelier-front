@@ -156,7 +156,7 @@ test('R3 : refus de assertQueryOutputBinding, chacun par son message exact', asy
         for (const path of wrongPaths)
             assert.equal(
                 refusal({ ...accepted, source_path: path }, operation),
-                'rows source path differs from its query primitive',
+                `rows source path differs from its query primitive; ${accepted.source_path ? 'write source_path: ["items"]' : 'remove source_path'}`,
                 `${domain} ${JSON.stringify(path)}`
             );
     }
