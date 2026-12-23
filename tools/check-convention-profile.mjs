@@ -32,6 +32,7 @@ import { globSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkAngularAdvice } from './generator-platform/core/interface-advice.mjs';
 import { validateJsonSchema } from './generator-platform/validate-ir.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -101,6 +102,13 @@ export function validateConventionProfiles(root = ROOT) {
 
         // Un profil par (plateforme, version majeure) — pas deux fichiers pour
         // la même plateforme, et le nom de fichier reflète l'identité déclarée.
+        if (profile.platform === 'angular') {
+            try {
+                checkAngularAdvice(profile.advice);
+            } catch (error) {
+                errors.push(`${relativePath} $.advice: ${error.message}`);
+            }
+        }
         if (typeof profile.platform === 'string') {
             const previous = seenPlatforms.get(profile.platform);
             if (previous) {

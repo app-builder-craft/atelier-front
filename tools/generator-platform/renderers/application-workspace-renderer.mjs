@@ -1,8 +1,11 @@
+import { interfaceFileSupport } from '../core/interface-file-types.mjs';
+import { codeRules } from '../core/interface-code.mjs';
 import { WORKING_TREE } from '../core/application-transaction.mjs';
 import {
-    importRestrictions,
+    INTERFACE_RESTRICTED_SYNTAX,
     inspectedImports,
 } from './product-import-policy.mjs';
+export { INTERFACE_RESTRICTED_SYNTAX };
 import { localPaths } from './client-bundle-config.mjs';
 import {
     productSourceWeight,
@@ -12,6 +15,8 @@ import {
     projectSources,
     scriptPattern,
 } from './product-source-weight.mjs';
+import { interfaceStylesCheck } from './product-interface-styles.mjs';
+import { CHECK_STYLES } from './library-project-targets.mjs';
 import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
@@ -27,6 +32,7 @@ import {
     interfaceLibraryName,
     LIBS_ROOT,
     LAYER_CONSTRAINTS,
+    RELAY_API_PREFIX,
     ROOT_PATH_ALIASES,
     SERVICE_WORKER_POLICY,
     socleCoqueAlias,
@@ -40,28 +46,7 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-
-// Lot 2, correction de l'étape A (revue Fable, B-3) : sélecteurs de
-// \`no-restricted-syntax\` de l'interface (formes de Vite hors de la règle de
-// frontières de Nx), en données exportées par l'ESLint racine du produit.
-export const INTERFACE_RESTRICTED_SYNTAX = Object.freeze([
-    Object.freeze({
-        selector:
-            "MemberExpression[object.type='MetaProperty'][property.name=/^glob/]",
-        message:
-            "`import.meta.glob` n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
-    // Tout `import.meta` DANS l'appel d'un worker (réserve R3 de la
-    // validation de l'étape A, mesurée : Vite empaquette aussi le fichier visé
-    // par `new URL(…, import.meta.url).href` et `.toString()`).
-    Object.freeze({
-        selector:
-            'NewExpression[callee.name=/^(?:Shared)?Worker$/] MetaProperty',
-        message:
-            "Un worker construit sur un chemin n'est pas une API de l'interface : importer l'API publique du socle.",
-    }),
-    ...importRestrictions('interface', 'meta'),
-]);
+import { cliConsumerSupport } from './product-cli-consumers.mjs';
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -77,6 +62,7 @@ export const SHELL_PACKAGES = Object.freeze({
             'nx',
             'typescript',
             'eslint',
+            'globals',
             '@eslint/js',
             'typescript-eslint',
             '@nx/eslint',
@@ -85,8 +71,10 @@ export const SHELL_PACKAGES = Object.freeze({
             '@nx/eslint-plugin',
             '@nx/web',
             'prettier',
+            'stylelint',
             '@playwright/test',
             'vitest',
+            '@vitest/eslint-plugin',
             'jsdom',
             'sass',
             '@types/node',
@@ -156,7 +144,7 @@ function productCheck() {
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { builtinModules } from 'node:module';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -221,7 +209,9 @@ const APP_MANIFEST = ${JSON.stringify(SIGNATURE_FILES.appManifest)};
 export class WorkspaceDrift extends Error {}
 const drift = (message) => { throw new WorkspaceDrift(message); };
 
+${interfaceFileSupport}
 ${workspacePluginConsumers.toString()}
+${cliConsumerSupport}
 
 ${stableStringify.toString()}
 
@@ -249,6 +239,7 @@ async function treeFiles(directory, prefix, found) {
 // Lot 2 (v1 §4.2, V3.1 point 4) : coque et socle EXACTS ; interface exacte
 // hors de ses sources, libres. Tout fichier possédé est vérifié par empreinte.
 async function exactApplication(app) {
+    const free = [];
     const owned = new Map(app.generated_files.map((file) => [file.path, file]));
     for (const file of app.generated_files) {
         let bytes;
@@ -262,13 +253,14 @@ async function exactApplication(app) {
     for (const [index, prefix] of roots.entries()) {
         for (const path of await treeFiles(resolve(root, prefix), prefix + '/', [])) {
             if (owned.has(path) || path === roots[0] + '/' + APP_MANIFEST) continue;
-            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) {
-                if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
-                if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
-                continue;
-            }
-            drift('Fichier ajouté hors du générateur : ' + path);
+            if (index === 2 && path.startsWith(prefix + '/' + INTERFACE_FREE)) free.push(path);
+            else drift('Fichier ajouté hors du générateur : ' + path);
         }
+    }
+    checkInterfaceFiles(app.profile, roots[2] + '/' + INTERFACE_FREE, free, drift);
+    for (const path of free) {
+        if (!/\\.(?:${sourcePattern})$/.test(path)) drift('Extension de source inconnue : '+path);
+        if (${reservedSourceName}.test(basename(path))) drift('Configuration interdite dans les sources libres : '+path);
     }
     return roots;
 }
@@ -358,13 +350,9 @@ export async function checkWorkspace() {
         // Lot 2, commit 3 : la fraîcheur des sources liées est vérifiée par
         // appli, dans \`check-socle.mjs\` (\`staleSources\`, liaison \`sources\`).
         for (const projectRoot of await exactApplication(app)) {
-            const project = JSON.parse(await readFile(resolve(root, projectRoot, 'project.json'), 'utf8'));
-            for (const target of Object.values(project.targets ?? {})) {
-                if (!target.executor) continue;
-                const name = target.executor.split(':')[0];
-                assert.ok(Object.hasOwn(declared, name), 'Executor non déclaré');
-                consumers.add(name);
-            }
+            await collectProjectConsumers({
+                root, projectRoot, app, declared, packages: manifest.packages, consumers, hash, drift,
+            });
         }
     }
     try {
@@ -412,7 +400,18 @@ export async function renderApplicationWorkspace(options) {
                 .map(([name, value]) => [name, value.version])
                 .sort(([a], [b]) => a.localeCompare(b))
         );
+    const modules = profiles.map((profile, index) => ({
+        profile,
+        name: 'interfaceRules' + index,
+        path: `${EXTERNAL_WORKSPACE_SIGNATURE.support}/eslint-${profile}.mjs`,
+    }));
     const files = {
+        ...Object.fromEntries(
+            modules.map(({ profile, path }) => [
+                path,
+                `export default ${JSON.stringify(codeRules(profile))};\n`,
+            ])
+        ),
         'package.json': json({
             name: `@${githubRepository.toLowerCase()}`,
             version: '0.0.0',
@@ -442,6 +441,7 @@ export async function renderApplicationWorkspace(options) {
                     '{projectRoot}/**/*',
                     '{workspaceRoot}/tsconfig.base.json',
                     '{workspaceRoot}/eslint.config.mjs',
+                    ...modules.map(({ path }) => '{workspaceRoot}/' + path),
                 ],
             },
             targetDefaults: {
@@ -501,6 +501,7 @@ export async function renderApplicationWorkspace(options) {
         'eslint.config.mjs': `import js from '@eslint/js';
 import nx from '@nx/eslint-plugin';
 import ts from 'typescript-eslint';
+${modules.map(({ name, path }) => `import ${name} from './${path}';`).join('\n')}
 
 // Frontières natives (lot 2, commit 2) : contraintes de COUCHE, fixes, en
 // DONNÉES ; chaque projet redéclare la règle en entier avec la contrainte de
@@ -514,6 +515,7 @@ export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(s
 // AUCUN \`import.meta\` dans l'interface (une URL relative à
 // \`import.meta.url\` fait publier le fichier visé par la construction).
 export const INTERFACE_RESTRICTED_SYNTAX = ${JSON.stringify(INTERFACE_RESTRICTED_SYNTAX)};
+export const INTERFACE_CODE = { ${modules.map(({ profile, name }) => `'${profile}': ${name}`).join(', ')} };
 export const TEXT_RULES = ${JSON.stringify({ ...TEXT_RULES, ...(profiles.includes('react-spa') ? { react: reactTextRules() } : {}) })};
 
 export default [
@@ -546,6 +548,8 @@ export default [
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:
             socleCheck(),
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${CHECK_STYLES}.mjs`]:
+            interfaceStylesCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/browser-smoke.mjs`]:
             browserSmoke(),
     };
@@ -636,12 +640,12 @@ bootstrapApplication(App, appConfig)
 const WORKER_ORIGIN_GUARD =
     '    if (requestUrl.origin !== self.location.origin) return;\n';
 
-function externalWorker(worker) {
+export function externalWorker(worker) {
     if (worker?.split(WORKER_ORIGIN_GUARD).length !== 2)
         throw new Error('application shell: sw.js is not the shell worker');
     return worker.replace(
         WORKER_ORIGIN_GUARD,
-        `${WORKER_ORIGIN_GUARD}    if (/^\\/api(?:\\/|$)/.test(requestUrl.pathname)) return;\n`
+        `${WORKER_ORIGIN_GUARD}    if (/^${new RegExp(RELAY_API_PREFIX).source}(?:\\/|$)/.test(requestUrl.pathname)) return;\n`
     );
 }
 

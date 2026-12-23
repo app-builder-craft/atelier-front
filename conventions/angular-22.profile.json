@@ -12,6 +12,16 @@
     "source": "package.json → workspaces.catalog['@angular/core']",
     "must_match": "22.2.x"
   },
+  "advice": [
+    {
+      "id": "liaison-hôte",
+      "rule": "no-restricted-syntax",
+      "options": [
+        { "selector": "Decorator > CallExpression[callee.name='HostBinding']" },
+        { "selector": "Decorator > CallExpression[callee.name='HostListener']" }
+      ]
+    }
+  ],
   "conventions": {
     "component_model": {
       "native": "Composant standalone : `@Component` avec `standalone` implicite ; `changeDetection` non déclaré (OnPush est le défaut v22+) ; entrées `input()`, sorties `output()`, liaison bidirectionnelle `model()` ; état dérivé `computed()` ; host bindings dans l'objet `host` du décorateur ; injection par `inject()`.",

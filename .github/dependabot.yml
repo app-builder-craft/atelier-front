@@ -61,7 +61,9 @@ updates:
           - '@typescript-eslint/*'
           - 'typescript-eslint'
           - 'angular-eslint'
+          - 'globals'
           - 'prettier*'
+          - 'stylelint'
           - '@commitlint/*'
           - 'knip'
         update-types:

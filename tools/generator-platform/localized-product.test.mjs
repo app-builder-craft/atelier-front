@@ -146,6 +146,8 @@ test('les cibles Angular et les préférences de session restent liées au bundl
         if (id === 'v6') {
             code = "import '@angular/compiler';";
             filename = 'src/probe.ts';
+            // Les règles typées de l'interface lisent le projet sur disque.
+            await writeFile(resolve(root, ui, filename), code, { flag: 'wx' });
         }
         const [report] = await lint.lintText(code, {
             filePath: resolve(root, ui, filename),

@@ -1,3 +1,26 @@
+// L-5 (V5.5) : un projet porte une cible `test` si, et seulement si, ses
+// fichiers rendus contiennent au moins une spec. Source unique de la règle,
+// lue par le rendu ET par la liste des contrôles natifs (C-B2, C-A3).
+export const LIBRARY_FILES = Object.freeze({
+    angular: ['src/**/*.ts'],
+    angularExcluded: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+    react: ['src/**/*.ts', 'src/**/*.tsx'],
+    reactExcluded: [
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/*.spec.tsx',
+        'src/**/*.test.tsx',
+    ],
+    angularTest: ['src/**/*.spec.ts', 'src/**/*.d.ts'],
+    reactTest: [
+        'vite.config.mts',
+        'src/**/*.spec.ts',
+        'src/**/*.spec.tsx',
+        'src/**/*.d.ts',
+    ],
+});
+export const SPEC_FILE = /\.spec\.tsx?$/;
+
 // Même couverture des modules par l'inventaire, TypeScript et ESLint.
 const extensions = Object.freeze([
     'js',

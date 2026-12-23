@@ -19,9 +19,9 @@ Le travail se fait progressivement :
 ```text
 vision du produit
 → périmètre du MVP
-→ carte des pages
+→ carte et ordre des pages validés par les agents
 → conception d’une page
-→ validation humaine
+→ validation technique explicite de son contrat par les agents
 → implémentation de cette page
 → vérification
 → page suivante
@@ -42,8 +42,9 @@ Ne commence jamais à construire toutes les pages en une seule fois.
 6. Distingue toujours les informations confirmées, déduites et inconnues.
 7. Recherche dans le dépôt toute information qui peut y être découverte avant de
    la demander à l’utilisateur.
-8. Obtiens une validation explicite avant de créer une application, une page ou
-   d’appliquer un changement destructif.
+8. Obtiens l’autorisation explicite requise avant de créer une application ou
+   d’appliquer un changement destructif. Avant de construire chaque page, fais
+   valider explicitement son contrat par les agents responsables.
 9. Une validation d’une page n’autorise pas implicitement la construction des
    pages suivantes.
 10. Ne contourne jamais une gate en supprimant un test, en élargissant une
@@ -51,11 +52,12 @@ Ne commence jamais à construire toutes les pages en une seule fois.
 
 ## Chaîne exécutable obligatoire
 
-L’utilisateur valide les décisions et fournit les faits métier. Il ne rédige ni
-JSON, ni YAML, ni TypeScript, ni HTML, ni configuration. L'agent peut exécuter
-les commandes locales réversibles dans l'autorité accordée ; la LLM de
-conception écrit les artefacts source, et les scripts calculent les plans,
-publient et vérifient.
+L’utilisateur précise le besoin, confirme les faits métier que lui seul connaît
+et arbitre les choix d’usage, de coût et de périmètre. Il décide de la mise en
+production. Il ne rédige ni JSON, ni YAML, ni TypeScript, ni HTML, ni
+configuration. L’agent peut exécuter les commandes locales réversibles dans
+l’autorité accordée. La LLM de conception écrit les artefacts source. Les
+scripts calculent les plans, publient et vérifient.
 
 Chaque produit vit dans **sa propre racine**, hors de l’atelier. L’atelier ne
 reçoit jamais les faits, contrats ou conceptions d’un produit.
@@ -235,8 +237,10 @@ Pour chaque élément, indique son statut :
 - `DÉDUIT` : trouvé dans le dépôt ou conséquence directe d’une convention ;
 - `INCONNU` : décision ou donnée manquante.
 
-Demande à l’utilisateur de corriger ou valider cette fiche. Ne construis pas la
-carte des pages avant cette validation.
+Vérifie la fiche à partir des sources disponibles. Demande à l’utilisateur
+uniquement les faits métier que lui seul peut confirmer et les arbitrages qui
+lui reviennent. Explique les conséquences et recommande une option. Fais valider
+la fiche par les agents responsables avant de construire la carte des pages.
 
 Après validation, conserve la fiche comme source de preuve dans la racine du
 produit, jamais dans l’atelier :
@@ -286,7 +290,8 @@ Vérifie les cas transversaux :
 - chargement ;
 - fonctionnement mobile.
 
-Demande une validation explicite de la carte et de l’ordre de construction.
+Fais valider explicitement la carte et l’ordre de construction par les agents
+responsables du pilotage. Consigne leur décision et ses justifications.
 Après validation, la carte est enregistrée par la LLM sous :
 
 ```text
@@ -455,10 +460,11 @@ Tests prévus :
 Inconnues restantes :
 ```
 
-Demande : « Valides-tu ce contrat de page avant son implémentation ? »
-
-Une réponse ambiguë n’est pas une validation. Résous les désaccords ou inconnues
-avant de coder.
+Fais valider explicitement le contrat de cette page par les agents responsables
+du pilotage avant de coder. Consigne la décision, la variante, les preuves et
+les limites. Une réponse ambiguë ne vaut pas validation. Résous les désaccords
+et les inconnues de la page avant de la construire. Réserve à l’utilisateur les
+faits métier que lui seul connaît et les décisions qui lui appartiennent.
 
 Le contrat validé est encodé par la LLM dans la source de conception canonique.
 Une vue Markdown de lecture peut aussi être enregistrée sous :
@@ -519,12 +525,14 @@ Fichiers de conception mis à jour :
 Prochaine page proposée :
 ```
 
-Demande ensuite si l’utilisateur veut :
+Dès que la tranche est manipulable, propose à l’utilisateur une tâche familière
+sans lui dicter le chemin. Observe ses hésitations et recueille le résultat
+attendu. Traduis ses retours en critères vérifiables, corrige, teste et propose
+un nouvel essai. Respecte sa décision de poursuivre ou de s’arrêter.
 
-- corriger la page actuelle ;
-- ajouter un cas oublié ;
-- valider la page et passer à la suivante ;
-- arrêter la session.
+Conserve les contrôles obligatoires et la revue technique indépendante avant
+l’approbation humaine indépendante. Soumaila relit une PR par tranche et
+décide de sa fusion.
 
 ## 11. Maintenir le suivi du projet
 

@@ -434,3 +434,42 @@ test('la métadonnée MIT d’union est liée à la version, l’archive et le f
         /union@0.5.1.*champ license absent/
     );
 });
+
+function psfFixture(t, { license = 'PSF-2.0', production = false } = {}) {
+    const dependencies = { argparse: '3.0.5' };
+    return fixture(t, {
+        rootEdges: {
+            devDependencies: { parser: '1.0.0' },
+            dependencies: { app: '1.0.0', ...(production ? dependencies : {}) },
+        },
+        packages: {
+            app: ['app@1.0.0', '', {}],
+            parser: ['parser@1.0.0', '', { dependencies }],
+            argparse: ['argparse@3.0.5', '', {}, 'sha512-psf'],
+        },
+        installed: {
+            app: {},
+            parser: { dependencies },
+            argparse: { version: '3.0.5', license },
+        },
+    });
+}
+
+test('PSF-2.0 est admise comme les autres licences permissives, en développement et en production', (t) => {
+    for (const production of [false, true]) {
+        const result = checkLicenses(psfFixture(t, { production }));
+        assert.deepEqual(result.failures, []);
+        assert.equal(result.full.get('argparse@3.0.5'), 'PSF-2.0');
+        assert.equal(result.production.has('argparse@3.0.5'), production);
+    }
+});
+
+test('une licence non permissive reste refusée au même endroit', (t) => {
+    for (const production of [false, true]) {
+        const { failures } = checkLicenses(
+            psfFixture(t, { license: 'GPL-3.0-only', production })
+        );
+        assert.equal(failures.length, 1);
+        assert.match(failures[0], /^argparse@3\.0\.5 .*GPL-3\.0-only/);
+    }
+});

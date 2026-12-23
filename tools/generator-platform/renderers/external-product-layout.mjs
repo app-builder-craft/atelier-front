@@ -1,10 +1,26 @@
-import { projectSources } from './product-source-weight.mjs';
 import {
-    localPaths,
-    bindInterface,
-    shellRestrictions,
-    importSyntax,
-} from './client-bundle-config.mjs';
+    angularCompiler,
+    angularTemplates,
+    reactCompiler,
+} from '../core/interface-compiler-options.mjs';
+import { checkInterfaceFiles } from '../core/interface-file-types.mjs';
+import { externalFailure } from '../core/external-application-paths.mjs';
+import { socleJournal } from './socle-journal-renderer.mjs';
+import { localPaths, bindInterface } from './client-bundle-config.mjs';
+import {
+    checkSocleDependency,
+    json,
+    libraryProject,
+    STYLELINT_CONFIG,
+    COMPILED_CONFIG,
+} from './library-project-targets.mjs';
+import {
+    renderSourceStylelint,
+    renderCompiledStylelint,
+} from './source-stylelint.mjs';
+import { LIBRARY_FILES, SPEC_FILE } from './product-source-weight.mjs';
+import { renderAdvice } from './product-interface-advice.mjs';
+import { projectEslint } from './product-interface-eslint.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
 import { wireAngularHeader } from './angular-shell-header.mjs';
@@ -16,7 +32,6 @@ import {
     angularExternalDelivery,
     localizeRelay,
 } from './angular-external-delivery.mjs';
-import { angularTextLintGroups } from './text-lint-rules.mjs';
 import { adaptAngularExternalTexts } from './angular-external-texts.mjs';
 import {
     angularExtractionTarget,
@@ -41,38 +56,32 @@ import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import {
-    appConstraint,
     appTag,
     COQUE_TAG,
     coqueRoot,
     EMPTY_PAGE_MODULE,
-    INTERFACE_TAG,
     INTERFACE_ENTRY,
+    INTERFACE_FREE_DIR,
     INTERFACE_PAGES_DIR,
     interfaceAlias,
-    interfaceLibraryName,
     interfaceRoot,
     PAGE_MODULE,
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
+    SOCLE_JOURNAL,
     SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
     SOCLE_THEME_DIR,
     SOCLE_SESSION_DIR,
-    SOCLE_TAG,
     socleAlias,
     socleCoqueAlias,
     socleLibraryName,
     socleRoot,
-    DOCUMENT_TITLE_MODULE,
 } from '../core/socle-names.mjs';
 
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+export { checkSocleDependency, libraryProject, projectEslint };
 
-// L-5 (V5.5) : un projet porte une cible `test` si, et seulement si, ses
-// fichiers rendus contiennent au moins une spec. Source unique de la règle,
-// lue par le rendu ET par la liste des contrôles natifs (C-B2, C-A3).
-export const SPEC_FILE = /\.spec\.tsx?$/;
+export { LIBRARY_FILES, SPEC_FILE };
 export const hasSpecs = (paths) => paths.some((path) => SPEC_FILE.test(path));
 
 export const coquePaths = (appName) => localPaths(appName, false);
@@ -88,101 +97,6 @@ export const coqueTags = (appName, experienceId) => [
     `experience:${experienceId}`,
     appTag(appName),
 ];
-const LAYER = { socle: SOCLE_TAG, interface: INTERFACE_TAG };
-
-// L-1 (v5 V5.6) : la cible `check-socle` du socle lance le vérificateur scellé
-// du produit ; le `lint` de la coque et celui de l'interface en dépendent
-// (v1 § 12.6, v2 R2.4 point 4), en NOMMANT le projet socle de l'appli : la
-// forme `^check-socle` suit les arêtes du graphe, et une appli sans session
-// n'en a aucune vers son socle (v3 M4 ; mesuré au commit 2, ADR 0105).
-const CHECK_MESSAGES = 'check-messages';
-const CHECK_SOCLE = 'check-socle';
-export const checkSocleDependency = (appName) => ({
-    target: CHECK_SOCLE,
-    projects: [socleLibraryName(appName)],
-});
-
-// Fichier de configuration du projet d'une bibliothèque. Angular : cible
-// `typecheck` déclarée (ngc, `strictTemplates`, sans émettre), lancée depuis
-// la racine du projet comme la cible inférée qu'elle remplace ; React : la
-// cible est inférée par `@nx/js/typescript` (`tsc -p tsconfig.lib.json
-// --noEmit`). Cible `test` selon L-5.
-function libraryProject({ profile, appName, layer, root, specs, localized }) {
-    const angular = profile === 'angular-pwa';
-    const up = posix.relative(root, '.');
-    const targets = {
-        lint: {
-            ...(layer === 'interface'
-                ? {
-                      dependsOn: [
-                          checkSocleDependency(appName),
-                          ...(angular && localized
-                              ? [
-                                    {
-                                        target: CHECK_MESSAGES,
-                                        projects: [socleLibraryName(appName)],
-                                    },
-                                ]
-                              : []),
-                      ],
-                  }
-                : {}),
-            options: { config: 'eslint.config.mjs', 'max-warnings': 0 },
-        },
-    };
-    if (layer === 'socle')
-        targets[CHECK_SOCLE] = {
-            executor: 'nx:run-commands',
-            options: {
-                // Commit 3 (v2 R2.4 point 4) : le script PAR APPLI.
-                command: `node ${SIGNATURE_FILES.support}/check-socle.mjs --app ${appName}`,
-            },
-        };
-    if (angular && localized && layer === 'socle')
-        targets[CHECK_MESSAGES] = {
-            executor: 'nx:run-commands',
-            cache: false,
-            options: {
-                command: `node ${SIGNATURE_FILES.support}/check-messages.mjs --app ${appName}`,
-            },
-        };
-    if (angular) {
-        targets.typecheck = {
-            executor: 'nx:run-commands',
-            options: {
-                command: `node ${up}/node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.lib.json --noEmit`,
-                cwd: root,
-            },
-        };
-        if (specs)
-            // V5.5 : `buildTarget` vise la construction de la COQUE (un autre
-            // projet) ; racine et sources sont celles de la bibliothèque.
-            targets.test = {
-                executor: '@angular/build:unit-test',
-                options: {
-                    buildTarget: `${appName}:${localized ? 'bundle' : 'build'}:development`,
-                    tsConfig: `${root}/tsconfig.spec.json`,
-                    runnerConfig: `${SIGNATURE_FILES.support}/angular-unit-test.config.mjs`,
-                    watch: false,
-                },
-            };
-    }
-    return json({
-        name:
-            layer === 'socle'
-                ? socleLibraryName(appName)
-                : interfaceLibraryName(appName),
-        $schema: `${up}/node_modules/nx/schemas/project-schema.json`,
-        projectType: 'library',
-        sourceRoot: `${root}/src`,
-        ...(angular ? { prefix: 'app' } : {}),
-        ...(layer === 'interface'
-            ? { implicitDependencies: [socleLibraryName(appName)] }
-            : {}),
-        tags: [LAYER[layer], appTag(appName)],
-        targets,
-    });
-}
 
 // C-A3 : en React, la cible `test` est INFÉRÉE par `@nx/vitest` dès qu'une
 // configuration Vite existe ; L-5 s'y réalise donc par le RENDU conditionnel
@@ -216,7 +130,7 @@ export default defineConfig(() => ({
 // racine du produit, calculée depuis celle du projet.
 export const productRootDir = (root) => posix.relative(root, '.');
 
-function libraryTsconfigs({ profile, specs, root }) {
+export function libraryTsconfigs({ profile, specs, root }) {
     const angular = profile === 'angular-pwa';
     const rootDir = productRootDir(root);
     const references = [{ path: './tsconfig.lib.json' }];
@@ -227,15 +141,10 @@ function libraryTsconfigs({ profile, specs, root }) {
                 ? {
                       extends: '../../tsconfig.base.json',
                       compilerOptions: {
-                          noPropertyAccessFromIndexSignature: true,
-                          isolatedModules: true,
-                          emitDecoratorMetadata: false,
+                          ...angularCompiler,
                       },
                       angularCompilerOptions: {
-                          enableI18nLegacyMessageIdFormat: false,
-                          strictInjectionParameters: true,
-                          strictInputAccessModifiers: true,
-                          strictTemplates: true,
+                          ...angularTemplates,
                       },
                       files: [],
                       include: [],
@@ -244,10 +153,7 @@ function libraryTsconfigs({ profile, specs, root }) {
                 : {
                       extends: '../../tsconfig.base.json',
                       compilerOptions: {
-                          jsx: 'react-jsx',
-                          allowJs: false,
-                          allowSyntheticDefaultImports: true,
-                          strict: true,
+                          ...reactCompiler,
                       },
                       files: [],
                       include: [],
@@ -263,8 +169,8 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['@angular/localize'],
                       },
-                      include: ['src/**/*.ts'],
-                      exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+                      include: LIBRARY_FILES.angular,
+                      exclude: LIBRARY_FILES.angularExcluded,
                   }
                 : {
                       extends: './tsconfig.json',
@@ -272,13 +178,8 @@ function libraryTsconfigs({ profile, specs, root }) {
                           outDir: '../../dist/out-tsc',
                           rootDir,
                       },
-                      include: ['src/**/*.ts', 'src/**/*.tsx'],
-                      exclude: [
-                          'src/**/*.spec.ts',
-                          'src/**/*.test.ts',
-                          'src/**/*.spec.tsx',
-                          'src/**/*.test.tsx',
-                      ],
+                      include: LIBRARY_FILES.react,
+                      exclude: LIBRARY_FILES.reactExcluded,
                   }
         ),
     };
@@ -292,7 +193,7 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['vitest/globals', '@angular/localize'],
                       },
-                      include: ['src/**/*.spec.ts', 'src/**/*.d.ts'],
+                      include: LIBRARY_FILES.angularTest,
                   }
                 : {
                       extends: './tsconfig.json',
@@ -301,120 +202,10 @@ function libraryTsconfigs({ profile, specs, root }) {
                           rootDir,
                           types: ['vitest/globals', 'vite/client', 'node'],
                       },
-                      include: [
-                          'vite.config.mts',
-                          'src/**/*.spec.ts',
-                          'src/**/*.spec.tsx',
-                          'src/**/*.d.ts',
-                      ],
+                      include: LIBRARY_FILES.reactTest,
                   }
         );
     return files;
-}
-
-// ESLint d'un projet de l'appli (coque, socle, interface) : celui de la pile,
-// plus les frontières natives (commit 2, v4 §V4.3) : la règle
-// `@nx/enforce-module-boundaries` REDÉCLARÉE en entier (ESLint 10 remplace
-// les options d'une règle redéclarée), contraintes de couche de la racine
-// (données importées) et contrainte de l'appli. L'interface refuse en plus
-// l'entrée réservée à la coque (`no-restricted-imports`, données de la
-// racine ; une seule entrée par règle et par groupe, E-2 du lot 5). Les
-// imports relatifs vers un autre projet sont refusés par la même règle
-// (`noRelativeOrAbsoluteImportsAcrossLibraries`, index 8 de la v4).
-export function projectEslint({ profile, layer, appName, root }) {
-    const base = posix.join(posix.relative(root, '.'), 'eslint.config.mjs');
-    const interfaceLayer = layer === 'interface';
-    const names = [
-        'LAYER_CONSTRAINTS',
-        ...(interfaceLayer
-            ? ['INTERFACE_RESTRICTED_SYNTAX', 'SOCLE_COQUE_RESTRICTION']
-            : []),
-    ];
-    const layerRule = (allow) =>
-        `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
-    const imports = importSyntax(layer, appName);
-    const rules = [
-        ...shellRestrictions(layer, appName),
-        ...(imports
-            ? [
-                  `            'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX' : ''}],`,
-              ]
-            : []),
-        `            ${layerRule([])},`,
-        ...(interfaceLayer
-            ? [
-                  profile === 'angular-pwa'
-                      ? "            'no-restricted-imports': ['error', { ...SOCLE_COQUE_RESTRICTION, paths: TEXT_RULES.angularCompilerImports }],"
-                      : "            'no-restricted-imports': ['error', SOCLE_COQUE_RESTRICTION],",
-                  // Revue de l'étape A, B-3 : formes de Vite hors de la règle
-                  // de Nx, fermées par deux règles standard.
-                  "            '@typescript-eslint/triple-slash-reference': ['error', { lib: 'never', path: 'never', types: 'never' }],",
-              ]
-            : []),
-    ];
-    const frontiers = `
-    {
-        files: ['${projectSources}'],
-        rules: {
-${rules.join('\n')}
-        },
-    },`;
-    if (profile === 'angular-pwa')
-        return `import angular from 'angular-eslint';
-import ts from 'typescript-eslint';
-import base, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
-
-export default ts.config(
-    ...base,
-    { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
-    {
-        files: ['**/*.ts'],
-        extends: [angular.configs.tsRecommended],
-        processor: angular.processInlineTemplates,
-        rules: {
-            '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'app', style: 'camelCase' }],
-            '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'app', style: 'kebab-case' }],
-        },
-    },
-    {
-        files: ['**/*.html'],
-        extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(layer, imports)}
-);
-`;
-    // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
-    // Q5) : accessibilité BLOQUANTE en React dès la naissance du socle, par la
-    // configuration RECOMMANDÉE de jsx-a11y (point 7 C) au niveau erreur, sous
-    // `max-warnings 0` (cible `lint` de chaque projet).
-    const viteSupport =
-        layer === 'coque'
-            ? `
-    {
-        files: ['vite.config.mts'],
-        rules: {
-            ${layerRule([posix.relative(root, SIGNATURE_FILES.support + '/' + DOCUMENT_TITLE_MODULE)])},
-        },
-    },`
-            : '';
-    return `import jsxA11y from 'eslint-plugin-jsx-a11y';
-import reactHooks from 'eslint-plugin-react-hooks';
-import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
-
-export default [
-    ...baseConfig,
-    { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' } },
-    {
-        files: ['**/*.ts', '**/*.tsx'],
-        plugins: reactHooks.configs.flat.recommended.plugins,
-        rules: reactHooks.configs.flat.recommended.rules,
-    },
-    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
-    {
-        files: ['**/*.tsx'],
-        rules: { 'no-restricted-syntax': ['error', ${imports}${interfaceLayer ? '...INTERFACE_RESTRICTED_SYNTAX, ' : ''}...TEXT_RULES.react] },
-    },
-];
-`;
 }
 
 // API publique du socle (V3.4 point 3, V5.4) : la session publique de l'appli
@@ -435,7 +226,7 @@ const PUBLIC_SESSION = Object.freeze({
     ],
 });
 function socleIndex(profile, pages, session) {
-    const lines = [];
+    const lines = ["export { debug, info, warn } from './journal';"];
     if (session) lines.push(...PUBLIC_SESSION[profile]);
     for (const page of pages)
         lines.push(
@@ -532,6 +323,7 @@ export function layoutExternalProduct({
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
+        [SOCLE_JOURNAL]: socleJournal(profile),
         [SOCLE_ENTRY]: socleIndex(profile, pages, Boolean(session)),
         [SOCLE_COQUE_ENTRY]:
             (session ? PUBLIC_SESSION[profile].join('\n') + '\n' : '') +
@@ -588,6 +380,12 @@ export function layoutExternalProduct({
             socleLibraryName(appName)
         );
     const interfaceSeeds = under(`${ui}/${INTERFACE_PAGES_DIR}`, seeds);
+    checkInterfaceFiles(
+        profile,
+        `${ui}/${INTERFACE_FREE_DIR}/`,
+        Object.keys(interfaceSeeds),
+        externalFailure
+    );
     // L'interface n'a aucune spec à sa création : pas de cible `test` (L-5) ;
     // le lot 7 la crée avec la première spec.
     const interfaceFiles = {
@@ -600,12 +398,15 @@ export function layoutExternalProduct({
             localized: Boolean(texts),
         }),
         ...libraryTsconfigs({ profile, specs: false, root: ui }),
+        [STYLELINT_CONFIG]: renderSourceStylelint(),
+        [COMPILED_CONFIG]: renderCompiledStylelint(),
         'eslint.config.mjs': projectEslint({
             profile,
             layer: 'interface',
             appName,
             root: ui,
         }),
+        ...renderAdvice(profile, appName),
         [INTERFACE_ENTRY]: interfaceIndex(profile, pages),
     };
     bindInterface(interfaceFiles, appName);

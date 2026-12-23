@@ -5,6 +5,8 @@ import { BOOT_SCREEN } from './boot-screen.mjs';
 // chemin, et le code libre de l'IA importe ces alias. Les lots 3 et 4 ajoutent
 // ici leurs propres noms fixes.
 
+export const RELAY_API_PREFIX = '/api';
+
 // Espace de produit des bibliothèques Nx (le `libsDir` de `nx.json`).
 export const LIBS_ROOT = 'libs';
 
@@ -26,6 +28,7 @@ export const coqueRoot = (appName) => `${APPS_ROOT}/${appName}`;
 
 // Points d'entrée publics : l'API du socle pour l'interface et la coque,
 // l'entrée réservée à la coque, et la carte des pages de l'interface.
+export const SOCLE_JOURNAL = 'src/journal.ts';
 export const SOCLE_ENTRY = 'src/index.ts';
 export const SOCLE_COQUE_ENTRY = 'src/coque.ts';
 export const INTERFACE_ENTRY = 'src/index.ts';

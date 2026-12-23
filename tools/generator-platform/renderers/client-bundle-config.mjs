@@ -58,8 +58,8 @@ export const viteEvidencePlugin = `{
 
 // no-restricted-imports ne voit pas import(), ni typeof import().
 // Le contrôle reste attaché au projet auteur, même dans le programme commun.
-export function importSyntax(layer, appName) {
-    if (layer === 'socle') return '';
+export function importSyntaxRules(layer, appName) {
+    if (layer === 'socle') return [];
     const ui = layer === 'interface';
     const client = String.raw`^@socle-client\x2f`;
     const allowed = String.raw`${appName}\x2f[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(?:\x2f[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*$`;
@@ -82,9 +82,10 @@ export function importSyntax(layer, appName) {
         selector,
         message: 'Importer le module public autorisé pour ce projet.',
     }));
-    return (
-        '...' +
-        JSON.stringify([...rules, ...importRestrictions(layer, 'dynamic')]) +
-        ', '
-    );
+    return [...rules, ...importRestrictions(layer, 'dynamic')];
+}
+
+export function importSyntax(layer, appName) {
+    const rules = importSyntaxRules(layer, appName);
+    return rules.length ? '...' + JSON.stringify(rules) + ', ' : '';
 }

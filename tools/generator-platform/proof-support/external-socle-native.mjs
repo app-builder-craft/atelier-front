@@ -198,7 +198,7 @@ export async function qualifySocleRefusals(session, product, plan) {
     await addedFile(
         session,
         product,
-        interfaceRoot(app) + '/src/forge.js',
+        interfaceRoot(app) + '/src/forge.ts',
         "export const modules=import.meta.glob('../../" +
             app +
             "-socle/src/session/operation-access.ts',{eager:true});\n",

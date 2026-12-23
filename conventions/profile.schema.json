@@ -53,6 +53,29 @@
         }
       }
     },
+    "advice": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rule", "options"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "rule": { "type": "string", "minLength": 1 },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["selector"],
+              "properties": { "selector": { "type": "string", "minLength": 1 } }
+            }
+          }
+        }
+      }
+    },
     "conventions": {
       "type": "object",
       "additionalProperties": false,

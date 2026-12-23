@@ -24,6 +24,9 @@ const PERMISSIVE = new Set([
     'MIT-0',
     'BlueOak-1.0.0',
     'Python-2.0',
+    // Décision du propriétaire du 20 décembre 2026 (« 3. oui ») : la licence de la
+    // Python Software Foundation est la première partie de Python-2.0, déjà admise.
+    'PSF-2.0',
 ]);
 
 // Exceptions nominatives réservées aux paquets hors clôture de production.
