@@ -14,6 +14,7 @@
       "Library candidate isolation (macos-sandbox)",
       "Library integration (create-app → Material → Tailwind)",
       "External application shells",
+      "External application shells (paths, plans and relay config)",
       "Secret scan (gitleaks)",
       "Oracle — lint + build + ngc + test",
       "E2E smoke (Playwright)",

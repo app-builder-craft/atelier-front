@@ -51,7 +51,7 @@
         "filesystem": "apfs",
         "required_options": ["local"]
       },
-      "ci_runner": "macos-15"
+      "ci_runner": "macos-15-intel"
     }
   ],
   "required_evidence": [

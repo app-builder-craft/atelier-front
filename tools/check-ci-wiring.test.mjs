@@ -3,6 +3,7 @@ import './runtime-version-policy.test.mjs';
 import './check-ci-wiring-nginx.test.mjs';
 import './check-ci-wiring-shards.test.mjs';
 import './check-ci-wiring-c9.test.mjs';
+import './check-ci-wiring-shells.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {

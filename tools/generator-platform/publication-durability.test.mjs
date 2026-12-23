@@ -28,12 +28,12 @@ test('publication durability contract is closed, unique, and fail-closed', async
         })),
         [
             { id: 'linux-ext4', ci_runner: 'ubuntu-24.04' },
-            { id: 'macos-apfs', ci_runner: 'macos-15' },
+            { id: 'macos-apfs', ci_runner: 'macos-15-intel' },
         ]
     );
     assert.equal(contract.reader_contract.mode, 'offline-activation');
 
-    for (const runner of ['macos-14', 'macos-latest']) {
+    for (const runner of ['macos-14', 'macos-15', 'macos-latest']) {
         const obsolete = structuredClone(contract);
         obsolete.filesystem_profiles[1].ci_runner = runner;
         assert.throws(
