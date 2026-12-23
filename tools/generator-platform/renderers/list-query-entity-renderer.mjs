@@ -8,6 +8,7 @@ import { PATH_PARAMETER_VALUE_SOURCE } from '../core/path-parameter-value.mjs';
 import {
     PAGE_POINTER_FIELDS,
     isObjectResult,
+    isPointerList,
     isPointerPage,
 } from '../core/list-query-entity.mjs';
 import { VALUE_PREDICATE_SOURCES } from './primitive-value-predicates.mjs';
@@ -208,7 +209,7 @@ const tokensOf = (pointer) =>
         .split('/')
         .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
 
-// Corps du décodeur d'une fiche ou d'une page désignée ; la sortie
+// Corps du décodeur d'une fiche, d'une page ou d'une liste désignée ; la sortie
 // extérieure naît gelée. `pieces` : morceaux communs du décodeur partagé.
 export function renderEntityDecoderBody(query, pieces) {
     const { decoderName, outputName, collectionExpression, resultPath } =
@@ -221,6 +222,15 @@ ${collectionExpression}
 }
 `;
     const items = pointerExpression(tokensOf(result.items_pointer), resultPath);
+    const rows = `Object.freeze(collection.map((item, index) => mapReadModel(decodeWireRecord(item, ${JSON.stringify(items.path)} + \`[\${index}]\`))))`;
+    if (isPointerList(result))
+        return `export function ${decoderName}(payload: unknown): ${outputName} {
+${collectionExpression}
+    const collection = ${items.expression};
+    if (!Array.isArray(collection)) invalid(${JSON.stringify(items.path)}, 'array');
+    return ${rows};
+}
+`;
     const meta = PAGE_POINTER_FIELDS.map((name, index) => {
         const at = pointerExpression(
             tokensOf(result.page_pointers[name].pointer),
@@ -235,7 +245,7 @@ ${collectionExpression}
     if (!Array.isArray(collection)) invalid(${JSON.stringify(items.path)}, 'array');
 ${meta.join('\n')}
     return Object.freeze({
-        items: Object.freeze(collection.map((item, index) => mapReadModel(decodeWireRecord(item, ${JSON.stringify(items.path)} + \`[\${index}]\`)))),
+        items: ${rows},
 ${PAGE_POINTER_FIELDS.map((name, index) => `        ${property(name)}: pageField${index},`).join('\n')}
     });
 }
@@ -244,7 +254,8 @@ ${PAGE_POINTER_FIELDS.map((name, index) => `        ${property(name)}: pageField
 
 export const isExtendedResult = (query) =>
     isObjectResult(query.transport.result) ||
-    isPointerPage(query.transport.result);
+    isPointerPage(query.transport.result) ||
+    isPointerList(query.transport.result);
 
 const QUERY_INPUT_PRIMITIVES = new Set(['boolean', 'integer', 'string']);
 

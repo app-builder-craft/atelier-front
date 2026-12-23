@@ -5,6 +5,7 @@ import {
     resolveListCollection,
 } from './list-query-collection.mjs';
 import {
+    isPointerList,
     isPointerPage,
     pointerTokens,
     resolveObjectResult,
@@ -70,12 +71,12 @@ export function resolveDataBindingSourceModel({
 }
 
 // Chemin des lignes dans le modèle de réponse : le champ d'une page à plat,
-// ou les segments du pointeur d'une page désignée (lignes sous un objet).
+// ou les segments du pointeur d'une page ou d'une liste désignée (lignes sous
+// un objet).
 function rowsPath(result) {
-    if (result.kind !== 'page') return [];
-    return isPointerPage(result)
-        ? pointerTokens(result.items_pointer)
-        : [result.items_field];
+    if (isPointerPage(result) || isPointerList(result))
+        return pointerTokens(result.items_pointer);
+    return result.kind === 'page' ? [result.items_field] : [];
 }
 
 // Règle UNIQUE d'une liaison de lecture : ce que la lecture rend (statut,

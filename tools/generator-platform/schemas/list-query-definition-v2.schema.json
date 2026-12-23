@@ -245,6 +245,19 @@
         }
       }
     },
+    "pointerListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "items_pointer"],
+      "properties": {
+        "kind": {
+          "const": "list"
+        },
+        "items_pointer": {
+          "$ref": "#/$defs/jsonPointer"
+        }
+      }
+    },
     "objectResult": {
       "type": "object",
       "additionalProperties": false,
@@ -417,6 +430,9 @@
             },
             {
               "$ref": "#/$defs/pointerPageResult"
+            },
+            {
+              "$ref": "#/$defs/pointerListResult"
             },
             {
               "$ref": "#/$defs/objectResult"

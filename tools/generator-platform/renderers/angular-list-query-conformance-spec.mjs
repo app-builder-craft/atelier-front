@@ -44,7 +44,7 @@ export function renderListQueryConformanceSpec(query, fixture) {
     // (lignes posées au pointeur), enveloppe `none`, champs `json` non
     // éprouvés par un mauvais type.
     const result = query.transport.result;
-    const designated = isPage && result.items_pointer !== undefined;
+    const designated = result.items_pointer !== undefined;
     const collection =
         result.kind === 'object'
             ? 'item'
@@ -108,7 +108,7 @@ type CompleteItem = ${fixture.itemType};
 
 // Fixture complète et typée, synthétisée depuis les types du contrat.
 const COMPLETE_ITEM: CompleteItem = ${JSON.stringify(fixture.item)};
-${isPage ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;${subset}
+${isPage || designated ? `const PAGE = ${JSON.stringify(fixture.page)};\n` : ''}const READ = ${JSON.stringify(read)} as const;${subset}
 const UNREAD: readonly string[] = ${JSON.stringify(unread)};${wrongValues}
 
 ${pointerHelper}function decodeItem(item: unknown): unknown {

@@ -23,7 +23,11 @@ import {
     resolvePageCollection,
 } from './core/list-query-collection.mjs';
 import { conformanceFixture } from './core/list-query-conformance.mjs';
-import { resolvePointerPage } from './core/list-query-entity.mjs';
+import {
+    isPointerList,
+    resolvePointerList,
+    resolvePointerPage,
+} from './core/list-query-entity.mjs';
 import { renderListQueryConformanceSpec } from './renderers/angular-list-query-conformance-spec.mjs';
 import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
 import { renderReactExternalListQuery } from './renderers/react-external-list-query.mjs';
@@ -234,6 +238,16 @@ export function externalConformanceFixture(query, backendContract) {
             item: resolveModel(queryBindingModelId(query)),
             resolveModel,
         });
+    if (isPointerList(result)) {
+        const page = resolveModel(result.page_model_id);
+        const { item } = resolvePointerList(resolveModel, page, result);
+        return conformanceFixture({
+            item,
+            page,
+            itemsPointer: result.items_pointer,
+            resolveModel,
+        });
+    }
     if (result.kind === 'page' && result.items_pointer !== undefined) {
         const page = resolveModel(result.page_model_id);
         const { item } = resolvePointerPage(resolveModel, page, {

@@ -9,6 +9,8 @@
 // - Résultat `object` (fiche) : le corps de succès est un modèle objet.
 // - Pagination DÉSIGNÉE : les lignes et les quatre champs de méta sont
 //   désignés par des pointeurs JSON relatifs au résultat (après l'enveloppe).
+// - Liste DÉSIGNÉE : les lignes seules, au pointeur JSON déclaré (lignes sous
+//   un objet, sans pagination lue).
 // - Champs lus de tous les primitifs, sauf `binary` (commit 9).
 // Refus NOMMÉS `LIST_QUERY_EXTERNAL_*`, exposés par la publication.
 import { PARAMETER_PRIMITIVES } from './action-request-result-graph.mjs';
@@ -39,6 +41,8 @@ const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
 export const isObjectResult = (result) => result?.kind === 'object';
 export const isPointerPage = (result) =>
     result?.kind === 'page' && Object.hasOwn(result ?? {}, 'items_pointer');
+export const isPointerList = (result) =>
+    result?.kind === 'list' && Object.hasOwn(result ?? {}, 'items_pointer');
 
 export function pointerTokens(pointer) {
     return pointer
@@ -46,6 +50,11 @@ export function pointerTokens(pointer) {
         .split('/')
         .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
 }
+
+export const jsonPointer = (tokens) =>
+    tokens
+        .map((token) => '/' + token.replaceAll('~', '~0').replaceAll('/', '~1'))
+        .join('');
 
 // Modèle objet atteint par les segments d'un pointeur, chaque segment
 // intermédiaire étant un champ objet requis et non nul.
@@ -83,6 +92,24 @@ export function resolvePointerRows(resolveModel, pageModel, tokens) {
     return parent.error
         ? parent
         : resolvePageCollection(resolveModel, parent.model, tokens.at(-1));
+}
+
+// Liste désignée : les lignes au pointeur, rien de la réponse qui les porte.
+export function resolvePointerList(resolveModel, responseModel, result) {
+    const pointer = result.items_pointer;
+    const rows =
+        typeof pointer === 'string' && POINTER.test(pointer)
+            ? resolvePointerRows(
+                  resolveModel,
+                  responseModel,
+                  pointerTokens(pointer)
+              )
+            : { error: 'is not a JSON pointer' };
+    return rows.error
+        ? {
+              error: `LIST_QUERY_EXTERNAL_LIST_POINTER: items pointer ${pointer}: ${rows.error}`,
+          }
+        : rows;
 }
 
 // Page désignée : pointeur des lignes (tableau de modèles objets, forme
@@ -178,6 +205,24 @@ export function externalObjectOutputValid(query) {
         Object.keys(result).length === 1 &&
         output?.kind === 'object' &&
         Object.keys(output).sort().join(',') === 'item_model_id,kind'
+    );
+}
+
+export function externalPointerListValid(query) {
+    const result = query.transport?.result;
+    const output = query.port?.output;
+    const keys = (value) =>
+        Object.keys(value ?? {})
+            .sort()
+            .join(',');
+    return (
+        isPointerList(result) &&
+        keys(result) === 'items_pointer,kind,page_model_id' &&
+        typeof result.page_model_id === 'string' &&
+        typeof result.items_pointer === 'string' &&
+        POINTER.test(result.items_pointer) &&
+        output?.kind === 'list' &&
+        keys(output) === 'item_model_id,kind'
     );
 }
 

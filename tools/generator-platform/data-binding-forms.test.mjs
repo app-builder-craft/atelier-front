@@ -67,6 +67,14 @@ test('liaison d’une page désignée : le chemin est celui du pointeur, segment
         refusal({ source_path: ['content', 'rows'] }, nested),
         'accepted'
     );
+    // Des lignes seules, sans pagination lue.
+    assert.equal(
+        refusal(
+            { source_path: ['content', 'rows'] },
+            { ...nested, kind: 'list' }
+        ),
+        'accepted'
+    );
     assert.equal(
         refusal(
             { source_path: ['a/b', 'c~d'] },

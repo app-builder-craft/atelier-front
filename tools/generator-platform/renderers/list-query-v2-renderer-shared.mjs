@@ -3,8 +3,10 @@ import {
     EXTERNAL_READ_PRIMITIVES,
     externalObjectOutputValid,
     externalPathParameterError,
+    externalPointerListValid,
     externalPointerPageValid,
     isObjectResult,
+    isPointerList,
 } from '../core/list-query-entity.mjs';
 import { externalQueryErrors } from '../core/list-query-external-profile.mjs';
 import { externalFileOutputValid } from '../core/list-query-file.mjs';
@@ -556,13 +558,19 @@ function validateExecution(query, renderer, capabilities) {
 function validateResult(query, renderer, capabilities) {
     const result = query.transport?.result;
     const output = query.port?.output;
-    if (result?.kind === 'list' && output?.kind === 'list') return;
+    if (
+        result?.kind === 'list' &&
+        output?.kind === 'list' &&
+        !isPointerList(result)
+    )
+        return;
     // Lot 2, commit 8 : fiche et page désignée, au profil extérieur ;
     // commit 9 : fichier téléchargé.
     if (
         capabilities.external === true &&
         (externalObjectOutputValid(query) ||
             externalPointerPageValid(query) ||
+            externalPointerListValid(query) ||
             externalFileOutputValid(query))
     )
         return;
