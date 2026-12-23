@@ -442,6 +442,15 @@ export function readTolerantOpenApi({
                 .flatMap(({ evidence }) => evidence.map((e) => e.locator))
         )
     );
+    // Le format d'une adresse envoyée est au contrat aussi.
+    const formats = new Set(
+        (contract?.models ?? []).flatMap(({ fields = [] }) =>
+            fields
+                .filter((field) => Object.hasOwn(field, 'format'))
+                .flatMap(({ evidence }) => evidence.map((e) => e.locator))
+        )
+    );
+    const told = { const: constants, format: formats };
     const reading = {
         mode: 'tolerant',
         operations: {
@@ -459,9 +468,7 @@ export function readTolerantOpenApi({
             reached
         ),
         ignored_keywords: grouped(
-            reader.ignored.filter(
-                ({ rule, at }) => rule !== 'const' || !constants.has(at)
-            ),
+            reader.ignored.filter(({ rule, at }) => !told[rule]?.has(at)),
             reached
         ),
         unused_models: Object.keys(raw.components?.schemas ?? {})

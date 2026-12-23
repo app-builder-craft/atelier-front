@@ -1,4 +1,5 @@
 import { normalizeNullSchema } from './openapi-null.mjs';
+import { isEmail, keepInputFormats } from './openapi-input-format.mjs';
 import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
 import { SIGNATURE } from '../core/atelier-signature.mjs';
@@ -191,6 +192,7 @@ function projectModels(document, sourceId, status, report) {
     const models = [];
     const unions = [];
     const constants = new Map();
+    const emails = new Set();
     for (const [name, rawSchema] of Object.entries(schemas).sort(([a], [b]) =>
         a.localeCompare(b)
     )) {
@@ -257,6 +259,8 @@ function projectModels(document, sourceId, status, report) {
                         `${base.id} ${fieldName}`,
                         constantOf(fieldSchema)
                     );
+                    if (isEmail(fieldSchema))
+                        emails.add(`${base.id} ${fieldName}`);
                     const allowedValues = fieldSchema.enum?.filter(
                         (value) => value !== null
                     );
@@ -308,7 +312,7 @@ function projectModels(document, sourceId, status, report) {
                 canonicalId,
             })
         );
-    return { models, schemaIds };
+    return { models, schemaIds, emails };
 }
 
 function securityKind(scheme, path) {
@@ -696,7 +700,7 @@ export function compileOpenApiBackendContract({
         metadata.service_id,
         `#/${CONTRACT_EXTENSION}/service_id`
     );
-    const { models, schemaIds } = projectModels(
+    const { models, schemaIds, emails } = projectModels(
         document,
         sourceId,
         status,
@@ -759,6 +763,7 @@ export function compileOpenApiBackendContract({
             securityIds
         ),
     };
+    keepInputFormats(contract, emails);
     contract.schema_version = backendContractVersion(contract);
     const errors = validateBackendContract(contract, backendContractSchema);
     if (errors.length > 0)
