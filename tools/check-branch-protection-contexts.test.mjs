@@ -205,6 +205,8 @@ test('cohérence réelle : ci.yml ↔ branch-protection.main.json', async () => 
         'Garde-fous socle',
         "Moteur de l'étape B (tranche 2/3)",
         "Moteur de l'étape B (tranche 3/3)",
+        'External application shells',
+        'External application shells (paths, plans and relay config)',
     ])
         assert.ok(declared.includes(context), context);
     assert.deepEqual(diffContexts(expected, declared), {

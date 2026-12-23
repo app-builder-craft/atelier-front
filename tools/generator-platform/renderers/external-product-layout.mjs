@@ -9,6 +9,7 @@ import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
 import { wireAngularHeader } from './angular-shell-header.mjs';
 import { wireReactHeader } from './react-shell-header.mjs';
+import { wirePageLoadFailure } from './page-load-failure.mjs';
 import { adaptReactLocales } from './react-locale-build.mjs';
 import { angularExternalI18n } from './angular-external-i18n.mjs';
 import {
@@ -714,15 +715,15 @@ export async function externalShellProduct({
             coque['src/main.tsx'];
         localizeRelay(coque, texts.catalog, prefix);
     }
+    let bootColors = {};
     if (texts && theme) {
         const wireHeader =
             profile === 'angular-pwa' ? wireAngularHeader : wireReactHeader;
         wireHeader(coque, appName, texts.catalog, hasSession);
+        const root = coqueRoot(appName);
+        bootColors = wireBootScreen(coque, profile, project, root);
     }
-    const bootColors =
-        texts && theme
-            ? wireBootScreen(coque, profile, project, coqueRoot(appName))
-            : {};
+    if (texts) wirePageLoadFailure(coque, appName, profile);
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
     const { owned, seeds: interfaceSeeds } = layoutExternalProduct({

@@ -416,7 +416,7 @@ const notAcquired = () => ({
                 id: 12,
                 status: 'completed',
                 conclusion: 'cancelled',
-                labels: ['macos-15'],
+                labels: ['macos-15-intel'],
                 steps: [],
                 runner_name: '',
             },

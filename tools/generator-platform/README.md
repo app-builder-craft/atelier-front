@@ -98,8 +98,11 @@ bun run check:generator-platform
   specs, puis lance le test natif Angular du produit `observatory`.
 
 Le job CI requis **External application shells** ajoute la preuve native
-complète : installation réelle des produits, outils confinés, relais nginx et
-navigateur.
+complète : installation réelle des produits, outils confinés, puis navigateur
+derrière le relais nginx. Le job parallèle, requis lui aussi, **External
+application shells (paths, plans and relay config)** lance
+`test:external-application-shells`, la forme de l'image nginx et le relais.
+`check:ci-wiring` exige ces cinq appels, chacun une fois dans son job.
 
 Le validateur JSON Schema (`validate-ir.mjs`) n'a pas de dépendance. Il
 n'implémente que les mots-clés utilisés par ces contrats ; tout nouveau mot-clé

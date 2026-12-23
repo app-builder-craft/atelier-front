@@ -8,7 +8,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import {
+    chmod,
+    mkdir,
+    mkdtemp,
+    readFile,
+    rm,
+    writeFile,
+} from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -246,6 +253,55 @@ export async function waitReady(port, locale, requestIndex = get) {
     );
 }
 
+// Adresses IPv6 des interfaces de l'hôte (Linux), une par ligne : adresse,
+// rang, préfixe, portée, drapeaux, interface. Ailleurs (Mac), les interfaces
+// de Docker vivent dans sa machine virtuelle : rien à lire.
+async function hostAddresses() {
+    try {
+        return await readFile('/proc/net/if_inet6', 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') return '';
+        throw error;
+    }
+}
+
+const addressEntries = (table) =>
+    table
+        .split('\n')
+        .map((line) => line.trim().split(/\s+/))
+        .filter((fields) => fields.length === 6)
+        .map((fields) => ({
+            name: fields[5],
+            flags: Number.parseInt(fields[4], 16),
+        }));
+
+// Docker crée un pont et une interface par conteneur. Linux leur donne une
+// adresse PROVISOIRE (IFA_F_TENTATIVE), puis la valide 1 à 2 s plus tard, une
+// fois sûr qu'elle est unique (RFC 4862). Pour Chromium, cette validation est
+// un changement de réseau : il coupe les connexions qu'il ouvre à cet instant
+// (ERR_NETWORK_CHANGED), et la page en cours perd un module. Le relais n'est
+// donc rendu qu'avec des adresses fixées. IFA_F_DADFAILED : le noyau a refusé
+// l'adresse, elle ne changera plus.
+const IFA_F_TENTATIVE = 0x40;
+const IFA_F_DADFAILED = 0x08;
+
+export async function waitHostNetwork(known, readAddresses = hostAddresses) {
+    let pending;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+        pending = addressEntries(await readAddresses()).filter(
+            ({ name, flags }) =>
+                !known.has(name) &&
+                flags & IFA_F_TENTATIVE &&
+                !(flags & IFA_F_DADFAILED)
+        );
+        if (pending.length === 0) return;
+        await new Promise((done) => setTimeout(done, 200));
+    }
+    throw new Error(
+        `réseau de l’hôte non fixé : ${pending.length} adresse(s) provisoire(s)`
+    );
+}
+
 // Arrêt réel du relais (preuve hors ligne du service worker).
 export function stopRelay(relay) {
     ok(['stop', relay]);
@@ -265,6 +321,9 @@ export async function withRelay(
     const network = signatureName(`relay-${id}`);
     const svc = signatureName(`svc-${id}`);
     const relay = signatureName(`relay-${id}`);
+    const known = new Set(
+        addressEntries(await hostAddresses()).map(({ name }) => name)
+    );
     try {
         ok(['network', 'create', network]);
         ok([
@@ -304,6 +363,7 @@ export async function withRelay(
             /:(\d+)$/.exec(ok(['port', relay, '8080/tcp']).split('\n')[0])[1]
         );
         await waitReady(port, locale);
+        await waitHostNetwork(known);
         return await action(port, network, relay);
     } finally {
         docker(['rm', '-f', relay, svc]);

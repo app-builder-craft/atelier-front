@@ -136,6 +136,13 @@ jobs:
       - name: check:library-candidate-isolation (${{ matrix.profile }})
         run: bun run check:library-candidate-isolation
 
+      # ci.yml prouve la durabilité sur Intel ; ici, sur Apple Silicon.
+      - name: check:publication-durability (macos-apfs, Apple Silicon)
+        if: ${{ !cancelled() && matrix.profile == 'macos-sandbox' }}
+        env:
+          ATELIER_PUBLICATION_PLATFORM: darwin
+        run: bun run check:publication-durability
+
   library-end-to-end:
     name: Library integration nightly (create-app → Material → Tailwind)
     runs-on: ubuntu-24.04

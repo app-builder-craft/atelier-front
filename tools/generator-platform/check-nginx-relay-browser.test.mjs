@@ -25,7 +25,7 @@ import {
     relayBrowserTotals,
     runShellBrowserChecks,
 } from './check-nginx-relay-browser.mjs';
-import { waitReady } from './check-nginx-relay.mjs';
+import { waitHostNetwork, waitReady, withRelay } from './check-nginx-relay.mjs';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { EXTERNAL_WORKSPACE_SIGNATURE } from './renderers/application-workspace-renderer.mjs';
 import {
@@ -64,6 +64,67 @@ test('relais prêt sur le document du bundle, jamais sur une redirection', async
             [8080, expected],
         ]);
     }
+});
+
+// Lignes de /proc/net/if_inet6 relevées sous Linux pendant `docker run` :
+// 80 fixée, c0 provisoire, c8 refusée par le noyau.
+const address = (name, flags) =>
+    `fe8000000000000008a936fffe509aeb 0f 40 20 ${flags} ${name}\n`;
+
+test('relais prêt une fois fixées les adresses de ses interfaces, jamais avant', async () => {
+    const reads = [
+        address('br-1', 'c0') + address('veth1', 'c0'),
+        address('br-1', '80') + address('veth1', 'c0'),
+        address('br-1', '80') + address('veth1', '80'),
+    ];
+    let count = 0;
+    await waitHostNetwork(new Set(), async () => reads[count++]);
+    assert.equal(count, 3);
+});
+
+test('relais : interface déjà là, adresse refusée ou hôte sans table, aucune attente', async () => {
+    for (const table of [
+        address('eth0', 'c0'),
+        address('eth0', '80') + address('veth1', 'c8'),
+        '',
+    ]) {
+        let count = 0;
+        await waitHostNetwork(new Set(['eth0']), async () => {
+            count += 1;
+            return table;
+        });
+        assert.equal(count, 1, table);
+    }
+});
+
+test('relais : adresse jamais fixée, échec nommé et borné', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let count = 0;
+    const waiting = waitHostNetwork(new Set(), async () => {
+        count += 1;
+        queueMicrotask(() => queueMicrotask(() => t.mock.timers.tick(200)));
+        return address('veth1', 'c0');
+    });
+    await assert.rejects(waiting, {
+        message: 'réseau de l’hôte non fixé : 1 adresse(s) provisoire(s)',
+    });
+    assert.equal(count, 50);
+});
+
+// Docker est requis pour appeler `withRelay` : ici, l'ordre de ses étapes.
+test('relais : interfaces connues relevées avant Docker, réseau fixé avant le navigateur', () => {
+    const steps = [
+        'await hostAddresses()',
+        "'network', 'create'",
+        'await waitReady(port, locale)',
+        'await waitHostNetwork(known)',
+        'await action(',
+    ].map((step) => withRelay.toString().indexOf(step));
+    assert.ok(steps.every((index) => index > 0));
+    assert.deepEqual(
+        steps,
+        steps.toSorted((left, right) => left - right)
+    );
 });
 
 test('listes statiques : une par profil, figées, noms uniques, gabarit <kebab> rendu au préfixe', () => {
