@@ -101,50 +101,149 @@ export function uniqueTarget(matches) {
 
 const schemaPrefix = '#/components/schemas/';
 const refPattern = /^#\/components\/[A-Za-z]+\/[A-Za-z0-9._-]+$/u;
-export function inspectTree(value, limit = inputBudget().bytes) {
+
+// Source unique des positions : OpenAPI 3.0 à 3.2 et JSON Schema 2020-12. Une
+// valeur texte est le genre d'un objet ou d'une liste. Un tableau décrit une
+// table dont les clés sont des noms : rang affiché, genre des valeurs et, si la
+// spécification les y admet, extensions `x-`. Une clé absente d'ici reste lue
+// comme un mot-clé et transmet le genre de son parent.
+const grammar = {
+    object: {
+        paths: ['path', 'object', 'x-'],
+        webhooks: ['webhook', 'object'],
+        components: 'components',
+        additionalOperations: ['operation', 'object'],
+        parameters: 'object',
+        requestBody: 'object',
+        responses: ['response', 'object', 'x-'],
+        callbacks: ['callback', 'object'],
+        security: ['security scheme', 'data'],
+        scopes: ['scope', 'data'],
+        servers: 'object',
+        variables: ['variable', 'object'],
+        content: ['media type', 'object'],
+        headers: ['header', 'object'],
+        encoding: ['encoding', 'object'],
+        links: ['link', 'link'],
+        schema: 'schema',
+        itemSchema: 'schema',
+        example: 'data',
+        examples: ['example', 'object'],
+        value: 'data',
+        dataValue: 'data',
+    },
+    components: {
+        schemas: ['schema', 'schema'],
+        responses: ['response', 'object'],
+        parameters: ['parameter', 'object'],
+        examples: ['example', 'object'],
+        requestBodies: ['request body', 'object'],
+        headers: ['header', 'object'],
+        securitySchemes: ['security scheme', 'object'],
+        links: ['link', 'link'],
+        callbacks: ['callback', 'object'],
+        pathItems: ['path item', 'object'],
+        mediaTypes: ['media type', 'object'],
+    },
+    link: { parameters: 'data', requestBody: 'data', server: 'object' },
+    schema: {
+        properties: ['field', 'schema'],
+        patternProperties: ['pattern', 'schema'],
+        $defs: ['definition', 'schema'],
+        definitions: ['definition', 'schema'],
+        dependentSchemas: ['dependency', 'schema'],
+        dependencies: ['dependency', 'schema'],
+        dependentRequired: ['dependency', 'data'],
+        discriminator: 'schema',
+        default: 'data',
+        example: 'data',
+        examples: 'data',
+        enum: 'data',
+        const: 'data',
+    },
+};
+// Ces mots-clés déplacent la résolution des références ou en cachent une.
+// `constructor` et `prototype` n'en sont pas : hors d'un nom, rien ne les admet.
+const unsafeKeywords = new Set([
+    '$id',
+    '$anchor',
+    '$dynamicAnchor',
+    '$dynamicRef',
+    '$recursiveRef',
+    '$schema',
+    'operationRef',
+    'externalValue',
+    'mapping',
+    'constructor',
+    'prototype',
+]);
+
+// Position d'une entrée et genre de sa valeur. Seul un mot-clé public est cité.
+function locateEntry(kind, inList, key, rank) {
+    if (inList) return ['item ' + rank, kind];
+    if (Array.isArray(kind)) {
+        const [label, next, extension] = kind;
+        return [
+            label + ' ' + rank,
+            extension && key.startsWith(extension) ? 'data' : next,
+        ];
+    }
+    if (kind === 'data' || key.startsWith('x-'))
+        return ['entry ' + rank, 'data'];
+    const known = Object.hasOwn(grammar[kind], key);
+    const next = known ? grammar[kind][key] : kind;
+    if (Array.isArray(next)) return ['', next];
+    const named = known || publicKeywords.has(key) || api.methods.includes(key);
+    return [named ? key : 'entry ' + rank, next];
+}
+
+export function inspectTree(
+    value,
+    limit = inputBudget().bytes,
+    root = 'object'
+) {
     const references = new Map();
     let remaining = limit;
-    function visit(node) {
+    function visit(node, kind, position) {
+        const safe = (ok, reason, where = position) => {
+            if (!ok)
+                requireOverlay(
+                    false,
+                    reason + ' at ' + (where || 'document root')
+                );
+        };
         requireOverlay(--remaining >= 0, 'traversal budget');
         if (typeof node === 'string')
-            requireOverlay(node.isWellFormed(), 'invalid unicode');
+            safe(node.isWellFormed(), 'unsafe unicode');
         if (typeof node === 'number')
-            requireOverlay(
+            safe(
                 Number.isFinite(node) &&
                     (!Number.isInteger(node) || Number.isSafeInteger(node)),
                 'unsafe number'
             );
         if (node === null || typeof node !== 'object') return;
-        for (const [key, child] of Object.entries(node)) {
-            requireOverlay(
-                key.isWellFormed() &&
-                    ![
-                        '__proto__',
-                        'prototype',
-                        'constructor',
-                        '$id',
-                        '$anchor',
-                        '$dynamicAnchor',
-                        '$dynamicRef',
-                        '$recursiveRef',
-                        '$schema',
-                        'operationRef',
-                        'externalValue',
-                        'mapping',
-                    ].includes(key),
-                'unsafe key or ambiguous resolution'
-            );
-            if (key === '$ref') {
-                requireOverlay(
+        const inList = Array.isArray(node);
+        const keyword = !inList && !Array.isArray(kind) && kind !== 'data';
+        for (const [i, [key, child]] of Object.entries(node).entries()) {
+            const [step, next] = locateEntry(kind, inList, key, i + 1);
+            const where = step ? (position + ' ' + step).trim() : position;
+            safe(key.isWellFormed(), 'unsafe unicode in name', where);
+            // Seule clé qu'une affectation simple ne crée pas : elle remplace
+            // le prototype. Elle est refusée partout, même comme nom.
+            safe(key !== '__proto__', 'unsafe name __proto__', where);
+            if (keyword)
+                safe(!unsafeKeywords.has(key), 'unsafe keyword ' + key);
+            if (keyword && key === '$ref') {
+                safe(
                     typeof child === 'string' && refPattern.test(child),
-                    'local reference required'
+                    'unsafe reference (local reference required)'
                 );
                 references.set(child, (references.get(child) ?? 0) + 1);
             }
-            visit(child);
+            visit(child, next, where);
         }
     }
-    visit(value);
+    visit(value, root, '');
     return references;
 }
 

@@ -37,7 +37,7 @@ export async function overlayInputs(
             throw error;
         });
         check(stat.isFile() && stat.nlink === 1, 'linked input');
-        const { bytes } = await readBoundedDocument(absolute, remaining);
+        const { bytes } = await readBoundedDocument(absolute, remaining, path);
         remaining -= bytes.length;
         inputs.set(path, bytes);
         return bytes;
@@ -66,7 +66,7 @@ export async function overlayInputs(
     additionalInputs.push({ snapshot_uri: overlayPath, sha256: overlayHash });
     const enriched = await enrichOpenApi(
         overlayJson(content),
-        overlayJson(supplement),
+        overlayJson(supplement, 'data'),
         sha256(content),
         async (ref) => {
             let bytes;
@@ -82,7 +82,7 @@ export async function overlayInputs(
             }
             check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
             additionalInputs.push(ref);
-            return overlayJson(bytes);
+            return overlayJson(bytes, 'data');
         }
     );
     const tools = {};
