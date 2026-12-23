@@ -170,6 +170,29 @@ for (const [name, edit, expected, options = nested] of [
         { shape: 'root', mode: 'literal' },
     ],
     [
+        'marque sans valeur connue',
+        (f) => delete f.protocol.challenge.selection.challenge_value,
+        'CHALLENGE_VALUE',
+        { ...account, declared: true },
+    ],
+    [
+        'marque déclarée hors de son type',
+        (f) => (f.protocol.challenge.selection.challenge_value = 1),
+        'CHALLENGE_VALUE',
+        { ...account, declared: true },
+    ],
+    [
+        'marque déclarée contre le contrat',
+        (f) => (f.protocol.challenge.selection.challenge_value = 'autre'),
+        'CHALLENGE_VALUE',
+        account,
+    ],
+    [
+        'marque déclarée sur un objet',
+        (f) => (f.protocol.challenge.selection.challenge_value = 'autre'),
+        'CHALLENGE_VALUE',
+    ],
+    [
         'code au format adresse',
         (f) => (fieldOf(f, 'check-input', 'chiffres').format = 'email'),
         'OPERATION',
@@ -521,11 +544,13 @@ for (const stack of ['angular', 'react']) {
         ...variants,
         { ...nested, moved: true, resend: false },
         { shape: 'root', mode: 'members', moved: true, resend: true },
+        { ...account, declared: true },
     ]) {
-        const { shape, mode, moved } = options;
-        test(
-            [stack, shape, mode, moved ? 'déplacé' : 'initial'].join(' '),
-            (t) => execute(t, stack, options)
+        const { shape, mode, moved, declared } = options;
+        const origin =
+            (moved && 'déplacé') || (declared && 'déclaré') || 'initial';
+        test([stack, shape, mode, origin].join(' '), (t) =>
+            execute(t, stack, options)
         );
     }
 }

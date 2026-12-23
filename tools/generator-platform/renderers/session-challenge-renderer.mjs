@@ -52,7 +52,7 @@ interface Protocol {
  reference:{source:'response';pointer:string}|{source:'username'};lifetime_seconds_pointer?:string;
  verification:Step&{code_field:string;length:number;numeric:boolean};
  resend?:Step&{delay_seconds_pointer?:string};
- selection:{mode:'status'}|{mode:'members';challenge_pointer:string;session_pointer:string}|
+ selection:{mode:'status'}|{mode:'members';challenge_pointer:string;session_pointer:string;challenge_value?:unknown}|
  {mode:'literal';pointer:string;challenge_value:unknown;session_value:unknown};
 }
 interface Descriptor {
@@ -102,6 +102,7 @@ export function pending(status:number,value:unknown):boolean{
  const challenge=pointer(value,s.challenge_pointer)!==undefined;
  const session=pointer(value,s.session_pointer)!==undefined;
  if(challenge===session)reject();
+ if(challenge&&s.challenge_value!==undefined&&pointer(value,s.challenge_pointer)!==s.challenge_value)reject();
  return challenge;
 }
 function duration(seconds:unknown):number{

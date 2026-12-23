@@ -643,11 +643,11 @@ service lié, à chemin fixe et corps JSON obligatoire. Les modèles d’entrée
 portent les champs textuels liés aux contrôles. Déclarer les réponses d’erreur
 et, le cas échéant, le statut d’expiration.
 
-| Sélection | Liaison exigée                                                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`  | Le statut du producteur établit la session et `challenge_status` désigne un second succès distinct.                                       |
-| `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle.                               |
-| `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. |
+| Sélection | Liaison exigée                                                                                                                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`  | Le statut du producteur établit la session et `challenge_status` désigne un second succès distinct.                                                                                                                                                     |
+| `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle.                                                                                                                                             |
+| `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. La marque du défi est un objet ou une constante du contrat. Sinon, déclarer sa valeur dans `challenge_value`. |
 
 Chaque modèle d’issue doit respecter le modèle du statut. Une sélection ambiguë,
 un champ inconnu, des droits manquants ou un autre défi à la vérification

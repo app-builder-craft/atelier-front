@@ -71,6 +71,16 @@ function sameSession(session, graph, verified) {
     }
 }
 
+function accepts({ type, allowed_values }, value) {
+    const known = type.name === 'integer' ? 'number' : type.name;
+    return (
+        type.kind === 'primitive' &&
+        typeof value === known &&
+        (type.name !== 'integer' || Number.isInteger(value)) &&
+        (!allowed_values || allowed_values.includes(value))
+    );
+}
+
 function validateIssues(session, graph, login) {
     const c = session.challenge;
     const models = new Map(graph.map((m) => [m.id, m]));
@@ -138,11 +148,15 @@ function validateIssues(session, graph, login) {
             [accepted, s.session_pointer, pending],
         ]) {
             const member = required(root, path);
+            // Un contrat qui ne fige pas la marque laisse le protocole la dire.
+            const declared = root === pending ? s.challenge_value : undefined;
             requireBinding(
-                member.type.kind === 'model' ||
-                    member.allowed_values?.length === 1 ||
-                    (root === accepted &&
-                        path === session.projection.token_pointer),
+                declared !== undefined
+                    ? accepts(member, declared)
+                    : member.type.kind === 'model' ||
+                          member.allowed_values?.length === 1 ||
+                          (root === accepted &&
+                              path === session.projection.token_pointer),
                 'CHALLENGE_VALUE'
             );
             absent(other, path);

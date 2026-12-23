@@ -373,6 +373,9 @@
             },
             "session_pointer": {
               "$ref": "#/$defs/pointer"
+            },
+            "challenge_value": {
+              "$ref": "#/$defs/literal"
             }
           }
         },

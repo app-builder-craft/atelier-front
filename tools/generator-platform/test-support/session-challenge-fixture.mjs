@@ -211,6 +211,8 @@ export function challengeFixture({
     mode,
     moved = false,
     resend = shape !== 'root',
+    // La marque n'a pas de valeur au contrat : le protocole la déclare.
+    declared: marked = false,
 }) {
     const w = WITNESSES[shape];
     const { domain, wrapper, owner, proof, access, code, statuses } = w;
@@ -286,6 +288,10 @@ export function challengeFixture({
                   ...[...sessionFields, ...challengeFields].map(optional),
               ]
     );
+    if (marked)
+        for (const { fields } of models)
+            for (const entry of fields ?? [])
+                if (entry.name === w.marker) delete entry.allowed_values;
     const confirmed = w.twin ? twin('accepted') : 'accepted';
     object('check-input', [
         field(w.ticket, 'string', account),
@@ -420,6 +426,9 @@ export function challengeFixture({
                         mode,
                         challenge_pointer: prefix + '/' + w.marker,
                         session_pointer: base,
+                        ...(marked
+                            ? { challenge_value: w.challenge.body[w.marker] }
+                            : {}),
                     },
         reference: structuredClone(w.reference),
         lifetime_seconds_pointer: w.lifetime,
