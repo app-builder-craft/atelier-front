@@ -1,3 +1,4 @@
+import { externalFailure } from './external-application-paths.mjs';
 import { DOCUMENT_TITLE_ID } from './socle-names.mjs';
 import { parseIcuMessage } from './icu-message.mjs';
 import { messageCatalogErrors } from './message-catalog.mjs';
@@ -44,6 +45,20 @@ export function designMessages(design, experience) {
                 );
     }
     return messages;
+}
+
+// Une conception qui change (un défi ajouté, une page) demande des textes que le
+// catalogue de l'appli n'a pas encore : la commande à lancer d'abord est dite.
+export function assertDeclaredMessages(design, experienceId, catalog, app) {
+    const experience = design.experiences.find(({ id }) => id === experienceId);
+    if (!experience) return;
+    const missing = Object.keys(designMessages(design, experience))
+        .filter((id) => !Object.hasOwn(catalog.messages, id))
+        .sort();
+    if (missing.length)
+        externalFailure(
+            `TEXTS_MESSAGES_MISSING ${design.texts.catalog_uri} (${missing.length}) ${missing.join(', ')} ; lancer d'abord extract:messages --app ${app}`
+        );
 }
 
 export function messagesFromArb(arb) {
