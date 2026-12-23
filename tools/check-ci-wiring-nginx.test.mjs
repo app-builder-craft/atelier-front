@@ -55,7 +55,8 @@ test('NGINX-FRAICHEUR (C1) : structure exacte et bloquante en CI, fraîcheur dan
         return nginxWiringErrors(copy, pkg, required);
     };
     assert.deepEqual(errors(), []);
-    const shells = (w) => w['ci.yml'].jobs['external-application-shells'];
+    const shells = (w) =>
+        w['ci.yml'].jobs['external-application-shells-checks'];
     const structure = (w) =>
         shells(w).steps.find((s) => s.run === 'bun run check:nginx-image');
     const freshness = (w) =>
@@ -144,7 +145,7 @@ test('NGINX-FRAICHEUR (C1) : structure exacte et bloquante en CI, fraîcheur dan
     // (b) hors de son workflow : toute forme est refusée, pas seulement
     // l'appel exact, y compris par un autre script package.json.
     const outside =
-        /ci\.yml › external-application-shells : check:nginx-digest dépend du registre/;
+        /ci\.yml › external-application-shells-checks : check:nginx-digest dépend du registre/;
     for (const [label, run] of [
         ['bun sans run', 'bun check:nginx-digest'],
         ['npm run', 'npm run check:nginx-digest'],

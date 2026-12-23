@@ -14,6 +14,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ISOLATION_CONDITION = "steps.library-impact.outputs.isolation == 'true'";
 const INTEGRATION_CONDITION =
     "steps.library-impact.outputs.integration == 'true'";
+const DURABILITY_CONTRACT =
+    'tools/generator-platform/contracts/publication-durability.contract.json';
 
 function workflow(name) {
     return parseYaml(
@@ -142,7 +144,10 @@ function assertConditionalDeepJob(job, output, command, versions) {
 }
 
 describe('politique CI bibliothèque proportionnelle', () => {
-    it('épingle les cinq sélections macOS sur macos-15', () => {
+    // Les deux jobs requis de ci.yml tournent sur Intel : la pénurie de
+    // machines Apple Silicon les laissait sans machine, donc sans fusion. La
+    // nightly et nx-migrations, qui ne bloquent rien, restent sur Apple Silicon.
+    it('épingle les deux jobs macOS requis sur Intel, les trois autres sur Apple Silicon', () => {
         const ci = workflow('ci.yml');
         const nightly = workflow('nightly-integration.yml');
         const nx = workflow('nx-migrations.yml');
@@ -157,18 +162,28 @@ describe('politique CI bibliothèque proportionnelle', () => {
                 },
                 {
                     profile: 'macos-apfs',
-                    runner: 'macos-15',
+                    runner: 'macos-15-intel',
                     platform: 'darwin',
                 },
             ]
         );
-        for (const job of [
-            ci.jobs['library-candidate-isolation'],
-            nightly.jobs['library-candidate-isolation'],
+        // Le contrat de durabilité nomme la machine de chaque profil : il doit
+        // dire celle que ci.yml emploie vraiment.
+        assert.deepEqual(
+            JSON.parse(
+                readFileSync(join(ROOT, DURABILITY_CONTRACT), 'utf8')
+            ).filesystem_profiles.map(({ id, ci_runner }) => [id, ci_runner]),
+            ci.jobs['publication-durability'].strategy.matrix.include.map(
+                ({ profile, runner }) => [profile, runner]
+            )
+        );
+        for (const [job, runner] of [
+            [ci.jobs['library-candidate-isolation'], 'macos-15-intel'],
+            [nightly.jobs['library-candidate-isolation'], 'macos-15'],
         ]) {
             assert.deepEqual(job.strategy.matrix.include, [
                 { profile: 'linux-docker', runner: 'ubuntu-24.04' },
-                { profile: 'macos-sandbox', runner: 'macos-15' },
+                { profile: 'macos-sandbox', runner },
             ]);
         }
         for (const job of [nx.jobs.calculate, nx.jobs.qualification]) {
