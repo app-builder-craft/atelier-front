@@ -39,7 +39,7 @@ test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        10
+        12
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });
@@ -614,6 +614,47 @@ async function execute(t, stack, options) {
     delete content(missing)[f.access];
     const malformed = structuredClone(f.accepted);
     content(malformed)[f.access][f.proof][f.key] = false;
+
+    // La page dit la cause, pas une faute de saisie : refus annoncé, trop de
+    // tentatives, ou service indisponible (panne, coupure, réponse illisible).
+    const broken = (init, type = 'application/json') =>
+        new Response('{"a":', { headers: { 'content-type': type }, ...init });
+    for (const step of ['login', 'verify']) {
+        for (const [answer, notice] of [
+            [() => reply(f.denied, f.bad), 'refused'],
+            [() => reply({ message: 'Compte bloqué' }, f.bad), 'refused'],
+            [
+                () => queue.push(broken({ status: f.bad }, 'text/html')),
+                'refused',
+            ],
+            [() => reply(f.denied, 429), 'limited'],
+            [() => reply(f.denied, 500), 'unavailable'],
+            [
+                () => queue.push(broken({ status: 503 }, 'text/html')),
+                'unavailable',
+            ],
+            [
+                () => queue.push(Promise.reject(new TypeError('coupure'))),
+                'unavailable',
+            ],
+            [() => reply(f.denied, 418), 'unavailable'],
+            [() => queue.push(broken()), 'unavailable'],
+            [() => queue.push(broken({}, 'text/html')), 'unavailable'],
+            [() => reply({}), 'unavailable'],
+        ]) {
+            if (step === 'verify') await ask();
+            answer();
+            await (step === 'login' ? login() : flow.verify(f.code));
+            const view = flow.snapshot();
+            assert.equal(view.notice, notice, step);
+            assert.equal(view.busy, false);
+            // Une panne pendant l'étape du code ne la fait pas perdre.
+            assert.equal(view.challenge, step === 'verify');
+            assert.doesNotMatch(JSON.stringify(view), /bloqué|coupure/);
+            closed();
+        }
+        flow.cancel();
+    }
 
     for (const [body, code] of [
         ...(f.mode === 'members' ? [[both, 200]] : []),

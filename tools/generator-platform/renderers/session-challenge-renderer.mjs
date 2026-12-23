@@ -56,7 +56,7 @@ async function content(response:Response,current:AbortController):Promise<unknow
  try{return snapshot(await readResponseJson(response,RESPONSE_BYTES_LIMIT,current));}
  catch{return undefined;}
 }
-type Notice='refused'|'expired'|'limited'|'sent'|'wait'|'';
+type Notice='refused'|'unavailable'|'expired'|'limited'|'sent'|'wait'|'';
 // Les durées sont celles du contrat, en secondes, pour être dites en texte.
 export interface View {challenge:boolean;busy:boolean;waiting:boolean;notice:Notice;lifetime:number|undefined;delay:number|undefined}
 export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string){
@@ -105,9 +105,10 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
     const current=new AbortController();
     request=current;
     publish();
-    let notice:Notice='refused';
+    // Sans réponse lisible, la saisie n'est pas en cause.
+    let notice:Notice='unavailable';
     try{
-        if(!sendable(op,data))return;
+        if(!sendable(op,data)){notice='refused';return;}
         const targets=endpoints.filter(e=>e.contract_id===binding.contract_id&&e.service_id===binding.service_id);
         if(targets.length!==1)reject();
         const url=new URL(targets[0].base_url);
@@ -125,21 +126,20 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
         let issue:Issue|undefined;
         try{if(op===binding.login&&rule?.outcome==='success')issue=pending(response.status,received)?'challenge':'session';}
         finally{compare(op,response.status,received,issue);}
-        if(!rule)reject();
-        if(rule.outcome==='error'){
-            const step=op===binding.check?c.verification:op===binding.repeat?c.resend:undefined;
-            if(response.status===step?.expired_status){cancel('expired');return;}
-            if(op===binding.repeat&&response.status===429){
-                notice='limited';
-                const path=c.resend?.delay_seconds_pointer;
-                if(path&&pointer(received,path)!==undefined){
-                    delay=duration(pointer(read('delay',received),path));
-                    retry=Date.now()+delay*1000;
-                    if(retry>Date.now())notice='wait';
-                }
+        const step=op===binding.check?c.verification:op===binding.repeat?c.resend:undefined;
+        if(response.status===step?.expired_status){cancel('expired');return;}
+        if(response.status===429){
+            notice='limited';
+            const path=op===binding.repeat?c.resend?.delay_seconds_pointer:undefined;
+            if(path&&pointer(received,path)!==undefined){
+                delay=duration(pointer(read('delay',received),path));
+                retry=Date.now()+delay*1000;
+                if(retry>Date.now())notice='wait';
             }
             return;
         }
+        if(!rule||response.status>=500)return;
+        if(rule.outcome==='error'){notice='refused';return;}
         if(op===binding.repeat){
             notice='sent';
             return;

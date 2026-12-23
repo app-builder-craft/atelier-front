@@ -4,7 +4,8 @@
 // l'opération attendue, sans jeton, avec les valeurs exactes du témoin.
 // D1 saisie et rechargement ; D2 clavier, titre, focus et erreur ; D3 renvoi
 // et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
-// s'écarte du contrat là où la session ne lit rien, menu à groupes.
+// s'écarte du contrat là où la session ne lit rien, menu à groupes ; D6 cause
+// d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -16,10 +17,20 @@ import {
     UNKNOWN,
 } from '../test-support/session-challenge-fixture.mjs';
 
-export const CHALLENGE_CASES = Object.freeze(['D1', 'D2', 'D3', 'D4', 'D5']);
+export const CHALLENGE_CASES = Object.freeze([
+    'D1',
+    'D2',
+    'D3',
+    'D4',
+    'D5',
+    'D6',
+]);
 
 const ORIGIN = 'https://fixture.example';
 const PASSWORD = 'fixture-value';
+// Le réseau coupe, ou un intermédiaire répond à la place du service.
+const CUT = Symbol('coupure');
+const UNREADABLE = Symbol('illisible');
 const TYPES = {
     '.css': 'text/css',
     '.html': 'text/html',
@@ -65,6 +76,13 @@ async function openJourney(browser, { fixture: f, build }) {
                 return route.abort();
             }
             calls.push(item.name);
+            if (item.body === CUT) return route.abort('internetdisconnected');
+            if (item.body === UNREADABLE)
+                return route.fulfill({
+                    status: item.status,
+                    contentType: 'text/html',
+                    body: '<h1>Panne</h1>',
+                });
             return route.fulfill({ status: item.status, json: item.body });
         }
         const file = resolve(
@@ -332,7 +350,7 @@ const cases = {
         j.respond('repeat', reference, f.limited(undefined), 429);
         await again.click();
         await page
-            .getByText('Trop de demandes. Réessayez plus tard.')
+            .getByText('Trop de tentatives. Réessayez plus tard.')
             .waitFor();
         assert.ok(await again.isEnabled());
         j.respond('repeat', reference, f.sent);
@@ -403,6 +421,55 @@ const cases = {
         await enter((person) => (person[f.names.paths] = '/dashboard'));
         await j.focused(j.user);
         await j.closed();
+    },
+    async D6(j) {
+        const { f, page, code } = j;
+        const blocked = structuredClone(f.denied);
+        blocked[Object.keys(blocked)[0]] = 'Compte bloqué par le service';
+        const down =
+            /Le service est indisponible\. Réessayez dans un instant\.$/;
+        const causes = [
+            [blocked, f.bad, /Connexion refusée\. Vérifiez votre saisie\.$/],
+            [f.denied, 500, down],
+            [CUT, 200, down],
+            [UNREADABLE, 200, down],
+            [UNREADABLE, 502, down],
+            [f.denied, 429, /Trop de tentatives\. Réessayez plus tard\.$/],
+        ];
+        const check = async (field, said) => {
+            assert.ok(await j.focused(field));
+            const shown = await j.described(field);
+            assert.match(shown, said);
+            assert.equal(
+                await field.getAttribute('aria-invalid'),
+                shown.includes('refusée') ? 'true' : null
+            );
+            const text = await page.evaluate(() => document.body.innerText);
+            assert.doesNotMatch(text, /bloqué|Panne/, 'texte du service');
+            await j.closed();
+        };
+        for (const [body, status, said] of causes) {
+            j.respond('enter', j.entry('visitor'), body, status);
+            await j.user.fill(f.account('visitor'));
+            await j.password.fill(PASSWORD);
+            await j.button('Se connecter').click();
+            await page.getByText(said).waitFor();
+            await check(j.user, said);
+        }
+        await j.accessible('service indisponible');
+        await j.ask();
+        // La demande de code reste valable : la personne peut réessayer.
+        for (const [body, status, said] of causes.slice(1)) {
+            j.respond('check', j.proof('visitor'), body, status);
+            await code.fill(f.code);
+            await j.button('Valider le code').click();
+            await page.getByText(said).waitFor();
+            await check(code, said);
+        }
+        j.respond('check', j.proof('visitor'), f.accepted);
+        await code.fill(f.code);
+        await j.button('Valider le code').click();
+        await j.dashboard();
     },
 };
 

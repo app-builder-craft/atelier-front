@@ -619,10 +619,10 @@ renvoie vers la reconnexion. Une condition de résultat booléenne peut être
 requise avant cet effet. Le sujet peut être optionnel dans une réponse de
 challenge ; établir la session exige néanmoins le sujet et un jeton valides. Les
 champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
-valeurs n’établit aucune session. Cette forme conserve la connexion directe.
-Une session sans étape obligatoire déclare une liste vide dans le protocole et
-dans la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé
-avec le nom de chaque champ fautif.
+valeurs n’établit aucune session. Cette forme conserve la connexion directe. Une
+session sans étape obligatoire déclare une liste vide dans le protocole et dans
+la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé avec
+le nom de chaque champ fautif.
 
 ### Défi avant ouverture de session
 
@@ -693,7 +693,19 @@ renvoi ne crée jamais de session.
 
 Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
 titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le
-refus et les durées déclarées sont du texte relié aux champs.
+refus et les durées déclarées sont du texte relié aux champs. Le texte dit la
+cause, jamais un texte venu du service :
+
+| Réponse                                                       | Texte                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------- |
+| Statut d’erreur que le contrat annonce, sauf 429 et 5xx       | Connexion refusée. Vérifiez votre saisie.               |
+| Statut 429                                                    | Trop de tentatives. Réessayez plus tard.                |
+| Panne 5xx, réseau coupé, réponse illisible ou hors du contrat | Le service est indisponible. Réessayez dans un instant. |
+
+Une panne pendant l’étape du code garde la demande : la personne peut réessayer.
+La page d’une connexion directe appartient à l’interface. L’échec de son action
+porte déjà la même distinction : `transport` pour une coupure,
+`invalid-response` pour une réponse illisible, et `status` pour 429 et 5xx.
 
 Les
 [témoins fictifs](../../tools/generator-platform/test-support/session-challenge-fixture.mjs)

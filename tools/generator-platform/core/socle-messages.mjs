@@ -99,13 +99,17 @@ export const signInMessages = Object.freeze({
         'Refus',
         'Connexion refusée. Vérifiez votre saisie.'
     ),
+    'app.signin.unavailable': definition(
+        'Panne, coupure ou réponse illisible',
+        'Le service est indisponible. Réessayez dans un instant.'
+    ),
     'app.signin.expired': definition(
         'Expiration',
         'Le code a expiré. Reconnectez-vous.'
     ),
     'app.signin.limited': definition(
         'Limitation sans délai',
-        'Trop de demandes. Réessayez plus tard.'
+        'Trop de tentatives. Réessayez plus tard.'
     ),
     'app.signin.wait': definition(
         'Limitation avec délai',
