@@ -206,7 +206,8 @@ test('T16 : la zone libre est bornée en lignes dans les deux contrôles', async
  import {readFile,readdir} from 'node:fs/promises';
  import {resolve} from 'node:path';
  import assert from 'node:assert/strict';
- const root=${JSON.stringify(root)}, ignored=new Set();
+ const root=${JSON.stringify(root)}, ignored=new Set(), workingTree=()=>false;
+ const drift=(message)=>{throw new Error(message);};
  export ${productSourceWeight()}
  `
             ).toString('base64')
@@ -221,7 +222,10 @@ test('T16 : la zone libre est bornée en lignes dans les deux contrôles', async
                 '//' + 'é'.repeat(524288) + '\n' + '//\n'.repeat(lines - 1);
             await writeFile(path, content);
             if (lines === 801)
-                await assert.rejects(check, /source weight|Poids source/);
+                await assert.rejects(
+                    check,
+                    /source weight|^Error: Poids source : free\.ts, 801 lignes pour 800 au plus$/
+                );
             else await check();
         }
     }

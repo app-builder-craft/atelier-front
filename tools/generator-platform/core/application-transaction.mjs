@@ -95,6 +95,9 @@ export const workingTreeName = (rootName, genre, kind, planId) =>
 export const WORKING_TREE = new RegExp(
     `^\\.([a-z][a-z0-9-]*)\\.(${TRANSACTION_GENRES.join('|')})-(candidate|previous|witness)-([a-f0-9]{64})$`
 );
+// Arbres d'un renommage du préfixe (`product-prefix-rename-transaction.mjs`).
+export const RENAME_TREE =
+    /^\.([a-z][a-z0-9-]*)\.rename-(candidate|previous)-([a-f0-9]{64})$/;
 
 // Tout journal présent bloque toute commande extérieure ; seule la
 // transaction elle-même (`transaction` : son plan_id) le tolère.

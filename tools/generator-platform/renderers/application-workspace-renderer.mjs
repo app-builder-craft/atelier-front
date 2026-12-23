@@ -1,6 +1,6 @@
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
-import { WORKING_TREE } from '../core/application-transaction.mjs';
+import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
 import {
     INTERFACE_RESTRICTED_SYNTAX,
     inspectedImports,
@@ -167,19 +167,17 @@ async function localProjects(name) {
         assert.deepEqual((await read('project.json')).implicitDependencies,[name+SUFFIXES[0]],'Dépendance du projet '+project);
     }
 }
-// Les copies de transaction gardent les alias de leur projet. Le chemin
-// physique reste la frontière des imports relatifs, y compris entre copies.
-const workingTree = ${WORKING_TREE};
-function projectName(entry) {
-    return workingTree.exec(entry)?.[1] ?? entry;
-}
+// Copies de travail d'une commande de l'atelier, à côté des racines d'une appli :
+// son état d'avant ou d'après. Ce ne sont pas des sources du produit.
+const workingTrees = [${WORKING_TREE}, ${RENAME_TREE}];
+const workingTree = (directory, name) => [APPS, LIBS].some((space) => directory === resolve(root, space)) && workingTrees.some((tree) => tree.test(name));
 function sourceProject(path) {
     const relative=path.slice(root.length+1);
     const app=appOf(relative);
     if (!app) return;
     const [space,entry]=relative.split('/');
     const project=space+'/'+entry;
-    const ui=space===LIBS && projectName(entry)===app+SUFFIXES[1];
+    const ui=space===LIBS && entry===app+SUFFIXES[1];
     const shell=space===APPS;
     if (!ui && !shell) return;
     // Les configurations hors des sources sont scellées par exactApplication.
@@ -218,8 +216,7 @@ ${stableStringify.toString()}
 // Appli d'un chemin relatif au produit : sa coque, ou l'une de ses deux
 // bibliothèques.
 function appOf(path) {
-    const [space, folder] = path.split('/');
-    const entry = projectName(folder);
+    const [space, entry] = path.split('/');
     if (space === APPS) return entry ?? null;
     if (space === LIBS && entry) for (const suffix of SUFFIXES) if (entry.endsWith(suffix)) return entry.slice(0, -suffix.length);
     return null;
