@@ -22,7 +22,8 @@ composant, se résout dans le **document enrichi**. Le brut seul ne contient pas
 cet élément. Le rang dans le reçu identifie l’action et `evidence_sha256`
 identifie sa pièce justificative. Conserver le reçu avec les entrées et
 contrôler les faits avant toute utilisation. Sans complément, le parcours et la
-sortie historiques sont conservés.
+sortie historiques sont conservés. Si l’export lui-même est imparfait, ajouter
+la [lecture tolérante](./openapi-lecture-tolerante.md).
 
 ## Préparer les actions
 
@@ -126,7 +127,7 @@ cas, où le contrat reste celui du parcours sans complément :
   correspondent. Le contrat l’admet.
 - Une référence simple vers un modèle qui admet la valeur nulle. Le contrat rend
   le champ non nullable, donc plus strict que le schéma. Écrire une union avec
-  `null` pour l’admettre.
+  `null` pour l’admettre, ou utiliser la lecture tolérante, qui le corrige.
 
 Les mots-clés admis sont les suivants.
 

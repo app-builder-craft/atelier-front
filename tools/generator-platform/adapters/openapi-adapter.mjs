@@ -724,6 +724,8 @@ export function compileOpenApiBackendContract({
 // The historical full-contract compiler retains its existing behavior.
 export const selectedOpenApiPrimitives = Object.freeze({
     schemaBaseType,
+    constraintsOf,
+    typeRef,
     projectModels,
     projectRequest,
     projectSecurity,

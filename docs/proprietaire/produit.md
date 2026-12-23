@@ -146,6 +146,7 @@ Pour préciser un export OpenAPI JSON intact, ajouter aux deux commandes
 `--openapi-overlay descriptions/openapi.overlay.json`. Ce [profil Overlay](../etape-b/openapi-overlay.md)
 produit un contrat de référence et affiche un reçu JSON avec les empreintes
 du brut, du complément et du résultat. Vérifier ces trois liens avant adoption.
+Export imparfait : [`--openapi-reading tolerant`](../etape-b/openapi-lecture-tolerante.md).
 
 Une collection Postman donne toujours un contrat `reference` : il inspire, il ne
 pilote jamais une page. Les options avancées (`--adopt-reference`, l'adaptateur

@@ -1,0 +1,124 @@
+# Lire un export OpenAPI imparfait
+
+L'import refuse un export dont une description manque ou dont un schéma est
+écrit en ligne. C'est voulu pour un contrat cible. Pour prendre la mesure d'un
+service existant, ajouter `--openapi-reading tolerant` :
+
+```sh
+bun run compile:backend-contract --target-root <racine absolue> --adapter openapi --openapi-reading tolerant --definition descriptions/openapi.json --out descriptions/contrat-reference.json --dry-run
+```
+
+Relire le plan, puis remplacer `--dry-run` par `--apply <plan_id>` en gardant
+l'option. En API, transmettre `openApiReading: 'tolerant'` aux deux étapes.
+
+L'option n'est admise qu'au statut `reference`. Un document `planned` ou
+`implemented` est refusé avec elle. Sans elle, rien ne change.
+
+## Ce que fait la lecture
+
+L'export n'est jamais modifié. L'atelier en prépare une copie en mémoire, la
+compile avec l'import habituel, puis complète le contrat.
+
+- **Description absente, vide ou blanche.** Elle devient
+  `Sans description dans la source : <nom>`. Pour une opération, le `summary` de
+  la source est repris s'il existe.
+- **Schéma écrit en ligne.** Il devient un modèle, nommé d'après la méthode, le
+  chemin et le statut, par exemple `get-stations-200`. Un corps donne
+  `post-stations-request`, un champ `station-place`, un élément de liste
+  `station-points-item`, une valeur de carte `…-value`. Une réponse partagée
+  donne un seul modèle, `response-<nom>`. Sa preuve cite sa vraie place dans la
+  source. Ajouter une route ne renomme aucun modèle, sauf si les deux chemins se
+  réduisent au même nom, comme `/a/{b}` et `/a/b`. Une empreinte les départage
+  alors et le plan le signale.
+- **Carte typée** (`additionalProperties` avec un schéma). Elle est gardée,
+  seule ou à côté de champs déclarés.
+- **Identifiant d'opération absent.** Il est tiré de la méthode et du chemin.
+- **Référence simple vers un modèle qui admet la valeur nulle.** Le champ
+  devient nullable. L'import habituel l'oublie et reste plus strict que la
+  source.
+- **Version qui n'est pas de la forme `1.2.3`.** Le contrat porte `0.0.0`.
+
+## Ce qui n'est pas représenté
+
+Une perte qui **élargit** ce que l'application accepte est annoncée au plan. Une
+perte qui le **restreint** exclut l'opération : l'application refuserait une
+réponse valide.
+
+Une opération exclue est nommée avec sa place et la raison du premier défaut
+trouvé. Les autres opérations restent. Les causes sont notamment : une union de
+plusieurs types ou `allOf`, un élément sans type, des en-têtes ou des liens de
+réponse, un statut non exact comme `default`, aucune réponse de succès,
+plusieurs types de média pour une réponse, un corps multipart qui n'est pas
+plat, un nom que le contrat n'admet pas, un accès à plusieurs choix, une adresse
+propre à l'opération ou au chemin, une méthode comme `TRACE`, deux noms qui se
+réduisent au même identifiant.
+
+La valeur nulle est aussi une cause quand le contrat ne sait pas la dire : dans
+un élément de liste, une valeur de carte ou la réponse entière. Dans une
+requête, l'application ne l'enverra simplement pas : le plan le note sans
+exclure. En OpenAPI 3.0, un champ `writeOnly` obligatoire exclut l'opération
+dont une réponse le contient.
+
+Si aucune opération n'est lisible, la commande s'arrête et donne les raisons les
+plus fréquentes. Un défaut du document entier, par exemple aucune adresse de
+serveur, reste un refus.
+
+## Lire le plan
+
+Tout est sous `reading`, qui entre dans le `plan_id`. La sortie d'erreur en
+rappelle les nombres.
+
+| Clé                | Contenu                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `operations`       | Opérations déclarées, compilées et exclues.                                                             |
+| `excluded`         | Pour chacune : `operation`, `at` (place) et `reason`.                                                   |
+| `rules`            | Pour chaque règle, les places où elle a servi.                                                          |
+| `ignored_keywords` | Pour chaque mot-clé que le contrat ne porte pas, ses places.                                            |
+| `unused_models`    | Composants qu'aucune opération compilée n'atteint. Ils sont absents du contrat.                         |
+| `access`           | Opérations dont l'accès n'est pas décrit. `undescribed_with_401` : la source annonce pourtant un refus. |
+
+Les règles sont `missing-description`, `inline-model`, `name-collision`,
+`typed-map`, `derived-operation-id`, `null-through-reference`, `null-not-sent`,
+`null-wider` (le contrat admet la valeur nulle et la source la refuse),
+`unusable-version` et `webhook` (appel entrant, absent du contrat). Elles et les
+mots-clés ignorés ne citent que ce que le contrat atteint.
+
+Une opération dont l'accès n'est pas décrit est projetée **publique**. Le plan
+le dit, il ne le corrige pas.
+
+Parmi les mots-clés souvent ignorés : `format` autre que `date`, `date-time`,
+`uuid` et `binary`, `const`, `uniqueItems`, `additionalProperties: false`, une
+énumération sur un paramètre, un modèle ou un élément de liste, les bornes d'un
+élément de liste, `style` et `explode` d'un paramètre. Les annotations et les
+extensions `x-` ne sont pas des pertes et ne sont pas listées.
+
+## Avec un complément
+
+L'[Overlay](./openapi-overlay.md) s'applique avant la lecture. Avec cette
+option, il peut s'arrêter aux étapes 1 et 2, sans réponse à compléter. Il peut
+aussi compléter un modèle dont les champs n'ont pas de description, et il suit
+la valeur nulle à travers une référence. Une réponse complétée dont l'opération
+est exclue est refusée, avec la raison.
+
+## Adopter la référence
+
+Le contrat garde les nombres de sa lecture dans la preuve de son service.
+`--adopt-reference` les rappelle, sous `basis_reading` et sur la sortie
+d'erreur, et ils entrent dans le `plan_id`. Les relire avant d'en faire une
+cible.
+
+## Comment c'est vérifié
+
+Les règles communes à l'import et à la mesure des contrats publics vivent dans
+`adapters/openapi-reading.mjs`. `tools/public-contracts/readings.json`
+verrouille la lecture de GitHub et de Stripe : nombre d'opérations compilées,
+nombre d'exclusions par raison, empreinte de la liste complète. Les tests le
+vérifient sans réseau sur une version réduite des documents, sans textes ni
+exemples. La CI vérifie que cette version correspond aux documents épinglés et
+que la lecture des originaux donne le même résultat.
+
+Après un changement voulu, relire l'écart puis réécrire les deux fichiers :
+
+```sh
+node tools/public-contracts/reading.mjs --cache <dossier hors du dépôt>
+```
