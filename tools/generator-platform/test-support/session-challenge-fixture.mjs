@@ -99,6 +99,7 @@ const WITNESSES = {
         numeric: false,
         path: '/espace',
         names: { enter: 'ouvrir', check: 'confirmer', repeat: 'relancer' },
+        closes: true,
         statuses: { challenge: 202, bad: 409, expired: 410 },
         reference: {
             source: 'response',
@@ -171,6 +172,7 @@ const WITNESSES = {
         numeric: true,
         path: '/compte',
         names: { enter: 'entrer', check: 'valider', repeat: 'nouveau-code' },
+        closes: true,
         statuses: { challenge: 201, bad: 422, expired: 404 },
         reference: { source: 'username' },
         lifetime: '/contenu/validite',
@@ -329,6 +331,13 @@ export function challengeFixture({
     // Sans délai déclaré, le refus de limite a la forme des autres refus.
     if (w.limited) object('limited', w.limited.fields(object));
     const login = operations[0];
+    // Une déconnexion protégée, sans corps, que la coque appelle elle-même.
+    if (w.closes)
+        operations.push({
+            ...structuredClone(operations.find((o) => o.id === id('agree'))),
+            id: id('close'),
+            path: w.path + '/fermer',
+        });
     const response = (status, name) => ({
         ...login.responses[0],
         status,
@@ -429,6 +438,11 @@ export function challengeFixture({
         ...(resend ? { resend_action_id: 'repeat' } : {}),
     };
     protocol.schema_version = '1.1.0';
+    if (w.closes)
+        protocol.logout_operation_ref = {
+            contract_id: contract.contract.id,
+            operation_id: id('close'),
+        };
     protocol.challenge = {
         envelope_pointer: prefix,
         username_field: w.username,
@@ -528,6 +542,8 @@ export function challengeFixture({
         denied: send(w.denied.body),
         limited: w.limited?.body ?? (() => send(w.denied.body)),
         sent: send({ accepted: true }),
+        closes: Boolean(w.closes),
+        closed: { [n.error]: false, [n.message]: 'Au revoir', data: null },
         loose: Boolean(w.loose),
         delayed: Boolean(w.delay),
         lifetime: w.lifetime

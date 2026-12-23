@@ -5,7 +5,8 @@
 // D1 saisie et rechargement ; D2 clavier, titre, focus et erreur ; D3 renvoi
 // et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
 // s'écarte du contrat là où la session ne lit rien, menu à groupes ; D6 cause
-// d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives.
+// d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives ;
+// D7 session expirée et déconnexion que le service ne confirme pas.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -24,6 +25,7 @@ export const CHALLENGE_CASES = Object.freeze([
     'D4',
     'D5',
     'D6',
+    'D7',
 ]);
 
 const ORIGIN = 'https://fixture.example';
@@ -69,7 +71,8 @@ async function openJourney(browser, { fixture: f, build }) {
                 url.pathname !== pathOf(item.name) ||
                 url.search ||
                 request.method() !== 'POST' ||
-                request.headers().authorization ||
+                (request.headers().authorization ?? null) !==
+                    (item.name === 'close' ? 'Bearer synthetic' : null) ||
                 JSON.stringify(sent) !== JSON.stringify(item.sent)
             ) {
                 faults.push('requête hors du contrat');
@@ -199,6 +202,13 @@ async function openJourney(browser, { fixture: f, build }) {
         });
         assert.equal(found.join(' '), '', `axe-core, ${step}`);
     }
+    // La coque ferme la session du service, puis la sienne, quoi qu'il réponde.
+    async function logout(body = f.closed, status = 200) {
+        if (f.closes) respond('close', null, body, status);
+        await button('Se déconnecter').click();
+        await user.waitFor();
+        await closed();
+    }
     async function dashboard() {
         await page.waitForURL(at('dashboard'));
         assert.equal(await page.evaluate(() => sessionStorage.length), 1);
@@ -210,7 +220,8 @@ async function openJourney(browser, { fixture: f, build }) {
     return {
         ...{ f, page, context, calls, user, password, code, title, button },
         ...{ respond, entry, proof, focused, described, closed, ask },
-        ...{ accessible, dashboard, discreet },
+        ...{ accessible, dashboard, discreet, logout },
+        notice: page.locator('.session-notice'),
         async close() {
             assert.deepEqual(faults, []);
             assert.equal(expected.length, 0, 'réponse non consommée');
@@ -263,16 +274,19 @@ const cases = {
         await other.goto(at('dashboard'));
         await other.locator('[autocomplete="username"]').waitFor();
         await other.close();
-        await j.button('Se déconnecter').click();
-        await j.user.waitFor();
-        await j.closed();
+        await j.logout();
+        assert.equal(await j.notice.innerText(), '');
         // La connexion directe reste une seule étape.
         j.respond('enter', j.entry('visitor'), f.accepted);
         await j.user.fill(f.account('visitor'));
         await j.password.fill(PASSWORD);
         await j.button('Se connecter').click();
         await j.dashboard();
-        assert.deepEqual(j.calls, ['enter', 'enter', 'check', 'enter']);
+        assert.deepEqual(j.calls, [
+            ...['enter', 'enter', 'check'],
+            ...(f.closes ? ['close'] : []),
+            'enter',
+        ]);
     },
     async D2(j) {
         const { f, page, code, title } = j;
@@ -431,8 +445,7 @@ const cases = {
         await page.keyboard.press('Space');
         await link.waitFor();
         await j.discreet();
-        await j.button('Se déconnecter').click();
-        await j.user.waitFor();
+        await j.logout();
         // Une valeur lue d'un mauvais type, elle, ferme l'entrée.
         await enter((person) => (person[f.names.paths] = '/dashboard'));
         await j.focused(j.user);
@@ -486,6 +499,70 @@ const cases = {
         await code.fill(f.code);
         await j.button('Valider le code').click();
         await j.dashboard();
+    },
+    async D7(j) {
+        const { f, page, notice } = j;
+        const open = async () => {
+            j.respond('enter', j.entry('visitor'), f.accepted);
+            await j.user.fill(f.account('visitor'));
+            await j.password.fill(PASSWORD);
+            await j.button('Se connecter').click();
+            await j.dashboard();
+            assert.equal(await notice.innerText(), '', 'avis oublié');
+        };
+        await open();
+        if (!f.closes) {
+            await j.logout();
+            assert.equal(await notice.innerText(), '');
+            return;
+        }
+        const said = async (text) => {
+            await page.getByText(text, { exact: true }).waitFor();
+            // Annoncé : la zone existait avant le texte, hors du focus.
+            assert.equal(await notice.getAttribute('role'), 'status');
+            assert.equal(await notice.innerText(), text);
+            await j.accessible(text);
+            await j.closed();
+        };
+        const unconfirmed =
+            'Votre session est fermée ici, mais le service n’a pas confirmé la déconnexion.';
+        for (const [body, status, text] of [
+            [f.closed, 401, 'Votre session a expiré. Reconnectez-vous.'],
+            [f.closed, 400, unconfirmed],
+            [CUT, 200, unconfirmed],
+        ]) {
+            await page.evaluate(() => {
+                const region = document.querySelector('.session-notice');
+                globalThis.region = region;
+            });
+            await j.logout(body, status);
+            await said(text);
+            assert.ok(
+                await page.evaluate(
+                    () =>
+                        globalThis.region ===
+                        document.querySelector('.session-notice')
+                ),
+                'même zone, déjà présente'
+            );
+            // Une seule fois : un rechargement ne le redit pas.
+            if (status === 401) {
+                await page.reload();
+                await j.user.waitFor();
+                assert.equal(await notice.innerText(), '');
+            }
+            await open();
+        }
+        // Une nouvelle tentative, même refusée, retire l'avis.
+        await j.logout(CUT);
+        await said(unconfirmed);
+        j.respond('enter', j.entry('visitor'), f.denied, f.bad);
+        await j.user.fill(f.account('visitor'));
+        await j.password.fill(PASSWORD);
+        await j.button('Se connecter').click();
+        await page.getByText('Connexion refusée.').waitFor();
+        assert.equal(await notice.innerText(), '');
+        await j.closed();
     },
 };
 

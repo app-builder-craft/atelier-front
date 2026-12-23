@@ -624,6 +624,13 @@ session sans étape obligatoire déclare une liste vide dans le protocole et dan
 la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé avec
 le nom de chaque champ fautif.
 
+La coque dit une seule fois, sur la page de connexion, pourquoi la session s’est
+fermée : session expirée après un 401, ou déconnexion que le service n’a pas
+confirmée. Le texte est annoncé aux lecteurs d’écran (`role="status"`), vit en
+mémoire et disparaît au rechargement ou à la connexion suivante. La déconnexion
+ferme toujours la session du navigateur, au plus tard dix secondes après le
+geste ; un échec du service est aussi signalé au journal de développement.
+
 Dans le menu, le groupe qui contient la page courante est ouvert. Chaque groupe
 est un bouton qui annonce son état (`aria-expanded`) et le montre par une
 flèche.

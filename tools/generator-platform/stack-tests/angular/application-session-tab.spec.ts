@@ -196,6 +196,10 @@ for (const { runtime, sessionToken } of runtimes) {
             await expect(pending).rejects.toThrow();
             expect(session.connected()).toBe(false);
             expect(window.sessionStorage.getItem(key)).toBeNull();
+            // L'expiration est dite une fois, puis oubliée à l'ouverture.
+            expect(session.notice()).toBe('expired');
+            open(session);
+            expect(session.notice()).toBe('');
             http.verify();
         });
 

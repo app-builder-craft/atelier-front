@@ -22,6 +22,7 @@ import {
 } from './test-support/session-challenge-fixture.mjs';
 import { importedWitness } from './test-support/session-challenge-openapi.mjs';
 import { openRuntime } from './test-support/session-challenge-runtime.mjs';
+import { unread } from './test-support/session-challenge-unread.mjs';
 import {
     legacyDigest,
     renderSessionFiles,
@@ -39,7 +40,7 @@ test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        12
+        14
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });
@@ -324,93 +325,6 @@ function transport(t, f, r) {
     return { calls, reply, sent, queue };
 }
 
-// Ce que la session ne lit pas n'empêche jamais d'entrer : absent, en trop, ou
-// d'un autre type. Le journal de développement le dit, sans aucune valeur.
-async function unread({ f, r, store, login, reply, content, options }) {
-    const n = f.names;
-    const where = `${f.prefix}/${f.access}/${f.owner}`;
-    const hidden = 'valeur-du-service';
-    const said = async (expected) => {
-        // Le contrat complet arrive par un import à la demande.
-        for (let turn = 0; turn < 50 && !r.logged.length; turn++)
-            await new Promise((done) => setTimeout(done, 2));
-        const lines = r.logged.splice(0).join('\n');
-        assert.match(lines, expected);
-        assert.doesNotMatch(lines, new RegExp(`${hidden}|synthetic|Visitor`));
-    };
-    await new Promise((done) => setTimeout(done, 20));
-    r.logged.splice(0);
-    const item = (extra) => ({
-        [n.label]: 'Accueil',
-        [n.path]: '/dashboard',
-        ...extra,
-    });
-    for (const [edit, expected, items = 0] of [
-        [(p) => delete p.cle, `${where}/cle absent`],
-        [(p) => (p.cle = 12), `${where}/cle : string attendu, number reçu`],
-        [
-            (p) => (p.cle = { [hidden]: 1 }),
-            `${where}/cle : string attendu, objet reçu`,
-        ],
-        [(p) => (p[hidden] = hidden), `${where} : [12] champ`],
-        [
-            // Un groupe sans chemin, un lien sans le reste de ses champs.
-            (p) =>
-                (p[n.menu] = [{ [n.label]: 'Groupe', [n.children]: [item()] }]),
-            `${where}/${n.menu}/\\*/${n.path} absent`,
-            1,
-        ],
-        [
-            // Un groupe sans chemin ni enfant est ignoré, comme à la connexion
-            // directe ; un chemin qui n'en est pas un ne mène nulle part.
-            (p) =>
-                (p[n.menu] = [
-                    { [n.label]: 'Vide' },
-                    item({ [n.path]: 7 }),
-                    item(),
-                ]),
-            `${where}/${n.menu}/\\*/${n.path} : string attendu, number reçu`,
-            1,
-        ],
-        ...(f.loose
-            ? [
-                  [
-                      (p) => (p.droits[FREE_KEY] = ['lire', 1]),
-                      `${where}/droits/\\*/\\* : string attendu, number reçu`,
-                  ],
-                  // L'import OpenAPI ne garde pas le format de l'adresse.
-                  ...(options.imported
-                      ? []
-                      : [
-                            [
-                                (p) => (p.courriel = 'visitor'),
-                                `${where}/courriel : valeur hors`,
-                            ],
-                        ]),
-              ]
-            : []),
-    ]) {
-        const body = structuredClone(f.accepted);
-        edit(content(body)[f.access][f.owner]);
-        reply(body);
-        assert.equal(await login(), '/dashboard', expected);
-        assert.equal(store.connected(), true, expected);
-        if (items) assert.equal(store.menu().length, items);
-        const [kept] = r.storage.values.values();
-        assert.ok(!kept.includes(hidden), 'rien d’inconnu au stockage');
-        await said(new RegExp(expected));
-        store.clear();
-    }
-    // Une réponse conforme ne dit rien.
-    if (!f.loose) {
-        reply(f.accepted);
-        await login();
-        await new Promise((done) => setTimeout(done, 20));
-        assert.deepEqual(r.logged, []);
-        store.clear();
-    }
-}
-
 async function execute(t, stack, options) {
     const f = options.imported
         ? importedWitness(challengeFixture(options), options.imported)
@@ -483,6 +397,7 @@ async function execute(t, stack, options) {
         assert.equal(flow.snapshot().challenge, true, 'défi déclaré');
         assert.equal(flow.snapshot().lifetime, f.lifetime);
     };
+    const said = () => store.notice?.() ?? store.getSnapshot().notice;
     function closed() {
         assert.equal(store.connected(), false, 'aucun accès');
         assert.ok(store.identity() === null, 'aucun jeton pendant le défi');
@@ -500,13 +415,17 @@ async function execute(t, stack, options) {
         assert.equal(store.destination(session.landing_page_id), null);
         assert.equal(r.storage.length, 1);
         const [kept] = r.storage.values.values();
+        assert.equal(said(), '', 'avis oublié à l’ouverture');
         assert.doesNotMatch(kept, /temporary|passphrase|ChallengeName/);
         // Le menu lu est gardé, sans ce que le contrat n'annonce pas.
         assert.equal(kept.includes('Accueil'), f.loose);
         for (const name of [UNKNOWN, FREE_KEY])
             assert.ok(!kept.includes(name), 'rien d’inconnu au stockage');
         assert.equal(r.create().connected(), true, 'rechargement après succès');
-        store.clear();
+        store.clear(store.epoch(), 'expired');
+        assert.equal(said(), 'expired');
+        assert.equal(store.clear(store.epoch(), 'unconfirmed'), false);
+        assert.equal(said(), '', 'aucun avis sans session à fermer');
         assert.equal(r.create().connected(), false);
     }
     const content = (o) => (f.wrapper ? o[f.wrapper] : o);
@@ -750,9 +669,17 @@ async function execute(t, stack, options) {
     await flow.verify(f.code);
     await flow.resend();
     assert.equal(calls.length, count + 1, 'référence effacée à la réussite');
+    // Une nouvelle connexion, même refusée, efface l'avis.
+    reply(f.accepted);
+    await login();
+    store.clear(store.epoch(), 'expired');
+    reply(f.denied, f.bad);
+    const attempt = login();
+    assert.equal(said(), '');
+    await attempt;
     if (f.email) {
         await flow.login('visitor', 'fixture');
-        assert.equal(calls.length, count + 1, 'adresse refusée avant envoi');
+        assert.equal(calls.length, count + 3, 'adresse refusée avant envoi');
         assert.equal(flow.snapshot().notice, 'refused');
     }
     await unread({ f, r, store, login, reply, content, options });

@@ -103,6 +103,8 @@ export interface SessionMenuItem {
     readonly path: string | null;
     readonly children: readonly SessionMenuItem[];
 }
+// Ce que la page de connexion dit une fois : jamais gardé, jamais une donnée.
+export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
     connected(): boolean;
@@ -118,7 +120,7 @@ export interface ApplicationSessionPort {
 // session }`, lu par `useSyncExternalStore`. Même logique, même ordre de
 // contrôles que le magasin Angular.
 function sessionStore(config, appName, challenge) {
-    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionProducer, SessionStage } from './session.types';
+    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
@@ -148,6 +150,7 @@ export interface ApplicationSessionOptions {
 export interface SessionSnapshot {
     readonly epoch: number;
     readonly session: TabSession | null;
+    readonly notice: SessionNotice;
 }
 export class ApplicationSession implements ApplicationSessionPort {
     readonly endpoints: readonly SessionEndpoint[];
@@ -162,15 +165,15 @@ export class ApplicationSession implements ApplicationSessionPort {
         this.endpoints = Object.freeze([...(options.endpoints ?? [])]);
         this.view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
         this.storage = this.key === null ? null : tabStorage(this.view);
-        this.current = Object.freeze({ epoch: 0, session: this.restore() });
+        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: '' });
     }
     readonly subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         return () => { this.listeners.delete(listener); };
     };
     readonly getSnapshot = (): SessionSnapshot => this.current;
-    private publish(session: TabSession | null): void {
-        this.current = Object.freeze({ epoch: this.current.epoch + 1, session });
+    private publish(session: TabSession | null, notice: SessionNotice = ''): void {
+        this.current = Object.freeze({ epoch: this.current.epoch + 1, session, notice });
         for (const listener of [...this.listeners]) listener();
     }
     epoch(): number { return this.current.epoch; }
@@ -258,11 +261,11 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Déconnexion, 401, effet clear-and-reconnect : la clé de l'onglet est
     // effacée, PUIS l'état.
-    clear(epoch = this.epoch()): boolean {
+    clear(epoch = this.epoch(), notice: SessionNotice = ''): boolean {
         if (epoch !== this.epoch()) return false;
         const wasConnected = this.connected();
         this.forget();
-        this.publish(null);
+        this.publish(null, wasConnected ? notice : '');
         return wasConnected;
     }
     destination(pageId: string): string | null {
@@ -351,7 +354,7 @@ export class SessionTransport {
             throw error;
         }
         if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
-        if (response.status === 401) this.session.clear();
+        if (response.status === 401) this.session.clear(this.session.epoch(), 'expired');
         return response;
     }
 }

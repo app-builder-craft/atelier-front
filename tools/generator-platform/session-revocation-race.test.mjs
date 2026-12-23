@@ -42,16 +42,25 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 },
             }).outputText;
             await writeFile(join(root, 'package.json'), '{"type":"module"}');
-            await writeFile(join(root, 'coque.mjs'), js);
+            await writeFile(
+                join(root, 'coque.mjs'),
+                js.replace("'./journal'", "'./journal.mjs'")
+            );
+            await writeFile(
+                join(root, 'journal.mjs'),
+                'export const said=[];export const warn=(message)=>{said.push(message);};'
+            );
             await mkdir(join(root, 'client/session'), { recursive: true });
             const path = join(root, 'client', module);
             await writeFile(
                 path,
-                `import {of} from 'rxjs';
+                `import {from} from 'rxjs';
  export let calls=0;
+ export let answer=()=>Promise.resolve(null);
+ export const next=(value)=>{answer=value;};
  export class CloseSessionSource{
- execute(){calls++;return of(null);}
- async submit(){calls++;}
+ execute(){calls++;return from(answer());}
+ submit(){calls++;return answer();}
  }`
             );
             const { revoke } = await import(join(root, 'coque.mjs'));
@@ -72,7 +81,21 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 'révocation sous la nouvelle identité'
             );
             const current = identity;
-            await revoke(host, () => identity === current);
+            const active = () => identity === current;
+            const { said } = await import(join(root, 'journal.mjs'));
+            assert.equal(await revoke(host, active), true);
             assert.equal(client.calls, 1, 'identité stable');
+            assert.deepEqual(said, []);
+            // Un refus du service, puis un service muet : dits, jamais levés.
+            client.next(() => Promise.reject(new Error('secret-du-service')));
+            assert.equal(await revoke(host, active), false);
+            t.mock.timers.enable({ apis: ['setTimeout'] });
+            client.next(() => new Promise(() => {}));
+            const silent = revoke(host, active);
+            await new Promise((done) => setImmediate(done));
+            t.mock.timers.tick(10_000);
+            assert.equal(await silent, false);
+            assert.equal(said.length, 2);
+            assert.doesNotMatch(said.join(), /secret/);
         }
     );

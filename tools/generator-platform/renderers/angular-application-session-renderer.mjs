@@ -9,6 +9,7 @@ import {
     RESPONSE_DEPTH_LIMIT,
 } from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
+import { sessionMessages } from '../core/socle-messages.mjs';
 import {
     angularSocleMessage,
     markAngularSessionApp,
@@ -95,6 +96,8 @@ export interface SessionMenuItem {
     readonly path: string | null;
     readonly children: readonly SessionMenuItem[];
 }
+// Ce que la page de connexion dit une fois : jamais gardé, jamais une donnée.
+export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
     connected(): boolean;
@@ -220,7 +223,7 @@ function sessionStore(config, appName, challenge) {
     return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
 import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
-import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem } from './session.types';
+import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem, type SessionNotice } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
@@ -247,6 +250,8 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly storage = this.key === null ? null : tabStorage(this.view);
     private readonly state = signal<TabSession | null>(null);
     private readonly generation = signal(0);
+    private readonly said = signal<SessionNotice>('');
+    readonly notice = this.said.asReadonly();
     readonly epoch = this.generation.asReadonly();
     // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
     readonly identity = computed(() => this.state()?.token ?? null);
@@ -318,6 +323,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
         this.generation.update((value) => value + 1);
+        this.said.set('');
         this.state.set(session);
         this.persist(session);
         return this.nextPath();
@@ -340,11 +346,12 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Déconnexion, 401, effet clear-and-reconnect : la clé de l'onglet est
     // effacée, PUIS l'état.
-    clear(epoch = this.epoch()): boolean {
+    clear(epoch = this.epoch(), notice: SessionNotice = ''): boolean {
         if (epoch !== this.epoch()) return false;
         const wasConnected = this.connected();
         this.forget();
         this.generation.update((value) => value + 1);
+        this.said.set(wasConnected ? notice : '');
         this.state.set(null);
         return wasConnected;
     }
@@ -403,7 +410,7 @@ export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) 
         }),
         catchError((error: unknown) => {
             if (session.identity() !== identity) return throwError(() => new SessionFailure('SESSION_CHANGED'));
-            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear())
+            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear(session.epoch(), 'expired'))
                 void router.navigateByUrl(session.nextPath(), { replaceUrl: true });
             return throwError(() => error);
         })
@@ -547,7 +554,7 @@ ${imports.menu}
                     <app-session-menu [items]="session.menu()" />
                 </nav>
             }
-            <main id="app-main" tabindex="-1"><router-outlet /></main>
+            <main id="app-main" tabindex="-1"><p class="session-notice" role="status">{{ notices[session.notice()] }}</p><router-outlet /></main>
         </div>\`,
     styles: \`:host { display: block; min-inline-size: 0; }
         .skip { position: absolute; inset-inline-start: .5rem; inset-block-start: -5rem; z-index: 2; background: var(--socle-color-surface); padding: .75rem; }
@@ -559,6 +566,8 @@ ${imports.menu}
         nav { display: none; padding: .5rem; border-block-end: 1px solid var(--socle-color-outline-variant); overflow-wrap: anywhere; }
         nav.is-open { display: block; }
         main { min-inline-size: 0; padding: clamp(.75rem, 2vw, 2rem); }
+        .session-notice { margin: 0; }
+        .session-notice:not(:empty) { margin-block-end: 1rem; }
         @media (min-width: 48rem) {
             .layout.authenticated { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
             nav { display: block; border-inline-end: 1px solid var(--socle-color-outline-variant); border-block-end: 0; }
@@ -570,6 +579,7 @@ export class App {
     readonly menuOpen = signal(false);
     readonly title = ${JSON.stringify(design.design.title)};
     readonly logoutLabel = SESSION_CONFIGURATION.logout_label;
+    readonly notices = { '': '', expired: ${JSON.stringify(sessionMessages['socle.session.expired'].source)}, unconfirmed: ${JSON.stringify(sessionMessages['socle.session.unconfirmed'].source)} };
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);

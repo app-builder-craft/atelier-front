@@ -17,7 +17,7 @@ export const challengeStore = `establish(producer:SessionProducer,result:unknown
         throw new SessionFailure('SESSION_RESULT'); }
     signIn() {
         return createSignIn(this.endpoints,()=>this.epoch(),()=>this.connected(),
-            (result,epoch)=>this.#establish(SESSION_CONFIGURATION.producer,result,epoch));
+            (result,epoch)=>this.#establish(SESSION_CONFIGURATION.producer,result,epoch),()=>{this.clear();});
     }
     #`;
 
@@ -59,7 +59,7 @@ async function content(response:Response,current:AbortController):Promise<unknow
 type Notice='refused'|'unavailable'|'expired'|'limited'|'sent'|'wait'|'';
 // Les durées sont celles du contrat, en secondes, pour être dites en texte.
 export interface View {challenge:boolean;busy:boolean;waiting:boolean;notice:Notice;lifetime:number|undefined;delay:number|undefined}
-export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string){
+export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string,begin:()=>void){
  const listeners=new Set<()=>void>();
  let reference:string|undefined;
  let expires=Infinity, retry=0;
@@ -99,7 +99,7 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
  }
  async function send(op:Operation,data:Record<string,string>):Promise<string|undefined>{
     if(request||connected())return;
-    if(op===binding.login){cancel();generation=epoch();}
+    if(op===binding.login){cancel();begin();generation=epoch();}
     else if(!reference||generation!==epoch()||Date.now()>=expires){cancel('expired');return;}
     if(op===binding.repeat&&Date.now()<retry)return;
     const current=new AbortController();

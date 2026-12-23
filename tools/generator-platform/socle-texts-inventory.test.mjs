@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { SOCLE_MESSAGES_BY_PROFILE } from './core/socle-messages.mjs';
+import {
+    sessionMessages,
+    SOCLE_MESSAGES_BY_PROFILE,
+} from './core/socle-messages.mjs';
 import { renderProductShell } from './core/application-workspace.mjs';
 import {
     fixtureParent,
@@ -119,7 +122,10 @@ for (const profile of ['angular-pwa', 'react-spa'])
                 used.add(id);
             assert.deepEqual(
                 [...used].sort(),
-                Object.keys(SOCLE_MESSAGES_BY_PROFILE[profile]).sort()
+                [
+                    ...Object.keys(SOCLE_MESSAGES_BY_PROFILE[profile]),
+                    ...Object.keys(sessionMessages),
+                ].sort()
             );
         }
     );

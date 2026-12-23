@@ -4,7 +4,9 @@ import { SESSION_NATIVE_SOURCES } from '../renderers/angular-application-session
 import { REACT_SESSION_NATIVE_SOURCES } from '../renderers/react-application-session-renderer.mjs';
 import angular from 'angular-eslint';
 import ts from 'typescript';
-import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+import { sessionMessages, SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+
+const messages = { ...SOCLE_MESSAGES, ...sessionMessages };
 
 const fieldName = (node) =>
     ts.isComputedPropertyName(node) ? node.expression.text : node.text;
@@ -84,13 +86,9 @@ export function inventory(files, catalog) {
     const ids = new Set();
     function register(id, source, where) {
         if (!id?.startsWith('socle.')) return;
-        assert.ok(Object.hasOwn(SOCLE_MESSAGES, id), where + ' ' + id);
+        assert.ok(Object.hasOwn(messages, id), where + ' ' + id);
         if (source !== undefined)
-            assert.equal(
-                source.trim(),
-                SOCLE_MESSAGES[id].source,
-                where + ' ' + id
-            );
+            assert.equal(source.trim(), messages[id].source, where + ' ' + id);
         ids.add(id);
     }
     function literal(value, where) {

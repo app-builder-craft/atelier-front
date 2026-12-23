@@ -193,7 +193,7 @@ test('la révocation est absente sans déclaration et appelle une seule source s
     for (const text of [ng, rx])
         assert.match(
             text,
-            /finally \{\s+if \(.*identity\(\) === identity[^\n]*clear\(\)/
+            /finally \{\s+if \(.*identity\(\) === identity[^\n]*clear\([^\n]*confirmed \? '' : 'unconfirmed'\)/
         );
 });
 

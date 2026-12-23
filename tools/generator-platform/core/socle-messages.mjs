@@ -82,6 +82,18 @@ export const SOCLE_MESSAGES_BY_PROFILE = Object.freeze({
     'react-spa': Object.freeze({ ...shared, ...react }),
 });
 
+// Dits une fois par la coque, à la page de connexion, pour toute session.
+export const sessionMessages = Object.freeze({
+    'socle.session.expired': definition(
+        'Retour à la connexion après une session expirée',
+        'Votre session a expiré. Reconnectez-vous.'
+    ),
+    'socle.session.unconfirmed': definition(
+        'Déconnexion que le service n’a pas confirmée',
+        'Votre session est fermée ici, mais le service n’a pas confirmé la déconnexion.'
+    ),
+});
+
 export const signInMessages = Object.freeze({
     'app.signin.title': definition('Titre du formulaire', 'Connexion'),
     'app.signin.username': definition('Compte', 'Identifiant'),
