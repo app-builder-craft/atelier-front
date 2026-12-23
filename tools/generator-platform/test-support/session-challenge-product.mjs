@@ -15,6 +15,7 @@ import {
     writeExternalTexts,
 } from './message-catalog-fixture.mjs';
 import { linkDependencies } from './native-product.mjs';
+import { addOwnPages } from './own-pages.mjs';
 import { challengeFixture } from './session-challenge-fixture.mjs';
 import { importedWitness } from './session-challenge-openapi.mjs';
 import { bytesOf } from './session-fixture-contract.mjs';
@@ -27,6 +28,9 @@ export async function createChallengeProduct(root, profile, options) {
         ? importedWitness(challengeFixture(options))
         : challengeFixture(options);
     const { design, contract, source, protocol } = fixture;
+    // Un témoin porte aussi des pages que l'application possède seule.
+    fixture.own = options.shape === 'account';
+    if (fixture.own) addOwnPages(design);
     const domain = design.backend_contracts[0].id.replace(/-api$/, '');
     const write = async (path, content) => {
         await mkdir(dirname(join(root, path)), { recursive: true });

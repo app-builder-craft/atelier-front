@@ -84,8 +84,8 @@ test('S1 à S14 : chacun joué (listes statiques) ou nommé non joué avec sa ra
                 LANGUAGE_CASES.length +
                 3 +
                 3 * ALL_ENGINE_CASES.length +
-                // Sept cas du défi pour chacun des trois témoins.
-                21),
+                // Huit cas du défi pour chacun des trois témoins.
+                24),
         'compte des résultats'
     );
     assert.equal(
