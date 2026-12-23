@@ -529,7 +529,7 @@ export default [
 `,
         '.prettierrc.json': json(generatedFormat),
         '.prettierignore':
-            'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n',
+            'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n# Entrées liées par leur empreinte : les remettre en forme casserait le lien.\ndescriptions/\n',
         '.gitignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,

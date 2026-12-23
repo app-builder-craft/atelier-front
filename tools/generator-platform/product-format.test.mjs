@@ -20,13 +20,14 @@ for (const profile of ['angular-pwa', 'react-spa'])
         const refused = [];
         let judged = 0;
         for (const [path, content] of Object.entries(files)) {
-            // Entrées de l'auteur : la fixture les écrit en ligne.
-            if (path.startsWith('descriptions/')) continue;
             const filepath = join(root, path);
             const { ignored, inferredParser } = await prettier.getFileInfo(
                 filepath,
                 { ignorePath: join(root, '.prettierignore') }
             );
+            // Les entrées sont liées par leur empreinte (A3) : les remettre en
+            // forme casserait le lien. Le format du produit ne les juge pas.
+            if (path.startsWith('descriptions/')) assert.ok(ignored, path);
             if (ignored || !inferredParser) continue;
             judged += 1;
             const options = await prettier.resolveConfig(filepath);
@@ -38,6 +39,11 @@ for (const profile of ['angular-pwa', 'react-spa'])
             )
                 refused.push(path);
         }
+        assert.ok(
+            Object.keys(files).some((path) =>
+                /^descriptions\/.+\.json$/.test(path)
+            )
+        );
         assert.deepEqual(refused, []);
         assert.ok(judged > 60, String(judged));
         if (profile === 'angular-pwa')
