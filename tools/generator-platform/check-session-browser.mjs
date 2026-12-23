@@ -453,6 +453,7 @@ async function runChallenge(parent, profile, shape) {
         [`${CHALLENGE_APP}-socle`, 'lint'],
         [`${CHALLENGE_APP}-socle`, 'test'],
         [CHALLENGE_APP, 'lint'],
+        [`${CHALLENGE_APP}-interface`, 'lint'],
         [CHALLENGE_APP, 'build:production'],
     ]) {
         const result = await nxTarget(root, project, target);

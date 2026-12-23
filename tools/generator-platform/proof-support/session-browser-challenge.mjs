@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
+import axe from 'axe-core';
+
 export const CHALLENGE_CASES = Object.freeze(['D1', 'D2', 'D3', 'D4']);
 
 const ORIGIN = 'https://fixture.example';
@@ -148,6 +150,19 @@ async function openJourney(browser, { fixture: f, build }) {
         await code.waitFor();
         await closed();
     }
+    // axe-core sur l'écran affiché : règles WCAG A et AA, sans exception.
+    async function accessible(step) {
+        await page.evaluate(axe.source);
+        const found = await page.evaluate(async () => {
+            const { passes, violations } = await globalThis.axe.run(document, {
+                runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'],
+            });
+            return passes.length
+                ? violations.map(({ id }) => id)
+                : ['aucune règle jouée'];
+        });
+        assert.equal(found.join(' '), '', `axe-core, ${step}`);
+    }
     async function dashboard() {
         await page.waitForURL(at('dashboard'));
         assert.equal(await page.evaluate(() => sessionStorage.length), 1);
@@ -158,7 +173,7 @@ async function openJourney(browser, { fixture: f, build }) {
     return {
         ...{ f, page, context, calls, user, password, code, title, button },
         ...{ respond, entry, proof, focused, described, closed, ask },
-        dashboard,
+        ...{ accessible, dashboard },
         async close() {
             assert.deepEqual(faults, []);
             assert.equal(expected.length, 0, 'réponse non consommée');
@@ -226,6 +241,7 @@ const cases = {
         const { f, page, code, title } = j;
         const press = (key) => page.keyboard.press(key);
         assert.equal(await title.innerText(), 'Connexion');
+        await j.accessible('connexion');
         await j.user.focus();
         await page.keyboard.type(f.account('visitor'));
         await press('Tab');
@@ -238,6 +254,7 @@ const cases = {
         assert.match(await j.described(j.user), /^Connexion refusée\./);
         assert.equal(await j.user.inputValue(), f.account('visitor'));
         assert.equal(await j.password.inputValue(), '', 'secret retiré');
+        await j.accessible('connexion refusée');
         j.respond(
             'enter',
             j.entry('visitor'),
@@ -264,6 +281,7 @@ const cases = {
         assert.ok(await j.focused(code), 'code rendu après un refus');
         assert.equal(await code.getAttribute('aria-invalid'), 'true');
         assert.match(await j.described(code), /Connexion refusée\./);
+        await j.accessible('code refusé');
         await j.closed();
         j.respond('check', j.proof('visitor'), f.accepted);
         await page.keyboard.type(f.code);
@@ -286,13 +304,10 @@ const cases = {
             assert.ok(await again.isDisabled());
             assert.ok(await j.focused(code));
             const count = j.calls.length;
-            await page.waitForFunction(
-                (name) =>
-                    [...document.querySelectorAll('button')].some(
-                        (e) => e.textContent === name && !e.disabled
-                    ),
-                'Renvoyer le code'
-            );
+            // Le délai passé, le bouton revient seul ; rien n'est envoyé.
+            await page
+                .locator('button:enabled', { hasText: 'Renvoyer le code' })
+                .waitFor();
             assert.equal(j.calls.length, count, 'aucun envoi automatique');
         }
         j.respond('repeat', reference, f.limited(undefined), 429);

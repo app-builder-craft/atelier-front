@@ -44,7 +44,7 @@ function propertyOf(field) {
     };
 }
 
-export function openApiOf(f, key = 'anyOf') {
+function openApiOf(f, key = 'anyOf') {
     const wire = f.id('session-result');
     const operations = f.contract.operations.filter(({ id }) =>
         ['enter', 'check', 'repeat'].some((name) => id === f.id(name))
@@ -113,7 +113,7 @@ export function openApiOf(f, key = 'anyOf') {
     return document;
 }
 
-export const importOpenApi = (document) =>
+const importOpenApi = (document) =>
     compileOpenApiBackendContract({
         document,
         snapshotUri: 'descriptions/openapi.json',
