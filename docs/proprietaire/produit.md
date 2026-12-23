@@ -259,8 +259,8 @@ bun run update-app --target-root <racine absolue> --expect-plan <plan_id>
 
 Tout le produit, sans `--app`. Le second appel donne `RAPPORT_INTERFACE: VERT`
 ou `ROUGE <couche> <chemin>` : `interface`, l'IA corrige ses pages ; `coque` ou
-`socle`, faute de l'atelier, à rapporter. Seuls `create-app` et `update-app`
-rendent le client ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
+`socle`, faute de l'atelier, à rapporter. `PLANS_DE_PAGE:` dit quelles pages
+republier ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
 
 ## 4. Reprendre après un échec
 

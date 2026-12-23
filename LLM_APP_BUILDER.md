@@ -610,6 +610,12 @@ Le second appel écrit sur sa sortie d'erreur une ligne
 - `ROUGE coque <chemin>` ou `ROUGE socle <chemin>` : faute du générateur ; ne
   touche à rien et rapporte-la avec la ligne exacte.
 
+Une seconde ligne parle des pages déjà composées. `PLANS_DE_PAGE: RIEN À
+REPUBLIER` : leurs plans et leurs compositions conviennent toujours.
+`PLANS_DE_PAGE: À REPUBLIER <app> <page> (<raison>)` : relancer
+`compile:page-execution-plan`, puis `generate:page-composition`, pour cette
+page. Sans plan publié, la ligne est absente.
+
 Son code de sortie vaut 0 même sur un rapport rouge. Ce rapport n'est jamais un
 succès : le `lint` et la construction du produit restent rouges tant que
 l'interface n'est pas corrigée. Une mise à jour interrompue bloque toute

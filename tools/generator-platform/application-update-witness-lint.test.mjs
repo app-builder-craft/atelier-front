@@ -24,12 +24,12 @@ import test from 'node:test';
 
 import ts from 'typescript';
 
+import { failureLocation } from './core/application-update-transaction.mjs';
 import {
-    failureLocation,
     stageWitnessTrees,
     witnessControls,
     witnessTrees,
-} from './core/application-update-transaction.mjs';
+} from './core/application-update-witness.mjs';
 import { workingTreeName } from './core/application-transaction.mjs';
 import { stageGeneratedTree } from './core/external-application-paths.mjs';
 import { removeTreeAndSync } from './core/generation-transaction.mjs';

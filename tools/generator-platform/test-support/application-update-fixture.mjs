@@ -132,7 +132,7 @@ async function editDesign(fixture, edit) {
 
 // Les textes que la conception demande en plus, comme les ajoute
 // `extract:messages` : une mise à jour les exige avant d'écrire.
-async function completeTexts({ root }, design) {
+export async function completeTexts({ root }, design) {
     const uri = design.texts.catalog_uri;
     const folder = join(root, dirname(uri));
     const name = basename(uri, '.json');

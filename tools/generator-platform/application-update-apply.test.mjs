@@ -25,9 +25,11 @@ import {
 import {
     publishApplicationUpdate,
     recoverApplicationUpdate,
+} from './core/application-update-transaction.mjs';
+import {
     witnessControls,
     witnessTrees,
-} from './core/application-update-transaction.mjs';
+} from './core/application-update-witness.mjs';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { pathExists } from './core/external-application-paths.mjs';
 import { planProductPrefixRename } from './core/product-prefix-rename.mjs';
