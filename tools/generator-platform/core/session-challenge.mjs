@@ -59,9 +59,6 @@ function narrows(models, raw, field, visited) {
     else requireBinding(isDeepStrictEqual(from, to), 'CHALLENGE_MODEL');
 }
 
-// Un export natif donne à la vérification son propre modèle. Elle ouvre la
-// même session quand chaque valeur lue garde sa place, son obligation et sa
-// forme. La réponse reste jugée par le modèle que son opération annonce.
 // Une table a des clés libres : aucun pointeur du protocole ne la traverse.
 const declaredOnly = (graph) =>
     graph.map(({ additional_properties: _, ...model }) => model);
@@ -100,6 +97,9 @@ function declaredMenu(session, graph) {
     }
 }
 
+// Un export natif donne à la vérification son propre modèle. Elle ouvre la
+// même session quand chaque valeur lue garde sa place, son obligation et sa
+// forme. La réponse reste jugée par le modèle que son opération annonce.
 function sameSession(session, graph, verified) {
     const models = new Map(graph.map((m) => [m.id, m]));
     for (const path of [
