@@ -7,7 +7,7 @@
 // - le faux serveur rend la réponse de la fixture (enveloppe comprise) avec
 //   un jeton propre à chaque utilisateur et les étapes posées ; il exige le
 //   Bearer d'un jeton émis ; ses modes `expire` et `refuse-une` ;
-// - S1 à S13 sont tous nommés : joués (listes statiques) ou non joués avec
+// - S1 à S14 sont tous nommés : joués (listes statiques) ou non joués avec
 //   leur raison ; le compte attendu en dérive.
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
@@ -66,14 +66,14 @@ test('les contextes de session négocient la langue source et gardent leurs opti
     assert.deepEqual(browser.newContext({ locale: 'en' }), { locale: 'en' });
 });
 
-test('S1 à S13 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
+test('S1 à S14 : chacun joué (listes statiques) ou nommé non joué avec sa raison ; compte dérivé', () => {
     assert.ok(CHROMIUM_CASES.includes('RV4'));
     const named = [
         ...CHROMIUM_CASES,
         ...ALL_ENGINE_CASES,
         ...Object.keys(NOT_PLAYED),
     ].map((name) => name.replace(/[- ].*$/, ''));
-    for (let index = 1; index <= 13; index += 1)
+    for (let index = 1; index <= 14; index += 1)
         assert.ok(named.includes(`S${index}`), `S${index} absent`);
     for (const name of MEASURES)
         assert.ok(ALL_ENGINE_CASES.includes(name), `${name} hors des moteurs`);
