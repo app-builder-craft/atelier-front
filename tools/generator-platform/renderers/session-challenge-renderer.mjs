@@ -2,6 +2,10 @@ import {
     responseLimitSource,
     responseStreamSource,
 } from './response-limits-renderer.mjs';
+import {
+    challengeContract,
+    challengeProtocol,
+} from './session-challenge-reading-renderer.mjs';
 import { signInForm } from './session-sign-in-renderer.mjs';
 
 // Le point d'entrée ordinaire ne voit ni statut ni réponse intacte. Pour un
@@ -21,101 +25,36 @@ export function challengeFiles(config, descriptor, layout, angular) {
     if (!config.challenge) return {};
     if (!descriptor || !layout) throw new Error('SESSION_PROTOCOL_OPERATION');
     return {
-        'src/app/session/session.challenge.ts': challengeSource(descriptor),
+        'src/app/session/session.challenge.ts': challengeSource,
+        'src/app/session/session.challenge.protocol.ts': challengeProtocol(
+            descriptor,
+            angular
+        ),
+        'src/app/session/session.challenge.contract.ts':
+            challengeContract(descriptor),
         ['src/app/sign-in-' +
         config.reconnect_page_id +
         (angular ? '.ts' : '.tsx')]: signInForm(layout, angular, descriptor),
     };
 }
 
-function challengeSource(descriptor) {
-    return `import { own, pointer, snapshot, SessionFailure } from './session.projection';
+const challengeSource = `import { pointer, snapshot } from './session.projection';
+import { binding, compare, pending, read, reject, sendable, type Issue, type Operation } from './session.challenge.protocol';
 import type { SessionEndpoint } from './session.types';
 ${responseLimitSource()}
 ${responseStreamSource()}
 
-type TypeRef = { kind:'primitive';name:string } | {kind:'array';items:TypeRef} | {kind:'model';model_id:string};
-interface Field {
- name:string;type:TypeRef;required:boolean;nullable:boolean;format?:string;
- allowed_values?:readonly unknown[];
- constraints?:{minimum?:number;maximum?:number;min_items?:number;max_items?:number;min_length?:number;max_length?:number};
-}
-interface Model {id:string;kind:'object';fields:readonly Field[];additional_properties?:TypeRef}
-interface Operation {
- method:string;path:string;input:string;
- responses:readonly {status:number;outcome:string;model:string}[];
-}
-interface Step {reference_field:string;expired_status?:number;producer:unknown}
-interface Protocol {
- envelope_pointer:string;username_field:string;password_field:string;
- challenge_status:number;session_model_id:string;challenge_model_id:string;
- reference:{source:'response';pointer:string}|{source:'username'};lifetime_seconds_pointer?:string;
- verification:Step&{code_field:string;length:number;numeric:boolean};
- resend?:Step&{delay_seconds_pointer?:string};
- selection:{mode:'status'}|{mode:'members';challenge_pointer:string;session_pointer:string;challenge_value?:unknown}|
- {mode:'literal';pointer:string;challenge_value:unknown;session_value:unknown};
-}
-interface Descriptor {
- contract_id:string;service_id:string;login:Operation;check:Operation;repeat?:Operation;graph:readonly Model[];challenge:Protocol;
-}
-const binding:Descriptor=${JSON.stringify(descriptor)};
 const c=binding.challenge;
-const models=new Map(binding.graph.map(model=>[model.id,model]));
-function reject():never {throw new SessionFailure('SESSION_RESULT');}
-// Vérifie tout ce qui est déclaré et n'en rend que cela. Un champ inconnu est
-// ignoré. Une table est vérifiée valeur par valeur, puis laissée : ses clés
-// n'atteignent ni la session, ni son stockage, ni l'écran.
-function read(type:TypeRef,value:unknown):unknown {
- if(type.kind==='primitive'){
-    if(type.name==='integer'? !Number.isSafeInteger(value):type.name==='null'?value!==null:typeof value!==type.name)reject();
-    return value;
- }
- if(type.kind==='array'){
-    if(!Array.isArray(value))reject();
-    return value.map((item:unknown)=>read(type.items,item));
- }
- const model=models.get(type.model_id);
- if(!model||value===null||typeof value!=='object'||Array.isArray(value))reject();
- const table=model.additional_properties;
- if(table)for(const key of Object.keys(value))
-    if(!model.fields.some(field=>field.name===key))read(table,own(value,key));
- const result:Record<string,unknown>=Object.create(null);
- for(const field of model.fields){
-    const entry=own(value,field.name);
-    if(entry===undefined&&!field.required)continue;
-    const kept=entry===null&&field.nullable?null:read(field.type,entry);
-    Object.defineProperty(result,field.name,{value:kept,enumerable:true});
-    if(kept===null&&field.nullable)continue;
-    if(field.allowed_values&&!field.allowed_values.includes(entry))reject();
-    if(field.format==='email'&&(typeof entry!=='string'||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(entry)))reject();
-    const limits=field.constraints;
-    if(!limits)continue;
-    if(typeof entry==='number'&&(entry<(limits.minimum??-Infinity)||entry>(limits.maximum??Infinity)))reject();
-    if(typeof entry==='string'&&([...entry].length<(limits.min_length??0)||[...entry].length>(limits.max_length??Infinity)))reject();
-    if(Array.isArray(entry)&&(entry.length<(limits.min_items??0)||entry.length>(limits.max_items??Infinity)))reject();
- }
- return result;
-}
-function body(model_id:string,value:unknown):unknown{return read({kind:'model',model_id},value);}
-export function pending(status:number,value:unknown):boolean{
- const s=c.selection;
- if(s.mode==='status')return status===c.challenge_status;
- if(s.mode==='literal'){
-    const key=pointer(value,s.pointer);
-    if(key===s.challenge_value)return true;
-    if(key===s.session_value)return false;
-    return reject();
- }
- const challenge=pointer(value,s.challenge_pointer)!==undefined;
- const session=pointer(value,s.session_pointer)!==undefined;
- if(challenge===session)reject();
- if(challenge&&s.challenge_value!==undefined&&pointer(value,s.challenge_pointer)!==s.challenge_value)reject();
- return challenge;
-}
 function duration(seconds:unknown):number{
  if(typeof seconds!=='number'||!Number.isSafeInteger(seconds)||seconds<0)reject();
  if(!Number.isSafeInteger(Date.now()+seconds*1000))reject();
  return seconds;
+}
+// Un corps absent, coupé ou qui n'est pas du JSON : rien à lire.
+async function content(response:Response,current:AbortController):Promise<unknown>{
+ if(!/^application\\/json(?:\\s*;|$)/i.test(response.headers.get('content-type')??''))return undefined;
+ try{return snapshot(await readResponseJson(response,RESPONSE_BYTES_LIMIT,current));}
+ catch{return undefined;}
 }
 type Notice='refused'|'expired'|'limited'|'sent'|'wait'|'';
 // Les durées sont celles du contrat, en secondes, pour être dites en texte.
@@ -168,7 +107,7 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
     publish();
     let notice:Notice='refused';
     try{
-        body(op.input,data);
+        if(!sendable(op,data))return;
         const targets=endpoints.filter(e=>e.contract_id===binding.contract_id&&e.service_id===binding.service_id);
         if(targets.length!==1)reject();
         const url=new URL(targets[0].base_url);
@@ -177,36 +116,36 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
             method:op.method,body:JSON.stringify(data),headers:{'Content-Type':'application/json'},
             signal:current.signal,credentials:'omit',redirect:'error',cache:'no-store'
         });
-        const rule=op.responses.find(r=>r.status===response.status);
-        if(!rule||!/^application\\/json(?:\\s*;|$)/i.test(response.headers.get('content-type')??''))reject();
-        const received=snapshot(await readResponseJson(response,RESPONSE_BYTES_LIMIT,current));
+        // Le corps d'un refus ou d'un renvoi n'est pas lu : seul le statut compte.
+        const received=await content(response,current);
         if(request!==current)return;
         if(generation!==epoch()||connected()){cancel();return;}
         if(Date.now()>=expires){cancel('expired');return;}
+        const rule=op.responses.find(r=>r.status===response.status);
+        let issue:Issue|undefined;
+        try{if(op===binding.login&&rule?.outcome==='success')issue=pending(response.status,received)?'challenge':'session';}
+        finally{compare(op,response.status,received,issue);}
+        if(!rule)reject();
         if(rule.outcome==='error'){
             const step=op===binding.check?c.verification:op===binding.repeat?c.resend:undefined;
             if(response.status===step?.expired_status){cancel('expired');return;}
             if(op===binding.repeat&&response.status===429){
                 notice='limited';
-                const limit=body(rule.model,received);
                 const path=c.resend?.delay_seconds_pointer;
-                if(path&&pointer(limit,path)!==undefined){
-                    delay=duration(pointer(limit,path));
+                if(path&&pointer(received,path)!==undefined){
+                    delay=duration(pointer(read('delay',received),path));
                     retry=Date.now()+delay*1000;
                     if(retry>Date.now())notice='wait';
                 }
-            }else body(rule.model,received);
+            }
             return;
         }
         if(op===binding.repeat){
-            body(rule.model,received);
             notice='sent';
             return;
         }
-        const challenge=op===binding.login&&pending(response.status,received);
-        const announced=body(rule.model,received);
-        const result=op===binding.login?body(challenge?c.challenge_model_id:c.session_model_id,received):announced;
-        if(challenge){
+        const result=read(issue??'session',received);
+        if(issue==='challenge'){
             // L'identifiant est celui de cette connexion, jamais une nouvelle saisie.
             const value=c.reference.source==='username'?data[c.username_field]:pointer(result,c.reference.pointer);
             if(typeof value!=='string'||!value.trim())reject();
@@ -249,4 +188,3 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
  };
 }
 `;
-}

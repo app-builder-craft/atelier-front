@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -31,14 +31,26 @@ export async function openRuntime(t, files, stack, operation) {
     const angular = stack === 'angular';
     const root = await mkdtemp(join(tmpdir(), 'session-challenge-'));
     t.after(() => rm(root, { recursive: true, force: true }));
+    // Le journal du socle est remplacé par un relevé, le mode est celui du
+    // développement : la comparaison au contrat est jouée comme sur un poste.
+    await mkdir(join(root, 'session'));
+    await writeFile(
+        join(root, 'journal.mjs'),
+        'export const logged=[];export const warn=(message)=>{logged.push(message);};'
+    );
     for (const name of [
         'session.types',
         'session.projection',
         'session.store',
         'session.challenge',
+        'session.challenge.protocol',
+        'session.challenge.contract',
         'operation-access',
     ]) {
-        const source = files['src/app/session/' + name + '.ts'];
+        const source = files['src/app/session/' + name + '.ts'].replaceAll(
+            'import.meta.env.DEV',
+            'true'
+        );
         const js = ts.transpileModule(source, {
             compilerOptions: {
                 module: ts.ModuleKind.ESNext,
@@ -47,24 +59,25 @@ export async function openRuntime(t, files, stack, operation) {
             },
         }).outputText;
         const linked = js.replace(
-            /from (['"])([^'"]+)\1/g,
-            (_, quote, path) =>
-                'from ' +
+            /(from |import\()(['"])([^'"]+)\2/g,
+            (_, before, quote, path) =>
+                before +
                 quote +
                 (path.startsWith('.')
                     ? path + '.mjs'
                     : import.meta.resolve(path)) +
                 quote
         );
-        await writeFile(join(root, name + '.mjs'), linked);
+        await writeFile(join(root, 'session', name + '.mjs'), linked);
     }
     if (angular) await import('@angular/compiler');
     const load = (name) =>
-        import(pathToFileURL(join(root, name + '.mjs')).href);
+        import(pathToFileURL(join(root, 'session', name + '.mjs')).href);
     const { ApplicationSession } = await load('session.store');
     const { declareOperation, OPERATION_ACCESS } =
         await load('operation-access');
-    const { pending } = await load('session.challenge');
+    const { pending } = await load('session.challenge.protocol');
+    const { logged } = await load('../journal');
     const access = declareOperation(operation);
     const storage = new Storage();
     const storageKey = tabSessionKey(FIXTURE_PREFIX, 'tab-session');
@@ -83,6 +96,7 @@ export async function openRuntime(t, files, stack, operation) {
             storage,
             base_url,
             pending,
+            logged,
             create: () =>
                 new ApplicationSession({ view, endpoints, storageKey }),
             authorize: (s) => s.authorize(url, operation.method, access),
@@ -105,6 +119,7 @@ export async function openRuntime(t, files, stack, operation) {
         storage,
         base_url,
         pending,
+        logged,
         create: () =>
             runInInjectionContext(injector, () => new ApplicationSession()),
         authorize: (s) =>

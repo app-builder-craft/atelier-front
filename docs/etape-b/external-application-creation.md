@@ -649,13 +649,21 @@ et, le cas échéant, le statut d’expiration.
 | `literal` | Au même statut, un pointeur obligatoire commun et une valeur constante typée différente dans chaque modèle.                                                                                                                                             |
 | `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. La marque du défi est un objet ou une constante du contrat. Sinon, déclarer sa valeur dans `challenge_value`. |
 
-Chaque modèle d’issue doit respecter le modèle du statut. Une sélection ambiguë,
-une valeur déclarée absente ou fausse, des droits manquants ou un autre défi à
-la vérification ferment l’accès. Un champ que le contrat ne déclare pas est
-ignoré : il n’est ni lu, ni transmis à la session, ni gardé. Une réponse peut
-porter une table à clés libres, seule ou à côté de champs. Ses valeurs sont
-vérifiées, puis laissées. Aucun pointeur du protocole ne la traverse. Les corps
-envoyés restent fermés. Ce mécanisme concerne uniquement la connexion. Les
+Chaque modèle d’issue doit respecter le modèle du statut. La connexion vérifie
+strictement ce qu’elle lit, et rien d’autre : les marques de sélection, le
+jeton, le sujet, les chemins, les droits, les étapes, la référence, les durées
+et le menu. Une sélection ambiguë, une valeur lue absente, fausse ou d’un autre
+type, ou un défi à la vérification ferment l’accès. Un champ qu’elle ne lit pas
+n’empêche jamais d’entrer, qu’il soit absent, en trop ou d’un autre type : il
+n’est ni transmis à la session, ni gardé. Dans le menu, un élément sans libellé
+ferme l’accès, un élément sans chemin valable n’est qu’un groupe et disparaît
+s’il n’a aucun enfant visible : c’est la règle de la connexion directe.
+
+En développement, le journal du socle signale chaque écart entre la réponse et
+le contrat, par son chemin et son type, jamais par sa valeur. Une clé que le
+contrat n’annonce pas est comptée, jamais citée. Aucun pointeur du protocole ne
+traverse une table à clés libres. Les corps envoyés restent fermés. Ce mécanisme
+concerne uniquement la connexion qui demande un code. La connexion directe, les
 lectures et les commandes ordinaires gardent leurs règles.
 
 `reference` déclare une seule source pour désigner la demande de code.

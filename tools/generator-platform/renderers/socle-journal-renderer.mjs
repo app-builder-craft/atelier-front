@@ -8,23 +8,27 @@ export const journalLint = {
     rules: { 'no-console': ['error', { allow: levels }] },
 };
 
+// Angular CLI définit ngDevMode à false lors de l’optimisation, Vite fait de
+// même de DEV : une branche gardée par cette condition quitte la production.
+export const developmentMode = (angular) =>
+    angular
+        ? {
+              mode: "(typeof ngDevMode === 'undefined' || ngDevMode !== false) && isDevMode()",
+              prelude:
+                  "import { isDevMode } from '@angular/core';\ndeclare const ngDevMode: unknown;\n",
+          }
+        : { mode: 'import.meta.env.DEV', prelude: '' };
+
 export function socleJournal(profile) {
     const angular = profile === 'angular-pwa';
-    // Angular CLI définit ngDevMode à false lors de l’optimisation.
     // Des exports ESM directs permettent l’élimination des appels vides.
-    const mode = angular
-        ? "(typeof ngDevMode === 'undefined' || ngDevMode !== false) && isDevMode()"
-        : 'import.meta.env.DEV';
-    const prelude = angular
-        ? "import { isDevMode } from '@angular/core';\ndeclare const ngDevMode: unknown;"
-        : 'declare global { interface ImportMetaEnv { DEV: boolean } interface ImportMeta { readonly env: ImportMetaEnv } }';
-    return `${prelude}
-${levels
-    .map(
-        (level) => `export function ${level}(message: string): void {
+    const { mode, prelude } = developmentMode(angular);
+    return `${angular ? prelude : 'declare global { interface ImportMetaEnv { DEV: boolean } interface ImportMeta { readonly env: ImportMetaEnv } }\n'}${levels
+        .map(
+            (level) => `export function ${level}(message: string): void {
     if (${mode}) console.${level}(message);
 }`
-    )
-    .join('\n')}
+        )
+        .join('\n')}
 `;
 }

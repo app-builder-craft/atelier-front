@@ -3,6 +3,7 @@ import {
     actionGraphTypeAtPointer,
     projectActionResultGraph,
 } from './action-request-result-graph.mjs';
+import { challengeReads, requestFields } from './session-challenge-reads.mjs';
 
 function requireBinding(ok, reason = 'OPERATION') {
     if (!ok) throw new Error('SESSION_PROTOCOL_' + reason);
@@ -397,5 +398,16 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
         ...(repeat ? { repeat } : {}),
         graph,
         challenge: c,
+        reads: challengeReads(
+            session,
+            graph,
+            repeat?.responses.find((e) => e.status === 429)?.model
+        ),
+        inputs: Object.fromEntries(
+            [login, check, ...(repeat ? [repeat] : [])].map(({ input }) => [
+                input,
+                requestFields(graph, input),
+            ])
+        ),
     };
 }

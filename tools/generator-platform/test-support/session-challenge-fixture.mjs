@@ -529,6 +529,7 @@ export function challengeFixture({
             .slice(prefix.length + 1)
             .split('/')
             .reduce((node, name) => node[name], w.challenge.body),
+        names: n,
         permissions: n.permissions,
         marker: w.marker,
         unsupported: w.unsupported,

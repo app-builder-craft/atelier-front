@@ -324,6 +324,93 @@ function transport(t, f, r) {
     return { calls, reply, sent, queue };
 }
 
+// Ce que la session ne lit pas n'empêche jamais d'entrer : absent, en trop, ou
+// d'un autre type. Le journal de développement le dit, sans aucune valeur.
+async function unread({ f, r, store, login, reply, content, options }) {
+    const n = f.names;
+    const where = `${f.prefix}/${f.access}/${f.owner}`;
+    const hidden = 'valeur-du-service';
+    const said = async (expected) => {
+        // Le contrat complet arrive par un import à la demande.
+        for (let turn = 0; turn < 50 && !r.logged.length; turn++)
+            await new Promise((done) => setTimeout(done, 2));
+        const lines = r.logged.splice(0).join('\n');
+        assert.match(lines, expected);
+        assert.doesNotMatch(lines, new RegExp(`${hidden}|synthetic|Visitor`));
+    };
+    await new Promise((done) => setTimeout(done, 20));
+    r.logged.splice(0);
+    const item = (extra) => ({
+        [n.label]: 'Accueil',
+        [n.path]: '/dashboard',
+        ...extra,
+    });
+    for (const [edit, expected, items = 0] of [
+        [(p) => delete p.cle, `${where}/cle absent`],
+        [(p) => (p.cle = 12), `${where}/cle : string attendu, number reçu`],
+        [
+            (p) => (p.cle = { [hidden]: 1 }),
+            `${where}/cle : string attendu, objet reçu`,
+        ],
+        [(p) => (p[hidden] = hidden), `${where} : [12] champ`],
+        [
+            // Un groupe sans chemin, un lien sans le reste de ses champs.
+            (p) =>
+                (p[n.menu] = [{ [n.label]: 'Groupe', [n.children]: [item()] }]),
+            `${where}/${n.menu}/\\*/${n.path} absent`,
+            1,
+        ],
+        [
+            // Un groupe sans chemin ni enfant est ignoré, comme à la connexion
+            // directe ; un chemin qui n'en est pas un ne mène nulle part.
+            (p) =>
+                (p[n.menu] = [
+                    { [n.label]: 'Vide' },
+                    item({ [n.path]: 7 }),
+                    item(),
+                ]),
+            `${where}/${n.menu}/\\*/${n.path} : string attendu, number reçu`,
+            1,
+        ],
+        ...(f.loose
+            ? [
+                  [
+                      (p) => (p.droits[FREE_KEY] = ['lire', 1]),
+                      `${where}/droits/\\*/\\* : string attendu, number reçu`,
+                  ],
+                  // L'import OpenAPI ne garde pas le format de l'adresse.
+                  ...(options.imported
+                      ? []
+                      : [
+                            [
+                                (p) => (p.courriel = 'visitor'),
+                                `${where}/courriel : valeur hors`,
+                            ],
+                        ]),
+              ]
+            : []),
+    ]) {
+        const body = structuredClone(f.accepted);
+        edit(content(body)[f.access][f.owner]);
+        reply(body);
+        assert.equal(await login(), '/dashboard', expected);
+        assert.equal(store.connected(), true, expected);
+        if (items) assert.equal(store.menu().length, items);
+        const [kept] = r.storage.values.values();
+        assert.ok(!kept.includes(hidden), 'rien d’inconnu au stockage');
+        await said(new RegExp(expected));
+        store.clear();
+    }
+    // Une réponse conforme ne dit rien.
+    if (!f.loose) {
+        reply(f.accepted);
+        await login();
+        await new Promise((done) => setTimeout(done, 20));
+        assert.deepEqual(r.logged, []);
+        store.clear();
+    }
+}
+
 async function execute(t, stack, options) {
     const f = options.imported
         ? importedWitness(challengeFixture(options), options.imported)
@@ -497,8 +584,6 @@ async function execute(t, stack, options) {
     sent('check', { [f.ticket]: f.reference('visitor'), [f.input]: f.code });
     const invalid = structuredClone(f.accepted);
     delete content(invalid)[f.access][f.owner][f.permissions];
-    const incomplete = structuredClone(f.accepted);
-    delete content(incomplete)[f.access][f.owner].cle;
     const wrong = structuredClone(f.accepted);
     const proof = content(wrong)[f.access][f.proof];
     proof.unannounced = proof[f.key];
@@ -511,7 +596,16 @@ async function execute(t, stack, options) {
         return body;
     };
     const unsupported = change(f.unsupported, 'other');
-    const { reference, lifetime_seconds_pointer } = f.protocol.challenge;
+    const { reference, lifetime_seconds_pointer, selection } =
+        f.protocol.challenge;
+    // Une marque qui ne sélectionne rien n'est pas lue : elle ne ferme rien.
+    const markRead = selection.challenge_pointer === f.unsupported;
+    if (!markRead) {
+        reply(unsupported, status);
+        await login();
+        assert.equal(flow.snapshot().challenge, true);
+        flow.cancel();
+    }
     const empty = change(
         reference.pointer ?? lifetime_seconds_pointer,
         reference.pointer ? '' : -1
@@ -525,9 +619,8 @@ async function execute(t, stack, options) {
         ...(f.mode === 'members' ? [[both, 200]] : []),
         [{}, 200],
         [invalid, 200],
-        [incomplete, 200],
         [wrong, 200],
-        [unsupported, status],
+        ...(markRead ? [[unsupported, status]] : []),
         [empty, status],
         [missing, 200],
         [malformed, 200],
@@ -543,17 +636,26 @@ async function execute(t, stack, options) {
         closed();
         assert.equal(flow.snapshot().challenge, false);
     }
-    if (f.loose) {
-        const table = structuredClone(f.accepted);
-        content(table)[f.access][f.owner].droits[FREE_KEY] = ['lire', 1];
-        const inner = structuredClone(f.accepted);
-        content(inner)[f.access][f.owner].agence[FREE_KEY] = false;
-        for (const body of [table, inner]) {
-            reply(body);
-            await login();
-            closed();
-            assert.equal(flow.snapshot().notice, 'refused', 'table vérifiée');
-        }
+    // Une valeur lue d'un mauvais type ferme l'entrée, sans rien en dire.
+    for (const [name, edit] of [
+        ['paths', (person, n) => (person[n.paths] = '/dashboard')],
+        ['paths', (person, n) => (person[n.paths] = [1])],
+        ['permissions', (person, n) => (person[n.permissions] = null)],
+        ['menu', (person, n) => (person[n.menu] = {})],
+        [
+            'menu',
+            (person, n) => (person[n.menu] = [{ [n.path]: '/dashboard' }]),
+        ],
+        ['privacy', (person, n) => (person[n.privacy][n.accepted] = false)],
+        ['privacy', (person, n) => delete person[n.privacy][n.accepted]],
+        ['rotate', (person, n) => (person[n.rotate] = 'non')],
+    ]) {
+        const body = structuredClone(f.accepted);
+        edit(content(body)[f.access][f.owner], f.names);
+        reply(body);
+        await login();
+        closed();
+        assert.equal(flow.snapshot().challenge, false, name);
     }
     if (f.mode === 'literal') {
         const mismatch = structuredClone(f.accepted);
@@ -601,12 +703,8 @@ async function execute(t, stack, options) {
         await flow.login('visitor', 'fixture');
         assert.equal(calls.length, count + 1, 'adresse refusée avant envoi');
         assert.equal(flow.snapshot().notice, 'refused');
-        const address = structuredClone(f.accepted);
-        content(address)[f.access][f.owner].courriel = 'visitor';
-        reply(address);
-        await login();
-        closed();
     }
+    await unread({ f, r, store, login, reply, content, options });
     await ask();
     const now = t.mock.method(Date, 'now', () => Number.MAX_SAFE_INTEGER);
     await flow.verify(f.code);
