@@ -7,7 +7,7 @@ import { messages } from './journal-temoins.mjs';
 export const pageControl = 'C2_PAGE_TEMOIN_XYLENE';
 const script = /\.[cm]?js$/;
 const inlineMap =
-    /sourceMappingURL=data:application\/json((?:;[^,\s]+)*),([^\s]+)/g;
+    /sourceMappingURL=data:application\/json((?:;[^;,\s]*)*),([^\s]+)/g;
 const sentinels = Object.values(messages);
 
 function assertNoMessage(bytes, label) {

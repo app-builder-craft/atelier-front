@@ -90,3 +90,12 @@ test('une carte ou un texte auxiliaire ne prouve pas la présence de la page', a
     });
     await assert.rejects(inspectProduction(root), /page témoin absente/);
 });
+
+test('une adresse de carte sans fin se lit en temps linéaire', async (t) => {
+    const endless =
+        '//# sourceMappingURL=data:application/json;' + '!;'.repeat(30);
+    const root = await output(t, { 'main.js': `${page}\n${endless}\n` });
+    const started = performance.now();
+    assert.deepEqual(await inspectProduction(root), { scripts: 1, maps: 0 });
+    assert.ok(performance.now() - started < 5000);
+});
