@@ -1,8 +1,10 @@
 // Le même témoin, écrit comme un export OpenAPI : le succès de la connexion y
 // est l'union de ses deux issues. Le contrat du témoin reçoit les modèles que
-// l'import strict en tire, à la place du modèle du fil écrit à la main.
+// l'import en tire, à la place du modèle du fil écrit à la main.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compileOpenApiBackendContract } from '../adapters/openapi-adapter.mjs';
+import { readTolerantOpenApi } from '../adapters/openapi-tolerant-adapter.mjs';
 import { CONTRACT, validDocument } from '../fixtures/openapi-test-document.mjs';
 
 const backendContractSchema = JSON.parse(
@@ -53,7 +55,7 @@ function openApiOf(f, key = 'anyOf') {
     const collect = (id) => {
         if (schemas[id]) return;
         const model = f.contract.models.find((entry) => entry.id === id);
-        const { description, fields } = model;
+        const { description, fields, additional_properties } = model;
         schemas[id] = {
             type: 'object',
             description,
@@ -61,12 +63,16 @@ function openApiOf(f, key = 'anyOf') {
             properties: Object.fromEntries(
                 fields.map((field) => [field.name, propertyOf(field)])
             ),
+            ...(additional_properties
+                ? { additionalProperties: schemaOf(additional_properties) }
+                : {}),
         };
         const reach = (type) =>
             type.kind === 'array'
                 ? reach(type.items)
                 : type.kind === 'model' && collect(type.model_id);
         for (const { type } of fields) reach(type);
+        if (additional_properties) reach(additional_properties);
     };
     schemas[wire] = {
         description: 'Session or challenge.',
@@ -113,13 +119,27 @@ function openApiOf(f, key = 'anyOf') {
     return document;
 }
 
-const importOpenApi = (document) =>
-    compileOpenApiBackendContract({
+// L'import strict ne lit pas les tables typées. Un témoin qui en porte passe
+// par la lecture tolérante, comme un export natif, puis par son adoption.
+function importOpenApi(document) {
+    const options = {
         document,
         snapshotUri: 'descriptions/openapi.json',
         snapshotSha256: 'a'.repeat(64),
         backendContractSchema,
+    };
+    const { schemas } = document.components;
+    if (!Object.values(schemas).some((e) => e.additionalProperties))
+        return compileOpenApiBackendContract(options);
+    Object.assign(document[CONTRACT], {
+        authority: 'observational',
+        lifecycle: 'reference',
     });
+    const { contract, reading } = readTolerantOpenApi(options);
+    assert.deepEqual(reading.excluded, []);
+    for (const model of contract.models) model.status = 'planned';
+    return contract;
+}
 
 // L'import ne porte pas le format d'une adresse : son champ reste un texte.
 export function importedWitness(f, key) {

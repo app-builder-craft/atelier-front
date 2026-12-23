@@ -10,6 +10,11 @@ import { extname, resolve, sep } from 'node:path';
 
 import axe from 'axe-core';
 
+import {
+    FREE_KEY,
+    UNKNOWN,
+} from '../test-support/session-challenge-fixture.mjs';
+
 export const CHALLENGE_CASES = Object.freeze(['D1', 'D2', 'D3', 'D4']);
 
 const ORIGIN = 'https://fixture.example';
@@ -121,6 +126,17 @@ async function openJourney(browser, { fixture: f, build }) {
                 .replace(/\s+/g, ' ')
                 .trim()
         );
+    // Un champ non annoncé et la clé d'une table n'arrivent nulle part.
+    async function discreet() {
+        const shown = await page.evaluate(
+            () =>
+                document.body.innerText +
+                JSON.stringify([history.state, { ...sessionStorage }])
+        );
+        for (const name of [UNKNOWN, FREE_KEY])
+            assert.ok(!shown.includes(name), 'donnée inconnue gardée');
+        return shown;
+    }
     // Ni session, ni référence, ni secret hors de la mémoire de la page.
     async function closed() {
         assert.equal(page.url(), at('enter'));
@@ -135,6 +151,7 @@ async function openJourney(browser, { fixture: f, build }) {
         for (const secret of secrets)
             assert.ok(!kept.includes(secret), 'secret conservé');
         assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+        await discreet();
         assert.deepEqual(faults, []);
     }
     async function ask(who = 'visitor') {
@@ -166,6 +183,7 @@ async function openJourney(browser, { fixture: f, build }) {
     async function dashboard() {
         await page.waitForURL(at('dashboard'));
         assert.equal(await page.evaluate(() => sessionStorage.length), 1);
+        assert.equal((await discreet()).includes('Accueil'), f.loose);
     }
     await page.goto(at('dashboard'));
     await user.waitFor();
@@ -316,7 +334,7 @@ const cases = {
             .getByText('Trop de demandes. Réessayez plus tard.')
             .waitFor();
         assert.ok(await again.isEnabled());
-        j.respond('repeat', reference, { accepted: true });
+        j.respond('repeat', reference, f.sent);
         await again.click();
         await page.getByText('Un nouveau code a été envoyé.').waitFor();
         assert.ok(await j.focused(code));

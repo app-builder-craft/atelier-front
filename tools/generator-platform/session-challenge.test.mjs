@@ -16,6 +16,8 @@ import {
 } from './core/session-protocol.mjs';
 import {
     challengeFixture,
+    FREE_KEY,
+    UNKNOWN,
     variants,
 } from './test-support/session-challenge-fixture.mjs';
 import { importedWitness } from './test-support/session-challenge-openapi.mjs';
@@ -62,10 +64,10 @@ async function bind(f) {
 
 const nested = { shape: 'nested', mode: 'members' };
 const account = { shape: 'account', mode: 'members' };
+const modelOf = (f, name) => f.contract.models.find((m) => m.id === f.id(name));
 const fieldOf = (f, model, name) =>
-    f.contract.models
-        .find((m) => m.id === f.id(model))
-        .fields.find((entry) => entry.name === name);
+    modelOf(f, model).fields.find((entry) => entry.name === name);
+const integers = { kind: 'primitive', name: 'integer' };
 for (const [name, edit, expected, options = nested] of [
     [
         'producteur',
@@ -192,6 +194,61 @@ for (const [name, edit, expected, options = nested] of [
         'marque déclarée sur un objet',
         (f) => (f.protocol.challenge.selection.challenge_value = 'autre'),
         'CHALLENGE_VALUE',
+    ],
+    // Une table a des clés libres : aucun pointeur ne la traverse, et une
+    // marque qu'elle peut porter ne départage rien.
+    [
+        'durée lue dans une table',
+        (f) => {
+            modelOf(f, 'request').additional_properties = integers;
+            f.protocol.challenge.lifetime_seconds_pointer =
+                '/suite/verification/libre';
+        },
+        'AR_GRAPH_POINTER',
+    ],
+    [
+        'délai lu dans une table',
+        (f) => {
+            modelOf(f, 'limit').additional_properties = integers;
+            f.protocol.challenge.resend.delay_seconds_pointer = '/limite/libre';
+        },
+        'AR_GRAPH_POINTER',
+    ],
+    [
+        'permissions lues dans une table',
+        (f) =>
+            (f.protocol.projection.permissions_pointer =
+                '/contenu/entree/membre/droits/module'),
+        'AR_GRAPH_POINTER',
+        account,
+    ],
+    [
+        'libellé du menu lu dans une table',
+        (f) => {
+            const group = modelOf(f, 'group');
+            const name = f.protocol.menu.label_pointer.slice(1);
+            group.fields = group.fields.filter((entry) => entry.name !== name);
+            group.additional_properties = { kind: 'primitive', name: 'string' };
+        },
+        'CHALLENGE_TABLE',
+    ],
+    [
+        'marque possible dans une table',
+        (f) => {
+            for (const name of ['accepted-inner', 'session-result-inner'])
+                modelOf(f, name).additional_properties = integers;
+        },
+        'CHALLENGE_OVERLAP',
+    ],
+    [
+        'table absente du fil',
+        (f) => (modelOf(f, 'pending-inner').additional_properties = integers),
+        'CHALLENGE_MODEL',
+    ],
+    [
+        'demande à clés libres',
+        (f) => (modelOf(f, 'check-input').additional_properties = integers),
+        'OPERATION',
     ],
     [
         'code au format adresse',
@@ -344,10 +401,12 @@ async function execute(t, stack, options) {
         assert.ok(r.authorize(store));
         assert.equal(store.destination(session.landing_page_id), null);
         assert.equal(r.storage.length, 1);
-        assert.doesNotMatch(
-            [...r.storage.values.values()][0],
-            /temporary|passphrase|ChallengeName/
-        );
+        const [kept] = r.storage.values.values();
+        assert.doesNotMatch(kept, /temporary|passphrase|ChallengeName/);
+        // Le menu lu est gardé, sans ce que le contrat n'annonce pas.
+        assert.equal(kept.includes('Accueil'), f.loose);
+        for (const name of [UNKNOWN, FREE_KEY])
+            assert.ok(!kept.includes(name), 'rien d’inconnu au stockage');
         assert.equal(r.create().connected(), true, 'rechargement après succès');
         store.clear();
         assert.equal(r.create().connected(), false);
@@ -404,7 +463,7 @@ async function execute(t, stack, options) {
         await flow.resend();
         assert.equal(flow.snapshot().waiting, false);
         assert.equal(flow.snapshot().notice, 'limited');
-        reply({ accepted: true });
+        reply(f.sent);
         await flow.resend();
         assert.equal(flow.snapshot().notice, 'sent');
         assert.equal(store.connected(), false, 'renvoi sans session');
@@ -452,7 +511,7 @@ async function execute(t, stack, options) {
     content(malformed)[f.access][f.proof][f.key] = false;
 
     for (const [body, code] of [
-        [both, 200],
+        ...(f.mode === 'members' ? [[both, 200]] : []),
         [{}, 200],
         [invalid, 200],
         [incomplete, 200],
@@ -472,6 +531,18 @@ async function execute(t, stack, options) {
         await login();
         closed();
         assert.equal(flow.snapshot().challenge, false);
+    }
+    if (f.loose) {
+        const table = structuredClone(f.accepted);
+        content(table)[f.access][f.owner].droits[FREE_KEY] = ['lire', 1];
+        const inner = structuredClone(f.accepted);
+        content(inner)[f.access][f.owner].agence[FREE_KEY] = false;
+        for (const body of [table, inner]) {
+            reply(body);
+            await login();
+            closed();
+            assert.equal(flow.snapshot().notice, 'refused', 'table vérifiée');
+        }
     }
     if (f.mode === 'literal') {
         const mismatch = structuredClone(f.accepted);

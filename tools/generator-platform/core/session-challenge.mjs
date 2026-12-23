@@ -31,6 +31,12 @@ function covers(models, wire, branch, visited = new Set()) {
             field,
             visited
         );
+    // Une table de l'issue est annoncée au fil, avec les mêmes valeurs.
+    const [open, kept] = [wire, branch].map((id) => {
+        const type = models.get(id).additional_properties;
+        return type && { type, nullable: false };
+    });
+    if (kept) narrows(models, open, kept, visited);
 }
 
 function narrows(models, raw, field, visited) {
@@ -56,6 +62,44 @@ function narrows(models, raw, field, visited) {
 // Un export natif donne à la vérification son propre modèle. Elle ouvre la
 // même session quand chaque valeur lue garde sa place, son obligation et sa
 // forme. La réponse reste jugée par le modèle que son opération annonce.
+// Une table a des clés libres : aucun pointeur du protocole ne la traverse.
+const declaredOnly = (graph) =>
+    graph.map(({ additional_properties: _, ...model }) => model);
+
+// Le menu se lit de la même façon à chaque niveau, clés déclarées seulement.
+function declaredMenu(session, graph) {
+    const declared = declaredOnly(graph);
+    const { label_pointer, path_pointer, children_pointer } = session.menu;
+    const root = session.challenge.session_model_id;
+    const seen = new Set();
+    let { type } = actionGraphTypeAtPointer(
+        declared,
+        root,
+        session.projection.menu_pointer
+    );
+    while (type?.items?.kind === 'model' && !seen.has(type.items.model_id)) {
+        const id = type.items.model_id;
+        seen.add(id);
+        const at = (source, path) => {
+            try {
+                return actionGraphTypeAtPointer(source, id, path).type;
+            } catch (error) {
+                if (error.message === 'AR_GRAPH_POINTER') return undefined;
+                throw error;
+            }
+        };
+        for (const path of [label_pointer, path_pointer, children_pointer])
+            requireBinding(
+                path === undefined || !at(graph, path) || at(declared, path),
+                'CHALLENGE_TABLE'
+            );
+        type =
+            children_pointer === undefined
+                ? undefined
+                : at(declared, children_pointer);
+    }
+}
+
 function sameSession(session, graph, verified) {
     const models = new Map(graph.map((m) => [m.id, m]));
     for (const path of [
@@ -63,7 +107,7 @@ function sameSession(session, graph, verified) {
         ...session.stages.map(({ predicate }) => predicate.pointer),
     ]) {
         const [a, b] = [session.challenge.session_model_id, verified].map(
-            (root) => actionGraphTypeAtPointer(graph, root, path)
+            (root) => actionGraphTypeAtPointer(declaredOnly(graph), root, path)
         );
         requireBinding(a.required === b.required, 'CHALLENGE_MODEL');
         narrows(models, a, b, new Set());
@@ -84,6 +128,7 @@ function accepts({ type, allowed_values }, value) {
 function validateIssues(session, graph, login) {
     const c = session.challenge;
     const models = new Map(graph.map((m) => [m.id, m]));
+    const declared = declaredOnly(graph);
     const pending = c.challenge_model_id;
     const accepted = c.session_model_id;
     const status = session.producer.response_status;
@@ -100,7 +145,7 @@ function validateIssues(session, graph, login) {
                 path.startsWith(c.envelope_pointer + '/'),
             'CHALLENGE_ENVELOPE'
         );
-        const field = actionGraphTypeAtPointer(graph, root, path);
+        const field = actionGraphTypeAtPointer(declared, root, path);
         requireBinding(
             field.required &&
                 !field.nullable &&
@@ -109,6 +154,7 @@ function validateIssues(session, graph, login) {
         );
         return field;
     };
+    // Une table peut porter cette clé : la marque ne départage alors rien.
     const absent = (root, path) => {
         try {
             actionGraphTypeAtPointer(graph, root, path);
@@ -149,10 +195,10 @@ function validateIssues(session, graph, login) {
         ]) {
             const member = required(root, path);
             // Un contrat qui ne fige pas la marque laisse le protocole la dire.
-            const declared = root === pending ? s.challenge_value : undefined;
+            const marked = root === pending ? s.challenge_value : undefined;
             requireBinding(
-                declared !== undefined
-                    ? accepts(member, declared)
+                marked !== undefined
+                    ? accepts(member, marked)
                     : member.type.kind === 'model' ||
                           member.allowed_values?.length === 1 ||
                           (root === accepted &&
@@ -294,7 +340,7 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
     );
     for (const m of graph)
         requireBinding(
-            m.kind === 'object' && !m.additional_properties && m.fields.length,
+            m.kind === 'object' && (m.fields.length || m.additional_properties),
             'CHALLENGE_MODEL'
         );
     for (const [op, identity, secret] of [
@@ -304,7 +350,8 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
     ]) {
         const body = graph.find((m) => m.id === op.input);
         requireBinding(
-            body.fields.length === (secret ? 2 : 1) &&
+            !body.additional_properties &&
+                body.fields.length === (secret ? 2 : 1) &&
                 body.fields.every(
                     (f) =>
                         [identity, secret].includes(f.name) &&
@@ -332,7 +379,7 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
         requireBinding(
             limited &&
                 actionGraphTypeAtPointer(
-                    graph,
+                    declaredOnly(graph),
                     limited.model,
                     r.delay_seconds_pointer
                 ).type.name === 'integer',
@@ -341,6 +388,7 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
     }
     validateIssues(session, graph, login);
     sameSession(session, graph, v.producer.result_model_id);
+    declaredMenu(session, graph);
     return {
         contract_id: contract.contract.id,
         service_id: service,

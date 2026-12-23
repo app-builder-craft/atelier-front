@@ -72,7 +72,8 @@ tolérante, l'admettent à ces conditions :
 
 - l'opération est publique, en `POST`, `PUT` ou `PATCH`, avec un corps, et
   l'union est le corps d'un succès ;
-- l'union compte exactement deux objets sans clé libre ;
+- l'union compte exactement deux objets sans clé libre. Ce qui n'appartient qu'à
+  une issue peut porter une carte typée ;
 - chaque issue a une clé obligatoire et non nulle que l'autre n'a pas, ou bien
   une clé commune y porte deux constantes différentes. La différence peut se
   trouver sous un objet commun obligatoire ;

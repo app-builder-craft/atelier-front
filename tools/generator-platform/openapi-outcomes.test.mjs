@@ -404,6 +404,27 @@ test('la lecture tolérante nomme les deux issues et cite leur vraie place', () 
     });
 });
 
+test('une table propre à une issue entre au contrat avec ses valeurs', () => {
+    const { contract, reading } = tolerant(
+        native((union) => {
+            union.anyOf[0].properties.corps.properties.droits = {
+                type: 'object',
+                additionalProperties: {
+                    type: 'array',
+                    items: { type: 'string' },
+                },
+            };
+        })
+    );
+    assert.deepEqual(reading.excluded, []);
+    const table = modelOf(contract, 'post-entrer-200-1-corps-droits');
+    assert.equal(table.additional_properties.items.name, 'string');
+    assert.equal(
+        shape(modelOf(contract, 'post-entrer-200-corps')).droits,
+        'facultatif post-entrer-200-1-corps-droits'
+    );
+});
+
 test("l'adoption de la référence garde les deux issues reconnues", () => {
     const { contract: basis } = tolerant(native());
     const sha = 'b'.repeat(64);

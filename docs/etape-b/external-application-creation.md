@@ -650,9 +650,13 @@ et, le cas échéant, le statut d’expiration.
 | `members` | Au même statut, un chemin obligatoire propre à chaque modèle. Une valeur nulle compte dans la présence puis échoue au contrôle de valeur. La marque du défi est un objet ou une constante du contrat. Sinon, déclarer sa valeur dans `challenge_value`. |
 
 Chaque modèle d’issue doit respecter le modèle du statut. Une sélection ambiguë,
-un champ inconnu, des droits manquants ou un autre défi à la vérification
-ferment l’accès. Ce mécanisme concerne uniquement la connexion. Les lectures et
-les commandes ordinaires gardent leurs règles.
+une valeur déclarée absente ou fausse, des droits manquants ou un autre défi à
+la vérification ferment l’accès. Un champ que le contrat ne déclare pas est
+ignoré : il n’est ni lu, ni transmis à la session, ni gardé. Une réponse peut
+porter une table à clés libres, seule ou à côté de champs. Ses valeurs sont
+vérifiées, puis laissées. Aucun pointeur du protocole ne la traverse. Les corps
+envoyés restent fermés. Ce mécanisme concerne uniquement la connexion. Les
+lectures et les commandes ordinaires gardent leurs règles.
 
 `reference` déclare une seule source pour désigner la demande de code.
 

@@ -40,7 +40,7 @@ interface Field {
  allowed_values?:readonly unknown[];
  constraints?:{minimum?:number;maximum?:number;min_items?:number;max_items?:number;min_length?:number;max_length?:number};
 }
-interface Model {id:string;kind:'object';fields:readonly Field[]}
+interface Model {id:string;kind:'object';fields:readonly Field[];additional_properties?:TypeRef}
 interface Operation {
  method:string;path:string;input:string;
  responses:readonly {status:number;outcome:string;model:string}[];
@@ -62,24 +62,30 @@ const binding:Descriptor=${JSON.stringify(descriptor)};
 const c=binding.challenge;
 const models=new Map(binding.graph.map(model=>[model.id,model]));
 function reject():never {throw new SessionFailure('SESSION_RESULT');}
-function validate(type:TypeRef,value:unknown):void {
+// Vérifie tout ce qui est déclaré et n'en rend que cela. Un champ inconnu est
+// ignoré. Une table est vérifiée valeur par valeur, puis laissée : ses clés
+// n'atteignent ni la session, ni son stockage, ni l'écran.
+function read(type:TypeRef,value:unknown):unknown {
  if(type.kind==='primitive'){
     if(type.name==='integer'? !Number.isSafeInteger(value):type.name==='null'?value!==null:typeof value!==type.name)reject();
-    return;
+    return value;
  }
  if(type.kind==='array'){
     if(!Array.isArray(value))reject();
-    for(const item of value)validate(type.items,item);
-    return;
+    return value.map((item:unknown)=>read(type.items,item));
  }
  const model=models.get(type.model_id);
  if(!model||value===null||typeof value!=='object'||Array.isArray(value))reject();
- if(Object.keys(value).some(key=>!model.fields.some(field=>field.name===key)))reject();
+ const table=model.additional_properties;
+ if(table)for(const key of Object.keys(value))
+    if(!model.fields.some(field=>field.name===key))read(table,own(value,key));
+ const result:Record<string,unknown>=Object.create(null);
  for(const field of model.fields){
     const entry=own(value,field.name);
     if(entry===undefined&&!field.required)continue;
-    if(entry===null&&field.nullable)continue;
-    validate(field.type,entry);
+    const kept=entry===null&&field.nullable?null:read(field.type,entry);
+    Object.defineProperty(result,field.name,{value:kept,enumerable:true});
+    if(kept===null&&field.nullable)continue;
     if(field.allowed_values&&!field.allowed_values.includes(entry))reject();
     if(field.format==='email'&&(typeof entry!=='string'||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(entry)))reject();
     const limits=field.constraints;
@@ -88,8 +94,9 @@ function validate(type:TypeRef,value:unknown):void {
     if(typeof entry==='string'&&([...entry].length<(limits.min_length??0)||[...entry].length>(limits.max_length??Infinity)))reject();
     if(Array.isArray(entry)&&(entry.length<(limits.min_items??0)||entry.length>(limits.max_items??Infinity)))reject();
  }
+ return result;
 }
-function body(model_id:string,value:unknown):void{validate({kind:'model',model_id},value);}
+function body(model_id:string,value:unknown):unknown{return read({kind:'model',model_id},value);}
 export function pending(status:number,value:unknown):boolean{
  const s=c.selection;
  if(s.mode==='status')return status===c.challenge_status;
@@ -172,7 +179,7 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
         });
         const rule=op.responses.find(r=>r.status===response.status);
         if(!rule||!/^application\\/json(?:\\s*;|$)/i.test(response.headers.get('content-type')??''))reject();
-        const result=snapshot(await readResponseJson(response,RESPONSE_BYTES_LIMIT,current));
+        const received=snapshot(await readResponseJson(response,RESPONSE_BYTES_LIMIT,current));
         if(request!==current)return;
         if(generation!==epoch()||connected()){cancel();return;}
         if(Date.now()>=expires){cancel('expired');return;}
@@ -181,24 +188,24 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
             if(response.status===step?.expired_status){cancel('expired');return;}
             if(op===binding.repeat&&response.status===429){
                 notice='limited';
-                body(rule.model,result);
+                const limit=body(rule.model,received);
                 const path=c.resend?.delay_seconds_pointer;
-                if(path&&pointer(result,path)!==undefined){
-                    delay=duration(pointer(result,path));
+                if(path&&pointer(limit,path)!==undefined){
+                    delay=duration(pointer(limit,path));
                     retry=Date.now()+delay*1000;
                     if(retry>Date.now())notice='wait';
                 }
-            }else body(rule.model,result);
+            }else body(rule.model,received);
             return;
         }
         if(op===binding.repeat){
-            body(rule.model,result);
+            body(rule.model,received);
             notice='sent';
             return;
         }
-        const challenge=op===binding.login&&pending(response.status,result);
-        body(rule.model,result);
-        if(op===binding.login)body(challenge?c.challenge_model_id:c.session_model_id,result);
+        const challenge=op===binding.login&&pending(response.status,received);
+        const announced=body(rule.model,received);
+        const result=op===binding.login?body(challenge?c.challenge_model_id:c.session_model_id,received):announced;
         if(challenge){
             // L'identifiant est celui de cette connexion, jamais une nouvelle saisie.
             const value=c.reference.source==='username'?data[c.username_field]:pointer(result,c.reference.pointer);

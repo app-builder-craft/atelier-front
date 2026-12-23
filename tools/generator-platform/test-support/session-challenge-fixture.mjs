@@ -22,6 +22,12 @@ const optional = (f) => ({ ...f, required: false });
 const value = (name, ...allowed_values) =>
     field(name, typeof allowed_values[0], { allowed_values });
 
+const strings = { kind: 'primitive', name: 'string' };
+const lists = { kind: 'array', items: strings };
+// Ce que le service ajoute sans l'annoncer, et la clé libre d'une table.
+export const UNKNOWN = 'ne-pas-garder';
+export const FREE_KEY = 'cle-libre';
+
 // Trois services fictifs. Noms, chemins, statuts et longueurs diffèrent.
 const WITNESSES = {
     // A : tout au premier niveau, code numérique, sans renvoi.
@@ -134,7 +140,9 @@ const WITNESSES = {
     },
     // C : le compte est une adresse, et elle seule désigne la demande de code.
     // Deux champs communs entourent les issues. Le sujet porte des valeurs
-    // nulles. La vérification nomme ses propres modèles, à contenu égal.
+    // nulles et une table de droits, le refus une table de messages. Chaque
+    // objet reçoit un champ que le contrat ne déclare pas. La vérification
+    // nomme ses propres modèles, à contenu égal.
     account: {
         domain: 'equipment-hire',
         wrapper: 'contenu',
@@ -169,20 +177,28 @@ const WITNESSES = {
                 field('telephone', 'string', { nullable: true }),
                 field(
                     'agence',
-                    object('agency', [
-                        field('libelle'),
-                        field('ville', 'string', { nullable: true }),
-                    ]),
+                    object(
+                        'agency',
+                        [
+                            field('libelle'),
+                            field('ville', 'string', { nullable: true }),
+                        ],
+                        strings
+                    ),
                     { nullable: true }
                 ),
+                field('droits', object('rights', [], lists)),
             ],
             body: {
                 courriel: 'visitor@example.test',
                 telephone: null,
-                agence: { libelle: 'Nord', ville: null },
+                agence: { libelle: 'Nord', ville: null, [FREE_KEY]: 'Est' },
+                droits: { [FREE_KEY]: ['lire', 'ecrire'] },
             },
         },
         twin: true,
+        loose: true,
+        tables: ['droits', 'details'],
         challenge: {
             fields: () => [
                 value('etape', 'code'),
@@ -193,11 +209,9 @@ const WITNESSES = {
         denied: {
             fields: (object) => [
                 field('motif'),
-                field('details', object('details', [field('champ')]), {
-                    nullable: true,
-                }),
+                field('details', object('details', [], lists)),
             ],
-            body: { motif: 'refus', details: null },
+            body: { motif: 'refus', details: { [FREE_KEY]: ['Refus.'] } },
         },
     },
 };
@@ -220,8 +234,13 @@ export function challengeFixture({
     const { models, operations, names: n } = declared;
     const id = (name) => domain + '-' + name;
     const model = (name) => models.find((m) => m.id === id(name));
-    const object = (name, fields) => {
-        models.push({ ...model('token'), id: id(name), fields });
+    const object = (name, fields, table) => {
+        models.push({
+            ...model('token'),
+            id: id(name),
+            fields,
+            ...(table ? { additional_properties: table } : {}),
+        });
         return { kind: 'model', model_id: id(name) };
     };
     const link = (name, target) =>
@@ -239,11 +258,12 @@ export function challengeFixture({
                 : type.kind === 'array'
                   ? { ...type, items: copy(type.items) }
                   : type;
-        const { fields } = model(name);
+        const { fields, additional_properties } = model(name);
         if (!model(name + '-bis'))
             object(
                 name + '-bis',
-                fields.map((f) => ({ ...f, type: copy(f.type) }))
+                fields.map((f) => ({ ...f, type: copy(f.type) })),
+                additional_properties
             );
         return name + '-bis';
     }
@@ -459,16 +479,37 @@ export function challengeFixture({
         ...w.subject?.body,
         [n.privacy]: { [n.accepted]: 'accepted' },
         [n.rotate]: false,
-        [n.menu]: [],
+        [n.menu]: w.loose
+            ? [
+                  {
+                      [n.label]: 'Accueil',
+                      [n.path]: '/dashboard',
+                      [n.children]: [],
+                      statut: 'visible',
+                  },
+              ]
+            : [],
         [n.paths]: ['/dashboard'],
         [n.permissions]: [],
+    };
+    // Un champ de plus dans chaque objet, sauf dans une table.
+    const send = (body) => {
+        if (!w.loose || body === null || typeof body !== 'object') return body;
+        if (Array.isArray(body)) return body.map(send);
+        const entries = Object.entries(body).map(([name, entry]) => [
+            name,
+            w.tables.includes(name) ? entry : send(entry),
+        ]);
+        return { ...Object.fromEntries(entries), inconnu: UNKNOWN };
     };
     const wrap = (fields, state) => {
         const inner = {
             ...structuredClone(fields),
             ...(mode === 'literal' ? { [w.choice]: state } : {}),
         };
-        return wrapper ? { ...w.envelope?.body, [wrapper]: inner } : inner;
+        return send(
+            wrapper ? { ...w.envelope?.body, [wrapper]: inner } : inner
+        );
     };
     const accepted = wrap(
         { [access]: { [owner]: person, [proof]: { [key]: 'synthetic' } } },
@@ -479,8 +520,10 @@ export function challengeFixture({
         ...{ code, key, owner, proof, access, prefix, bad, expired },
         ...{ id, resend, mode, wrapper },
         challenge: wrap(w.challenge.body, w.pending),
-        denied: w.denied.body,
-        limited: w.limited?.body ?? (() => w.denied.body),
+        denied: send(w.denied.body),
+        limited: w.limited?.body ?? (() => send(w.denied.body)),
+        sent: send({ accepted: true }),
+        loose: Boolean(w.loose),
         delayed: Boolean(w.delay),
         lifetime: w.lifetime
             .slice(prefix.length + 1)
