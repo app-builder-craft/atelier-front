@@ -90,7 +90,7 @@ for (const profile of ['angular-pwa', 'react-spa'])
             client.next(() => Promise.reject(new Error('secret-du-service')));
             assert.equal(await revoke(host, active), false);
             t.mock.timers.enable({ apis: ['setTimeout'] });
-            client.next(() => new Promise(() => {}));
+            client.next(() => new Promise(() => undefined));
             const silent = revoke(host, active);
             await new Promise((done) => setImmediate(done));
             t.mock.timers.tick(10_000);
