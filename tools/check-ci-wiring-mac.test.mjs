@@ -145,6 +145,14 @@ test('preuves Mac : chaque job obligatoire garde sa preuve, sur sa machine', () 
                     '$1 || true'
                 );
             },
+            'réponse du calcul réécrite': (jobs) => {
+                stepOf(jobs.secrets, SELECTOR).run +=
+                    `\necho "${impact}=false" >> "$GITHUB_OUTPUT"`;
+            },
+            'réponse du calcul réécrite dans le job': (jobs) => {
+                stepOf(jobs[id], SELECTOR).run +=
+                    `\necho "${impact}=false" >> $GITHUB_OUTPUT`;
+            },
             'erreurs du shell coupées': (jobs) => {
                 const step = stepOf(jobs.secrets, SELECTOR);
                 step.run = `set +e\n${step.run}\ntrue`;

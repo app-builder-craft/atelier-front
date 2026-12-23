@@ -356,18 +356,29 @@ export const MAC_PROOFS = Object.freeze({
 const MACHINE_CHECK = 'test "$(node -p process.platform)" = "$PLATFORM"';
 const IMPACT_ANSWERS = ['true', 'false', '', 'inconnu'];
 
+const impactCall = (selector) =>
+    `node ${selector} --base "$base" >> "$GITHUB_OUTPUT"`;
+const IMPACT_CALLS = Object.values(MAC_PROOFS).map(({ selector }) =>
+    impactCall(selector)
+);
+
 // Étape qui calcule l'impact : appel exact, sans condition ni erreur tolérée.
+// Rien d'autre n'y écrit de sortie : la dernière écriture l'emporterait.
 function impactStep(workflow, jobId, selector) {
-    const call = `node ${selector} --base "$base" >> "$GITHUB_OUTPUT"`;
     const found = runSteps(workflow, (run) => run.includes(selector)).filter(
         (entry) => entry.jobId === jobId
     );
     const [entry] = found;
+    const lines = entry?.step.run.split('\n').map((line) => line.trim());
     const exact =
         found.length === 1 &&
         entry.step.id !== undefined &&
         blocking(entry) &&
-        entry.step.run.split('\n').some((line) => line.trim() === call) &&
+        lines.includes(impactCall(selector)) &&
+        lines.every(
+            (line) =>
+                !line.includes('GITHUB_OUTPUT') || IMPACT_CALLS.includes(line)
+        ) &&
         !/\bset \+|\btrap\b/.test(entry.step.run);
     return exact ? entry : null;
 }
