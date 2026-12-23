@@ -557,6 +557,94 @@ test('capturedRecord : échec de démarrage décrit sans rejeu ni contenu des r�
     assert.ok(closed);
 });
 
+test('S1 : diagnostic fermé des cinq attentes, cause gardée, arrêt au premier échec', async () => {
+    const labels = [
+        'S1/login',
+        'S1/dashboard',
+        'S1/catalogue',
+        'S1/catalogue-F5',
+        'S1/lecture-F5',
+    ];
+    const titles = ['enter', 'dashboard', 'catalogue', 'catalogue'];
+    // Points d'attente : le titre visible puis son texte, pour quatre pages,
+    // et la fin de la lecture protégée.
+    const points = [
+        ...labels.slice(0, 4).flatMap((label) => [label, label]),
+        labels[4],
+    ];
+    for (let stop = 0; stop <= points.length; stop++) {
+        const cause = new Error('Timeout 15000ms exceeded.\nDétail privé');
+        const steps = [];
+        let waits = 0;
+        let closed = 0;
+        const wait = async ({ timeout }) => {
+            assert.equal(timeout, 15_000);
+            if (++waits === stop) throw cause;
+        };
+        const backend = { requests: [] };
+        const page = {
+            async goto(url) {
+                steps.push(new URL(url).pathname);
+            },
+            async reload() {
+                steps.push('F5');
+            },
+            url: () => 'https://fixture.invalid/fr/catalogue?q=1',
+            locator: (selector) =>
+                selector === 'nav a'
+                    ? { count: async () => 1 }
+                    : { first: () => ({ waitFor: wait }) },
+            async waitForFunction(_, expected, options) {
+                assert.equal(
+                    expected,
+                    waits === 8
+                        ? 'success'
+                        : PAGE_TITLES[titles[(waits - 1) / 2]]
+                );
+                await wait(options);
+                if (waits === 9)
+                    backend.requests.push({
+                        role: 'catalogue',
+                        authorization: 'Bearer jeton-un',
+                    });
+            },
+            getByRole: () => ({
+                async click() {
+                    steps.push('connexion');
+                },
+            }),
+        };
+        const browser = {
+            newContext: async () => ({
+                newPage: async () => page,
+                close: async () => {
+                    closed++;
+                },
+            }),
+        };
+        const run = sessionCases({
+            backend,
+            origin: 'https://fixture.invalid',
+        }).S1(browser);
+        if (!stop) await run;
+        else
+            await assert.rejects(run, (error) => {
+                assert.equal(error.message, points[stop - 1]);
+                assert.equal(error.cause, cause);
+                return true;
+            });
+        assert.equal(waits, stop || points.length);
+        assert.equal(closed, 1);
+        assert.deepEqual(
+            steps,
+            ['/', 'connexion', '/catalogue', 'F5'].slice(
+                0,
+                stop === 0 ? 4 : [1, 1, 2, 2, 3, 3, 4, 4, 4][stop - 1]
+            )
+        );
+    }
+});
+
 test('RV1 : diagnostic fermé des trois attentes et restauration du contexte', async () => {
     const labels = [
         'RV1/success/login',
