@@ -87,8 +87,8 @@ const READ = [
     ['<input placeholder="Nom">', '<input placeholder="Nom" />'],
     ['<option label="Nord"></option>', '<option label="Nord" />'],
     [
-        '<a download="regions.csv" href="/a"></a>',
-        '<a download="regions.csv" href="/a" />',
+        '<a download="lignes.csv" href="/a"></a>',
+        '<a download="lignes.csv" href="/a" />',
     ],
     ['<table summary="Bilan"></table>', '<table summary="Bilan" />'],
     ...READ_ARIA.map((name) => [
