@@ -22,7 +22,8 @@ Pour reprendre un avis, conserver décision, motif, périmètre, version et preu
 
 ## Portée des contrôles
 
-- Q5=A conserve les contrôles d’accessibilité de `eslint-plugin-jsx-a11y` 6.10.2 pour React. Vérifier les règles actives de chaque pile séparément, puis le clavier et les interactions sur l’application.
+- Q5=A conserve les contrôles d’accessibilité de `eslint-plugin-jsx-a11y` 6.10.2 pour React. Vérifier les règles actives de chaque pile séparément, puis le clavier et les interactions sur l’application. Un seul réglage s’écarte de la présélection (2026-12-23) : une zone défilante de rôle `region` et nommée reçoit un arrêt de tabulation (WCAG 2.1.1). Angular applique la même règle, déduite de celle de React.
+- Les textes à traduire d’un élément natif sont ceux des attributs que HTML et ARIA donnent à lire (2026-12-23). La liste est fermée par ces normes ; le vocabulaire des autres attributs vient des types de React. Un attribut inconnu et toute entrée d’un composant restent vérifiés.
 - Q6=A réserve les styles de la zone libre au CSS, sans SCSS. Examiner les sources avant le CSS produit par Tailwind. Sans Tailwind, indiquer la portée limitée aux sources. Si la compilation prévue manque, la vérification reste incomplète.
 - Les dimensions et les grilles restent libres. Les espacements donnent lieu à conseil. Préserver le focus et les rôles de couleur de la [charte](./0113-charte-du-client.md). Pour un nouveau rôle, présenter les écrans concernés en clair et en sombre, vérifier le contraste et attendre l’accord du client puis l’intégration. Examiner aussi les effets après transformation et l’adaptation des composants externes.
 - Les valeurs ou alias calculés, l’étalement JSX, certains filtres CSS ou SVG, les définitions Ivy manuelles, un `http-equiv` calculé et `@HostListener` sans argument peuvent échapper à l’analyse. Le constructeur `Function` nommé est refusé, seul son accès par une chaîne de propriétés échappe. En TypeScript, `event.view` et `event.source` restent lisibles : ces noms servent aussi aux données, et l’usage de la fenêtre obtenue reste jugé. Pour 17 sondes historiques, seul `no-explicit-any` signalait le type explicite. Le refus de l’accès indirect après retrait de `any` reste à établir.
@@ -47,6 +48,7 @@ Le tableau concerne les produits extérieurs. Pour chaque profil et leur combina
 | Lot 5, C3 à C5 | `package.json`, `bun.lock`, `.atelier/support/check-workspace.mjs`, `.atelier/support/check-interface-styles.mjs` | Comparer les dépendances projetées, la résolution verrouillée et les empreintes des scripts. |
 | Lot 5, C4 à C7 | Fichiers scellés de l’interface, dont `project.json`, `stylelint.config.mjs` et `stylelint.compiled.config.mjs` | Vérifier les dépendances entre cibles, les formats autorisés et l’ordre des contrôles. |
 | Lot 5, C8 | `eslint.advice.config.mjs`, `stylelint.advice.config.mjs` et `lint-advice.mjs` scellés par application | Vérifier la séparation des rapports et le maintien du refus d’une faute obligatoire. |
+| Lot 5, corrections des pages | `eslint.config.mjs`, `.atelier/support/eslint-<profil>.mjs`, `.prettierrc.json`, `styles.d.ts` de l’interface React | Comparer le contrat d’espace. Relancer `format:check` et `lint` du produit. |
 | Lot 5, C10 | ADR, index et guide dans l’atelier | Aucun fichier d’espace à migrer pour la documentation. |
 | Lot 9, évolution différée | Outillage, fichiers scellés, manifeste et empreintes de l’espace existant | Examiner un plan commun puis vérifier son application et la préservation des pages personnalisées. |
 

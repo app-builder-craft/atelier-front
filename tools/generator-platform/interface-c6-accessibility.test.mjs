@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { FOCUS_RULE, focusOptions } from './core/interface-focus.mjs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -78,14 +79,16 @@ function reference(isAngular) {
         : jsx.flatConfigs.recommended.plugins[namespace];
     const preset = entries.find((entry) => entry.rules);
     const extension = isAngular ? 'html' : 'tsx';
-    const configs = entries.map((entry) => ({
-        ...entry,
-        files: ['**/*.' + extension],
-    }));
-    return { namespace, plugin, preset, extension, configs };
+    const files = ['**/*.' + extension];
+    const configs = entries.map((entry) => ({ ...entry, files }));
+    // Seul écart à la présélection : une zone défilante nommée reçoit un
+    // arrêt de tabulation (WCAG 2.1.1, `core/interface-focus.mjs`).
+    const adapted = isAngular ? {} : { [FOCUS_RULE]: ['error', focusOptions] };
+    if (!isAngular) configs.push({ files, rules: adapted });
+    return { namespace, plugin, preset, extension, configs, adapted };
 }
 
-function uniquePreset(entries, { preset, namespace }) {
+function uniquePreset(entries, { preset, namespace, adapted }) {
     const candidates = entries.filter((entry) => entry.name === preset.name);
     assert.equal(candidates.length, 1, 'présélection absente ou dupliquée');
     const [selected] = candidates;
@@ -94,11 +97,14 @@ function uniquePreset(entries, { preset, namespace }) {
         const declarations = entries.filter((entry) =>
             Object.hasOwn(entry.rules ?? {}, id)
         );
+        const own = Object.hasOwn(adapted, id);
         assert.equal(
             declarations.length,
-            1,
+            own ? 2 : 1,
             'règle absente ou dupliquée ' + id
         );
+        if (own)
+            assert.deepEqual(declarations[1].rules, { [id]: adapted[id] }, id);
     }
     // templateRecommended et templateAccessibility partagent template-base.
     if (namespace === 'jsx-a11y')

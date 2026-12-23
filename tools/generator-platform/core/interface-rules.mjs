@@ -43,7 +43,7 @@ const textPaths = {
     déclaration: ['angularHtml.1'],
     gabarit: ['angularHtml.2'],
     interpolation: ['angularHtml.3'],
-    attribut: ['angularHtml.4'],
+    attribut: ['angularHtml.4', 'angularHtml.5'],
     icu: ['angularCode.0'],
     'compilateur-statique': [
         'angularCompilerImports.0',
@@ -344,7 +344,6 @@ const prerequisites = {
             famille: [
                 'declaration-property-value-allowed-list',
                 'declaration-property-custom-property-allowed-list',
-                'property-disallowed-list',
             ],
             échelle: [
                 'declaration-property-value-allowed-list',
@@ -450,6 +449,7 @@ const available = {
     'jsx-a11y/alt-text': ['alternative'],
     '@angular-eslint/template/click-events-have-key-events': ['clavier'],
     'jsx-a11y/click-events-have-key-events': ['clavier'],
+    'jsx-a11y/no-noninteractive-tabindex': ['focus-zone'],
     '@angular-eslint/component-selector': ['sélecteur-angular'],
     '@angular-eslint/directive-selector': ['sélecteur-angular'],
     'no-restricted-syntax': [
@@ -470,6 +470,7 @@ const available = {
         'clé-meta',
         'base',
         'opener',
+        'focus-zone',
         'html-code',
         'html-vue',
         'html-jsx',
@@ -615,6 +616,7 @@ const references = new Set([
     'V538',
     'V539',
     'V69-112',
+    'WCAG2.1.1',
     'application-workspace-renderer:523',
     'charte:A-2026-12-07',
     'core/socle-names.mjs:102-125',

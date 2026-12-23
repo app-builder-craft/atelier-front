@@ -2,6 +2,7 @@ import { journalLint } from './socle-journal-renderer.mjs';
 import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { appConstraint, DOCUMENT_TITLE_MODULE } from '../core/socle-names.mjs';
+import { FOCUS_RULE, focusOptions } from '../core/interface-focus.mjs';
 import {
     interfaceReferences,
     interfaceRules,
@@ -231,7 +232,8 @@ export default [
         plugins: reactHooks.configs.flat.recommended.plugins,
         rules: reactHooks.configs.flat.recommended.rules,
     },
-    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },${frontiers}${viteSupport}
+    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },
+    { files: ['**/*.tsx'], rules: ${JSON.stringify({ [FOCUS_RULE]: ['error', focusOptions] })} },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],
         rules: { 'no-restricted-syntax': ['error', ${jsxSyntax}] },

@@ -175,11 +175,27 @@ export function sourceCases(profile, prefix) {
     );
     add(
         'font-short',
-        sheet('font-family: inherit'),
+        sheet('font: inherit'),
         sheet('font: 12px serif'),
-        'property-disallowed-list',
-        'Choisir une famille publiée.',
-        'font:'
+        allowed,
+        'Utiliser l’échelle typographique.',
+        '12px serif'
+    );
+    // F18 : le jeton abrégé que publie la charte, lui seul.
+    pair(
+        'font',
+        'var(--socle-typography-body-small)',
+        'var(--socle-typography-body-small-size)',
+        'declaration-property-custom-property-allowed-list',
+        'Utiliser l’échelle typographique.',
+        '--socle-typography-body-small-size'
+    );
+    pair(
+        'font',
+        'inherit',
+        'caption',
+        allowed,
+        'Utiliser l’échelle typographique.'
     );
     for (const [name, value] of [
         ['font-weight', '700'],

@@ -1,7 +1,10 @@
 import { routerTextAttributes } from './react-router-text-attributes.mjs';
-import { LETTER_PATTERN, TEXT_RULES } from './text-lint-rules.mjs';
+import {
+    BUTTON_INPUT,
+    technicalAttributes,
+} from './native-text-attributes.mjs';
+import { ignoredAttributes, LETTER_PATTERN } from './text-lint-rules.mjs';
 
-const ignoredAttributes = TEXT_RULES.angularTemplate.ignoreAttributes;
 const restriction = (selector, message) => ({ selector, message });
 
 const jsxSpelling = (name) =>
@@ -24,7 +27,11 @@ export function reactTextRules(navigation = routerTextAttributes()) {
         ...slots,
         ...tokens.keys(),
     ];
-    const banned = `JSXAttribute[name.name!=/^(?:${regexNames(whitelist)}|on[A-Z]\\w*|data-[\\w-]+)$/i]`;
+    // Un élément natif ne donne à lire que les attributs de la norme ; un
+    // composant, toute propriété que l'auteur n'a pas dite technique.
+    const native = 'JSXOpeningElement[name.name=/^[a-z][A-Za-z0-9]*$/]';
+    const button = `JSXOpeningElement[name.name="input"]:has(JSXAttribute[name.name="type"] > Literal[value=${BUTTON_INPUT}])`;
+    const banned = `:matches(JSXAttribute[name.name!=/^(?:${regexNames(whitelist)}|on[A-Z]\\w*|data-[\\w-]+)$/i]:not(${native} > [name.name=${technicalAttributes().pattern}]), ${button} > JSXAttribute[name.name="value"])`;
     const text = `Literal[value=${LETTER_PATTERN}]`;
     const template = `TemplateElement[value.raw=${LETTER_PATTERN}]`;
     const comparison =

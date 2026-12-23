@@ -21,7 +21,7 @@ import { messagesCheck } from './product-messages-check.mjs';
 import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
-import { TEXT_RULES } from './text-lint-rules.mjs';
+import { renderedTextRules } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from '../core/canonicalize-generated.mjs';
 import { stableStringify } from '../core/generation-manifest.mjs';
@@ -513,7 +513,7 @@ export const SOCLE_COQUE_RESTRICTION = { patterns: [{ group: [${JSON.stringify(s
 // \`import.meta.url\` fait publier le fichier visé par la construction).
 export const INTERFACE_RESTRICTED_SYNTAX = ${JSON.stringify(INTERFACE_RESTRICTED_SYNTAX)};
 export const INTERFACE_CODE = { ${modules.map(({ profile, name }) => `'${profile}': ${name}`).join(', ')} };
-export const TEXT_RULES = ${JSON.stringify({ ...TEXT_RULES, ...(profiles.includes('react-spa') ? { react: reactTextRules() } : {}) })};
+export const TEXT_RULES = ${renderedTextRules(profiles.includes('react-spa') ? { react: reactTextRules() } : {})};
 
 export default [
     { ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.nx/**', '.angular/**', 'tmp/**', 'apps/.*-candidate-*/**', 'apps/.*-previous-*/**', 'libs/.*-candidate-*/**', 'libs/.*-previous-*/**'] },

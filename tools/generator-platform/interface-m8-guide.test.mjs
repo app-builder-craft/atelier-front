@@ -94,7 +94,7 @@ function fresh(text) {
 test('C10 — guide publié, catalogue et seize parcours de lecture', async () => {
     const text = await read();
     const entries = parseGuide(text);
-    assert.equal(reference.size, 113);
+    assert.equal(reference.size, 114);
     const families = new Set(expectedGuide.map((row) => row.family));
     assert.equal(families.size, 8);
     checkFields(entries, interfaceReferences());

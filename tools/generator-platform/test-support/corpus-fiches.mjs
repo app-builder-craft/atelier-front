@@ -108,12 +108,11 @@ const angular = [
         '@angular-eslint/template/interactive-supports-focus',
     ],
     ['html', 'base', '<base href="/" />\n'],
-    ['html', 'opener', '<a href="/a" rel="opener">{{ t }}</a>\n', 'traduction'],
+    ['html', 'opener', '<a href="/a" rel="opener">{{ t }}</a>\n'],
     [
         'html',
         'héritage-html',
         '<table><tr><td bgcolor="red"></td></tr></table>\n',
-        'traduction',
     ],
     ['html', 'ombre-svg', '<svg><filter><feDropShadow /></filter></svg>\n'],
     [
@@ -133,7 +132,7 @@ const react = [
         'jsx-a11y/no-noninteractive-element-interactions',
     ],
     ['tsx', 'base', '<base href="/" />'],
-    ['tsx', 'opener', '<a href="/a" rel="opener">{p.t}</a>', 'texte-jsx'],
+    ['tsx', 'opener', '<a href="/a" rel="opener">{p.t}</a>'],
     ['tsx', 'ombre-svg', '<svg><filter><feDropShadow /></filter></svg>'],
     [
         'tsx',

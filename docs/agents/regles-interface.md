@@ -442,7 +442,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `L4 D4 renderers/text-lint-rules.mjs:63-66`
-- Mécanisme `angularHtml[4]`
+- Mécanisme `angularHtml[4,5], valeur liée, libellé d’un bouton input, entrée d’un composant`
 - Risque `le titre lié ne suit pas la langue`
 - Message `Traduire le libellé littéral lié.`
 - Exemple `[title]="'Bonjour'"`
@@ -719,6 +719,23 @@ node tools/generator-platform/interface-docs.mjs --check
 - Message `Composer le contenu dans la vue.`
 - Exemple `iframe srcdoc ou srcDoc`
 - Solution `section locale, besoin de cadre §34`
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
+
+<!-- fin-fiche -->
+
+### focus-zone
+
+- Mission `vues`
+- Groupe `H`
+- Profils `angular-pwa`, `react-spa`
+- Niveau `E`
+- Effet `error`
+- Décision `WCAG2.1.1`
+- Mécanisme `jsx-a11y/no-noninteractive-tabindex, et la même règle en Angular`
+- Risque `le clavier s’arrête sur un élément sans rôle ni nom`
+- Message `Donner un rôle de zone et un nom à l’arrêt de tabulation.`
+- Exemple `A div tabindex="0", R div tabIndex={0} seuls`
+- Solution `A tabindex="0" role="region" aria-labelledby="titre", R tabIndex={0} avec le même rôle`
 - Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
 
 <!-- fin-fiche -->
@@ -1551,7 +1568,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.4.2 U204`
-- Mécanisme `font-size line-height letter-spacing font-weight`
+- Mécanisme `font font-size line-height letter-spacing font-weight`
 - Risque `le même niveau de texte varie selon l’écran`
 - Message `Utiliser l’échelle typographique.`
 - Exemple `font-size:13px`
