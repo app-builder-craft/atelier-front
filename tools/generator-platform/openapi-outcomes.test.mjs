@@ -324,6 +324,11 @@ const refusals = [
         misplaced,
     ],
     [
+        'une suppression, même avec un corps',
+        (s, o, d) => (d.paths['/entrer'] = { delete: o }),
+        misplaced,
+    ],
+    [
         'une opération protégée',
         (s, o) => (o.security = [{ BearerAuth: [] }]),
         misplaced,
