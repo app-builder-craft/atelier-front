@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
+    chmod,
     readFile,
     writeFile,
     symlink,
@@ -19,7 +20,9 @@ import {
     schemas,
 } from './test-support/external-application-fixture.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
-import { sample, keys, encode } from './fixtures/openapi-overlay.mjs';
+import { sample, keys, encode, refresh } from './fixtures/openapi-overlay.mjs';
+import { withInputBudget } from './core/input-budget-options.mjs';
+import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { overlayBytes } from './core/openapi-overlay.mjs';
 import {
     planStructuredBackendPublication as plan,
@@ -604,3 +607,143 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         });
     }
 }
+
+test('unreadable files show a relative path', async (t) => {
+    const { root, options } = await prepare(t, 'react-spa', 'reading');
+    const both = [options, { ...options, openApiOverlayPath: undefined }];
+    // Droits retirés : l'entrée, son dossier, puis une sortie présente.
+    await writeFile(join(root, outputPath), '{}');
+    for (const [path, shown, modes] of [
+        [definitionPath, definitionPath, both],
+        [openApiOverlayPath, openApiOverlayPath, [options]],
+        ['descriptions', definitionPath, both],
+        [outputPath, outputPath, [options]],
+    ]) {
+        const { mode } = await stat(join(root, path));
+        await chmod(join(root, path), 0);
+        try {
+            for (const current of modes)
+                await assert.rejects(plan(current), {
+                    message:
+                        'backend contract publication: cannot read ' +
+                        shown +
+                        ' (EACCES)',
+                });
+            if (path === definitionPath)
+                assert.throws(
+                    () => cli(root, '--dry-run'),
+                    ({ stderr }) =>
+                        stderr.includes('cannot read ' + shown) &&
+                        !stderr.includes(root)
+                );
+        } finally {
+            await chmod(join(root, path), mode);
+        }
+    }
+    // Un produit absent n'est pas un fichier du produit.
+    const targetRoot = join(root, 'absent');
+    for (const current of both)
+        await assert.rejects(plan({ ...current, targetRoot }), {
+            code: 'ENOENT',
+        });
+});
+
+test('oversized files show a relative path', async (t) => {
+    const { root, files, options } = await prepare(t, 'react-spa', 'reading');
+    const both = [options, { ...options, openApiOverlayPath: undefined }];
+    const limit = 1_000_000;
+    const budget = (bytes, current) =>
+        withInputBudget({ bytes, depth: 500 }, () => plan(current));
+    const raw = files.get(definitionPath).length;
+    for (const [path, left, modes] of [
+        [definitionPath, limit, both],
+        [openApiOverlayPath, limit - raw, [options]],
+    ]) {
+        const bytes = Buffer.concat([files.get(path)], limit + 1).fill(
+            ' ',
+            files.get(path).length
+        );
+        await writeFile(join(root, path), bytes);
+        for (const current of modes)
+            await assert.rejects(budget(limit, current), {
+                message:
+                    'INPUT_TOO_LARGE ' +
+                    path +
+                    ' 1000001 > ' +
+                    left +
+                    '; --max-input-bytes',
+            });
+        await writeFile(join(root, path), files.get(path));
+    }
+    const { workspaceManifest } = SIGNATURE_FILES;
+    const { size } = await stat(join(root, workspaceManifest));
+    for (const current of both)
+        await assert.rejects(budget(9, current), {
+            message:
+                'INPUT_TOO_LARGE ' +
+                workspaceManifest +
+                ' ' +
+                size +
+                ' > 9; --max-input-bytes',
+        });
+});
+
+// Des noms de champs et des données qui s'écrivent comme des mots-clés.
+test('names and data through the publication', async (t) => {
+    const { root, options, fixture } = await prepare(t, 'react-spa', 'booking');
+    const { raw, reference, actions, documents, overlay } = fixture;
+    const text = { type: 'string', description: 'Texte' };
+    for (const { components } of [raw, reference]) {
+        const { Auxiliary } = components.schemas;
+        Auxiliary.properties.constructor = text;
+        Auxiliary.example = { mapping: { $ref: 'https://private.example' } };
+    }
+    for (const { Booking } of [
+        actions.at(-2).update,
+        reference.components.schemas,
+    ])
+        Booking.properties.mapping = text;
+    refresh(fixture);
+    for (const [path, bytes] of [
+        [definitionPath, encode(raw)],
+        [openApiOverlayPath, encode(overlay)],
+        ...documents,
+    ])
+        await writeFile(join(root, path), bytes);
+    const { contract, source_sha256 } = await plan(options);
+    await writeFile(join(root, definitionPath), encode(reference));
+    const manual = await plan({ ...options, openApiOverlayPath: undefined });
+    manual.contract.sources[0].sha256 = source_sha256;
+    assert.deepEqual(contract, manual.contract);
+    assert.deepEqual(
+        contract.models.map(({ id, fields }) => [
+            id,
+            fields.map(({ name }) => name),
+        ]),
+        [
+            ['auxiliary', ['constructor', 'label']],
+            ['booking', ['mapping', 'reference']],
+        ]
+    );
+    // Un vrai mot-clé réservé est nommé avant l'écart d'empreinte qu'il cause.
+    raw.components.schemas.Auxiliary.$id = 'privateValue';
+    await writeFile(join(root, definitionPath), encode(raw));
+    await assert.rejects(plan(options), {
+        message: 'OpenAPI Overlay: unsafe keyword $id at components schema 1',
+    });
+    delete raw.components.schemas.Auxiliary.$id;
+    // Une pièce est une donnée : sa clé en trop est un défaut de forme.
+    const { snapshot_uri } = actions.at(-1)[keys.provenance];
+    const piece = JSON.parse(documents.get(snapshot_uri));
+    documents.set(snapshot_uri, encode({ ...piece, mapping: 1 }));
+    refresh(fixture);
+    for (const [path, bytes] of [
+        [definitionPath, encode(raw)],
+        [openApiOverlayPath, encode(overlay)],
+        [snapshot_uri, documents.get(snapshot_uri)],
+    ])
+        await writeFile(join(root, path), bytes);
+    await assert.rejects(plan(options), {
+        message: 'OpenAPI Overlay action 4: OpenAPI Overlay: evidence level',
+    });
+});

@@ -231,7 +231,7 @@ export async function readProductFile(root, path) {
     await assertPhysicalPath(absolute);
     if (!(await lstat(absolute)).isFile())
         externalFailure('regular file required');
-    const bytes = await readInputBytes(absolute);
+    const bytes = await readInputBytes(absolute, path);
     if ((await realpath(absolute)) !== absolute)
         externalFailure('file changed its physical path');
     return bytes;

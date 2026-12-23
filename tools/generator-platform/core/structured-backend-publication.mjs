@@ -89,12 +89,9 @@ async function readDefinition(root, path) {
     }
     const canonical = await realpath(absolute);
     assertInside(root, canonical, 'canonical definition');
-    const content = await readInputBytes(canonical);
-    return {
-        absolute,
-        content,
-        relative: relative(root, absolute).split(sep).join('/'),
-    };
+    const shown = relative(root, absolute).split(sep).join('/');
+    const content = await readInputBytes(canonical, shown);
+    return { absolute, content, relative: shown };
 }
 
 function compileSource({
@@ -210,6 +207,35 @@ export async function planStructuredBackendPublication({
             adapter,
         });
     }
+    const root = targetRoot ?? (await realpath(resolve(workspaceRoot)));
+    try {
+        return await planSourcePublication({
+            workspaceRoot,
+            targetRoot,
+            definitionPath,
+            outputPath,
+            backendContractSchema,
+            adapter,
+            openApiOverlayPath,
+        });
+    } catch (error) {
+        // Le système nomme un fichier par son chemin local. Le rendre relatif.
+        if (!error.path?.startsWith(root + sep)) throw error;
+        const shown = relative(root, error.path).split(sep).join('/');
+        fail(`cannot read ${shown} (${error.code})`);
+    }
+}
+
+async function planSourcePublication({
+    workspaceRoot,
+    targetRoot,
+    definitionPath,
+    outputPath,
+    backendContractSchema,
+    adapter,
+    openApiOverlayPath,
+}) {
+    const overlay = openApiOverlayPath !== undefined;
     const context = await beginCompilationContext({
         workspaceRoot,
         targetRoot,

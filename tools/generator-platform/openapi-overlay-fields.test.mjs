@@ -326,6 +326,33 @@ for (const [label, schema, expected] of [
         assert.deepEqual(await fieldsOf(f), { reference: expected });
     });
 
+// Un modèle neuf se limite à des champs simples. Chaque mot-clé que le modèle
+// existant admet en plus est refusé ici, un par un.
+for (const [keyword, schema] of [
+    ['minLength', { type: 'string', minLength: 1 }],
+    ['maxLength', { type: 'string', maxLength: 9 }],
+    ['pattern', { type: 'string', pattern: '^privateValue$' }],
+    ['enum', { type: 'string', enum: ['privateValue'] }],
+    ['minimum', { type: 'integer', minimum: 1 }],
+    ['maximum', { type: 'number', maximum: 9 }],
+    ['items', { type: 'array', items: { type: 'string' } }],
+    ['minItems', { type: 'array', minItems: 1 }],
+    ['maxItems', { type: 'array', maxItems: 9 }],
+    ['$ref', ref],
+])
+    test('new component field refused: ' + keyword, async () => {
+        await refused(
+            booking(({ properties }) => {
+                properties.privateScale = {
+                    description: 'privateText',
+                    ...schema,
+                };
+            }),
+            3,
+            'unsupported component field 2 constraint: ' + keyword
+        );
+    });
+
 // Une seule contrainte non projetée suffit. Le rang remplace le nom.
 for (const [label, schema, reason] of [
     ['const', { type: 'string', const: 'privateValue' }, 'constraint: const'],

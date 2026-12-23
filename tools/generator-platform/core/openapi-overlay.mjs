@@ -40,24 +40,28 @@ export function overlayProfile() {
     };
 }
 
-export function overlayJson(bytes) {
+// Genre `object` : un document OpenAPI, où les mots-clés sont contrôlés. Genre
+// `data` : le complément ou une pièce, dont la forme exacte est fixée plus loin.
+// Un ajout est contrôlé à sa vraie place, dans le document enrichi.
+export function overlayJson(bytes, kind = 'object') {
     checkSize(bytes.length, 'overlay input');
+    let value;
     try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 
-        const value = parseInputJson(text, 'overlay input');
+        value = parseInputJson(text, 'overlay input');
         // La grammaire JSON est obligatoire. Le lecteur structuré refuse en plus
         // les clés dupliquées, y compris sous deux échappements différents.
         check(
             isDeepStrictEqual(value, parseStructuredSource(text)),
             'ambiguous JSON'
         );
-        inspectTree(value);
-        return value;
     } catch (error) {
         if (error instanceof InputLimitError) throw error;
-        return check(false, 'invalid, unsafe or ambiguous JSON', error);
+        check(false, 'invalid, unsafe or ambiguous JSON', error);
     }
+    inspectTree(value, undefined, kind);
+    return value;
 }
 
 // Identité v1 indépendante de la locale, sans normalisation des clés.

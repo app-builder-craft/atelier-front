@@ -67,6 +67,17 @@ modification de tableau existant, ni remplacement même identique. Le lecteur
 accepte uniquement des fichiers JSON locaux distincts, sans lien, sans clé
 dupliquée, sans héritage ni résolution distante.
 
+Le brut est lu selon la place de chaque clé. Un nom choisi par son auteur
+(champ, modèle, réponse, exemple, type de média) et une donnée (`example`,
+`examples`, `default`, `enum`, `const`, `x-*`) ne sont jamais pris pour un
+mot-clé. Le `$ref` d’une donnée ne compte pas comme une référence. À la place
+d’un mot-clé, `$id`, `$anchor`, `$dynamicAnchor`, `$dynamicRef`,
+`$recursiveRef`, `$schema`, `operationRef`, `externalValue` et `mapping` sont
+refusés, car ils déplacent ou cachent une référence. `constructor` et
+`prototype` n’y sont pas admis non plus. Seul `__proto__` est refusé partout,
+même comme nom : l’écrire dans un objet change son prototype au lieu d’ajouter
+une clé.
+
 ## Justifier chaque précision
 
 - `x-atelier-provenance` contient `snapshot_uri`, chemin relatif d’une pièce
@@ -167,8 +178,16 @@ message, sans ce rang. Pour un défaut dans un modèle, `field 2` ou
 `component field 2` désigne la deuxième entrée de `properties`, et `schema 3` la
 troisième entrée de `components.schemas`. Les noms entiers, comme `404`,
 comptent en premier, par ordre croissant. Une clé inconnue est signalée sans
-reproduire son nom, celui du champ, ni le contenu de la pièce. Un fichier
-d’entrée absent est nommé par son chemin relatif au produit.
+reproduire son nom, celui du champ, ni le contenu de la pièce.
+
+Le refus d’une clé réservée donne sa cause et sa place, par exemple
+`unsafe keyword $id at components schema 3 field 2`. Les noms sont remplacés par
+leur rang. `item` compte les éléments d’une liste, et `entry` les clés d’une
+donnée ou un mot-clé inconnu.
+
+Un fichier d’entrée absent, illisible ou plus grand que `--max-input-bytes` est
+nommé par son chemin relatif au produit. Une pièce justificative est désignée
+par le rang de son action.
 
 ## Reprendre une création interrompue
 

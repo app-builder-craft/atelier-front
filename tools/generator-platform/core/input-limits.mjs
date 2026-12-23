@@ -81,7 +81,12 @@ export function checkYamlDepth(text, label, limit = inputBudget().depth) {
         throw error;
     }
 }
-export async function readBoundedDocument(path, limit = inputBudget().bytes) {
+// `label` nomme le fichier dans un refus : le chemin relatif, si l'appelant l'a.
+export async function readBoundedDocument(
+    path,
+    limit = inputBudget().bytes,
+    label = path
+) {
     const before = await lstat(path);
     if (!before.isFile()) throw new Error('input must be a regular file');
     const canonical = await realpath(path);
@@ -97,8 +102,8 @@ export async function readBoundedDocument(path, limit = inputBudget().bytes) {
             before.ino !== opened.ino
         )
             throw new Error('input identity changed');
-        checkSize(opened.size, path, limit);
-        const result = await consumeInput(handle, path, limit);
+        checkSize(opened.size, label, limit);
+        const result = await consumeInput(handle, label, limit);
         const length = result.bytes.length;
         const after = await handle.stat();
         const named = await lstat(path);
@@ -116,8 +121,8 @@ export async function readBoundedDocument(path, limit = inputBudget().bytes) {
         await handle.close();
     }
 }
-export const readInputBytes = async (path) =>
-    (await readBoundedDocument(path)).bytes;
+export const readInputBytes = async (path, label) =>
+    (await readBoundedDocument(path, undefined, label)).bytes;
 
 export async function consumeInput(handle, path, limit) {
     const hash = createHash('sha256');
