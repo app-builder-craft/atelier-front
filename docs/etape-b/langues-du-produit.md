@@ -55,4 +55,6 @@ Avec `texts.catalog_uri` égal à `descriptions/texts/catalog.json`, une extract
 
 Si la nouvelle URI déclarée est `descriptions/texts/nouveau.json`, l’extraction de `portail` écrit dans `descriptions/texts/nouveau.portail.json`. En l’absence de ce fichier, l’extraction reprend les traductions du catalogue lié à cette application et laisse l’ancien fichier intact. Si la destination existe, ses traductions font foi. Vérifier le chemin annoncé, réviser les traductions dont la source a changé puis appliquer `update-app`. Conserver les fichiers liés jusqu’à la fin de la mise à jour. Un changement du fichier repris ou l’apparition de la destination impose de refaire le plan.
 
+`TEXTS_MESSAGES_MISSING` signale des textes que la conception demande et que le catalogue n’a pas encore, par exemple ceux du formulaire de connexion après l’ajout d’un défi, ou ceux d’une nouvelle version de l’atelier. Lancer d’abord `extract:messages --app`, traduire, puis reprendre `create-app` ou `update-app`.
+
 Si `update-app` signale `TEXTS_CATALOG_REQUIRED`, préparer le fichier qualifié indiqué avec `extract:messages --app` avant de reprendre la mise à jour. En cas de `TEXTS_CATALOG_AMBIGUOUS`, vérifier que les sources liées contiennent un seul document de type `message-catalog` et que le glossaire porte bien le type `glossary`.
