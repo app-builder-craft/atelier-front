@@ -62,7 +62,8 @@ export async function qualifyStyleWiring(session, product, plans) {
     }
     const healthy = (phase) => {
         run(phase + '/workspace', [workspace]);
-        const output = run(phase + '/lint', lint);
+        // Nx tait la sortie des tâches réussies : la preuve la demande.
+        const output = run(phase + '/lint', [...lint, '--outputStyle=static']);
         for (const { ui, guard } of witnesses) {
             assert.ok(output.includes(guard), guard);
             assert.ok(output.includes(ui + ':lint-styles'), ui);
