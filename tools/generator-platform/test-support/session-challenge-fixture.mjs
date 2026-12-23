@@ -473,6 +473,10 @@ export function challengeFixture({
         denied: w.denied.body,
         limited: w.limited?.body ?? (() => w.denied.body),
         delayed: Boolean(w.delay),
+        lifetime: w.lifetime
+            .slice(prefix.length + 1)
+            .split('/')
+            .reduce((node, name) => node[name], w.challenge.body),
         permissions: n.permissions,
         marker: w.marker,
         unsupported: w.unsupported,

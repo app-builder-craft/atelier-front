@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import {
+    expectedResults,
+    STACKS,
+    WITNESSES,
+} from './check-session-browser.mjs';
 import { validateApplicationDesign } from './core/application-design.mjs';
 import { validateBackendContract } from './core/backend-contract.mjs';
 import { canonicalOperationPath } from './core/application-design-session.mjs';
@@ -23,6 +28,18 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const legacy = json('./test-support/session-legacy.json');
 const backendSchema = json('./schemas/backend-contract.schema.json');
 const designSchema = json('./schemas/application-design.schema.json');
+
+test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
+    assert.deepEqual(
+        [...WITNESSES].sort(),
+        [...new Set(variants.map(({ shape }) => shape))].sort()
+    );
+    assert.equal(
+        expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
+        8
+    );
+    assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
+});
 
 async function bind(f) {
     const { design, contract, protocol } = f;
@@ -283,7 +300,7 @@ async function execute(t, stack, options) {
             [f.password]: 'fixture',
         });
         assert.equal(flow.snapshot().challenge, true, 'défi déclaré');
-        assert.equal(flow.snapshot().lifetime, f.email ? 300 : 120);
+        assert.equal(flow.snapshot().lifetime, f.lifetime);
     };
     function closed() {
         assert.equal(store.connected(), false, 'aucun accès');
