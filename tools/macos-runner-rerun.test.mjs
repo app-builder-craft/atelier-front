@@ -412,6 +412,7 @@ test('job-not-macos (M5) : libellés proches refusés, profils hébergés gardé
         ['xmacos-15', skipped('job-not-macos')],
         ['macOS', skipped('job-not-macos')],
         ['macos-15', { rerun: true, reason: 'rerun' }],
+        ['macos-15-intel', { rerun: true, reason: 'rerun' }],
         ['macos-26', { rerun: true, reason: 'rerun' }],
         ['macos-latest', { rerun: true, reason: 'rerun' }],
         ['macos-15-xlarge', { rerun: true, reason: 'rerun' }],

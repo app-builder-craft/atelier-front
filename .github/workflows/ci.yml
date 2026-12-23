@@ -375,8 +375,11 @@ jobs:
           - profile: linux-ext4
             runner: ubuntu-24.04
             platform: linux
+          # Intel : GitHub manque de machines Apple Silicon (`macos-15`), et
+          # un job requis resté sans machine empêche toute fusion. Échéance :
+          # docs/proprietaire/atelier.md.
           - profile: macos-apfs
-            runner: macos-15
+            runner: macos-15-intel
             platform: darwin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -422,8 +425,9 @@ jobs:
         include:
           - profile: linux-docker
             runner: ubuntu-24.04
+          # Intel, pour la même raison que `publication-durability`.
           - profile: macos-sandbox
-            runner: macos-15
+            runner: macos-15-intel
     steps:
       # SIMPL-1 — le contexte requis existe sur toute PR, mais la preuve OS
       # coûteuse ne tourne que si sa fermeture de dépendances a changé.
