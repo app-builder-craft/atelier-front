@@ -170,6 +170,20 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             );
             expect(catalogueLink).not.toBeNull();
             if (!catalogueLink) throw new Error('Missing catalogue link');
+            // Le groupe qui ne contient pas la page courante est fermé.
+            const group = navigation.querySelector<HTMLButtonElement>(
+                'button[aria-expanded]'
+            );
+            if (!group) throw new Error('Missing menu group');
+            const panel = navigation.querySelector<HTMLElement>(
+                '#' + group.getAttribute('aria-controls')
+            );
+            expect(group.getAttribute('aria-expanded')).toBe('false');
+            expect(panel?.hidden).toBe(true);
+            group.click();
+            component.detectChanges();
+            expect(group.getAttribute('aria-expanded')).toBe('true');
+            expect(panel?.hidden).toBe(false);
             catalogueLink.focus();
             expect(document.activeElement).toBe(catalogueLink);
             const routeBeforeEscape = router.url;
