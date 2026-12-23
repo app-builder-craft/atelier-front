@@ -3,7 +3,8 @@
 // ne prouve que la page de connexion. Le faux service ne répond qu'à
 // l'opération attendue, sans jeton, avec les valeurs exactes du témoin.
 // D1 saisie et rechargement ; D2 clavier, titre, focus et erreur ; D3 renvoi
-// et durées ; D4 abandon et changement de compte.
+// et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
+// s'écarte du contrat là où la session ne lit rien, menu à groupes.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -15,7 +16,7 @@ import {
     UNKNOWN,
 } from '../test-support/session-challenge-fixture.mjs';
 
-export const CHALLENGE_CASES = Object.freeze(['D1', 'D2', 'D3', 'D4']);
+export const CHALLENGE_CASES = Object.freeze(['D1', 'D2', 'D3', 'D4', 'D5']);
 
 const ORIGIN = 'https://fixture.example';
 const PASSWORD = 'fixture-value';
@@ -191,7 +192,7 @@ async function openJourney(browser, { fixture: f, build }) {
     return {
         ...{ f, page, context, calls, user, password, code, title, button },
         ...{ respond, entry, proof, focused, described, closed, ask },
-        ...{ accessible, dashboard },
+        ...{ accessible, dashboard, discreet },
         async close() {
             assert.deepEqual(faults, []);
             assert.equal(expected.length, 0, 'réponse non consommée');
@@ -362,6 +363,46 @@ const cases = {
         await code.fill(f.code);
         await j.button('Valider le code').click();
         await j.dashboard();
+    },
+    async D5(j) {
+        const { f, page } = j;
+        const { menu, label, path, children } = f.names;
+        const enter = async (edit) => {
+            const body = structuredClone(f.accepted);
+            edit((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
+            j.respond('enter', j.entry('visitor'), body);
+            await j.user.fill(f.account('visitor'));
+            await j.password.fill(PASSWORD);
+            await j.button('Se connecter').click();
+        };
+        // Un champ non lu absent, en trop ou d'un autre type ; un groupe sans
+        // chemin, dont l'enfant ne porte que ce que la session lit.
+        await enter((person) => {
+            delete person.cle;
+            person.name = { [UNKNOWN]: 12 };
+            person[UNKNOWN] = null;
+            person[menu] = [
+                {
+                    [label]: 'Espace',
+                    [children]: [{ [label]: 'Accueil', [path]: '/dashboard' }],
+                },
+                { [label]: 'Vide' },
+            ];
+        });
+        await page.waitForURL(at('dashboard'));
+        const nav = page.locator('#application-navigation');
+        await nav.getByText('Espace').waitFor();
+        assert.equal(await nav.getByText('Vide').count(), 0);
+        assert.equal(await nav.locator('a').count(), 1);
+        await page.reload();
+        await nav.getByText('Espace').waitFor();
+        await j.discreet();
+        await j.button('Se déconnecter').click();
+        await j.user.waitFor();
+        // Une valeur lue d'un mauvais type, elle, ferme l'entrée.
+        await enter((person) => (person[f.names.paths] = '/dashboard'));
+        await j.focused(j.user);
+        await j.closed();
     },
 };
 
