@@ -109,11 +109,12 @@ ATELIER-DEPS-COMPAT-01 restent distincts. Une mise à jour technique du produit
 exigera UPDATE-WORKSPACE-01 : plan relu et transaction. L'évolution n'est pas
 implémentée dans ce premier point.
 
-Le job de preuve Linux `External application shells` s'exécute dans la CI. Son
-contexte est déclaré obligatoire dans `.github/branch-protection.main.json` et
-figure parmi les contrôles requis de `main`. Ce fichier ne modifie pas à lui
-seul la protection réelle de GitHub : son application reste un acte séparé du
-propriétaire.
+Le job de preuve Linux `External application shells` s'exécute dans la CI. Les
+tests, l'image et le relais tournent dans le job parallèle
+`External application shells (paths, plans and relay config)`. Les deux
+contextes sont déclarés obligatoires dans `.github/branch-protection.main.json`.
+Ce fichier ne modifie pas à lui seul la protection réelle de GitHub : son
+application reste un acte séparé du propriétaire.
 
 ## Entrées du produit et shells
 
