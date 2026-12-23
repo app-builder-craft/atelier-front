@@ -682,8 +682,12 @@ refus et les durées déclarées sont du texte relié aux champs.
 
 Les
 [témoins fictifs](../../tools/generator-platform/test-support/session-challenge-fixture.mjs)
-déclinent chaque mode à la racine et sous un objet, avec des chemins et des noms
-différents.
+déclinent chaque mode à la racine, sous un objet, et pour un compte désigné par
+son adresse, avec des chemins et des noms différents. Ils sont joués dans un
+navigateur sur les deux piles, sans Docker, par
+`bun run check:session-browser --engines chromium --journeys challenge`. Une
+réponse à deux formes se lit aussi
+[depuis OpenAPI](./openapi-lecture-tolerante.md#la-réponse-à-deux-issues).
 
 `action-request` 2.1 produit un modèle d’exécution 1.1. Cette variante autorise
 les graphes de résultats finis : objets fermés, tableaux, maps typées, champs
