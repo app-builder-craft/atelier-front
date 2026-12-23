@@ -28,7 +28,7 @@ async function proveJournalBuild(t, profile) {
     );
     const witness = [
         "import * as journal from '@socle/app';",
-        `globalThis.performance.mark(${JSON.stringify(pageControl)});`,
+        `performance.mark(${JSON.stringify(pageControl)});`,
         ...calls,
         files[seedPath],
     ].join('\n');

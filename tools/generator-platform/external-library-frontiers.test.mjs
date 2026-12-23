@@ -451,10 +451,16 @@ test(
             for (const app of ['app', 'other']) {
                 const ownSocle = `${app}-socle:check-socle`;
                 assert.deepEqual(dependencies(app), [ownSocle]);
-                const interfaceLint =
-                    profile === 'angular-pwa'
-                        ? [`${app}-socle:check-messages`, ownSocle]
-                        : [ownSocle];
+                // Lot 5 : le CSS source puis le CSS compilé sont jugés avant
+                // ESLint (`interface-m7-style-wiring` éprouve ces arêtes).
+                const interfaceLint = [
+                    `${app}-interface:check-interface-styles`,
+                    `${app}-interface:lint-styles`,
+                    ...(profile === 'angular-pwa'
+                        ? [`${app}-socle:check-messages`]
+                        : []),
+                    ownSocle,
+                ];
                 assert.deepEqual(
                     dependencies(`${app}-interface`),
                     interfaceLint,
