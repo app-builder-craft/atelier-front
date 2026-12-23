@@ -11,9 +11,6 @@ import { validateJsonSchema } from '../validate-ir.mjs';
 
 const own = (value, key) =>
     value !== null && typeof value === 'object' && Object.hasOwn(value, key);
-const fail = () => {
-    throw new Error('APP_SESSION_BINDING');
-};
 
 // Chemin d'opération d'API déclaré par la session (opérations protégées) :
 // segments [A-Za-z0-9_.-]+, pour les API versionnées (`/v2.3/…`). Les
@@ -101,112 +98,221 @@ function operationPathRefused(binding, operation) {
     return reason !== null;
 }
 
-function typeAt(graph, modelId, pointer) {
-    return actionGraphTypeAtPointer(graph, modelId, pointer);
+// Un refus nomme le fichier, le champ, puis ce qu'il faut y écrire. `at` rend
+// la place d'un champ de la session (`sessionPlace`).
+const refuse = (place, reason) => {
+    throw new Error(`APP_SESSION_BINDING ${place}: ${reason}`);
+};
+const check = (ok, place, reason) => ok || refuse(place, reason);
+
+// Avec un protocole partagé, la conception ne garde que ses pages et ses
+// actions. Tout le reste de ces champs vit dans le fichier du protocole.
+const SHARED =
+    /^(?:storage|projection|menu|protected_operations|logout_operation_ref|challenge|producer|stages\[[^\]]*\]\.(?:predicate|completion))(?![a-z_])/;
+const sessionPlace = (experience) => (field) => {
+    const uri = experience.session.protocol_ref?.snapshot_uri;
+    return uri && SHARED.test(field) && !/\.(?:page|action)_id$/.test(field)
+        ? `${uri} $.${field}`
+        : `$.experiences[${experience.id}].session.${uri ? field.replace('.completion.producer.', '.completion.') : field}`;
+};
+
+function typeAt(graph, modelId, pointer, place) {
+    try {
+        return actionGraphTypeAtPointer(graph, modelId, pointer);
+    } catch (error) {
+        if (error.message !== 'AR_GRAPH_POINTER') throw error;
+        return refuse(
+            place,
+            `the contract does not declare ${pointer} on model ${modelId}; correct the pointer or declare the field in the contract`
+        );
+    }
 }
 
-function primitive(field, names) {
-    if (field.type.kind !== 'primitive' || !names.includes(field.type.name))
-        fail();
+function primitive(field, names, place) {
+    check(
+        field.type.kind === 'primitive' && names.includes(field.type.name),
+        place,
+        `the contract field must be ${names.join(' or ')}`
+    );
     return field;
 }
 
-function modelAt(graph, modelId, pointer) {
-    const field = typeAt(graph, modelId, pointer);
-    if (field.type.kind !== 'model') fail();
-    const model = graph.find((entry) => entry.id === field.type.model_id);
-    if (model?.kind !== 'object') fail();
+function modelAt(graph, modelId, pointer, place) {
+    const field = typeAt(graph, modelId, pointer, place);
+    const model =
+        field.type.kind === 'model' &&
+        graph.find((entry) => entry.id === field.type.model_id);
+    check(
+        model?.kind === 'object',
+        place,
+        'the contract field must be an object'
+    );
     return { field, model };
 }
 
-function stringArray(field) {
-    if (field.type.kind !== 'array') fail();
-    primitive({ type: field.type.items }, ['string']);
+function stringArray(graph, modelId, pointer, place) {
+    const { type } = typeAt(graph, modelId, pointer, place);
+    check(
+        type.kind === 'array' &&
+            type.items.kind === 'primitive' &&
+            type.items.name === 'string',
+        place,
+        'the contract field must be an array of strings'
+    );
 }
 
-function producerBinding(producer, pages, contracts, allowed, publicProducer) {
+function producerBinding(
+    producer,
+    pages,
+    contracts,
+    allowed,
+    publicProducer,
+    at
+) {
+    const access = publicProducer ? 'public' : 'authenticated';
     const page = pages.get(producer.page_id);
-    const action = page?.actions.find(
+    check(
+        page && allowed.has(page.id),
+        at('page_id'),
+        `page ${producer.page_id} is not in this experience`
+    );
+    check(
+        page.access.mode === access,
+        at('page_id'),
+        `page ${page.id} must have ${access} access`
+    );
+    const action = page.actions.find(
         (entry) => entry.id === producer.action_id
     );
-    if (
-        !page ||
-        !allowed.has(page.id) ||
-        action?.kind !== 'backend' ||
-        page.access.mode !== (publicProducer ? 'public' : 'authenticated')
-    )
-        fail();
+    check(
+        action?.kind === 'backend',
+        at('action_id'),
+        `page ${page.id} has no backend action ${producer.action_id}`
+    );
     const reference = action.operation_ref;
     const contract = contracts.get(reference?.contract_id);
-    if (
-        contract?.role !== 'target' ||
-        contract.contract.contract.status === 'reference'
-    )
-        fail();
+    const named = `action ${action.id} of page ${page.id}`;
+    check(
+        contract?.role === 'target' &&
+            contract.contract.contract.status !== 'reference',
+        at('action_id'),
+        `${named} must use an adopted target contract`
+    );
     const operation = contract.contract.operations.find(
         (entry) => entry.id === reference.operation_id
     );
-    if (
-        !operation ||
-        operation.access.mode !==
-            (publicProducer ? 'public' : 'authenticated') ||
-        operation.access.permissions.length ||
-        !['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.method)
-    )
-        fail();
+    check(
+        operation &&
+            operation.access.mode === access &&
+            !operation.access.permissions.length &&
+            ['POST', 'PUT', 'PATCH', 'DELETE'].includes(operation.method),
+        at('action_id'),
+        `${named} must call a POST, PUT, PATCH or DELETE operation with ${access} access and no permission`
+    );
     const response = operation.responses.find(
         (entry) =>
             entry.status === producer.response_status &&
             entry.outcome === 'success'
     );
-    if (
-        !response?.body ||
-        response.body.model_id !== producer.result_model_id ||
-        response.body.media_type !== 'application/json'
-    )
-        fail();
+    check(
+        response?.body?.media_type === 'application/json',
+        at('response_status'),
+        `operation ${operation.id} declares no JSON success response ${producer.response_status}`
+    );
+    check(
+        response.body.model_id === producer.result_model_id,
+        at('result_model_id'),
+        `operation ${operation.id} answers ${response.body.model_id}`
+    );
     const graph = projectActionResultGraph(contract.contract.models, [
         producer.result_model_id,
     ]);
-    if (
-        graph.find((entry) => entry.id === producer.result_model_id)?.kind !==
-        'object'
-    )
-        fail();
+    check(
+        graph.find((entry) => entry.id === producer.result_model_id)?.kind ===
+            'object',
+        at('result_model_id'),
+        `model ${producer.result_model_id} must be an object`
+    );
     return { page, action, contract, operation, graph };
 }
 
-function menuBinding(graph, rootId, session) {
-    const field = typeAt(graph, rootId, session.projection.menu_pointer);
-    if (field.type.kind !== 'array' || field.type.items.kind !== 'model')
-        fail();
+function menuBinding(graph, rootId, session, at) {
+    const items = (field, place) => {
+        check(
+            field.type.kind === 'array' && field.type.items.kind === 'model',
+            place,
+            'the contract field must be an array of objects'
+        );
+        return field.type.items.model_id;
+    };
+    const menu = at('projection.menu_pointer');
+    let id = items(
+        typeAt(graph, rootId, session.projection.menu_pointer, menu),
+        menu
+    );
     const models = new Map(graph.map((model) => [model.id, model]));
     const seen = new Set();
-    let id = field.type.items.model_id;
     while (id) {
-        if (
-            seen.has(id) ||
-            seen.size >= inputBudget().depth ||
-            models.get(id)?.kind !== 'object'
-        )
-            fail();
+        check(
+            !seen.has(id) &&
+                seen.size < inputBudget().depth &&
+                models.get(id)?.kind === 'object',
+            at('menu.children_pointer'),
+            'menu items must be objects, nested without a cycle'
+        );
         seen.add(id);
-        primitive(typeAt(graph, id, session.menu.label_pointer), ['string']);
-        primitive(typeAt(graph, id, session.menu.path_pointer), ['string']);
+        for (const name of ['label_pointer', 'path_pointer']) {
+            const place = at('menu.' + name);
+            primitive(
+                typeAt(graph, id, session.menu[name], place),
+                ['string'],
+                place
+            );
+        }
         const children = session.menu.children_pointer;
         if (children === undefined) break;
+        const place = at('menu.children_pointer');
         // Leaves may omit the declared children field entirely. An existing
         // field still has to be a typed array, never arbitrary JSON.
         let next;
         try {
-            next = typeAt(graph, id, children);
+            next = actionGraphTypeAtPointer(graph, id, children);
         } catch {
-            if (seen.size === 1) fail();
+            check(
+                seen.size > 1,
+                place,
+                `the contract does not declare ${children} on menu items (model ${id}); declare this array in the contract, or remove children_pointer for a flat menu`
+            );
             break;
         }
-        if (next.type.kind !== 'array' || next.type.items.kind !== 'model')
-            fail();
-        id = next.type.items.model_id;
+        id = items(next, place);
+    }
+}
+
+// Champs de la session qui portent ce pointeur, pour le nommer.
+const pointerFields = (value, pointer, path = '') =>
+    Object.entries(value).flatMap(([key, entry]) => {
+        const at = Array.isArray(value)
+            ? `${path}[${entry?.id ?? key}]`
+            : path + (path && '.') + key;
+        if (entry && typeof entry === 'object')
+            return pointerFields(entry, pointer, at);
+        return /pointer$/.test(key) && entry === pointer ? [at] : [];
+    });
+
+function challengeBinding(session, design, contracts, at) {
+    try {
+        compileChallenge(session, design, contracts, canonicalOperationPath);
+    } catch (error) {
+        const [field] =
+            error.message === 'AR_GRAPH_POINTER'
+                ? pointerFields(session, error.pointer)
+                : [];
+        if (!field) throw error;
+        refuse(
+            at(field),
+            `the contract does not declare ${error.pointer} on model ${error.model_id}; correct the pointer or declare the field in the contract`
+        );
     }
 }
 
@@ -215,134 +321,217 @@ function menuBinding(graph, rootId, session) {
 
 export function resolveApplicationSession(design, experience, contracts) {
     const session = composedSession(experience.session);
-    if (
-        !session ||
-        !SESSION_DESIGN_VERSIONS.has(design.schema_version) ||
-        experience.channel !== 'web' ||
-        experience.offline_policy !== 'none' ||
-        session.storage !== 'tab'
-    )
-        fail();
+    const of = (field) => `$.experiences[${experience.id}].${field}`;
+    check(session, of('session'), 'this experience declares no session');
+    const at = sessionPlace(experience);
+    check(
+        SESSION_DESIGN_VERSIONS.has(design.schema_version),
+        '$.schema_version',
+        `${design.schema_version} has no session`
+    );
+    check(experience.channel === 'web', of('channel'), 'expected web');
+    check(
+        experience.offline_policy === 'none',
+        of('offline_policy'),
+        'a session requires none'
+    );
+    check(session.storage === 'tab', at('storage'), 'expected tab');
     const pages = new Map(design.pages.map((page) => [page.id, page]));
     const allowed = new Set(experience.page_ids);
-    if (allowed.size !== experience.page_ids.length) fail();
-    for (const id of allowed)
-        if (!sessionRoutePath(pages.get(id)?.path)) fail();
-    compileChallenge(session, design, contracts, canonicalOperationPath);
+    check(
+        allowed.size === experience.page_ids.length,
+        of('page_ids'),
+        'a page is listed twice'
+    );
+    for (const id of allowed) {
+        const page = pages.get(id);
+        check(page, of('page_ids'), `page ${id} is not declared`);
+        check(
+            sessionRoutePath(page.path),
+            `$.pages[${id}].path`,
+            `${page.path} is not a session route: literal segments of letters, digits, _ or -, or declared :parameters`
+        );
+    }
+    challengeBinding(session, design, contracts, at);
     const connection = producerBinding(
         session.producer,
         pages,
         contracts,
         allowed,
-        true
+        true,
+        (name) => at('producer.' + name)
     );
     const root = session.producer.result_model_id;
     const projection = session.projection;
-    primitive(typeAt(connection.graph, root, projection.token_pointer), [
-        'string',
-    ]);
-    const subject = modelAt(connection.graph, root, projection.subject_pointer);
-    stringArray(
-        typeAt(connection.graph, root, projection.allowed_paths_pointer)
+    const projected = (name) => [
+        connection.graph,
+        root,
+        projection[name],
+        at('projection.' + name),
+    ];
+    primitive(
+        typeAt(...projected('token_pointer')),
+        ['string'],
+        at('projection.token_pointer')
     );
+    const subject = modelAt(...projected('subject_pointer'));
+    stringArray(...projected('allowed_paths_pointer'));
     if (projection.permissions_pointer !== undefined)
-        stringArray(
-            typeAt(connection.graph, root, projection.permissions_pointer)
-        );
-    menuBinding(connection.graph, root, session);
-    if (
-        experience.entry_page_id !== session.producer.page_id ||
-        session.reconnect_page_id !== session.producer.page_id
-    )
-        fail();
+        stringArray(...projected('permissions_pointer'));
+    menuBinding(connection.graph, root, session, at);
+    const signIn = session.producer.page_id;
+    check(
+        experience.entry_page_id === signIn,
+        of('entry_page_id'),
+        `expected the sign-in page ${signIn}`
+    );
+    check(
+        session.reconnect_page_id === signIn,
+        at('reconnect_page_id'),
+        `expected the sign-in page ${signIn}`
+    );
     const stageIds = new Set();
     const stagePages = new Set();
     const completionOperations = new Set();
     const stages = session.stages.map((stage) => {
-        if (
-            stageIds.has(stage.id) ||
-            stagePages.has(stage.page_id) ||
-            stage.page_id === session.producer.page_id ||
-            stage.page_id === session.landing_page_id ||
-            stage.completion.producer.page_id !== stage.page_id
-        )
-            fail();
+        const place = (field) => at(`stages[${stage.id}].${field}`);
+        const { completion: declared, predicate } = stage;
+        check(!stageIds.has(stage.id), place('id'), 'declared twice');
+        check(
+            !stagePages.has(stage.page_id) &&
+                stage.page_id !== signIn &&
+                stage.page_id !== session.landing_page_id,
+            place('page_id'),
+            `page ${stage.page_id} must be neither the sign-in page, the landing page, nor the page of another stage`
+        );
+        check(
+            declared.producer.page_id === stage.page_id,
+            place('completion.producer.page_id'),
+            `expected the stage page ${stage.page_id}`
+        );
         stageIds.add(stage.id);
         stagePages.add(stage.page_id);
         // A challenge may omit the subject. Establishment requires it at
         // runtime; stage fields must be required inside that decoded subject.
         const prefix = projection.subject_pointer + '/';
-        const field = stage.predicate.pointer.startsWith(prefix)
+        const pointer = place('predicate.pointer');
+        const field = predicate.pointer.startsWith(prefix)
             ? typeAt(
                   connection.graph,
                   subject.model.id,
-                  stage.predicate.pointer.slice(
-                      projection.subject_pointer.length
-                  )
+                  predicate.pointer.slice(projection.subject_pointer.length),
+                  pointer
               )
-            : typeAt(connection.graph, root, stage.predicate.pointer);
-        if (!field.required) fail();
-        if (stage.predicate.operator === 'is-null') {
-            if (!field.nullable && field.type.name !== 'null') fail();
-        } else if (stage.predicate.operator === 'is-true')
-            primitive(field, ['boolean']);
-        else fail();
+            : typeAt(connection.graph, root, predicate.pointer, pointer);
+        check(field.required, pointer, 'the contract field must be required');
+        if (predicate.operator === 'is-null')
+            check(
+                field.nullable || field.type.name === 'null',
+                pointer,
+                'is-null requires a nullable contract field'
+            );
+        else {
+            check(
+                predicate.operator === 'is-true',
+                place('predicate.operator'),
+                'expected is-null or is-true'
+            );
+            primitive(field, ['boolean'], pointer);
+        }
         const completion = producerBinding(
-            stage.completion.producer,
+            declared.producer,
             pages,
             contracts,
             allowed,
-            false
+            false,
+            (name) => place('completion.producer.' + name)
         );
         const key = completion.contract.id + ':' + completion.operation.id;
-        if (completionOperations.has(key)) fail();
+        check(
+            !completionOperations.has(key),
+            place('completion.producer.action_id'),
+            `operation ${key} already completes another stage`
+        );
         completionOperations.add(key);
-        if (stage.completion.result_condition) {
+        if (declared.result_condition) {
+            const condition = place('completion.result_condition.pointer');
             const result = typeAt(
                 completion.graph,
-                stage.completion.producer.result_model_id,
-                stage.completion.result_condition.pointer
+                declared.producer.result_model_id,
+                declared.result_condition.pointer,
+                condition
             );
-            primitive(result, ['boolean']);
-            if (!result.required || result.nullable) fail();
+            primitive(result, ['boolean'], condition);
+            check(
+                result.required && !result.nullable,
+                condition,
+                'the contract field must be required and never null'
+            );
         }
         return structuredClone(stage);
     });
     const landing = pages.get(session.landing_page_id);
-    if (!allowed.has(landing?.id) || landing.access.mode !== 'authenticated')
-        fail();
-    for (const pageId of allowed) {
-        const page = pages.get(pageId);
-        if (
-            page.access.mode === 'authorized' &&
-            projection.permissions_pointer === undefined
-        )
-            fail();
-    }
+    check(
+        allowed.has(landing?.id) && landing.access.mode === 'authenticated',
+        at('landing_page_id'),
+        `page ${session.landing_page_id} must belong to this experience with authenticated access`
+    );
+    for (const pageId of allowed)
+        check(
+            pages.get(pageId).access.mode !== 'authorized' ||
+                projection.permissions_pointer !== undefined,
+            at('projection.permissions_pointer'),
+            `required, page ${pageId} declares permissions`
+        );
     const covered = new Set();
-    for (const binding of session.protected_operations) {
+    for (const [index, binding] of session.protected_operations.entries()) {
+        const place = (field) =>
+            at(`protected_operations[${index}]` + (field ? '.' + field : ''));
+        const key = binding.contract_id + ':' + binding.operation_id;
         const entry = contracts.get(binding.contract_id);
         const operation = entry?.contract.operations.find(
             (value) => value.id === binding.operation_id
         );
-        const key = binding.contract_id + ':' + binding.operation_id;
-        if (
-            entry?.role !== 'target' ||
-            !operation ||
-            operation.access.mode === 'public' ||
-            covered.has(key) ||
-            binding.service_id !== operation.service_id ||
-            binding.method !== operation.method ||
-            binding.path !== operation.path ||
-            operationPathRefused(binding, operation) ||
-            operation.access.security_scheme_ids.length !== 1 ||
-            binding.security_scheme_id !==
-                operation.access.security_scheme_ids[0] ||
-            entry.contract.security_schemes.find(
-                (scheme) => scheme.id === binding.security_scheme_id
-            )?.kind !== 'bearer'
-        )
-            fail();
+        check(
+            entry?.role === 'target' && operation,
+            place('operation_id'),
+            `the target contract has no operation ${key}`
+        );
+        check(
+            !covered.has(key),
+            place('operation_id'),
+            `${key} is listed twice`
+        );
+        check(
+            operation.access.mode !== 'public',
+            place(''),
+            `${key} is public; remove it from the protected operations`
+        );
+        for (const name of ['service_id', 'method', 'path'])
+            check(
+                binding[name] === operation[name],
+                place(name),
+                `${key} declares ${operation[name]} in the contract`
+            );
+        check(
+            !operationPathRefused(binding, operation),
+            place('path'),
+            `${binding.path} is not a canonical path`
+        );
+        const [scheme, ...others] = operation.access.security_scheme_ids;
+        check(
+            !others.length && binding.security_scheme_id === scheme,
+            place('security_scheme_id'),
+            others.length
+                ? `${key} declares several security schemes`
+                : `${key} declares ${scheme} in the contract`
+        );
+        check(
+            entry.contract.security_schemes.find(({ id }) => id === scheme)
+                ?.kind === 'bearer',
+            place('security_scheme_id'),
+            `${scheme} must be a bearer scheme`
+        );
         covered.add(key);
     }
     if (session.logout_operation_ref) {
@@ -369,13 +558,12 @@ export function resolveApplicationSession(design, experience, contracts) {
             const operation = entry?.contract.operations.find(
                 (value) => value.id === reference.operation_id
             );
-            if (
-                operation?.access.mode !== 'public' &&
-                !covered.has(
-                    reference.contract_id + ':' + reference.operation_id
-                )
-            )
-                fail();
+            const key = reference.contract_id + ':' + reference.operation_id;
+            check(
+                operation?.access.mode === 'public' || covered.has(key),
+                at('protected_operations'),
+                `page ${pageId} uses ${key} (${trigger.id}); add this operation, or remove it from the page`
+            );
         }
     }
     return {
@@ -397,7 +585,11 @@ export function sessionRenderConfiguration(design, experience) {
         ...structuredClone(composedSession(experience.session)),
         routes: experience.page_ids.map((id) => {
             const page = pages.get(id);
-            if (!page || !sessionRoutePath(page.path)) fail();
+            check(
+                page && sessionRoutePath(page.path),
+                `$.experiences[${experience.id}].page_ids`,
+                `page ${id} has no session route`
+            );
             return {
                 page_id: id,
                 path: page.path,
@@ -428,11 +620,14 @@ export function validateApplicationSessions(design, schema, contracts) {
         return [];
     } catch (error) {
         return [
-            /^(?:APP_SESSION_OPERATION_PATH:|SESSION_PROTOCOL_)/.test(
+            /^(?:APP_SESSION_(?:OPERATION_PATH:|BINDING )|SESSION_PROTOCOL_)/.test(
                 String(error?.message)
             )
                 ? error.message
-                : 'APP_SESSION_BINDING',
+                : 'APP_SESSION_BINDING $.experiences: the session does not match its contract' +
+                  (/^AR_[A-Z_]+$/.test(String(error?.message))
+                      ? ` (${error.message})`
+                      : ''),
         ];
     }
 }

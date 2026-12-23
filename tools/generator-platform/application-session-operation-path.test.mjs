@@ -107,7 +107,9 @@ test('session : opérations protégées versionnées acceptées, segments . et .
                 schemas['application-design'],
                 changedContracts
             ),
-            ['APP_SESSION_BINDING'],
+            [
+                `APP_SESSION_BINDING $.experiences[${design.experiences[0].id}].session.protected_operations[0].path: ${path} is not a canonical path`,
+            ],
             path
         );
     }
@@ -167,7 +169,7 @@ for (const domain of SESSION_FIXTURE_DOMAINS)
         // Sans l'extension du contrat, les opérations couvertes n'existent
         // pas : refus de la session.
         assert.deepEqual(validate(design, fixture.contract), [
-            'APP_SESSION_BINDING',
+            `APP_SESSION_BINDING $.experiences[${design.experiences[0].id}].session.protected_operations[${fixture.design.experiences[0].session.protected_operations.length - entityProtectedOperations(backend.contract, domain).length}].operation_id: the target contract has no operation ${contractId}:${entityProtectedOperations(backend.contract, domain)[0].operation_id}`,
         ]);
         const target = `${domain}-relocate`;
         for (const [rewrite, reason] of [
