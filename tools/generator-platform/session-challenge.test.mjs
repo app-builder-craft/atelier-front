@@ -242,7 +242,18 @@ for (const [name, edit, expected, options = nested] of [
     ],
     [
         'table absente du fil',
-        (f) => (modelOf(f, 'pending-inner').additional_properties = integers),
+        (f) => {
+            // Le même objet du défi, sauf sa table : seule elle le distingue.
+            f.contract.models.push({
+                ...structuredClone(modelOf(f, 'request')),
+                id: f.id('request-open'),
+                additional_properties: integers,
+            });
+            fieldOf(f, 'pending-inner', 'verification').type = {
+                kind: 'model',
+                model_id: f.id('request-open'),
+            };
+        },
         'CHALLENGE_MODEL',
     ],
     [
