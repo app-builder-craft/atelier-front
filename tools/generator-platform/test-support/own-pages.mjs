@@ -1,0 +1,76 @@
+// Pages que l'application possède seule, ajoutées à un témoin du défi : une
+// aide publique, un compte ouvert à toute personne connectée, et un bilan
+// ordinaire, sans déclaration. Aucune n'est connue du service.
+export const HELP = 'page_aaaaaaaaaaaaaaaa';
+export const ACCOUNT = 'page_bbbbbbbbbbbbbbbb';
+export const REPORT = 'page_cccccccccccccccc';
+export const OWN_PAGES = [
+    [HELP, '/aide', 'Aide', { mode: 'public', permissions: [] }],
+    [
+        ACCOUNT,
+        '/compte',
+        'Mon compte',
+        {
+            mode: 'authenticated',
+            permissions: [],
+            any_signed_in_user: true,
+        },
+    ],
+    [REPORT, '/bilan', 'Bilan', { mode: 'authenticated', permissions: [] }],
+];
+
+// Lien déclaré : une action de navigation, posée dans la première zone.
+function link(page, id, title) {
+    const [region] = page.regions;
+    const action = 'ouvrir-' + title.toLowerCase().replaceAll(' ', '-');
+    page.actions.push({
+        id: action,
+        kind: 'navigate',
+        label: title,
+        description: 'Lien vers la page ' + title + '.',
+        authorization: { mode: 'none' },
+        available_in_state_ids: [page.initial_state_id],
+        input_bindings: [],
+        destination_page_id: id,
+    });
+    region.elements.push({
+        ...structuredClone(region.elements[0]),
+        id: action,
+        action_ids: [action],
+        control_ids: [],
+    });
+}
+
+export function addOwnPages(design, pages = OWN_PAGES) {
+    const [experience] = design.experiences;
+    const page = (id) => design.pages.find((entry) => entry.id === id);
+    const signIn = page(experience.session.reconnect_page_id);
+    const landing = page(experience.session.landing_page_id);
+    for (const [id, path, title, access] of pages) {
+        const region = structuredClone(signIn.regions[0]);
+        design.pages.push({
+            ...structuredClone(signIn),
+            ...structuredClone({ id, path, title, access }),
+            controls: [],
+            actions: [],
+            loads: [],
+            data_bindings: [],
+            regions: [
+                {
+                    ...region,
+                    elements: [
+                        {
+                            ...region.elements[0],
+                            action_ids: [],
+                            control_ids: [],
+                        },
+                    ],
+                },
+            ],
+        });
+        experience.page_ids.push(id);
+        link(landing, id, title);
+        if (access.mode === 'public') link(signIn, id, title);
+    }
+    return design;
+}

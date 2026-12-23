@@ -17,13 +17,13 @@ import {
     pageProducers,
     resolveDataBindingSourceModel,
 } from './data-binding-projection.mjs';
+import { assertPageAccess, pageAccessErrors } from './page-access.mjs';
 import { misusedOutcomes } from './response-outcomes.mjs';
 import {
     validateExperienceGraph,
     validateApplicationSessions,
 } from './application-design-session.mjs';
 
-const ACCESS_RANK = { public: 0, authenticated: 1, authorized: 2 };
 const FORBIDDEN_TARGET_TOKENS = [
     /\bangular\b/i,
     /\breact(?:js)?\b/i,
@@ -91,20 +91,6 @@ function operationFor(reference, contracts, path, errors) {
             `${path}.operation_id: unresolved operation ${reference?.operation_id}`
         );
     return operation;
-}
-
-function assertPageAccess(page, operation, path, errors) {
-    if (!operation) return;
-    if (ACCESS_RANK[page.access?.mode] < ACCESS_RANK[operation.access?.mode]) {
-        errors.push(`${path}: page access is weaker than operation access`);
-    }
-    const pagePermissions = new Set(page.access?.permissions ?? []);
-    for (const permission of operation.access?.permissions ?? []) {
-        if (!pagePermissions.has(permission))
-            errors.push(
-                `${path}: page is missing operation permission ${permission}`
-            );
-    }
 }
 
 function modelFor(contractEntry, modelId) {
@@ -480,12 +466,7 @@ function validatePage(page, index, context, errors) {
     errors.push(
         ...evidenceErrors(page, path, context.sourceIds, context.usedSources)
     );
-    if (page.access?.mode === 'authorized' && !page.access.permissions?.length)
-        errors.push(`${path}.access: authorized page requires permissions`);
-    if (page.access?.mode !== 'authorized' && page.access?.permissions?.length)
-        errors.push(
-            `${path}.access: only authorized pages may declare permissions`
-        );
+    errors.push(...pageAccessErrors(page, path, context.experiences));
     for (const key of [
         'states',
         'controls',
@@ -620,6 +601,7 @@ export function validateApplicationDesign(design, schema, backendContracts) {
     );
     const context = { contracts: backendContracts, sourceIds, usedSources };
     context.version = design.schema_version;
+    context.experiences = design.experiences ?? [];
     for (const [index, page] of (design.pages ?? []).entries()) {
         errors.push(
             ...duplicateErrors(

@@ -318,8 +318,6 @@ export function resolveApplicationSession(design, experience, contracts) {
             projection.permissions_pointer === undefined
         )
             fail();
-        if (pageId !== connection.page.id && page.access.mode === 'public')
-            fail();
     }
     const covered = new Set();
     for (const binding of session.protected_operations) {

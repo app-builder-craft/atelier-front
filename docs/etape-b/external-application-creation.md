@@ -635,6 +635,24 @@ Dans le menu, le groupe qui contient la page courante est ouvert. Chaque groupe
 est un bouton qui annonce son état (`aria-expanded`) et le montre par une
 flèche.
 
+### Pages que l’application possède seule
+
+Le service décide des pages qu’une personne connectée peut ouvrir : il envoie
+leurs chemins. Une page qu’il ne connaît pas (aide, mentions légales, mon
+compte) se déclare dans la conception, par son `access` :
+
+| `access`                                                                     | Ouverture                                                                       |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `{ "mode": "public", "permissions": [] }`                                    | Avec ou sans session, même quand une étape obligatoire est en attente.          |
+| `{ "mode": "authenticated", "permissions": [], "any_signed_in_user": true }` | À toute personne connectée, une fois les étapes obligatoires passées.           |
+| `{ "mode": "authenticated", "permissions": [] }`                             | Seulement si le service envoie le chemin de la page. Sinon, retour à l’accueil. |
+
+La page de connexion reste la seule page publique qu’une personne connectée ne
+rouvre pas. `any_signed_in_user` est refusé sur une page dont une opération
+exige une permission, sur une page d’étape et sans session. Une page publique
+n’appelle que des opérations publiques. Le menu vient toujours du service : ces
+pages s’atteignent par un lien, donc par une action `navigate` d’une autre page.
+
 ### Défi avant ouverture de session
 
 Pour une application extérieure, garder la conception 1.4.0 et choisir
