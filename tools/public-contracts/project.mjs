@@ -1,6 +1,17 @@
 import { operationOrigins } from './projection-origins.mjs';
 import {
-    text,
+    componentWords,
+    describe,
+    fieldWords,
+    hasText as text,
+    inlineSchemaName,
+    itemWords,
+    operationWords,
+    requestWords,
+    responseWords,
+    slug as canon,
+} from '../generator-platform/adapters/openapi-reading.mjs';
+import {
     JSON_TYPE,
     isNull,
     onlyConstraint,
@@ -31,12 +42,6 @@ export function projectContract(input, ID) {
     const NAME_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
     const PATH_RE =
         /^\/(?:[A-Za-z0-9._~-]+|\{[A-Za-z_][A-Za-z0-9_]*\})(?:\/(?:[A-Za-z0-9._~-]+|\{[A-Za-z_][A-Za-z0-9_]*\}))*$/;
-    const canon = (s) =>
-        s
-            .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-            .replace(/[^A-Za-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .toLowerCase();
     const enc = (s) => s.replaceAll('~', '~0').replaceAll('/', '~1');
     const dec = (s) => s.replaceAll('~1', '/').replaceAll('~0', '~');
     const PREFIX = '#/components/schemas/';
@@ -92,13 +97,13 @@ export function projectContract(input, ID) {
     const S = comps.schemas;
 
     function uniqueName(hint) {
-        let base = canon(hint).slice(0, 120) || 'modele';
-        if (!ID_RE.test(base)) base = `m-${base}`.replace(/-+/g, '-');
+        const taken = (name) => usedIds.has(name) || Object.hasOwn(S, name);
+        let base = inlineSchemaName(hint, `${origin} ${hint}`, taken);
+        if (!ID_RE.test(base)) base = canon(`m-${base}`);
         let name = base;
         let k = 2;
-        while (usedIds.has(canon(name)) || Object.hasOwn(S, name))
-            name = `${base}-${k++}`;
-        usedIds.add(canon(name));
+        while (taken(name)) name = `${base}-${k++}`;
+        usedIds.add(name);
         return name;
     }
     const pending = [];
@@ -317,7 +322,7 @@ export function projectContract(input, ID) {
                 ...s,
                 items: norm(
                     items,
-                    `${hint}-item`,
+                    itemWords(hint),
                     ctx === 'param' ? 'param' : 'items'
                 ),
             };
@@ -349,10 +354,7 @@ export function projectContract(input, ID) {
             r = norm(structuredClone(target(r.$ref) ?? {}), name, 'top');
             if (r.$ref) r = JSON_TYPE({});
         }
-        if (!text(r.description)) {
-            r.description = name;
-            count('description de modèle absente (nom recopié)');
-        }
+        if (describe(r, name)) count('description de modèle absente (libellé)');
         if (
             r.type === 'object' &&
             r.properties &&
@@ -379,7 +381,7 @@ export function projectContract(input, ID) {
                 }
                 let n = norm(
                     fs,
-                    `${name}-${field}`,
+                    fieldWords(name, field),
                     flat.has(name) ? 'param' : 'field'
                 );
                 if (
@@ -391,10 +393,8 @@ export function projectContract(input, ID) {
                     n = JSON_TYPE(n);
                     count('champ de corps multipart non plat → json');
                 }
-                if (!text(n.description)) {
-                    n.description = field;
-                    count('description de champ absente (nom recopié)');
-                }
+                if (describe(n, field))
+                    count('description de champ absente (libellé)');
                 props[fname] = n;
             }
             r.properties = props;
@@ -418,10 +418,8 @@ export function projectContract(input, ID) {
             r.schema = { type: 'string' };
             count('paramètre sans schéma → string');
         }
-        if (!text(r.description)) {
-            r.description = r.name ?? 'parameter';
-            count('description de paramètre absente (nom recopié)');
-        }
+        if (describe(r, r.name ?? 'parameter'))
+            count('description de paramètre absente (libellé)');
         if (typeof r.name === 'string' && !NAME_RE.test(r.name)) {
             r.name = r.name
                 .replace(/[^A-Za-z0-9_.-]/g, '_')
@@ -506,7 +504,7 @@ export function projectContract(input, ID) {
         }
         const c = content(
             comps.requestBodies[name].content,
-            `body-${name}`,
+            componentWords('request', name),
             'corps de requête en ligne remonté en modèle',
             { many: true, label: 'corps de requête' }
         );
@@ -530,10 +528,8 @@ export function projectContract(input, ID) {
         );
         if (c) out.content = c;
         else delete out.content;
-        if (!text(out.description)) {
-            out.description = `HTTP ${status}`;
+        if (describe(out, `HTTP ${status}`))
             count('description de réponse absente');
-        }
         return out;
     }
     for (const [name, r] of Object.entries(comps.responses ?? {})) {
@@ -546,16 +542,15 @@ export function projectContract(input, ID) {
         }
         comps.responses[name] = response(
             comps.responses[name],
-            `response-${name}`,
+            componentWords('response', name),
             name
         );
     }
 
     // Schémas de sécurité (projectSecurity, :260-298).
     for (const [name, sch] of Object.entries(comps.securitySchemes ?? {}))
-        if (!text(sch.description)) {
+        if (describe(sch, name)) {
             origin = '#/components/securitySchemes/' + enc(name);
-            sch.description = name;
             count('description de schéma de sécurité absente');
         }
     const bearerNames = new Set(
@@ -591,9 +586,9 @@ export function projectContract(input, ID) {
                 count(`opération retirée : chemin hors du motif canonique`);
                 continue;
             }
-            const hint = op.operationId ?? `${method}-${route}`;
+            const hint = operationWords(method, route);
             if (!text(op.operationId)) {
-                op.operationId = `${method}-${route}`;
+                op.operationId = hint;
                 count('operationId absent (dérivé)');
             }
             const cid = canon(op.operationId);
@@ -622,7 +617,7 @@ export function projectContract(input, ID) {
                         "description d'opération vide à côté d'un summary (summary recopié)"
                     );
                 } else if (!text(op.summary)) {
-                    op.description = op.operationId;
+                    describe(op, origin);
                     count("description d'opération absente");
                 }
             }
@@ -657,7 +652,7 @@ export function projectContract(input, ID) {
                 } else {
                     const c = content(
                         op.requestBody.content,
-                        `${hint}-request`,
+                        requestWords(hint),
                         'corps de requête en ligne remonté en modèle',
                         { many: true, label: 'corps de requête' }
                     );
@@ -678,7 +673,7 @@ export function projectContract(input, ID) {
                 }
                 responses[status] = r.$ref
                     ? r
-                    : response(r, `${hint}-${status}`, status);
+                    : response(r, responseWords(hint, status), status);
             }
             if (Object.keys(responses).length === 0) {
                 responses['200'] = { description: 'HTTP 200' };
@@ -731,10 +726,8 @@ export function projectContract(input, ID) {
         count(`version d'info hors motif réécrite (${doc.info?.version})`);
         doc.info.version = '0.0.0';
     }
-    if (!text(doc.info?.description)) {
-        doc.info.description = doc.info?.title ?? ID;
+    if (describe(doc.info, doc.info?.title ?? ID))
         count("description d'info absente");
-    }
     doc[SIGNATURE.openapiExtension + 'contract'] = {
         authority: 'observational',
         contract_id: ID,

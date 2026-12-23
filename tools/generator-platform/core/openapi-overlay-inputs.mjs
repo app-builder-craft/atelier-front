@@ -20,7 +20,8 @@ export async function overlayInputs(
     context,
     definition,
     overlayPath,
-    outputPath
+    outputPath,
+    tolerant = false
 ) {
     const root = context.productRoot;
     const inputs = new Map();
@@ -83,7 +84,9 @@ export async function overlayInputs(
             check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
             additionalInputs.push(ref);
             return overlayJson(bytes, 'data');
-        }
+        },
+        undefined,
+        tolerant
     );
     const tools = {};
     for (const path of [

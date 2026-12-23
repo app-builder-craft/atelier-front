@@ -62,3 +62,18 @@ export function normalizeNullSchema(schema, path, report = () => undefined) {
     }
     return schema;
 }
+
+// Un schéma admet-il la valeur nulle ? Une énumération qui ne la cite pas la
+// refuse. Celle d'une branche d'union ne lie pas l'autre branche.
+export function admitsNull(schema) {
+    if (!schema || typeof schema !== 'object') return false;
+    let normalized;
+    try {
+        normalized = normalizeNullSchema(schema, '');
+    } catch {
+        return false;
+    }
+    const { type, nullable } = normalized;
+    if (nullable !== true && ![type].flat().includes('null')) return false;
+    return !Array.isArray(schema.enum) || schema.enum.includes(null);
+}

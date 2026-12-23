@@ -207,7 +207,7 @@ const expectTarget = (action, path) =>
         'unexpected target or order'
     );
 
-function prepare(raw, overlay, sourceHash) {
+function prepare(raw, overlay, sourceHash, tolerant) {
     check(
         exact(overlay, ['overlay', 'info', 'actions', source]) &&
             overlay.overlay === '1.0.0' &&
@@ -253,7 +253,8 @@ function prepare(raw, overlay, sourceHash) {
     const target = responseTargets(
         raw,
         inspectTree(raw),
-        actions.slice(declared.length)
+        actions.slice(declared.length),
+        tolerant
     );
     return { paths: [...declared, ...target.paths], target };
 }
@@ -297,9 +298,10 @@ export async function enrichOpenApi(
     overlay,
     sourceHash,
     readEvidence,
-    onStep
+    onStep,
+    tolerant = false
 ) {
-    const { paths, target } = prepare(raw, overlay, sourceHash);
+    const { paths, target } = prepare(raw, overlay, sourceHash, tolerant);
     const seen = new Set();
     const changes = [];
     let document = raw;
@@ -341,8 +343,14 @@ export async function enrichOpenApi(
     }
     const refs = inspectTree(document);
     check(
-        refs.get('#/components/schemas/' + target.name) === 1,
+        !target.response ||
+            refs.get('#/components/schemas/' + target.name) === 1,
         'component must be exclusive at action ' + paths.length
     );
-    return { document, target, changes, result_sha256: sha256(result) };
+    return {
+        document,
+        ...(target.response ? { target } : {}),
+        changes,
+        result_sha256: sha256(result),
+    };
 }

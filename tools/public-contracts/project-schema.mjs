@@ -1,4 +1,5 @@
-export const text = (v) => typeof v === 'string' && v.trim().length > 0;
+import { hasText as text } from '../generator-platform/adapters/openapi-reading.mjs';
+
 export const JSON_TYPE = (s, extra = {}) => ({
     type: 'object',
     ...(text(s?.description) ? { description: s.description } : {}),

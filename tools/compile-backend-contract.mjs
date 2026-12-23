@@ -11,6 +11,7 @@ import {
     publicBackendPublicationPlan,
     publishStructuredBackendContract,
 } from './generator-platform/core/structured-backend-publication.mjs';
+import { readingSummary } from './generator-platform/adapters/openapi-tolerant-adapter.mjs';
 import { reportSourcesToBind } from './generator-platform/core/compilation-context.mjs';
 import { loadJson, repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -34,6 +35,7 @@ function parseCommandArgs(argv) {
     const seen = new Set();
     const valueOptions = new Set([
         '--openapi-overlay',
+        '--openapi-reading',
         '--definition',
         '--out',
         '--adapter',
@@ -54,6 +56,8 @@ function parseCommandArgs(argv) {
         if (argument === '--definition') options.definitionPath = argv[++index];
         else if (argument === '--openapi-overlay')
             options.openApiOverlayPath = argv[++index];
+        else if (argument === '--openapi-reading')
+            options.openApiReading = argv[++index];
         else if (argument === '--out') options.outputPath = argv[++index];
         else if (argument === '--adapter') options.adapter = argv[++index];
         else if (argument === '--target-root')
@@ -96,6 +100,13 @@ function parseCommandArgs(argv) {
     )
         fail('Overlay requires external OpenAPI');
     if (
+        options.openApiReading !== undefined &&
+        (options.openApiReading !== 'tolerant' ||
+            options.adapter !== 'openapi' ||
+            options.adoptReference)
+    )
+        fail('--openapi-reading attendu : tolerant, avec --adapter openapi.');
+    if (
         (options.privateRoot || options.snapshotId) &&
         options.adapter !== 'runtime-observation'
     )
@@ -124,6 +135,26 @@ function parseCommandArgs(argv) {
     return options;
 }
 
+const counted = (groups) =>
+    Object.entries(groups)
+        .map(([name, count]) => `${name} ${count}`)
+        .join(', ') || 'aucun';
+
+// Le plan porte le détail. La sortie d'erreur en rappelle les nombres.
+function reportReading({ reading, basis_reading: basis }) {
+    if (!reading && !basis) return;
+    const summary = basis ?? readingSummary(reading);
+    const { declared, compiled, excluded } = summary.operations;
+    console.error(
+        [
+            `${basis ? 'Référence issue d’une lecture tolérante' : 'Lecture tolérante'} : ${compiled} opérations lues sur ${declared}. Exclues : ${excluded}.`,
+            `Tolérances : ${counted(summary.rules)}.`,
+            `Mots-clés ignorés : ${counted(summary.ignored_keywords)}.`,
+            `Accès non décrit : ${summary.access_undescribed}. Modèles inutilisés : ${summary.unused_models}.`,
+        ].join('\n')
+    );
+}
+
 export async function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv);
     return withInputBudget(options.inputBudget, () => runCommand(options));
@@ -144,6 +175,7 @@ async function runCommand(options) {
         snapshotId: options.snapshotId,
         adoptReference: options.adoptReference,
         openApiOverlayPath: options.openApiOverlayPath,
+        openApiReading: options.openApiReading,
         definitionPath: options.definitionPath,
         outputPath: options.outputPath,
         adapter: options.adapter ?? 'structured',
@@ -154,6 +186,7 @@ async function runCommand(options) {
         console.log(
             JSON.stringify(publicBackendPublicationPlan(plan), null, 2)
         );
+        reportReading(plan);
         await reportSourcesToBind({ ...common, kind: 'backend' });
         return;
     }
@@ -170,6 +203,7 @@ async function runCommand(options) {
             `${result.already_published ? 'Déjà publié' : 'Publié'} : ${result.plan.output} ` +
                 `(sha256 ${result.plan.output_sha256})`
         );
+    reportReading(result.plan);
     await reportSourcesToBind({ ...common, kind: 'backend' });
 }
 

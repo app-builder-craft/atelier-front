@@ -14,6 +14,10 @@ import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { compileOpenApiBackendContract } from '../adapters/openapi-adapter.mjs';
+import {
+    compileTolerantOpenApi,
+    contractReading,
+} from '../adapters/openapi-tolerant-adapter.mjs';
 import { compilePostmanBackendContract } from '../adapters/postman-adapter.mjs';
 import { verifyBackendContractSnapshots } from './backend-contract.mjs';
 import {
@@ -94,7 +98,17 @@ async function readDefinition(root, path) {
     return { absolute, content, relative: shown };
 }
 
-function compileSource({
+// La lecture tolérante rend en plus ce qu'elle a toléré et exclu.
+function compileSource({ tolerant, ...options }) {
+    if (!tolerant) return { contract: compileStrictSource(options) };
+    const { enriched, content, ...rest } = options;
+    return compileTolerantOpenApi({
+        ...rest,
+        document: enriched ?? parseStructuredSource(content, 'OpenAPI source'),
+    });
+}
+
+function compileStrictSource({
     enriched,
     diagnostics,
     adapter,
@@ -172,8 +186,18 @@ export async function planStructuredBackendPublication({
     snapshotId,
     adoptReference = false,
     openApiOverlayPath,
+    openApiReading,
 }) {
     const overlay = openApiOverlayPath !== undefined;
+    if (
+        openApiReading !== undefined &&
+        (openApiReading !== 'tolerant' ||
+            adapter !== 'openapi' ||
+            adoptReference ||
+            privateRoot !== undefined ||
+            snapshotId !== undefined)
+    )
+        fail('tolerant reading requires OpenAPI without promotion');
     if (
         overlay &&
         (!targetRoot ||
@@ -217,6 +241,7 @@ export async function planStructuredBackendPublication({
             backendContractSchema,
             adapter,
             openApiOverlayPath,
+            tolerant: openApiReading !== undefined,
         });
     } catch (error) {
         // Le système nomme un fichier par son chemin local. Le rendre relatif.
@@ -234,6 +259,7 @@ async function planSourcePublication({
     backendContractSchema,
     adapter,
     openApiOverlayPath,
+    tolerant,
 }) {
     const overlay = openApiOverlayPath !== undefined;
     const context = await beginCompilationContext({
@@ -248,13 +274,15 @@ async function planSourcePublication({
               context,
               definitionPath,
               openApiOverlayPath,
-              outputPath
+              outputPath,
+              tolerant
           )
         : await readDefinition(root, definitionPath);
     const output = await resolveOutput(root, outputPath);
     const sourceSha256 = structuredDefinitionSha256(definition.content);
     const diagnostics = [];
-    const contract = compileSource({
+    const { contract, reading } = compileSource({
+        tolerant,
         enriched: definition.document,
         diagnostics,
         adapter,
@@ -263,8 +291,12 @@ async function planSourcePublication({
         snapshotSha256: sourceSha256,
         backendContractSchema,
     });
-    if (overlay) checkProjection(contract, definition.target);
-    const receipt = overlay ? { overlay: definition.receipt } : {};
+    if (definition.target)
+        checkProjection(contract, definition.target, reading);
+    const receipt = {
+        ...(overlay ? { overlay: definition.receipt } : {}),
+        ...(reading ? { reading } : {}),
+    };
     const compilationContext = await bindCompilationContext(context, {
         ...definition.binding,
         kind: 'backend',
@@ -339,6 +371,8 @@ export function publicBackendPublicationPlan(plan) {
     return {
         ...publicCompilationContext(plan),
         ...(plan.overlay ? { overlay: plan.overlay } : {}),
+        ...(plan.reading ? { reading: plan.reading } : {}),
+        ...(plan.basis_reading ? { basis_reading: plan.basis_reading } : {}),
         ...(plan.diagnostics ? { diagnostics: plan.diagnostics } : {}),
         plan_id: plan.plan_id,
         adapter: plan.adapter,
@@ -438,6 +472,9 @@ async function planAdoptedBackendPublication(options) {
             snapshotSha256: sourceSha256,
             backendContractSchema: schema,
         });
+        // Une imprécision admise à la lecture ne devient pas une cible en silence.
+        const reading = contractReading(basis);
+        const reminder = reading ? { basis_reading: reading } : {};
         for (const source of basis.sources)
             await register(source.snapshot_uri, inputBudget().bytes);
         let readError;
@@ -486,6 +523,7 @@ async function planAdoptedBackendPublication(options) {
         const outputSha256 = sha256(content);
         const identity = await documentPlan(
             {
+                ...reminder,
                 adapter: 'structured',
                 adopt_reference: true,
                 definition: options.definitionPath,
@@ -499,6 +537,7 @@ async function planAdoptedBackendPublication(options) {
         );
         return {
             ...identity,
+            ...reminder,
             compilation_context: compilationContext,
             adapter: 'structured',
             adopt_reference: true,

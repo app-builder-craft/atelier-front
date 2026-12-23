@@ -2,7 +2,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { InputLimitError } from './input-limits.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { selectedOpenApiPrimitives as api } from '../adapters/openapi-adapter.mjs';
-import { annotations, normalizeNullSchema } from '../adapters/openapi-null.mjs';
+import {
+    admitsNull,
+    annotations,
+    normalizeNullSchema,
+} from '../adapters/openapi-null.mjs';
 
 class OverlayRefusal extends Error {}
 
@@ -458,12 +462,23 @@ function projectedType(schema, position) {
 const readField = (source, position) =>
     readSchema(source, position, fieldKeys, referenceKeys);
 
-function expectedField(source, position, required) {
+// `schemas` : ceux du document, en lecture tolérante. Elle remplace une
+// description absente et suit la valeur nulle à travers une référence.
+function expectedField(source, position, required, schemas) {
     const schema = readField(source, position);
     const type = projectedType(schema, position);
-    const { nullable, union } = schema;
+    const { union } = schema;
+    const nullable =
+        schema.nullable ||
+        Boolean(
+            schemas &&
+            Object.hasOwn(schema, '$ref') &&
+            admitsNull(schemas[schema.$ref.slice(schemaPrefix.length)])
+        );
     requireOverlay(
-        typeof schema.description === 'string' && schema.description.trim(),
+        schemas ||
+            (typeof schema.description === 'string' &&
+                schema.description.trim()),
         position + ' description required'
     );
     // Hors union, un champ nullable n'admet la valeur nulle que si `enum` la cite.
@@ -506,7 +521,7 @@ function expectedField(source, position, required) {
     };
 }
 
-function expectedFields(model, field, update) {
+function expectedFields(model, field, update, schemas) {
     const required = new Set(model.required ?? []);
     return new Map(
         Object.entries(model.properties).map(([name, schema], i) => [
@@ -514,13 +529,14 @@ function expectedFields(model, field, update) {
             expectedField(
                 name === field ? { ...schema, ...update } : schema,
                 'field ' + (i + 1),
-                required.has(name)
+                required.has(name),
+                schemas
             ),
         ])
     );
 }
 
-function fieldTarget(raw, refs, action) {
+function fieldTarget(raw, refs, action, tolerant) {
     const matches = [];
     for (const response of responses(raw)) {
         const { schema } = response;
@@ -562,7 +578,12 @@ function fieldTarget(raw, refs, action) {
         'unsupported ' + position + ' constraints'
     );
     objectShape(model);
-    const fields = expectedFields(model, field, action.update);
+    const fields = expectedFields(
+        model,
+        field,
+        action.update,
+        tolerant ? raw.components.schemas : undefined
+    );
     return { ...target, fields };
 }
 
@@ -624,14 +645,17 @@ function adjacentResponse(raw, name, link) {
     return response;
 }
 
-export function responseTargets(raw, refs, actions) {
+export function responseTargets(raw, refs, actions, tolerant = false) {
+    // Seule la lecture tolérante rend utile un complément sans réponse.
+    if (tolerant && actions.length === 0) return { paths: [] };
     const first = raw.servers.length + 2;
     const target = atAction(first, () => {
         requireOverlay(
             record(raw.components?.schemas),
             'missing components.schemas'
         );
-        if (actions.length === 1) return fieldTarget(raw, refs, actions[0]);
+        if (actions.length === 1)
+            return fieldTarget(raw, refs, actions[0], tolerant);
         requireOverlay(actions.length === 2, 'response action count');
         return newComponent(raw, refs, actions[0]);
     });
@@ -648,9 +672,17 @@ export function responseTargets(raw, refs, actions) {
     };
 }
 
-export function checkProjection(contract, target) {
+export function checkProjection(contract, target, reading) {
     const { response, name, fields, action } = target;
     const projected = atAction(action + target.paths.length - 1, () => {
+        const key = response.method.toUpperCase() + ' ' + response.route;
+        const excluded = reading?.excluded.find(
+            ({ operation }) => operation === key
+        );
+        requireOverlay(
+            !excluded,
+            'completed operation is excluded: ' + excluded?.reason
+        );
         const operation = contract.operations.find(
             (op) =>
                 op.path === response.route &&

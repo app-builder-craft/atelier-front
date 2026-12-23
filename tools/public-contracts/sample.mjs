@@ -5,6 +5,7 @@ import { measureProduct } from './product.mjs';
 import { projectContract } from './project.mjs';
 import { projectVariant } from './project-variants.mjs';
 import { explainRefusal } from './causes.mjs';
+import { checkPublicReadings } from './reading.mjs';
 
 export async function readSources({ lock, cache }) {
     const paths = await fetchContracts(
@@ -13,8 +14,10 @@ export async function readSources({ lock, cache }) {
     );
     const diagnostics = {};
     const documents = new Map();
+    const sources = new Map();
     for (const id of ['github-3.0', 'github-3.1', 'stripe-3.0']) {
         const raw = JSON.parse(await readFile(paths.get(id), 'utf8'));
+        sources.set(id, raw);
         diagnostics[id] = { reason: rawDiagnostic(id, raw) };
         if (id === 'github-3.1') {
             const counts = measureNulls(raw);
@@ -28,6 +31,7 @@ export async function readSources({ lock, cache }) {
         } else documents.set(id.split('-')[0], raw);
     }
     if (paths.size !== 3) throw new Error('PUBLIC_SOURCE_COUNT');
+    checkPublicReadings(sources);
     return { diagnostics, documents };
 }
 
