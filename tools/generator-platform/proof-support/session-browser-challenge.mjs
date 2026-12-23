@@ -409,11 +409,27 @@ const cases = {
         });
         await page.waitForURL(at('dashboard'));
         const nav = page.locator('#application-navigation');
-        await nav.getByText('Espace').waitFor();
+        const group = nav.getByRole('button', { name: 'Espace' });
+        const link = nav.getByRole('link', { name: 'Accueil' });
         assert.equal(await nav.getByText('Vide').count(), 0);
         assert.equal(await nav.locator('a').count(), 1);
         await page.reload();
-        await nav.getByText('Espace').waitFor();
+        // Le groupe de la page courante est ouvert, et il l'annonce.
+        await link.waitFor();
+        assert.equal(await group.getAttribute('aria-expanded'), 'true');
+        const panel = await group.getAttribute('aria-controls');
+        assert.equal(await page.locator(`#${panel}`).count(), 1);
+        await j.accessible('menu ouvert');
+        const arrow = () =>
+            group.evaluate((e) => getComputedStyle(e, '::after').transform);
+        const opened = await arrow();
+        await group.focus();
+        await page.keyboard.press('Enter');
+        await link.waitFor({ state: 'hidden' });
+        assert.equal(await group.getAttribute('aria-expanded'), 'false');
+        assert.notEqual(await arrow(), opened, "état visible à l'écran");
+        await page.keyboard.press('Space');
+        await link.waitFor();
         await j.discreet();
         await j.button('Se déconnecter').click();
         await j.user.waitFor();

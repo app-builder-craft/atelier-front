@@ -624,6 +624,10 @@ session sans étape obligatoire déclare une liste vide dans le protocole et dan
 la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé avec
 le nom de chaque champ fautif.
 
+Dans le menu, le groupe qui contient la page courante est ouvert. Chaque groupe
+est un bouton qui annonce son état (`aria-expanded`) et le montre par une
+flèche.
+
 ### Défi avant ouverture de session
 
 Pour une application extérieure, garder la conception 1.4.0 et choisir

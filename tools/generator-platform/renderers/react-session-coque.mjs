@@ -1,4 +1,5 @@
 import { boundApplicationTexts } from '../core/application-texts.mjs';
+import { MENU_GROUP_STYLES } from './session-menu-renderer.mjs';
 // Lot 2, étape D, commit 12 : fichiers de la COQUE React d'une appli à
 // session (routes gardées, en-tête et navigation, point d'entrée qui crée le
 // socle avec la clé de l'onglet, styles). La coque porte seule la forme du
@@ -208,15 +209,13 @@ nav.is-open {
 }
 
 .session-menu a,
-.session-menu summary {
+.session-menu button {
     display: block;
     padding: 0.75rem;
     overflow-wrap: anywhere;
 }
 
-.session-menu summary {
-    cursor: pointer;
-}
+${MENU_GROUP_STYLES('.session-menu button')}
 
 .session-menu a[aria-current='page'] {
     font-weight: var(--socle-font-weight-bold);

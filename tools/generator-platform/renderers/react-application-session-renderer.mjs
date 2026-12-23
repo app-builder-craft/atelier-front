@@ -2,6 +2,7 @@ import {
     challengeFiles,
     challengeStore,
 } from './session-challenge-renderer.mjs';
+import { reactSessionMenu } from './session-menu-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
 import {
@@ -461,32 +462,6 @@ export function SessionGuard({ pageId, children }: { readonly pageId: string; re
 `;
 }
 
-function sessionMenu() {
-    return `import { NavLink } from 'react-router';
-import type { SessionMenuItem } from './session.types';
-
-export function SessionMenu({ items }: { readonly items: readonly SessionMenuItem[] }) {
-    return (
-        <ul className="session-menu">
-            {items.map((item) => (
-                <li key={item.id}>
-                    {item.children.length ? (
-                        <details>
-                            <summary>{item.label}</summary>
-                            {item.path ? <NavLink to={item.path} end>{item.label}</NavLink> : null}
-                            <SessionMenu items={item.children} />
-                        </details>
-                    ) : item.path ? (
-                        <NavLink to={item.path} end>{item.label}</NavLink>
-                    ) : null}
-                </li>
-            ))}
-        </ul>
-    );
-}
-`;
-}
-
 // Résolveur de la base d'un service, par service de la session, nommé comme
 // le jeton Angular (\`sessionEndpointToken\`), mêmes règles de validation. Le
 // filtre compare \`contract_id\` et \`service_id\` à des LITTÉRAUX dans
@@ -557,7 +532,7 @@ export async function renderReactApplicationSession({
         'session.context.tsx': sessionContext(),
         'session.guard.tsx': sessionGuard(),
         'session.guard.spec.tsx': renderReactSessionGuardSpec(),
-        'session-menu.tsx': sessionMenu(),
+        'session-menu.tsx': reactSessionMenu(),
         'connectivity.ts': connectivity(),
         'connectivity.spec.ts': renderReactConnectivitySpec(),
         'session.navigation.spec.ts': renderReactSessionNavigationSpec(

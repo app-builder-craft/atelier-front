@@ -2,6 +2,7 @@ import {
     challengeFiles,
     challengeStore,
 } from './session-challenge-renderer.mjs';
+import { angularSessionMenu } from './session-menu-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import {
     angularLimitSource,
@@ -202,6 +203,11 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
         return Object.freeze(menu);
     }
     return visit(value, 0, 'item');
+}
+// Groupe de menu qui contient la page courante, ou une page sous elle.
+export function holdsPage(item: SessionMenuItem, url: string): boolean {
+    const current = url.split(/[?#]/)[0];
+    return (item.path !== null && (current === item.path || current.startsWith(item.path + '/'))) || item.children.some((child) => holdsPage(child, url));
 }
 // Frontière du Bearer (décision T-C2, ADR 0108) : règle de valeur R0, segment
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
@@ -418,37 +424,6 @@ export const applicationSessionGuard: CanActivateFn = (route) => {
     const destination = typeof pageId === 'string' ? session.destination(pageId) : session.nextPath();
     return destination === null ? true : router.parseUrl(destination);
 };
-`;
-}
-
-function navigationComponent() {
-    return `import { ChangeDetectionStrategy, Component, forwardRef, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
-import type { SessionMenuItem } from './session.types';
-
-@Component({
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-session-menu',
-    imports: [RouterLink, RouterLinkActive, forwardRef(() => ApplicationSessionMenu)],
-    template: \`<ul>
-        @for (item of items(); track item.id) {
-            <li>
-                @if (item.children.length) {
-                    <details><summary>{{ item.label }}</summary>
-                        @if (item.path) { <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a> }
-                        <app-session-menu [items]="item.children" />
-                    </details>
-                } @else if (item.path) {
-                    <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a>
-                }
-            </li>
-        }
-    </ul>\`,
-    styles: \`ul { list-style: none; padding-inline-start: .75rem; margin: 0; }
-        a, summary { display: block; padding: .75rem; overflow-wrap: anywhere; }
-        summary { cursor: pointer; } .active { font-weight: var(--socle-font-weight-bold); }\`,
-})
-export class ApplicationSessionMenu { readonly items = input.required<readonly SessionMenuItem[]>(); }
 `;
 }
 
@@ -730,7 +705,7 @@ export async function renderAngularApplicationSession({
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
-        'src/app/session/session-menu.ts': navigationComponent(),
+        'src/app/session/session-menu.ts': angularSessionMenu(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
         ...challengeFiles(config, challenge, layout, true),
