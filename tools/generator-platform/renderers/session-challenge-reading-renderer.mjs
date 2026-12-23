@@ -21,7 +21,7 @@ export function challengeProtocol(descriptor, angular) {
     };
     const { prelude, mode } = developmentMode(angular);
     return `${prelude}import { warn } from '../journal';
-import { pointer, SessionFailure } from './session.projection';
+import { own, pointer, SessionFailure } from './session.projection';
 
 interface Shape {
  type:string;list?:boolean;nullable?:boolean;format?:string;
@@ -72,7 +72,7 @@ export function fits(value:unknown,shape:Shape):boolean {
 }
 // Les corps envoyés sont fermés : les champs déclarés, tous, et eux seuls.
 export function sendable({fields}:Operation,data:Readonly<Record<string,string>>):boolean {
- return Object.keys(data).length===fields.length&&fields.every(field=>fits(pointer(data,'/'+field.name),field));
+ return Object.keys(data).length===fields.length&&fields.every(field=>fits(own(data,field.name),field));
 }
 function place(target:Record<string,unknown>,path:string,value:unknown):void {
  const keys=path.slice(1).split('/').map(key=>key.replaceAll('~1','/').replaceAll('~0','~'));
