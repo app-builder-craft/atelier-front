@@ -9,6 +9,7 @@ import {
     compileOpenApiBackendContract,
     selectedOpenApiPrimitives as api,
 } from './openapi-adapter.mjs';
+import { unionKey } from './openapi-outcomes.mjs';
 import { readDocument } from './openapi-tolerant-document.mjs';
 import { record, SCHEMAS } from './openapi-tolerant-schemas.mjs';
 
@@ -106,15 +107,32 @@ function compiler({ reader, inline }, options) {
         for (const model of contract.models) {
             const name = names.get(model.id);
             const map = maps.get(name);
-            if (map && document.components.schemas[name] !== STAND_IN)
+            if (map && document.components.schemas[name] !== STAND_IN) {
+                // Un modèle du fil réunit deux objets : il cite leur preuve.
+                const [{ locator }] = model.evidence;
+                if (
+                    contract.models.some(
+                        ({ id, evidence }) =>
+                            id !== model.id &&
+                            evidence.some((e) => e.locator === locator)
+                    )
+                )
+                    fail(map.at + ': two outcomes require closed objects');
                 model.additional_properties = api.typeRef(
                     map.values,
                     ids,
                     map.at
                 );
-            for (const { evidence } of [model, ...(model.fields ?? [])])
-                for (const proof of evidence)
-                    proof.locator = origin(proof.locator);
+            }
+            for (const entity of [model, ...(model.fields ?? [])]) {
+                const places = new Map(
+                    entity.evidence.map((proof) => {
+                        const locator = origin(proof.locator);
+                        return [locator, { ...proof, locator }];
+                    })
+                );
+                entity.evidence = [...places.values()];
+            }
         }
         contract.schema_version = backendContractVersion(contract);
         return validated(contract);
@@ -168,6 +186,8 @@ function compiler({ reader, inline }, options) {
             Object.keys(value ?? {}).sort((a, b) => a.localeCompare(b));
         const { schemas } = document.components;
         const name = sorted(schemas)[rank];
+        // Un objet commun à deux issues s'ajoute après les composants.
+        if (name === undefined) return { at, reason };
         const fields = sorted(schemas[name].properties);
         return {
             at: origin(
@@ -234,13 +254,17 @@ function judge(document, { edges, blocked, limits }, { compile, explain }) {
     function defect(id) {
         if (!defects.has(id)) {
             const name = id.slice(SCHEMAS.length);
+            const schema = document.components.schemas[name];
+            // Deux issues ne se jugent qu'avec leurs vrais modèles.
+            const union = unionKey(schema);
+            const near = union ? closure(document, [id], edges) : edges.get(id);
             const schemas = Object.fromEntries(
-                [...edges.get(id)]
+                [...near]
                     .map((reference) => component(document, reference))
                     .filter((found) => found?.section === 'schemas')
-                    .map((found) => [found.name, STAND_IN])
+                    .map((found) => [found.name, union ? found.node : STAND_IN])
             );
-            schemas[name] = document.components.schemas[name];
+            schemas[name] = schema;
             defects.set(id, attempt(PROBE, { schemas }, id));
         }
         return defects.get(id);
@@ -400,6 +424,24 @@ export function readTolerantOpenApi({
         e.source.security === undefined && document.security === undefined;
     const announced = (e) => Object.hasOwn(e.operation.responses ?? {}, '401');
     const silent = kept.filter(unlisted);
+    const paths = {};
+    for (const entry of kept)
+        (paths[entry.route] ??= {})[entry.method] = merged(entry);
+    const contract = kept.length
+        ? compile({
+              ...document,
+              paths,
+              components: pick(document, [...reached].filter(isComponent)),
+          })
+        : undefined;
+    // Une constante qui départage deux issues est au contrat, donc pas perdue.
+    const constants = new Set(
+        (contract?.models ?? []).flatMap(({ fields = [] }) =>
+            fields
+                .filter((field) => field.allowed_values?.length === 1)
+                .flatMap(({ evidence }) => evidence.map((e) => e.locator))
+        )
+    );
     const reading = {
         mode: 'tolerant',
         operations: {
@@ -416,7 +458,12 @@ export function readTolerantOpenApi({
             ],
             reached
         ),
-        ignored_keywords: grouped(reader.ignored, reached),
+        ignored_keywords: grouped(
+            reader.ignored.filter(
+                ({ rule, at }) => rule !== 'const' || !constants.has(at)
+            ),
+            reached
+        ),
         unused_models: Object.keys(raw.components?.schemas ?? {})
             .filter((name) => !reached.has(SCHEMAS + name))
             .sort(),
@@ -425,15 +472,7 @@ export function readTolerantOpenApi({
             undescribed_with_401: silent.filter(announced).map((e) => e.key),
         },
     };
-    if (!kept.length) return { reading };
-    const paths = {};
-    for (const entry of kept)
-        (paths[entry.route] ??= {})[entry.method] = merged(entry);
-    const contract = compile({
-        ...document,
-        paths,
-        components: pick(document, [...reached].filter(isComponent)),
-    });
+    if (!contract) return { reading };
     for (const { at, owner } of reader.nulls)
         if (reached.has(place(owner)))
             diagnostics?.push({ code: 'OPENAPI_30_NULL_TYPE', path: at });

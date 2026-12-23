@@ -1,4 +1,5 @@
 import { normalizeNullSchema } from './openapi-null.mjs';
+import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
 import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
@@ -188,10 +189,37 @@ function projectModels(document, sourceId, status, report) {
     const schemas = document.components?.schemas ?? {};
     const schemaIds = createIdMap(schemas, '#/components/schemas');
     const models = [];
+    const unions = [];
+    const constants = new Map();
     for (const [name, rawSchema] of Object.entries(schemas).sort(([a], [b]) =>
         a.localeCompare(b)
     )) {
         const path = `#/components/schemas/${name}`;
+        const key = unionKey(rawSchema);
+        if (key) {
+            const wire = {
+                id: schemaIds.get(name),
+                status,
+                description: requiredText(
+                    rawSchema.description,
+                    `${path}/description`
+                ),
+                kind: 'object',
+            };
+            const branches = rawSchema[key].map((branch, index) => {
+                const { kind, model_id } = typeRef(
+                    branch,
+                    schemaIds,
+                    `${path}/${key}/${index}`
+                );
+                if (kind !== 'model')
+                    fail(path, `${key} requires two component references`);
+                return model_id;
+            });
+            models.push(wire);
+            unions.push({ wire, key, path, branches });
+            continue;
+        }
         const schema = normalizeNullSchema(rawSchema, path, report);
         if (schema.$ref)
             fail(path, 'top-level schema aliases are not supported');
@@ -225,6 +253,10 @@ function projectModels(document, sourceId, status, report) {
                         report
                     );
                     const { nullable } = schemaBaseType(fieldSchema, fieldPath);
+                    constants.set(
+                        `${base.id} ${fieldName}`,
+                        constantOf(fieldSchema)
+                    );
                     const allowedValues = fieldSchema.enum?.filter(
                         (value) => value !== null
                     );
@@ -262,6 +294,20 @@ function projectModels(document, sourceId, status, report) {
             });
         }
     }
+    // Les deux issues d'une connexion, quand tous les modèles sont lus.
+    const wires = new Set(unions.map(({ wire }) => wire.id));
+    for (const union of unions)
+        models.push(
+            ...mergeOutcomes({
+                ...union,
+                unions: wires,
+                sourceId,
+                models,
+                constant: (model, field) =>
+                    constants.get(`${model.id} ${field.name}`),
+                canonicalId,
+            })
+        );
     return { models, schemaIds };
 }
 

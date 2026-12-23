@@ -15,12 +15,16 @@ import {
 } from './message-catalog-fixture.mjs';
 import { linkDependencies } from './native-product.mjs';
 import { challengeFixture } from './session-challenge-fixture.mjs';
+import { importedWitness } from './session-challenge-openapi.mjs';
 import { bytesOf } from './session-fixture-contract.mjs';
 
 export const CHALLENGE_APP = 'app';
 
+// `imported` : le contrat vient de l'export OpenAPI du témoin.
 export async function createChallengeProduct(root, profile, options) {
-    const fixture = challengeFixture(options);
+    const fixture = options.imported
+        ? importedWitness(challengeFixture(options))
+        : challengeFixture(options);
     const { design, contract, source, protocol } = fixture;
     const domain = design.backend_contracts[0].id.replace(/-api$/, '');
     const write = async (path, content) => {

@@ -18,6 +18,7 @@ import {
     challengeFixture,
     variants,
 } from './test-support/session-challenge-fixture.mjs';
+import { importedWitness } from './test-support/session-challenge-openapi.mjs';
 import { openRuntime } from './test-support/session-challenge-runtime.mjs';
 import {
     legacyDigest,
@@ -256,7 +257,9 @@ function transport(t, f, r) {
 }
 
 async function execute(t, stack, options) {
-    const f = challengeFixture(options);
+    const f = options.imported
+        ? importedWitness(challengeFixture(options), options.imported)
+        : challengeFixture(options);
     const { session, descriptor, contracts } = await bind(f);
     assert.deepEqual(validateBackendContract(f.contract, backendSchema), []);
     assert.deepEqual(
@@ -545,10 +548,17 @@ for (const stack of ['angular', 'react']) {
         { ...nested, moved: true, resend: false },
         { shape: 'root', mode: 'members', moved: true, resend: true },
         { ...account, declared: true },
+        // Le contrat vient alors de l'export OpenAPI du même témoin.
+        { ...account, imported: 'anyOf' },
+        { ...nested, mode: 'literal', imported: 'oneOf' },
+        { shape: 'root', mode: 'members', imported: 'anyOf' },
     ]) {
-        const { shape, mode, moved, declared } = options;
+        const { shape, mode, moved, imported, declared } = options;
         const origin =
-            (moved && 'déplacé') || (declared && 'déclaré') || 'initial';
+            (imported && 'importé') ||
+            (moved && 'déplacé') ||
+            (declared && 'déclaré') ||
+            'initial';
         test([stack, shape, mode, origin].join(' '), (t) =>
             execute(t, stack, options)
         );

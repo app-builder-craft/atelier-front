@@ -12,6 +12,7 @@ import { RegExpParser } from '@eslint-community/regexpp';
 
 import { validateJsonSchema } from '../validate-ir.mjs';
 import { contractOperationErrors } from './operation-template-shape.mjs';
+import { misplacedOutcomes } from './response-outcomes.mjs';
 
 const TYPE_KEYS = {
     __proto__: null,
@@ -550,7 +551,8 @@ function validateUncached(contract, schema) {
                 operation?.path,
             ]
         ).map((error) => `${error} endpoint`),
-        ...contractOperationErrors(contract)
+        ...contractOperationErrors(contract),
+        ...misplacedOutcomes(contract)
     );
     validateVersionFeatures(contract, errors);
     for (const service of contract.services ?? []) {

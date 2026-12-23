@@ -32,6 +32,7 @@ compile avec l'import habituel, puis complète le contrat.
   alors et le plan le signale.
 - **Carte typée** (`additionalProperties` avec un schéma). Elle est gardée,
   seule ou à côté de champs déclarés.
+- **Réponse à deux issues.** Voir [plus bas](#la-réponse-à-deux-issues).
 - **Identifiant d'opération absent.** Il est tiré de la méthode et du chemin.
 - **Référence simple vers un modèle qui admet la valeur nulle.** Le champ
   devient nullable. L'import habituel l'oublie et reste plus strict que la
@@ -45,13 +46,13 @@ perte qui le **restreint** exclut l'opération : l'application refuserait une
 réponse valide.
 
 Une opération exclue est nommée avec sa place et la raison du premier défaut
-trouvé. Les autres opérations restent. Les causes sont notamment : une union de
-plusieurs types ou `allOf`, un élément sans type, des en-têtes ou des liens de
-réponse, un statut non exact comme `default`, aucune réponse de succès,
-plusieurs types de média pour une réponse, un corps multipart qui n'est pas
-plat, un nom que le contrat n'admet pas, un accès à plusieurs choix, une adresse
-propre à l'opération ou au chemin, une méthode comme `TRACE`, deux noms qui se
-réduisent au même identifiant.
+trouvé. Les autres opérations restent. Les causes sont notamment : une union,
+sauf la réponse à deux issues d'une connexion, `allOf`, un élément sans type,
+des en-têtes ou des liens de réponse, un statut non exact comme `default`,
+aucune réponse de succès, plusieurs types de média pour une réponse, un corps
+multipart qui n'est pas plat, un nom que le contrat n'admet pas, un accès à
+plusieurs choix, une adresse propre à l'opération ou au chemin, une méthode
+comme `TRACE`, deux noms qui se réduisent au même identifiant.
 
 La valeur nulle est aussi une cause quand le contrat ne sait pas la dire : dans
 un élément de liste, une valeur de carte ou la réponse entière. Dans une
@@ -62,6 +63,30 @@ dont une réponse le contient.
 Si aucune opération n'est lisible, la commande s'arrête et donne les raisons les
 plus fréquentes. Un défaut du document entier, par exemple aucune adresse de
 serveur, reste un refus.
+
+## La réponse à deux issues
+
+Une connexion répond parfois par une session ou par une demande de code. OpenAPI
+l'écrit `anyOf` ou `oneOf` de deux objets. Les deux lectures, stricte et
+tolérante, l'admettent à ces conditions :
+
+- l'opération est publique, en `POST`, `PUT` ou `PATCH`, avec un corps, et
+  l'union est le corps d'un succès ;
+- l'union compte exactement deux objets sans clé libre ;
+- chaque issue a une clé obligatoire et non nulle que l'autre n'a pas, ou bien
+  une clé commune y porte deux constantes différentes. La différence peut se
+  trouver sous un objet commun obligatoire ;
+- un champ commun garde le même type et les mêmes bornes.
+
+Le contrat reçoit le modèle du fil et les deux modèles d'issue. Dans le premier,
+les champs communs obligatoires le restent et les autres deviennent facultatifs.
+Sa preuve cite les deux branches de l'union. La lecture stricte demande que
+l'union et ses deux objets soient des composants nommés. La lecture tolérante
+nomme les schémas en ligne, par exemple `post-entrer-200-1`.
+
+Seul le [défi avant ouverture de session](./external-application-creation.md)
+lit cette réponse. Une page, une lecture ou une commande ordinaire est refusée à
+la conception, et le client du produit nomme l'opération parmi ses refus.
 
 ## Lire le plan
 
@@ -87,10 +112,11 @@ Une opération dont l'accès n'est pas décrit est projetée **publique**. Le pl
 le dit, il ne le corrige pas.
 
 Parmi les mots-clés souvent ignorés : `format` autre que `date`, `date-time`,
-`uuid` et `binary`, `const`, `uniqueItems`, `additionalProperties: false`, une
-énumération sur un paramètre, un modèle ou un élément de liste, les bornes d'un
-élément de liste, `style` et `explode` d'un paramètre. Les annotations et les
-extensions `x-` ne sont pas des pertes et ne sont pas listées.
+`uuid` et `binary`, `const` hors d'une réponse à deux issues, `uniqueItems`,
+`additionalProperties: false`, une énumération sur un paramètre, un modèle ou un
+élément de liste, les bornes d'un élément de liste, `style` et `explode` d'un
+paramètre. Les annotations et les extensions `x-` ne sont pas des pertes et ne
+sont pas listées.
 
 ## Avec un complément
 

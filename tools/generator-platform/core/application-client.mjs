@@ -3,6 +3,7 @@ import { clientModules } from '../renderers/client-model-modules.mjs';
 import { boundApplicationTexts } from './application-texts.mjs';
 import { compileChallenge } from './session-challenge.mjs';
 import { canonicalOperationPath } from './application-design-session.mjs';
+import { answersTwoOutcomes, TWO_OUTCOMES } from './response-outcomes.mjs';
 import { composedSession } from './session-protocol.mjs';
 // Lot 2, étape C, commit 11 (conception v1 § 4.4 point 1 ; v2 R2.1.5 ;
 // v3 V3.9 ligne 11 ; remise de l'étape C, L-11-1 à L-11-4) : le CLIENT sur
@@ -211,6 +212,8 @@ function commandDefinition(operation, contract, reference, id) {
     );
     if (!success)
         refuse('CLIENT_COMMAND_RESULT', operation, 'has no success response');
+    if (answersTwoOutcomes(contract, operation))
+        refuse('CLIENT_COMMAND_OUTCOMES', operation, TWO_OUTCOMES);
     const body = operation.request?.body;
     const bound = parameters(operation, (parameter, name) => ({
         name,
