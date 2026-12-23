@@ -35,7 +35,12 @@ import { fileURLToPath } from 'node:url';
 
 import { parse as parseYaml } from 'yaml';
 
-import { jobContexts } from './check-branch-protection-contexts.mjs';
+import {
+    evaluateExpression,
+    evaluateTemplate,
+    expandMatrix,
+    jobContexts,
+} from './check-branch-protection-contexts.mjs';
 import {
     NGINX_FRESHNESS_WORKFLOW,
     workflowEvents,
@@ -328,6 +333,138 @@ export function externalShellErrors(workflow, requiredContexts) {
     return errors;
 }
 
+// ─── Preuves Mac : la machine dépend de l'impact, jamais la garantie ────────
+// GitHub manque de machines Mac : les deux jobs n'en demandent une que si le
+// diff touche à leur preuve. Trois erreurs plausibles la feraient disparaître
+// sans rouge : une sortie vide lue comme « pas d'impact », un job du calcul
+// non requis (son échec saute la preuve, comptée réussie), ou une preuve Mac
+// jouée sur Linux. La garde simule donc `runs-on` et les `if` d'étape pour
+// chaque réponse du calcul : seule « false », exactement, dispense du Mac ; et
+// la preuve, dès qu'elle tourne, est précédée du contrôle de sa machine.
+export const MAC_PROOFS = Object.freeze({
+    'publication-durability': {
+        impact: 'durability',
+        selector: 'tools/publication-ci-impact.mjs',
+        script: 'check:publication-durability',
+    },
+    'library-candidate-isolation': {
+        impact: 'isolation',
+        selector: 'tools/library-ci-impact.mjs',
+        script: 'check:library-candidate-isolation',
+    },
+});
+const MACHINE_CHECK = 'test "$(node -p process.platform)" = "$PLATFORM"';
+const IMPACT_ANSWERS = ['true', 'false', '', 'inconnu'];
+
+// Étape qui calcule l'impact : appel exact, sans condition ni erreur tolérée.
+function impactStep(workflow, jobId, selector) {
+    const call = `node ${selector} --base "$base" >> "$GITHUB_OUTPUT"`;
+    const found = runSteps(workflow, (run) => run.includes(selector)).filter(
+        (entry) => entry.jobId === jobId
+    );
+    const [entry] = found;
+    const exact =
+        found.length === 1 &&
+        entry.step.id !== undefined &&
+        blocking(entry) &&
+        entry.step.run.split('\n').some((line) => line.trim() === call) &&
+        !/\bset \+|\btrap\b/.test(entry.step.run);
+    return exact ? entry : null;
+}
+
+function macProofError(workflow, requiredContexts, jobId, proof) {
+    const { impact, selector, script } = proof;
+    const job = workflow?.jobs?.[jobId];
+    if (!job) return 'job absent';
+    const required = (id) =>
+        jobContexts(id, workflow.jobs[id]).every((context) =>
+            requiredContexts.includes(context)
+        );
+    const producer = job.needs;
+    if (typeof producer !== 'string' || !workflow.jobs[producer])
+        return "`needs` doit nommer le seul job qui calcule l'impact";
+    if (!required(jobId) || !required(producer))
+        return `ce job et ${producer} doivent être requis sur main`;
+    const choice = impactStep(workflow, producer, selector);
+    if (
+        !choice ||
+        workflow.jobs[producer].outputs?.[impact] !==
+            `\${{ steps.${choice.step.id}.outputs.${impact} }}`
+    )
+        return `${producer} doit calculer et publier ${impact} (${selector}), sans condition ni erreur tolérée`;
+    const own = impactStep(workflow, jobId, selector);
+    if (!own) return `le job doit recalculer ${impact} lui-même (${selector})`;
+
+    // Étape bloquante, à sa condition `if` près : elle est simulée plus bas.
+    const at = (run) => {
+        const found = runSteps(workflow, (text) => text.includes(run)).filter(
+            (entry) => entry.jobId === jobId
+        );
+        const [entry] = found;
+        const exact =
+            found.length === 1 &&
+            entry.step.run.trim() === run &&
+            blocking({ ...entry, step: { ...entry.step, if: undefined } });
+        return exact ? job.steps.indexOf(entry.step) : -1;
+    };
+    const machineAt = at(MACHINE_CHECK);
+    const proofAt = at(`bun run ${script}`);
+    if (proofAt < 0) return `appel exact et bloquant de ${script} absent`;
+    if (
+        machineAt < job.steps.indexOf(own.step) ||
+        machineAt > proofAt ||
+        job.steps[machineAt].env?.PLATFORM !== '${{ matrix.platform }}'
+    )
+        return `« ${MACHINE_CHECK} » doit précéder la preuve`;
+
+    const profiles = expandMatrix(job.strategy?.matrix);
+    const systems = profiles.map(({ platform }) => platform).sort();
+    if (systems.join() !== 'darwin,linux')
+        return 'un profil darwin et un profil linux attendus';
+    for (const matrix of profiles) {
+        const mac = matrix.platform === 'darwin';
+        if (!String(matrix.runner).startsWith(mac ? 'macos-' : 'ubuntu-'))
+            return `machine ${matrix.runner} refusée pour ${matrix.platform}`;
+        for (const answer of IMPACT_ANSWERS) {
+            const outputs = { [impact]: answer };
+            const machine = evaluateTemplate(job['runs-on'], {
+                matrix,
+                needs: { [producer]: { outputs } },
+            });
+            const spared = mac && answer === 'false';
+            if (spared !== (machine !== matrix.runner))
+                return `impact « ${answer} » : machine ${machine} pour ${matrix.platform}`;
+            const runs = (index) =>
+                job.steps[index].if === undefined ||
+                evaluateExpression(job.steps[index].if, {
+                    matrix,
+                    steps: { [own.step.id]: { outputs } },
+                });
+            if (answer !== 'false' && !(runs(machineAt) && runs(proofAt)))
+                return `impact « ${answer} » : preuve ou contrôle de machine sauté pour ${matrix.platform}`;
+            if (spared && runs(proofAt))
+                return 'preuve Mac lancée sans impact, donc sur Linux';
+        }
+    }
+    return null;
+}
+
+/**
+ * @param {object} workflow ci.yml lu
+ * @param {string[]} requiredContexts contextes requis sur main
+ */
+export function macProofErrors(workflow, requiredContexts) {
+    return Object.entries(MAC_PROOFS).flatMap(([jobId, proof]) => {
+        let error;
+        try {
+            error = macProofError(workflow, requiredContexts, jobId, proof);
+        } catch (failure) {
+            error = failure.message;
+        }
+        return error ? [`ci.yml › ${jobId} : ${error}`] : [];
+    });
+}
+
 function loadCheckAllScripts() {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
     const checkAll = pkg.scripts?.['check:all'];
@@ -591,12 +728,11 @@ async function main() {
     const requiredContexts = JSON.parse(
         readFileSync(join(ROOT, '.github/branch-protection.main.json'), 'utf8')
     ).required_status_checks.contexts;
+    const ci = workflows.find(({ file }) => file === 'ci.yml')?.workflow;
     const callErrors = [
         ...nginxWiringErrors(workflows, pkg.scripts, requiredContexts),
-        ...externalShellErrors(
-            workflows.find(({ file }) => file === 'ci.yml')?.workflow,
-            requiredContexts
-        ),
+        ...externalShellErrors(ci, requiredContexts),
+        ...macProofErrors(ci, requiredContexts),
     ];
     if (callErrors.length) {
         for (const error of callErrors) console.error(`✖ ${error}`);
