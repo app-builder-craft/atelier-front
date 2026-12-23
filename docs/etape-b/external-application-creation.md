@@ -620,6 +620,9 @@ requise avant cet effet. Le sujet peut être optionnel dans une réponse de
 challenge ; établir la session exige néanmoins le sujet et un jeton valides. Les
 champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
 valeurs n’établit aucune session. Cette forme conserve la connexion directe.
+Une session sans étape obligatoire déclare une liste vide dans le protocole et
+dans la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé
+avec le nom de chaque champ fautif.
 
 ### Défi avant ouverture de session
 

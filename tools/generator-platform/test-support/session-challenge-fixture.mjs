@@ -7,7 +7,10 @@ import {
     canonicalFixture,
     declaration,
 } from './session-fixture-contract.mjs';
-import { externalizeSession } from './session-protocol-fixture.mjs';
+import {
+    externalizeSession,
+    withoutStages,
+} from './session-protocol-fixture.mjs';
 import { externalDesign } from './external-application-fixture.mjs';
 
 const field = (name, type = 'string', extra = {}) => ({
@@ -227,6 +230,7 @@ export function challengeFixture({
     resend = shape !== 'root',
     // La marque n'a pas de valeur au contrat : le protocole la déclare.
     declared: marked = false,
+    staged = true,
 }) {
     const w = WITNESSES[shape];
     const { domain, wrapper, owner, proof, access, code, statuses } = w;
@@ -471,6 +475,7 @@ export function challengeFixture({
               }
             : {}),
     };
+    if (!staged) withoutStages(design, protocol);
     const person = {
         name: 'Visitor',
         toString: 'Name',
@@ -518,7 +523,7 @@ export function challengeFixture({
     return {
         ...{ source, contract, design, protocol, accepted, person },
         ...{ code, key, owner, proof, access, prefix, bad, expired },
-        ...{ id, resend, mode, wrapper },
+        ...{ id, resend, mode, wrapper, staged },
         challenge: wrap(w.challenge.body, w.pending),
         denied: send(w.denied.body),
         limited: w.limited?.body ?? (() => send(w.denied.body)),

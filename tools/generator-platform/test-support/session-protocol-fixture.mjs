@@ -50,3 +50,16 @@ export function externalizeSession(design, path) {
         },
     };
 }
+
+// La même session sans étape obligatoire : ses pages d'étape disparaissent.
+export function withoutStages(design, protocol) {
+    const [experience] = design.experiences;
+    const removed = new Set(
+        experience.session.stages.map(({ page_id }) => page_id)
+    );
+    const kept = ({ id }) => !removed.has(id);
+    experience.session.stages = [];
+    protocol.stages = [];
+    design.pages = design.pages.filter(kept);
+    experience.page_ids = experience.page_ids.filter((id) => kept({ id }));
+}

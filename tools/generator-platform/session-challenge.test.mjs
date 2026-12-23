@@ -646,9 +646,19 @@ async function execute(t, stack, options) {
             'menu',
             (person, n) => (person[n.menu] = [{ [n.path]: '/dashboard' }]),
         ],
-        ['privacy', (person, n) => (person[n.privacy][n.accepted] = false)],
-        ['privacy', (person, n) => delete person[n.privacy][n.accepted]],
-        ['rotate', (person, n) => (person[n.rotate] = 'non')],
+        ...(f.staged
+            ? [
+                  [
+                      'privacy',
+                      (person, n) => (person[n.privacy][n.accepted] = false),
+                  ],
+                  [
+                      'privacy',
+                      (person, n) => delete person[n.privacy][n.accepted],
+                  ],
+                  ['rotate', (person, n) => (person[n.rotate] = 'non')],
+              ]
+            : []),
     ]) {
         const body = structuredClone(f.accepted);
         edit(content(body)[f.access][f.owner], f.names);
@@ -728,16 +738,18 @@ for (const stack of ['angular', 'react']) {
         { ...nested, moved: true, resend: false },
         { shape: 'root', mode: 'members', moved: true, resend: true },
         { ...account, declared: true },
+        { ...account, staged: false },
         // Le contrat vient alors de l'export OpenAPI du même témoin.
         { ...account, imported: 'anyOf' },
         { ...nested, mode: 'literal', imported: 'oneOf' },
         { shape: 'root', mode: 'members', imported: 'anyOf' },
     ]) {
-        const { shape, mode, moved, imported, declared } = options;
+        const { shape, mode, moved, imported, declared, staged } = options;
         const origin =
             (imported && 'importé') ||
             (moved && 'déplacé') ||
             (declared && 'déclaré') ||
+            (staged === false && 'sans étape') ||
             'initial';
         test([stack, shape, mode, origin].join(' '), (t) =>
             execute(t, stack, options)
