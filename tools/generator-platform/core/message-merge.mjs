@@ -2,11 +2,8 @@ import { externalFailure } from './external-application-paths.mjs';
 import { DOCUMENT_TITLE_ID } from './socle-names.mjs';
 import { parseIcuMessage } from './icu-message.mjs';
 import { messageCatalogErrors } from './message-catalog.mjs';
-import {
-    sessionMessages,
-    SOCLE_MESSAGES,
-    signInMessages,
-} from './socle-messages.mjs';
+import { sessionMessages, SOCLE_MESSAGES } from './socle-messages.mjs';
+import { signInContent } from './sign-in-content.mjs';
 
 const definition = (description, source) => ({
     description,
@@ -18,7 +15,9 @@ export function designMessages(design, experience) {
     const messages = {
         ...SOCLE_MESSAGES,
         ...(experience.session ? sessionMessages : {}),
-        ...(experience.session?.challenge ? signInMessages : {}),
+        ...(experience.session?.challenge
+            ? signInContent(design, experience.session).messages
+            : {}),
         [DOCUMENT_TITLE_ID]: definition(
             'Titre du document',
             design.design.title

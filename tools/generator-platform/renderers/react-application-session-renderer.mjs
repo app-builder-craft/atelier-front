@@ -26,6 +26,7 @@ import { readFile } from 'node:fs/promises';
 
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
+import { signInContent } from '../core/sign-in-content.mjs';
 import {
     renderSessionProjection,
     sessionEndpointToken,
@@ -573,7 +574,9 @@ export * from './connectivity';
                 content,
             ])
         ),
-        ...challengeFiles(config, challenge, layout, false),
+        ...challengeFiles(config, challenge, layout, false, () =>
+            signInContent(design, experience.session)
+        ),
         'src/app/app.tsx': wireReactClosure(
             wireReactRevocation(
                 sessionApp(design, layout),

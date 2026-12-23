@@ -27,6 +27,7 @@ import { sessionRenderConfiguration } from '../core/application-design-session.m
 import { PATH_TEMPLATE_MATCH_SOURCE } from '../core/path-parameter-value.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
 import { productForms } from '../core/product-identity.mjs';
+import { signInContent } from '../core/sign-in-content.mjs';
 import { renderTabSessionProjection } from './angular-session-tab-renderer.mjs';
 import { menuRoute, ownPages } from './session-own-pages-renderer.mjs';
 
@@ -722,7 +723,9 @@ export async function renderAngularApplicationSession({
         'src/app/session/session-menu.ts': angularSessionMenu(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
-        ...challengeFiles(config, challenge, layout, true),
+        ...challengeFiles(config, challenge, layout, true, () =>
+            signInContent(design, experience.session)
+        ),
         'src/app/app.ts': wireAngularRevocation(
             boundApplicationTexts(design)
                 ? markAngularSessionApp(

@@ -720,6 +720,12 @@ le renvoi. Sur un refus 429, `delay_seconds_pointer` peut indiquer un délai
 entier en secondes. Sans délai exploitable, le formulaire explique le refus. Le
 renvoi ne crée jamais de session.
 
+Les libellés des trois champs sont ceux des contrôles que la conception lie à
+ces champs. Leur description accompagne le texte au catalogue. Une action
+`navigate` de cette page vers une page publique de l’application y devient un
+lien. Après un changement de libellé, relancer `extract:messages`, traduire,
+puis `update-app`.
+
 Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
 titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le
 refus et les durées déclarées sont du texte relié aux champs. Le texte dit la

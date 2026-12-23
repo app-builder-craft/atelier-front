@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { renderProductShell } from '../core/application-workspace.mjs';
+import { bindSessionProtocols } from '../core/session-protocol.mjs';
 import { renderApplicationWorkspace } from '../renderers/application-workspace-renderer.mjs';
 import {
     TOOLS_ROOT,
@@ -64,6 +65,8 @@ export async function createChallengeProduct(root, profile, options) {
     await write('descriptions/backend.json', bytesOf(contract));
     await write('descriptions/session.json', bytesOf(protocol));
     await write(designPath, bytesOf(design));
+    // Les textes de la connexion par code se lisent avec le protocole.
+    await bindSessionProtocols(design, async () => bytesOf(protocol));
     await writeExternalTexts(root, design, domain);
     await writeExternalTheme(root, design, domain);
     await prepareAppCatalogs(root, design, [CHALLENGE_APP]);

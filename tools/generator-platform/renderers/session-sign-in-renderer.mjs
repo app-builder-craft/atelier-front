@@ -1,27 +1,29 @@
-import { signInMessages } from '../core/socle-messages.mjs';
+import { SIGN_IN_TEXTS } from '../core/sign-in-content.mjs';
+import { templateMessage } from './angular-external-texts.mjs';
 
 // Une étape à la fois. Au changement d'étape, le titre prend le focus et
 // l'annonce ; après une réponse, le champ de l'étape le reprend. L'erreur et
 // les durées sont du texte, relié aux champs par `aria-describedby`.
-export function signInForm(layout, angular, { challenge, graph, login }) {
+export function signInForm(
+    layout,
+    angular,
+    { challenge, graph, login },
+    content
+) {
     const v = challenge.verification;
-    const messages = Object.entries(signInMessages)
-        .map(([id, { source, description }]) => {
-            const name = id.split('.').at(-1);
-            return (
-                name +
+    const name = (id) =>
+        id
+            .slice(SIGN_IN_TEXTS.length)
+            .replace(/[.-]+(.)/g, (_, next) => next.toUpperCase());
+    const messages = Object.entries(content.messages)
+        .map(
+            ([id, { source, description }]) =>
+                name(id) +
                 ': ' +
                 (angular
-                    ? '$localize`:' +
-                      description +
-                      '@@' +
-                      id +
-                      ':' +
-                      source +
-                      '`'
+                    ? templateMessage(id, description, source)
                     : 'm[' + JSON.stringify(id) + ']()')
-            );
-        })
+        )
         .join(',\n');
     const identity = graph
         .find(({ id }) => id === login.input)
@@ -41,6 +43,7 @@ export function signInForm(layout, angular, { challenge, graph, login }) {
             '}',
         resend: challenge.resend,
         lifetime: challenge.lifetime_seconds_pointer,
+        links: content.links.map(({ id, path }) => ({ text: name(id), path })),
     });
 }
 
@@ -65,18 +68,35 @@ ${root} input {
 `;
 export const REACT_SIGN_IN_STYLES = styles('.sign-in');
 
+// Liens déclarés vers les pages publiques de l'application.
+const links = (entries, render) =>
+    entries.length
+        ? `
+        <ul>${entries.map((entry) => `<li>${render(entry)}</li>`).join('')}</ul>`
+        : '';
+const angularLinks = (entries) =>
+    links(
+        entries,
+        ({ text, path }) => `<a routerLink="${path}">{{ text.${text} }}</a>`
+    );
+const reactLinks = (entries) =>
+    links(
+        entries,
+        ({ text, path }) => `<Link to="${path}">{text.${text}}</Link>`
+    );
+
 const described = (lifetime) =>
     (lifetime ? 'sign-in-lifetime ' : '') + 'sign-in-notice';
 
 function angularForm(o) {
     const field = `[attr.aria-invalid]="view().notice === 'refused' ? 'true' : null" [disabled]="view().busy"`;
     return `import {afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild} from '@angular/core';
-import {Router} from '@angular/router';
+import {Router${o.links.length ? ',RouterLink' : ''}} from '@angular/router';
 import {ApplicationSession} from '${o.layout.coque}';
 
 @Component({
  selector:'app-sign-in',
- changeDetection:ChangeDetectionStrategy.OnPush,
+ changeDetection:ChangeDetectionStrategy.OnPush,${o.links.length ? '\n imports:[RouterLink],' : ''}
  template:\`
     <section>
         <h1 #title tabindex="-1">{{ view().challenge ? text.step : text.title }}</h1>
@@ -97,7 +117,7 @@ import {ApplicationSession} from '${o.layout.coque}';
         @if(view().challenge || view().busy){
             <button type="button" (click)="flow.cancel()">{{ text.cancel }}</button>
         }
-        <p id="sign-in-notice" role="status">{{ notice() }}</p>
+        <p id="sign-in-notice" role="status">{{ notice() }}</p>${angularLinks(o.links)}
     </section>
  \`,
  styles:\`${styles(':host')}\`
@@ -141,7 +161,7 @@ function reactForm(o) {
     const field =
         "aria-invalid={view.notice==='refused'||undefined} disabled={view.busy}";
     return `import {useEffect,useRef,useState,useSyncExternalStore,type SubmitEvent} from 'react';
-import {useNavigate} from 'react-router';
+import {${o.links.length ? 'Link,' : ''}useNavigate} from 'react-router';
 import {m,useSocle} from '${o.layout.coque}';
 
 export default function SignIn(){
@@ -187,7 +207,7 @@ export default function SignIn(){
             </>}
         </form>
         {(view.challenge||view.busy)&&<button type="button" onClick={flow.cancel}>{text.cancel}</button>}
-        <p id="sign-in-notice" role="status">{view.notice?text[view.notice]:''}{view.delay===undefined?'':' '+text.delay+' '+view.delay}</p>
+        <p id="sign-in-notice" role="status">{view.notice?text[view.notice]:''}{view.delay===undefined?'':' '+text.delay+' '+view.delay}</p>${reactLinks(o.links)}
     </section>;
 }
 `;

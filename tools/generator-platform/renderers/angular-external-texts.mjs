@@ -7,9 +7,11 @@ const html = (text) =>
             /[&<>"']/u.test(char) ? `&#${char.codePointAt(0)};` : char
         )
         .join('');
-const templateMessage = (id, description, value) => {
+export const templateMessage = (id, description, value) => {
+    // Un deux-points ou une barre de la description ferme le bloc ou le coupe.
+    const note = description.replace(/[\\`$:]/g, '\\$&').replaceAll('|', '/');
     const content = value.replace(/[\\`$]/g, '\\$&');
-    return '$localize`:' + description + '@@' + id + ':' + content + '`';
+    return '$localize`:' + note + '@@' + id + ':' + content + '`';
 };
 
 export function adaptAngularExternalTexts(files, project, texts, pages) {
