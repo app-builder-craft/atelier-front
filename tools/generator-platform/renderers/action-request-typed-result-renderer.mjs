@@ -1,5 +1,6 @@
 import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
+import { readBySession, sessionReading } from './session-producer-reading.mjs';
 import { pascalCase } from './shared.mjs';
 
 const property = (name) => JSON.stringify(name);
@@ -19,6 +20,8 @@ const PRIMITIVE_DECODERS = new Map(
         json: 'Json',
         // Lot 2, commit 9 : un fichier envoyé (multipart).
         binary: 'Binary',
+        // Racine d'une réponse que la session juge elle-même.
+        unknown: 'Unknown',
     })
 );
 
@@ -36,6 +39,7 @@ function typeOf(type) {
     if (['boolean', 'null'].includes(type.name)) return type.name;
     if (type.name === 'json') return 'JsonValue';
     if (type.name === 'binary') return 'Blob';
+    if (type.name === 'unknown') return type.name;
     fail();
 }
 
@@ -279,7 +283,8 @@ function renderCommandModels(action) {
     return files;
 }
 
-export function renderActionGraphModels(action) {
+export function renderActionGraphModels(published) {
+    const action = sessionReading(published);
     if (isExtendedCommand(action)) return renderCommandModels(action);
     const names = action.model_graph.map(nameOf);
     const inputName = `${pascalCase(action.id)}Input`;
@@ -403,7 +408,7 @@ function constraints(field) {
 function runtimeCalls(source) {
     return source
         .replace(
-            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|decodeDate|decodeDatetime|decodeJson|decodeBinary|diagnostic|at|text)\(/g,
+            /\b(newBudget|invalid|take|container|freezeRecord|asRecord|ownKeys|readOwn|required|optional|decodeBoolean|decodeString|decodeUuid|decodeInteger|decodeNumber|decodeNull|decodeArray|decodeDate|decodeDatetime|decodeJson|decodeBinary|decodeUnknown|diagnostic|at|text)\(/g,
             'response.$1('
         )
         .replace(/\bBudget\b/g, 'response.Budget')
@@ -463,6 +468,12 @@ ${constraints(field)}
         const extraKeys = keys.filter((key) => !known.has(key));
         for (const key of extraKeys) Object.defineProperty(extras, key, { value: ${decodeType(model.additional_properties, 'readOwn(record, key)')}, enumerable: true });`
         : `        if (keys.some((key) => !known.has(key))) invalid();`;
+    const closed = model.open
+        ? ''
+        : `        const keys = ownKeys(record);
+        const known = new Set<string>(${known});
+${extra}
+`;
     const fieldImports = model.fields
         .map(
             (field, index) =>
@@ -486,10 +497,7 @@ ${constraints(field)}
 export function decodeModel${name}(value: unknown, budget: Budget): ${name} {
     return container(budget, () => {
         const record = asRecord(value);
-        const keys = ownKeys(record);
-        const known = new Set<string>(${known});
-${extra}
-${reads.join('\n')}
+${closed}${reads.join('\n')}
         return freezeRecord({
 ${model.additional_properties ? '            ...extras,\n' : ''}${assignments.join('\n')}
         });
@@ -498,10 +506,11 @@ ${model.additional_properties ? '            ...extras,\n' : ''}${assignments.jo
     return { files, dependencies };
 }
 
-function envelopeDecoder(name, modelId, envelope, failure) {
+function envelopeDecoder(name, modelId, envelope, failure, open = false) {
     if (!['none', 'object', 'status-object'].includes(envelope.kind)) fail();
     if (envelope.kind === 'none')
         return `function ${name}(payload: unknown, budget: Budget): ${graphName(modelId)} { return decodeModel${graphName(modelId)}(payload, budget); }`;
+    const message = `decodeString(readOwn(outer, ${property(envelope.message_field)}), budget)`;
     const fields = [
         envelope.error_field,
         envelope.message_field,
@@ -510,11 +519,10 @@ function envelopeDecoder(name, modelId, envelope, failure) {
     return `function ${name}(payload: unknown, budget: Budget): ${graphName(modelId)} {
     const outer = asRecord(payload);
     const allowed = new Set<string>(${JSON.stringify(fields)});
-    if (ownKeys(outer).some((key) => !allowed.has(key)) && ${envelope.kind === 'object'}) invalid();
+    if (ownKeys(outer).some((key) => !allowed.has(key)) && ${envelope.kind === 'object' && !open}) invalid();
     const rejected = decodeBoolean(readOwn(outer, ${property(envelope.error_field)}), budget);
-    ${failure ? '' : 'const message = '}decodeString(readOwn(outer, ${property(envelope.message_field)}), budget);
-    if (rejected !== ${failure}) {
-${failure ? '        invalid();' : "        throw new ActionRequestFailure(diagnostic('request', 200, message));"}
+${open ? '' : `    ${failure ? '' : 'const message = '}${message};\n`}    if (rejected !== ${failure}) {
+${failure ? '        invalid();' : `        throw new ActionRequestFailure(diagnostic('request', 200, ${open ? message : 'message'}));`}
     }
     return decodeModel${graphName(modelId)}(${envelope.kind === 'object' ? `readOwn(outer, ${property(envelope.data_field)})` : 'payload'}, budget);
 }`;
@@ -566,7 +574,8 @@ function primitiveDecoders(action) {
         .join('\n');
 }
 
-export function renderActionGraphDecoder(action) {
+export function renderActionGraphDecoder(published) {
+    const action = sessionReading(published);
     const resultName = resultTypeName(action);
     const noResult = action.port.output.kind === 'none';
     // Une fois par identifiant (un modèle partagé par le corps et la réponse
@@ -705,7 +714,7 @@ export class ActionRequestFailure extends Error {
     const source = `export { ActionRequestFailure, diagnostic } from './response-runtime';
 ${hasFields ? `const INPUT_BINDINGS: readonly { readonly wire: string; readonly input: string }[] = ${JSON.stringify(action.request_model.fields.map((field) => ({ wire: field.name, input: field.source_field })))};` : ''}
 
-${noResult ? '' : envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, false)}
+${noResult ? '' : envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, false, readBySession(action))}
 
 ${bodyDecoders.join('\n\n')}
 

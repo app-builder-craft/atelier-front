@@ -18,7 +18,7 @@ import {
 
 // Au plan de mise à jour le manifeste de référence est celui du nouveau
 // rendu. Pour une publication isolée, c'est celui du produit scellé.
-async function sessionOperations(app) {
+async function publishedSession(app) {
     const { manifest, productRoot } = app;
     const sources = assertApplicationSources(manifest);
     const read = async (path, genre) => {
@@ -42,7 +42,13 @@ async function sessionOperations(app) {
     if (experiences.length !== 1 || !experiences[0].session)
         externalFailure('SESSION_OPERATION_EXPERIENCE');
 
-    const config = sessionRenderConfiguration(design, experiences[0]);
+    return {
+        design,
+        config: sessionRenderConfiguration(design, experiences[0]),
+    };
+}
+async function sessionOperations(app) {
+    const { config } = await publishedSession(app);
     const operations = new Map();
     for (const entry of config.protected_operations) {
         const key = operationKey(entry);
@@ -50,6 +56,22 @@ async function sessionOperations(app) {
     }
     return operations;
 }
+
+// La commande qui ouvre une session directe. Avec un défi, la coque l'appelle
+// et la lit elle-même.
+export async function opensSession(app, { backend_contract, actions }) {
+    const { design, config } = await publishedSession(app);
+    if (config.challenge) return false;
+    const { page_id, action_id } = config.producer;
+    const { operation_ref } = design.pages
+        .find(({ id }) => id === page_id)
+        .actions.find(({ id }) => id === action_id);
+    return (
+        operation_ref.contract_id === backend_contract.id &&
+        operation_ref.operation_id === actions[0].transport.operation_id
+    );
+}
+
 const operationKey = (entry) =>
     JSON.stringify([entry.contract_id, entry.operation_id]);
 function assertCoverage(operations, declaration, reason) {

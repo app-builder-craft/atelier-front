@@ -4,6 +4,7 @@
 // du graphe l'emploie : le rendu d'une commande de forme ancienne est
 // inchangé à l'octet.
 import { VALUE_PREDICATE_SOURCES } from './primitive-value-predicates.mjs';
+import { UNREAD_DECODER } from './session-producer-reading.mjs';
 
 export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
     // Lot 2, commit 7 : date du calendrier (AAAA-MM-JJ) et date et heure
@@ -39,6 +40,7 @@ export const PRIMITIVE_DECODER_SOURCES = Object.freeze({
     // Lot 2, commit 9 : un fichier d'entrée est un `Blob` (un `File` en
     // est un).
     binary: `function decodeBinary(value: unknown, budget: Budget): Blob { take(budget); if (!(value instanceof Blob)) invalid(); return value; }`,
+    unknown: UNREAD_DECODER,
     null: `function decodeNull(value: unknown, budget: Budget): null { take(budget); if (value !== null) invalid(); return null; }`,
     array: `function decodeArray<T>(value: unknown, budget: Budget, decode: (value: unknown, budget: Budget) => T): readonly T[] {
     if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) invalid();

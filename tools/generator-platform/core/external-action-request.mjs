@@ -24,7 +24,10 @@ import {
     readAppManifest,
 } from './application-workspace-root.mjs';
 import { pageContractPath } from './application-ownership.mjs';
-import { assertPublishedOperation } from './published-session.mjs';
+import {
+    assertPublishedOperation,
+    opensSession,
+} from './published-session.mjs';
 export { assertPublishedOperation };
 import { UPDATE_HINT } from './application-sources.mjs';
 import { escapeRegExp } from './atelier-signature.mjs';
@@ -229,6 +232,7 @@ async function renderExternalActionRequest(options) {
         definitionDocument: document,
         artifactRoot: root,
         localized: app.manifest.sources?.some(({ genre }) => genre === 'texts'),
+        opensSession: (model) => opensSession(app, model),
         hostBindings: (model) => {
             const serviceId = model.actions[0].transport.service_id;
             return {

@@ -242,6 +242,7 @@ async function computeExternalActionRequestTarget(
         artifactRoot,
         hostBindings,
         localized,
+        opensSession,
     },
     target
 ) {
@@ -252,6 +253,9 @@ async function computeExternalActionRequestTarget(
     );
     if (model.schema_version !== '1.1.0')
         throw new Error('AR_GRAPH_ROOT_VERSION');
+    // Publié avec le modèle : la composition rend la même commande.
+    if (await opensSession?.(model))
+        model.actions[0].transport.response_reading = 'session';
     const artifactPlan = buildArtifactPlan(
         model,
         'action-request-execution-model'

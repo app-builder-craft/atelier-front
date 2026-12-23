@@ -115,7 +115,11 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 `;
 }
 
-export function renderSessionProjection(localize = false, publicPages = false) {
+export function renderSessionProjection(
+    localize = false,
+    publicPages = false,
+    direct = false
+) {
     return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
 export class SessionFailure extends Error {
@@ -218,7 +222,7 @@ export function holdsPage(item: SessionMenuItem, url: string): boolean {
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
 ${PATH_TEMPLATE_MATCH_SOURCE}
-${renderTabSessionProjection()}`;
+${renderTabSessionProjection(direct)}`;
 }
 
 function sessionStore(config, appName, challenge) {
@@ -709,7 +713,8 @@ export async function renderAngularApplicationSession({
         'src/app/session/session.types.ts': sessionTypes(own.accessType),
         'src/app/session/session.projection.ts': renderSessionProjection(
             Boolean(boundApplicationTexts(design)),
-            own.public
+            own.public,
+            !challenge
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
         'src/app/session/session.store.ts': sessionStore(

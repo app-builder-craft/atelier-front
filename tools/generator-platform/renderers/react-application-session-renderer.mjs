@@ -532,7 +532,11 @@ export async function renderReactApplicationSession({
     const own = ownPages(config);
     const session = {
         ...(await renderReactSessionSupport(own.accessType)),
-        'session.projection.ts': renderSessionProjection(false, own.public),
+        'session.projection.ts': renderSessionProjection(
+            false,
+            own.public,
+            !challenge
+        ),
         'operation-access.ts': renderOperationAccess(false),
         'session.store.ts': sessionStore(config, appName, challenge),
         'session.transport.ts': sessionTransport(),

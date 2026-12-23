@@ -455,6 +455,7 @@ export function validateActionRequestV2ExecutionModel(model) {
                 'response_model_id',
                 'envelope',
                 ...optional(action.transport, 'parameters'),
+                ...optional(action.transport, 'response_reading'),
             ]) ||
             !exactKeys(action.request_model, [
                 'id',
@@ -485,6 +486,12 @@ export function validateActionRequestV2ExecutionModel(model) {
         ) {
             errors.push(`${path}: nested contracts must use closed shapes`);
         }
+        // La réponse que la session juge elle-même (connexion directe).
+        if (
+            Object.hasOwn(action.transport ?? {}, 'response_reading') &&
+            (noResult || action.transport.response_reading !== 'session')
+        )
+            errors.push(`${path}.transport.response_reading: expected session`);
         if (seen.has(action.id))
             errors.push(`${path}.id: duplicate ${action.id}`);
         seen.add(action.id);
