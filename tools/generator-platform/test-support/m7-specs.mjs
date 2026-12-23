@@ -12,6 +12,7 @@ export async function withSpecs(cwd, profile) {
         profile,
         specs: true,
         root: interfaceRoot('app'),
+        layer: 'interface',
     });
     bindInterface(configs, 'app');
     const read = (file) => readFile(join(cwd, file), 'utf8');
