@@ -65,6 +65,7 @@ test('liste désignée : compilée au profil extérieur, sortie de liste, refus 
         for (const [change, label] of [
             [(result) => (result.items_pointer = 'rows'), 'pointeur'],
             [(result) => (result.extra = 1), 'clé inconnue'],
+            [(result) => (result.kind = 'page'), 'genre de page'],
             [(result) => delete result.page_model_id, 'modèle de réponse'],
         ]) {
             const broken = structuredClone(model);
