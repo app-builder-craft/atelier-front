@@ -349,11 +349,14 @@ export function challengeFixture({
         },
     });
     const { bad, expired } = statuses;
+    // Une panne que le contrat annonce reste une panne.
+    const down = w.closes ? [response(503, 'denied')] : [];
     login.path = w.path + '/' + w.names.enter;
     login.responses = [
         response(200, 'session-result'),
         ...(mode === 'status' ? [response(statuses.challenge, 'pending')] : []),
         response(bad, 'denied'),
+        ...down,
     ];
     for (const name of resend ? ['check', 'repeat'] : ['check']) {
         const repeat = name === 'repeat';
@@ -369,6 +372,7 @@ export function challengeFixture({
                 response(200, repeat ? 'sent' : confirmed),
                 response(bad, 'denied'),
                 response(expired, 'denied'),
+                ...down,
                 ...(repeat
                     ? [response(429, w.limited ? 'limited' : 'denied')]
                     : []),

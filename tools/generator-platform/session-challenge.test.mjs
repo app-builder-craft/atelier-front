@@ -548,6 +548,7 @@ async function execute(t, stack, options) {
             ],
             [() => reply(f.denied, 429), 'limited'],
             [() => reply(f.denied, 500), 'unavailable'],
+            [() => reply(f.denied, 503), 'unavailable'],
             [
                 () => queue.push(broken({ status: 503 }, 'text/html')),
                 'unavailable',
@@ -681,6 +682,16 @@ async function execute(t, stack, options) {
         await flow.login('visitor', 'fixture');
         assert.equal(calls.length, count + 3, 'adresse refusée avant envoi');
         assert.equal(flow.snapshot().notice, 'refused');
+    }
+    // Une étape est en attente quand sa valeur lue le dit, null compris.
+    if (f.staged) {
+        const waiting = structuredClone(f.accepted);
+        const { privacy, accepted } = f.names;
+        content(waiting)[f.access][f.owner][privacy][accepted] = null;
+        reply(waiting);
+        assert.equal(await login(), '/agree');
+        assert.equal(store.stage().predicate.operator, 'is-null');
+        store.clear();
     }
     await unread({ f, r, store, login, reply, content, options });
     await ask();

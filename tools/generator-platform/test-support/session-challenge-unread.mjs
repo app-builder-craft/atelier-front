@@ -79,6 +79,18 @@ export async function unread({ f, r, store, login, reply, content, options }) {
         await said(new RegExp(expected));
         store.clear();
     }
+    // Le modèle de l'issue vaut pour le journal : au fil, cette durée est
+    // facultative, puisqu'une session n'en porte pas.
+    const { lifetime_seconds_pointer: path, challenge_status } =
+        f.protocol.challenge;
+    const keys = path.slice(1).split('/');
+    const last = keys.pop();
+    const short = structuredClone(f.challenge);
+    delete keys.reduce((node, key) => node[key], short)[last];
+    reply(short, challenge_status);
+    await login();
+    assert.equal(store.connected(), false);
+    await said(new RegExp(`${path} absent`));
     // Une réponse conforme ne dit rien.
     if (!f.loose) {
         reply(f.accepted);
