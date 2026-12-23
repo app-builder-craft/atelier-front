@@ -5,8 +5,8 @@ import { prepareAppCatalogs } from './message-catalog-fixture.mjs';
 // recompiler le contrat par son auteur, ajouter ou retirer une page de la
 // conception, et lancer le contrôle de l'espace du produit tel quel.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -14,6 +14,7 @@ import {
     publishExternalApplicationShell,
 } from '../core/application-workspace.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
+import { designMessages } from '../core/message-merge.mjs';
 import {
     installMetadataOnly,
     TOOLS_ROOT,
@@ -126,6 +127,38 @@ async function editDesign(fixture, edit) {
     const design = JSON.parse(await readFile(path, 'utf8'));
     edit(design);
     await writeFile(path, `${JSON.stringify(design, null, 2)}\n`);
+    await completeTexts(fixture, design);
+}
+
+// Les textes que la conception demande en plus, comme les ajoute
+// `extract:messages` : une mise à jour les exige avant d'écrire.
+async function completeTexts({ root }, design) {
+    const uri = design.texts.catalog_uri;
+    const folder = join(root, dirname(uri));
+    const name = basename(uri, '.json');
+    const declared = Object.assign(
+        {},
+        ...design.experiences.map((entry) => designMessages(design, entry))
+    );
+    for (const file of await readdir(folder)) {
+        if (!file.startsWith(name) || !file.endsWith('.json')) continue;
+        const catalog = JSON.parse(await readFile(join(folder, file), 'utf8'));
+        const missing = Object.entries(declared).filter(
+            ([id]) => !Object.hasOwn(catalog.messages, id)
+        );
+        if (!missing.length) continue;
+        for (const [id, message] of missing)
+            catalog.messages[id] = {
+                ...message,
+                translations: Object.fromEntries(
+                    catalog.target_locales.map((locale) => [
+                        locale,
+                        { message: message.source, based_on: message.source },
+                    ])
+                ),
+            };
+        await writeFile(join(folder, file), JSON.stringify(catalog) + '\n');
+    }
 }
 
 // Page ajoutée à la conception : copie de la page d'accueil, à un autre
