@@ -98,7 +98,7 @@ import {
 const GENRE = 'update';
 const HEX = /^[a-f0-9]{64}$/;
 const APP_NAME = /^[a-z][a-z0-9-]*$/;
-const WITNESS_CONFIG = 'tsconfig.witness.json';
+const TYPESCRIPT_CONFIG = /^tsconfig[^/]*\.json$/;
 export const REPORT_PREFIX = 'RAPPORT_INTERFACE:';
 
 const stagingPrefix = (productRoot) =>
@@ -276,6 +276,25 @@ async function collected(run, command, args, root) {
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const relativeTo = (from, to) => posix.relative(from, to) || '.';
 
+// Le témoin juge un seul état : ses alias remplacent ceux de CHAQUE
+// configuration TypeScript de l'arbre, sans configuration à part. Le
+// compilateur, l'ESLint typé (il suit `tsconfig.json` et ses références) et
+// tout autre outil lisent ainsi le socle à venir, jamais celui en place.
+const withWitnessPaths = (files, paths) =>
+    Object.fromEntries(
+        Object.entries(files).map(([path, content]) => {
+            if (!TYPESCRIPT_CONFIG.test(path)) return [path, content];
+            const config = JSON.parse(content);
+            return [
+                path,
+                json({
+                    ...config,
+                    compilerOptions: { ...config.compilerOptions, paths },
+                }),
+            ];
+        })
+    );
+
 // Programmes témoins (v3 V3.5 a) : l'interface rendue par le générateur
 // (configuration d'après et amorces de TOUTES les pages), et la coque
 // candidate ; leurs alias visent le socle candidat (ou le socle, s'il ne
@@ -298,56 +317,45 @@ function witnessFiles(plan, app) {
             interfaceFiles[path.slice(ui.length + 1)] = content;
     for (const [path, content] of Object.entries(app.allSeeds))
         interfaceFiles[path.slice(ui.length + 1)] = content;
-    interfaceFiles[WITNESS_CONFIG] = json({
-        extends: './tsconfig.lib.json',
-        compilerOptions: {
-            paths: {
-                [socleClientPattern(app.app_name)]: [
-                    relativeTo(
-                        interfaceWitness,
-                        `${socle}/${SOCLE_CLIENT_DIR}/*`
-                    ),
-                ],
-                [socleAlias(app.app_name)]: [
-                    relativeTo(interfaceWitness, `${socle}/${SOCLE_ENTRY}`),
-                ],
-                [interfaceAlias(app.app_name)]: [`./${INTERFACE_ENTRY}`],
-            },
-        },
-    });
+    const interfacePaths = {
+        [socleClientPattern(app.app_name)]: [
+            relativeTo(interfaceWitness, `${socle}/${SOCLE_CLIENT_DIR}/*`),
+        ],
+        [socleAlias(app.app_name)]: [
+            relativeTo(interfaceWitness, `${socle}/${SOCLE_ENTRY}`),
+        ],
+        [interfaceAlias(app.app_name)]: [`./${INTERFACE_ENTRY}`],
+    };
     const coque = app.trees.find(
         (tree) => tree.root === coqueRoot(app.app_name)
     );
-    const coqueFiles = { ...coque.files };
-    coqueFiles[WITNESS_CONFIG] = json({
-        extends: './tsconfig.app.json',
-        compilerOptions: {
-            paths: {
-                [socleAlias(app.app_name)]: [
-                    relativeTo(coqueWitness, `${socle}/${SOCLE_ENTRY}`),
-                ],
-                [interfaceAlias(app.app_name)]: [
-                    relativeTo(
-                        coqueWitness,
-                        `${interfaceWitness}/${INTERFACE_ENTRY}`
-                    ),
-                ],
-                [socleCoqueAlias(app.app_name)]: [
-                    relativeTo(coqueWitness, `${socle}/${SOCLE_COQUE_ENTRY}`),
-                ],
-            },
-        },
-    });
+    const coquePaths = {
+        [socleAlias(app.app_name)]: [
+            relativeTo(coqueWitness, `${socle}/${SOCLE_ENTRY}`),
+        ],
+        [interfaceAlias(app.app_name)]: [
+            relativeTo(coqueWitness, `${interfaceWitness}/${INTERFACE_ENTRY}`),
+        ],
+        [socleCoqueAlias(app.app_name)]: [
+            relativeTo(coqueWitness, `${socle}/${SOCLE_COQUE_ENTRY}`),
+        ],
+    };
     return {
         socle,
         // L'interface d'abord : la coque l'importe.
         trees: [
             {
                 path: interfaceWitness,
-                files: interfaceFiles,
+                files: withWitnessPaths(interfaceFiles, interfacePaths),
+                config: 'tsconfig.lib.json',
                 layer: 'interface',
             },
-            { path: coqueWitness, files: coqueFiles, layer: 'coque' },
+            {
+                path: coqueWitness,
+                files: withWitnessPaths(coque.files, coquePaths),
+                config: 'tsconfig.app.json',
+                layer: 'coque',
+            },
         ],
     };
 }
@@ -385,9 +393,9 @@ export function witnessControls(plan, app) {
     return [
         ...[
             { layer: 'socle', config: `${socle}/tsconfig.lib.json` },
-            ...trees.map(({ path, layer }) => ({
+            ...trees.map(({ path, config, layer }) => ({
                 layer,
-                config: `${path}/${WITNESS_CONFIG}`,
+                config: `${path}/${config}`,
             })),
         ].map(({ layer, config }) => ({
             layer,
