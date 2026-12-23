@@ -25,6 +25,7 @@ import {
     nullableLabel,
     queryPage,
 } from './test-support/external-query-page.mjs';
+import { addDetailPage } from './test-support/session-detail-page.mjs';
 
 const TEXT = 'Non renseigné';
 const schema = await loadJson(
@@ -126,6 +127,23 @@ async function designErrors(t, domain, edit) {
         new Map([[contract.contract.id, { role: 'target', contract }]])
     ).filter((error) => !own.includes(error));
 }
+// Le résultat de la commande de connexion, lié à sa page.
+function bindCommand(design, domain, options) {
+    const page = design.pages.find((entry) =>
+        entry.actions.some((action) => action.kind === 'backend')
+    );
+    const action = page.actions.find((entry) => entry.kind === 'backend');
+    page.data_bindings.push({
+        id: 'outcome',
+        operation_ref: structuredClone(action.operation_ref),
+        response_status: 200,
+        model_id: `${domain}-session-result`,
+        field_names: [],
+        visible_in_state_ids: [action.success_state_id],
+        ...options,
+    });
+    page.regions[0].elements[0].data_binding_ids.push('outcome');
+}
 const at = (errors) =>
     errors.map((error) =>
         error.replace(/^\$\.pages\[\d+\]\.data_bindings\[\d+\]/, '@')
@@ -143,6 +161,30 @@ test('conception : une page sous enveloppe est admise, à plat ou en liste aussi
             [],
             domain
         );
+    }
+});
+
+test('conception : rien de publiable n’est refusé, fiche et résultat de commande compris', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        // La fiche entière d'une page à paramètre de route (sa conception
+        // complète est prouvée par `external-detail-page.test.mjs`).
+        const record = await designErrors(t, domain, (input) =>
+            addDetailPage(input, domain)
+        );
+        assert.deepEqual(
+            record.filter((error) => error.includes('data_bindings')),
+            [],
+            `${domain} : fiche`
+        );
+        // Le résultat entier d'une commande, puis des champs choisis.
+        for (const field_names of [[], ['challenge']])
+            assert.deepEqual(
+                await designErrors(t, domain, ({ design }) =>
+                    bindCommand(design, domain, { field_names })
+                ),
+                [],
+                `${domain} : commande ${field_names}`
+            );
     }
 });
 
@@ -192,22 +234,9 @@ test('conception : la liaison que le plan refuserait est refusée tout de suite'
 
 test('conception : un texte d’absence sur une commande, ou deux producteurs, refusés comme au plan', async (t) => {
     const domain = 'observatory';
-    const command = await designErrors(t, domain, ({ design }) => {
-        const page = design.pages.find((entry) =>
-            entry.actions.some((action) => action.kind === 'backend')
-        );
-        const action = page.actions.find((entry) => entry.kind === 'backend');
-        page.data_bindings.push({
-            id: 'outcome',
-            operation_ref: structuredClone(action.operation_ref),
-            response_status: 200,
-            model_id: `${domain}-session-result`,
-            field_names: [],
-            visible_in_state_ids: [action.success_state_id],
-            absent_text: TEXT,
-        });
-        page.regions[0].elements[0].data_binding_ids.push('outcome');
-    });
+    const command = await designErrors(t, domain, ({ design }) =>
+        bindCommand(design, domain, { absent_text: TEXT })
+    );
     assert.deepEqual(at(command), [
         '@: PAGE_ABSENT_TEXT_INVALID: outcome absent_text applies to read bindings only',
     ]);
