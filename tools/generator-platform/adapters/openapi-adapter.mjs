@@ -1,13 +1,14 @@
+import {
+    CONTRACT_EXTENSION,
+    ENVIRONMENT_EXTENSION,
+    environmentHelp,
+    identityHelp,
+} from './openapi-identity.mjs';
 import { normalizeNullSchema } from './openapi-null.mjs';
 import { isEmail, keepInputFormats } from './openapi-input-format.mjs';
 import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
-import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
-
-// Extensions OpenAPI de la signature de l'atelier (conventions d'entrée).
-const ENVIRONMENT_EXTENSION = `${SIGNATURE.openapiExtension}environment`;
-const CONTRACT_EXTENSION = `${SIGNATURE.openapiExtension}contract`;
 
 const HTTP_METHODS = [
     'get',
@@ -653,6 +654,8 @@ function normalizedServers(servers) {
         url.pathname = url.pathname.endsWith('/')
             ? url.pathname
             : `${url.pathname}/`;
+        if (server[ENVIRONMENT_EXTENSION] === undefined)
+            fail(`${path}/${ENVIRONMENT_EXTENSION}`, environmentHelp);
         result.push({
             environment: canonicalId(
                 server[ENVIRONMENT_EXTENSION],
@@ -679,7 +682,7 @@ export function compileOpenApiBackendContract({
     if (!exactKeys(metadata, METADATA_KEYS))
         fail(
             `#/${CONTRACT_EXTENSION}`,
-            `keys must be exactly ${METADATA_KEYS.join(', ')}`
+            `keys must be exactly ${METADATA_KEYS.join(', ')}${identityHelp(document)}`
         );
     const status = metadata.lifecycle;
     if (!Object.hasOwn(LIFECYCLE_AUTHORITY, status))

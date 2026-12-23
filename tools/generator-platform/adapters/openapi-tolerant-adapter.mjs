@@ -9,6 +9,7 @@ import {
     compileOpenApiBackendContract,
     selectedOpenApiPrimitives as api,
 } from './openapi-adapter.mjs';
+import { identityHelp } from './openapi-identity.mjs';
 import { unionKey } from './openapi-outcomes.mjs';
 import { readDocument } from './openapi-tolerant-document.mjs';
 import { record, SCHEMAS } from './openapi-tolerant-schemas.mjs';
@@ -497,7 +498,8 @@ export function compileTolerantOpenApi(options) {
         fail(
             '#/' +
                 SIGNATURE.openapiExtension +
-                'contract/lifecycle: tolerant reading requires reference'
+                'contract/lifecycle: tolerant reading requires reference' +
+                identityHelp(options.document)
         );
     const { contract, reading } = readTolerantOpenApi(options);
     if (contract) return { contract, reading };
