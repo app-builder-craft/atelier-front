@@ -52,7 +52,7 @@ export function themeExports(profile, owner) {
         profile === 'react-spa'
             ? 'initializeColorScheme'
             : 'provideColorScheme';
-    return `export { ${initialize}, getPreference, setPreference } from './theme/color-scheme';\n`;
+    return `export { ${initialize} } from './theme/color-scheme';\n`;
 }
 
 export function wireShellTheme(

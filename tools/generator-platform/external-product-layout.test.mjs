@@ -155,19 +155,24 @@ test('R-8a : la zone libre de l’interface ne reçoit que les amorces ; de poss
             label
         );
         // Les amorces : toutes dans la zone libre, sous le dossier de leur
-        // page, aucune possédée.
+        // page ou celui du cadre (ADR 0118), aucune possédée.
         const seedPaths = Object.keys(seeds);
         assert.ok(seedPaths.length > 0, label);
         for (const path of seedPaths) {
             assert.ok(isInterfaceFreePath('app', path), path);
             assert.equal(Object.hasOwn(files, path), false, path);
             assert.ok(
-                pages.some(({ id }) =>
-                    path.startsWith(`libs/app-interface/src/pages/${id}/`)
-                ),
+                path.startsWith('libs/app-interface/src/cadre/') ||
+                    pages.some(({ id }) =>
+                        path.startsWith(`libs/app-interface/src/pages/${id}/`)
+                    ),
                 path
             );
         }
+        assert.ok(
+            seedPaths.some((path) => /\/src\/cadre\/cadre\./.test(path)),
+            label
+        );
     }
 });
 

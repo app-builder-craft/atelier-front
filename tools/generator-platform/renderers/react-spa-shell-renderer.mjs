@@ -32,8 +32,6 @@ import {
     renderExternalRelayFiles,
 } from './external-relay-renderer.mjs';
 import { renderReactApplicationSession } from './react-application-session-renderer.mjs';
-import { REACT_SESSION_STYLES } from './react-session-coque.mjs';
-import { REACT_SIGN_IN_STYLES } from './session-sign-in-renderer.mjs';
 
 function sha256(content) {
     return createHash('sha256').update(content).digest('hex');
@@ -638,9 +636,6 @@ export function App() {
         );
         delete files['src/app/access-policy.tsx'];
         delete files['src/app/access-policy.spec.ts'];
-        files['src/styles.scss'] +=
-            REACT_SESSION_STYLES +
-            (client?.challenge ? REACT_SIGN_IN_STYLES : '');
         // Lot 2, étape D, commit 13 (v1 § 12.5) : relais de même origine
         // (topologie A), comme la coque Angular à session ; la session React
         // n'existe qu'en mode extérieur.
@@ -708,6 +703,8 @@ export function App() {
             client: client?.files,
             theme,
             texts: boundApplicationTexts(design),
+            design,
+            challenge: client?.challenge,
         });
     }
     if (theme) assertShellThemeColors(files, theme);

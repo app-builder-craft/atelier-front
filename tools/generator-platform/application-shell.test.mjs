@@ -764,7 +764,19 @@ test('coque session Angular opt-in, React au socle séparé seulement, pages anc
     );
     const app = rendered.files['apps/session-proof/src/app/app.ts'];
     assert.doesNotMatch(app, /localStorage|sessionStorage/);
-    assert.match(app, /app-main/);
+    // Interface libre (ADR 0118) : la coque monte le cadre de l'application, le
+    // moteur désigne le contenu, l'interface le dessine.
+    assert.match(app, /<app-cadre>/);
+    assert.match(
+        rendered.files['libs/session-proof-socle/src/cadre/frame.ts'],
+        /const CONTENT_ID = 'app-main'/
+    );
+    assert.match(
+        rendered.seeds[
+            'libs/session-proof-interface/src/cadre/cadre.component.html'
+        ],
+        /<main appFrameContent>/
+    );
     // Lot 2, étape D, commit 12 : la session React naît dans le socle séparé
     // (mode extérieur) ; le mode interne la refuse toujours, avant sortie.
     const react = await renderReactSpaShell(options);

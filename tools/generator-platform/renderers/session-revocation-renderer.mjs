@@ -10,7 +10,7 @@ export function sessionStoreConfiguration(config) {
     return runtime;
 }
 
-// La coque ne voit que cette fonction. Le module et sa source ne sont
+// Le moteur du cadre ne voit que cette fonction. Le module et sa source ne sont
 // chargés qu'à la demande, avec la session encore active à la résolution.
 export function lazyRevocation(profile, operation, client) {
     if (!operation) return '';
@@ -26,17 +26,21 @@ export function lazyRevocation(profile, operation, client) {
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const source = pascalCase(entry.client_id) + 'Source';
     const load =
-        'const {' + source + "}=await import('./client/" + entry.module + "');";
+        'const {' +
+        source +
+        "}=await import('../client/" +
+        entry.module +
+        "');";
     const react = profile === 'react-spa';
     const call = react
         ? `new ${source}(socle).submit()`
         : `firstValueFrom(runInInjectionContext(injector,()=>new ${source}().execute()))`;
     return `${
         react
-            ? "import type {Socle} from './session/session.context';"
+            ? "import type {Socle} from './session.context';"
             : "import {Injector,runInInjectionContext} from '@angular/core';\nimport {firstValueFrom} from 'rxjs';"
     }
-import {warn} from './journal';
+import {warn} from '../journal';
 // Sans réponse à temps, la personne n'attend pas : sa session se ferme ici.
 const REVOCATION_DELAY=10_000;
 export async function revoke(${react ? 'socle:Socle' : 'injector:Injector'},active:()=>boolean):Promise<boolean>{
@@ -57,59 +61,4 @@ export async function revoke(${react ? 'socle:Socle' : 'injector:Injector'},acti
  }
 }
 `;
-}
-
-export function wireAngularRevocation(text, operation, layout) {
-    if (!operation) return text;
-    if (!layout) throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
-    return (
-        `import { revoke } from '${layout.coque}';\n` +
-        text.replace(
-            '    logout(): void { this.session.clear(); void this.router.navigateByUrl(this.session.nextPath(), { replaceUrl: true }); }',
-            `    private readonly revocationInjector = inject(Injector);
-    async logout(): Promise<void> {
-        const identity = this.session.identity();
-        if (identity === null) return;
-        // La session se ferme ici dans tous les cas ; la page suivante dit si le
-        // service ne l'a pas confirmé.
-        let confirmed = false;
-        try {
-            confirmed = await revoke(this.revocationInjector,()=>this.session.identity()===identity);
-        } finally {
-            if (this.session.identity() === identity && this.session.clear(this.session.epoch(), confirmed ? '' : 'unconfirmed'))
-                await this.router.navigateByUrl(this.session.nextPath(), { replaceUrl: true });
-        }
-    }`
-        )
-    );
-}
-
-export function wireReactRevocation(text, operation, layout) {
-    if (!operation) return text;
-    if (!layout) throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
-    return (
-        `import { revoke,useSocle } from '${layout.coque}';\n` +
-        text
-            .replace(
-                '    const session = useApplicationSession();',
-                `    const session = useApplicationSession();
-    const socle = useSocle();
-    const logout = async (): Promise<void> => {
-        const identity = session.identity();
-        if (identity === null) return;
-        // La session se ferme ici dans tous les cas ; la page suivante dit si le
-        // service ne l'a pas confirmé.
-        let confirmed = false;
-        try {
-            confirmed = await revoke(socle,()=>session.identity()===identity);
-        } finally {
-            if (session.identity() === identity) session.clear(session.epoch(), confirmed ? '' : 'unconfirmed');
-        }
-    };`
-            )
-            .replace(
-                'onClick={() => session.clear()}',
-                'onClick={() => void logout()}'
-            )
-    );
 }

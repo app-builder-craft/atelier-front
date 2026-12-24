@@ -6,7 +6,6 @@ import {
     challengeContract,
     challengeProtocol,
 } from './session-challenge-reading-renderer.mjs';
-import { signInForm } from './session-sign-in-renderer.mjs';
 
 // Le point d'entrée ordinaire ne voit ni statut ni réponse intacte. Pour un
 // protocole à deux issues, seule la validation ci-dessous atteint l'ouverture.
@@ -21,7 +20,7 @@ export const challengeStore = `establish(producer:SessionProducer,result:unknown
     }
     #`;
 
-export function challengeFiles(config, descriptor, layout, angular, content) {
+export function challengeFiles(config, descriptor, layout, angular) {
     if (!config.challenge) return {};
     if (!descriptor || !layout) throw new Error('SESSION_PROTOCOL_OPERATION');
     return {
@@ -32,14 +31,6 @@ export function challengeFiles(config, descriptor, layout, angular, content) {
         ),
         'src/app/session/session.challenge.contract.ts':
             challengeContract(descriptor),
-        ['src/app/sign-in-' +
-        config.reconnect_page_id +
-        (angular ? '.ts' : '.tsx')]: signInForm(
-            layout,
-            angular,
-            descriptor,
-            content()
-        ),
     };
 }
 

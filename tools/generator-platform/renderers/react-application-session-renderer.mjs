@@ -2,7 +2,6 @@ import {
     challengeFiles,
     challengeStore,
 } from './session-challenge-renderer.mjs';
-import { reactSessionMenu } from './session-menu-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
 import {
@@ -10,10 +9,7 @@ import {
     responseStreamSource,
 } from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
-import {
-    sessionStoreConfiguration,
-    wireReactRevocation,
-} from './session-revocation-renderer.mjs';
+import { sessionStoreConfiguration } from './session-revocation-renderer.mjs';
 // Lot 2, étape D, commit 12 (conception v1 § 4.6, v3 V3.7 et V3.9 ligne 12 ;
 // ADR-0086 de l'atelier 1 : hooks, contexte local, `useSyncExternalStore` pour un
 // magasin externe, React Router déclaratif) : session React du socle, gardée
@@ -26,19 +22,14 @@ import { readFile } from 'node:fs/promises';
 
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
-import { signInContent } from '../core/sign-in-content.mjs';
 import {
     renderSessionProjection,
     sessionEndpointToken,
     sessionServices,
     tabSessionKey,
 } from './angular-application-session-renderer.mjs';
-import { ownPages, wireReactClosure } from './session-own-pages-renderer.mjs';
-import {
-    sessionApp,
-    sessionMain,
-    sessionRoutes,
-} from './react-session-coque.mjs';
+import { ownPages } from './session-own-pages-renderer.mjs';
+import { sessionMain, sessionRoutes } from './react-session-coque.mjs';
 import {
     renderReactConnectivitySpec,
     renderReactSessionGuardSpec,
@@ -543,7 +534,6 @@ export async function renderReactApplicationSession({
         'session.context.tsx': sessionContext(),
         'session.guard.tsx': sessionGuard(),
         'session.guard.spec.tsx': renderReactSessionGuardSpec(),
-        'session-menu.tsx': reactSessionMenu(),
         'connectivity.ts': connectivity(),
         'connectivity.spec.ts': renderReactConnectivitySpec(),
         'session.navigation.spec.ts': renderReactSessionNavigationSpec(
@@ -559,7 +549,6 @@ export * from './session.store';
 export * from './session.transport';
 export * from './session.context';
 export * from './session.guard';
-export * from './session-menu';
 export * from './service-endpoints';
 export * from './connectivity';
 `,
@@ -578,17 +567,7 @@ export * from './connectivity';
                 content,
             ])
         ),
-        ...challengeFiles(config, challenge, layout, false, () =>
-            signInContent(design, experience.session)
-        ),
-        'src/app/app.tsx': wireReactClosure(
-            wireReactRevocation(
-                sessionApp(design, layout),
-                config.logout_operation_ref,
-                layout
-            ),
-            own.public
-        ),
+        ...challengeFiles(config, challenge, layout, false),
         'src/app/app.routes.tsx': sessionRoutes(
             config,
             layout,

@@ -24,29 +24,3 @@ export const menuRoute = (visible) =>
     visible
         ? 'route.page_id !== config.reconnect_page_id'
         : "route.access.mode !== 'public'";
-
-// Une page publique reste ouverte quand la session se ferme : la garde ne la
-// quitte pas. La fermeture mène à la connexion, qui dit pourquoi.
-export function wireReactClosure(text, visible) {
-    if (!visible) return text;
-    const before = '    // Menu ouvert pour UNE adresse';
-    if (text.split(before).length !== 2)
-        throw new Error('APP_SESSION_REACT_CLOSURE');
-    return text
-        .replace(
-            "import { useLocation } from 'react-router';",
-            "import { useLocation, useNavigate } from 'react-router';"
-        )
-        .replace(
-            before,
-            `    // Une page publique reste permise sans session : la fermeture mène quand
-    // même à la connexion, qui dit pourquoi.
-    const navigate = useNavigate();
-    const opened = useRef(connected);
-    useEffect(() => {
-        if (opened.current && !connected) void navigate(session.nextPath(), { replace: true });
-        opened.current = connected;
-    }, [connected, navigate, session]);
-${before}`
-        );
-}

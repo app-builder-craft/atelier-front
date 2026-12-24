@@ -1,7 +1,11 @@
 import { journalLint } from './socle-journal-renderer.mjs';
 import { posix } from 'node:path';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
-import { appConstraint, DOCUMENT_TITLE_MODULE } from '../core/socle-names.mjs';
+import {
+    appConstraint,
+    DOCUMENT_TITLE_MODULE,
+    interfaceAlias,
+} from '../core/socle-names.mjs';
 import { FOCUS_RULE, focusOptions } from '../core/interface-focus.mjs';
 import {
     interfaceReferences,
@@ -12,7 +16,11 @@ import {
     projectSources,
     SPEC_FILE,
 } from './product-source-weight.mjs';
-import { shellRestrictions, importSyntax } from './client-bundle-config.mjs';
+import {
+    deferredFrameRestriction,
+    importSyntax,
+    shellRestrictions,
+} from './client-bundle-config.mjs';
 import {
     angularTextLintGroups,
     angularTypeScriptSyntax,
@@ -113,8 +121,8 @@ export function projectEslint({ profile, layer, appName, root }) {
               ]
             : []),
     ];
-    const layerRule = (allow) =>
-        `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
+    const layerRule = (allow, deferred) =>
+        `'@nx/enforce-module-boundaries': ['error', { allow: ${JSON.stringify(allow)}, ${deferred ? `checkDynamicDependenciesExceptions: ${JSON.stringify([deferred])}, ` : ''}depConstraints: [...LAYER_CONSTRAINTS, ${JSON.stringify(appConstraint(appName))}] }]`;
     const imports = importSyntax(layer, appName);
     const angular = profile === 'angular-pwa';
     const code = interfaceLayer ? `INTERFACE_CODE['${profile}']` : '';
@@ -183,6 +191,18 @@ export function projectEslint({ profile, layer, appName, root }) {
 ${rules.join('\n')}
         },
     },${layer === 'socle' ? '\n    ' + JSON.stringify(journalLint) + ',' : ''}`;
+    const pages = interfaceAlias(appName);
+    const deferredFrame =
+        layer === 'coque'
+            ? `
+    {
+        files: ['src/app/app.ts'],
+        rules: {
+            ${layerRule([], pages)},
+            ${deferredFrameRestriction(appName, pages)},
+        },
+    },`
+            : '';
     if (profile === 'angular-pwa')
         return `${interfaceImports}import angular from 'angular-eslint';
 import ts from 'typescript-eslint';
@@ -203,7 +223,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${angularTextLintGroups(layer, imports, code)}${units}${journeys}
+    },${frontiers}${deferredFrame}${angularTextLintGroups(layer, imports, code)}${units}${journeys}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire

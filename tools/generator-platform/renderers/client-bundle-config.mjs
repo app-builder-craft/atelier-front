@@ -34,13 +34,20 @@ export function bindInterface(files, appName) {
     files['tsconfig.json'] = JSON.stringify(config, null, 2) + '\n';
 }
 
+const shellPatterns = (appName) =>
+    `patterns:['@socle-client/**','@socle/${appName}']`;
 export function shellRestrictions(layer, appName) {
     return layer === 'coque'
         ? [
-              `            'no-restricted-imports': ['error', {patterns:['@socle-client/**','@socle/${appName}']}],`,
+              `            'no-restricted-imports': ['error', {${shellPatterns(appName)}}],`,
           ]
         : [];
 }
+// Interface libre (ADR 0118) : Angular charge un composant différé (`@defer`)
+// depuis un import statique, qu'il rend dynamique. Un seul fichier de la coque
+// l'écrit, pour le seul composant du cadre.
+export const deferredFrameRestriction = (appName, pages) =>
+    `'no-restricted-imports': ['error', {${shellPatterns(appName)}, paths: [{ name: '${pages}', allowImportNames: ['CadreComponent'], message: 'La coque ne diffère que le cadre.' }] }]`;
 // Un build de preuve seulement. Le manifeste ordinaire ne connaît pas les
 // modules regroupés dans un chunk. Aucun chemin local ne sort de la collecte.
 export const viteEvidencePlugin = `{
