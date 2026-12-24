@@ -173,6 +173,11 @@ const gestures = {
         'corriger l’élément en cause',
         'both',
     ],
+    'sign-in-wait': () => [
+        'Quand le service tarde, une personne ne voit pas que sa connexion est en cours.',
+        `rendre le bouton et les champs inactifs tant que ${code('signIn.busy')} est vrai`,
+        'signIn',
+    ],
     // Moteur et coque, scellés : l'auteur n'a rien à y écrire.
     shell: () => [
         'Une personne reste bloquée quand une page ne se charge pas.',
@@ -180,6 +185,10 @@ const gestures = {
     ],
     session: () => [
         'Une personne voit une page que sa session n’ouvre pas, ou reste à la porte d’une page permise.',
+        `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
+    ],
+    turn: () => [
+        'Quand une recherche change l’adresse, une personne perd sa place dans la page.',
         `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
     ],
     page: (s, name) => [

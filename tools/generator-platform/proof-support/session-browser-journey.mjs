@@ -27,6 +27,12 @@ const TYPES = {
     '.webmanifest': 'application/manifest+json',
     '.woff2': 'font/woff2',
 };
+// Une réponse que le service garde, jusqu'à ce qu'on la libère.
+export function held() {
+    let free;
+    const hold = new Promise((done) => (free = done));
+    return { hold, free };
+}
 const pause = (delay) => new Promise((done) => setTimeout(done, delay));
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -88,14 +94,17 @@ async function serve(
         }
         calls.push(called);
         await item.hold;
+        // Une demande abandonnée par la page n'attend plus de réponse.
+        const answer = (options) =>
+            route.fulfill(options).catch(() => undefined);
         if (item.body === CUT) return route.abort('internetdisconnected');
         if (item.body === UNREADABLE)
-            return route.fulfill({
+            return answer({
                 status: item.status,
                 contentType: 'text/html',
                 body: '<h1>Panne</h1>',
             });
-        return route.fulfill(
+        return answer(
             item.body === undefined
                 ? { status: item.status }
                 : { status: item.status, json: item.body }
@@ -205,11 +214,27 @@ export async function openJourney(
             .waitFor();
     // La page est affichée quand la coque a posé son titre de document.
     async function arrives(target) {
-        await page.waitForURL(at(target.path));
+        await page.waitForURL(
+            (url) => url.origin + url.pathname === at(target.path)
+        );
         await page.waitForFunction(
             (wanted) => document.title === wanted,
             s.titleOf(target)
         );
+    }
+    // Un paramètre change sur place, comme le fait une recherche.
+    async function turn() {
+        await page.evaluate(() => {
+            for (const value of [1, 2])
+                history.pushState(
+                    { ...history.state, key: 'essai-' + value },
+                    '',
+                    location.pathname + '?essai=' + value
+                );
+            history.back();
+        });
+        await page.waitForURL((url) => url.searchParams.get('essai') === '1');
+        await page.waitForTimeout(150);
     }
     // Attend la connexion : ses champs, quelle que soit la forme de session.
     async function ready() {
@@ -244,7 +269,7 @@ export async function openJourney(
         assert.deepEqual(faults, []);
     }
     // Remplit la connexion et l'envoie. Le service répond `body`.
-    async function submit(body, status = 200, who = 'visitor') {
+    async function submit(body, status = 200, who = 'visitor', hold = null) {
         const fields =
             s.form === 'code'
                 ? undefined
@@ -259,8 +284,7 @@ export async function openJourney(
                       fields.map(({ name, value }) => [name, value])
                   )
                 : service.credentials(who),
-            body,
-            status
+            ...[body, status, hold]
         );
         if (!fields) {
             about('sign-in');
@@ -349,6 +373,17 @@ export async function openJourney(
     }
     const enabled = (locator) =>
         expect(locator).toBeEnabled({ timeout: 10_000 });
+    // Un lien que la description pose sur la connexion.
+    const linkTo = (id) =>
+        main.getByRole('link', { name: s.text(id), exact: true });
+    // Une demande en cours se voit sur son bouton.
+    const waits = (locator) =>
+        becomes(
+            async () =>
+                !(await locator.isEnabled()) ||
+                (await locator.getAttribute('aria-busy')) === 'true',
+            ...[true, 'attente']
+        );
     // Le menu : celui de la description, avec les seules entrées du service.
     const menu = named('navigation', s.text('socle.navigation.label'));
     const toggle = button('socle.navigation.open');
@@ -426,7 +461,7 @@ export async function openJourney(
         ...{ respond, focused, described, said, arrives, ready, closed },
         ...{ submit, enter, ask, verify, accessible, outlined, leave, logout },
         ...{ discreet, inside, nameOf, enabled, menu, toggle, entry },
-        ...{ shows, reveal, becomes, notes },
+        ...{ shows, reveal, becomes, notes, turn, linkTo, waits },
         skip: (what, why) => void notes.push(`${what} : ${why}`),
         async start() {
             if (!s.session) return page.goto(at(s.home.path));

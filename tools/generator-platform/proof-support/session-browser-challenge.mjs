@@ -15,7 +15,12 @@ import assert from 'node:assert/strict';
 import { FRAME_CASES } from './session-browser-frame.mjs';
 import { frameService, LIFETIME } from './frame-service.mjs';
 import { frameSubject } from './frame-subject.mjs';
-import { CUT, openJourney, UNREADABLE } from './session-browser-journey.mjs';
+import {
+    CUT,
+    held,
+    openJourney,
+    UNREADABLE,
+} from './session-browser-journey.mjs';
 
 const EVERY = ['code', 'direct', 'none'];
 const SESSION = ['code', 'direct'];
@@ -88,9 +93,7 @@ const CASES = {
             await j.nameOf(field, s.text(id));
         for (const { id } of s.links) {
             j.about('link', s.text(id));
-            await j.main
-                .getByRole('link', { name: s.text(id), exact: true })
-                .waitFor();
+            await j.linkTo(id).waitFor();
         }
         j.about('step');
         const first = await title.innerText();
@@ -231,6 +234,30 @@ const CASES = {
         await j.ask('another');
         await j.verify(service.opened(), undefined, 'another');
         await j.inside();
+        await j.logout();
+        // Partie pendant une réponse lente, la personne reste où elle est.
+        const [link] = s.links;
+        if (!link)
+            return j.skip(
+                'connexion quittée pendant l’attente',
+                'elle ne mène à aucune page publique'
+            );
+        const { hold, free } = held();
+        const { response_status: opens } = s.session.producer;
+        await j.submit(service.opened(), opens, 'visitor', hold);
+        j.about('link', s.text(link.id));
+        await j.linkTo(link.id).click();
+        const target = s.pages.find(({ path }) => path === link.path);
+        await j.arrives(target);
+        free();
+        await page.waitForTimeout(300);
+        j.about('session');
+        await j.arrives(target);
+        assert.equal(await j.leave.count(), 0, 'connexion abandonnée');
+        return assert.equal(
+            await page.evaluate(() => sessionStorage.length),
+            0
+        );
     },
     async D5(j) {
         const { s, service, page } = j;
@@ -270,6 +297,14 @@ const CASES = {
                 j.about('group-state');
                 await j.becomes(state, String(open));
             }
+        }
+        if (grouped && j.exact) {
+            // Le choix de la personne vaut jusqu'à la navigation suivante.
+            const group = j.menu.getByRole('button', { name: 'Rubrique' });
+            await group.click();
+            await link.waitFor({ state: 'hidden' });
+            await j.turn();
+            await link.waitFor();
         }
         await j.discreet();
         await j.logout();
@@ -318,6 +353,18 @@ const CASES = {
             await check(j.user, text);
         }
         await j.accessible('service indisponible');
+        // Service lent : une seule demande, et l'attente se voit.
+        const { hold, free } = held();
+        const sent = j.calls.length;
+        await j.submit(service.denied('enter', 500), 500, 'visitor', hold);
+        j.about('sign-in-wait');
+        const send = j.button('app.signin.login');
+        await j.waits(send);
+        assert.ok(await j.user.isDisabled(), 'champ encore actif');
+        await send.click({ force: true });
+        free();
+        await check(j.user, down);
+        assert.equal(j.calls.length, sent + 1, 'une seule demande');
         await j.ask();
         // La demande de code reste valable : la personne peut réessayer.
         for (const [body, status, text] of causes('check').filter(
@@ -422,9 +469,7 @@ const CASES = {
         if (link) {
             // Sans session : une page publique s'ouvre par son lien.
             j.about('link', s.text(link.id));
-            await j.main
-                .getByRole('link', { name: s.text(link.id), exact: true })
-                .click();
+            await j.linkTo(link.id).click();
             await j.arrives(s.pages.find(({ path }) => path === link.path));
             await page.goBack();
             await j.ready();
@@ -471,14 +516,19 @@ const CASES = {
         await j.ready();
         // Étape obligatoire en attente : l'aide s'ouvre, le reste attend.
         const [due] = s.stages;
-        if (!due) return;
+        if (!due) return j.skip('étape obligatoire', 'aucune n’est décrite');
         await j.enter({ due: due.id });
+        // La langue se choisit encore : la session n'est pas ouverte.
+        for (const { name } of s.languages.slice(1)) {
+            j.about('language', name);
+            await j.named('link', name).waitFor();
+        }
         if (open) await reaches(open);
         for (const target of [mine, served, s.landing, s.signIn].filter(
             Boolean
         ))
             await reaches(target, due.page);
-        await j.logout();
+        return j.logout();
     },
     ...FRAME_CASES,
 };
@@ -504,6 +554,7 @@ export async function playFrame(browser, product, options = {}) {
             ...{ subject, service },
             ...options,
         });
+        const start = performance.now();
         const result = { name, notes: journey.notes, gaps: journey.gaps };
         try {
             await journey.start();
@@ -518,6 +569,7 @@ export async function playFrame(browser, product, options = {}) {
         } finally {
             await journey.dispose();
         }
+        result.ms = Math.round(performance.now() - start);
         played.push(result);
     }
     return { subject, played };

@@ -8,7 +8,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { REPORT } from '../test-support/own-pages.mjs';
-import { attribute, WIDE } from './session-browser-journey.mjs';
+import { attribute, held, WIDE } from './session-browser-journey.mjs';
 
 // Lignes que le titre occupe : jamais plus que de mots.
 const titleLines = (locator) =>
@@ -65,11 +65,14 @@ async function skips(j) {
 async function languages(j) {
     const { s, page } = j;
     if (s.languages.length < 2) return;
+    // La page et ses paramètres restent : une page publique, sinon l'entrée.
+    const target = s.open?.[0] ?? s.home;
+    const from = j.at(target.path) + '?essai=1';
+    await page.goto(from);
     for (const { code, name } of s.languages.slice(1)) {
         j.about('language', name);
-        const from = page.url();
         await j.named('link', name).click();
-        await page.waitForURL((url) => url.pathname.startsWith(`/${code}/`));
+        await page.waitForURL(from.replace(`/${s.locale}/`, `/${code}/`));
         await page.waitForFunction(
             (wanted) => document.documentElement.lang === wanted,
             code
@@ -77,9 +80,12 @@ async function languages(j) {
         await page.goto(from);
         await j.named('link', name).waitFor();
     }
-    if (!j.exact) return;
-    const nav = j.named('navigation', s.text('socle.language.label'));
-    assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
+    if (j.exact) {
+        const nav = j.named('navigation', s.text('socle.language.label'));
+        assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
+    }
+    await page.goto(j.at(s.home.path));
+    await j.arrives(s.home);
 }
 
 // L'apparence est facultative ; présente, elle marche.
@@ -202,8 +208,7 @@ async function slowLogout(j) {
     const { service, leave } = j;
     if (!service.closes) return j.logout();
     // Service lent : une seule demande, et l'attente se voit.
-    let answer;
-    const hold = new Promise((done) => (answer = done));
+    const { hold, free } = held();
     const { status, body } = service.closed();
     j.respond('close', null, body, status, hold);
     j.about('logout');
@@ -211,15 +216,9 @@ async function slowLogout(j) {
     j.about('logout-effect');
     await leave.click();
     j.about('logout-wait');
-    await j.becomes(
-        async () =>
-            !(await leave.isEnabled()) ||
-            (await leave.getAttribute('aria-busy')) === 'true',
-        true,
-        'attente'
-    );
+    await j.waits(leave);
     await leave.click({ force: true });
-    answer();
+    free();
     j.about('logout-effect');
     await j.ready();
     assert.equal(j.calls.filter((call) => call === 'close').length, 1);
@@ -300,6 +299,15 @@ export const FRAME_CASES = {
                 group
             );
         await j.outlined(j.leave, s.text('app.logout'));
+        // Une recherche change l'adresse : ni la saisie ni l'entrée ne bougent.
+        j.about('turn');
+        await j.leave.focus();
+        await j.turn();
+        assert.ok(await j.focused(j.leave), 'focus gardé');
+        await j.reveal(j.entry(home.label), group);
+        j.about('current');
+        const mark = attribute(j.entry(home.label), 'aria-current');
+        await j.becomes(mark, 'page', 'courante, avec un paramètre');
         if (nested) {
             // Une fiche garde l'entrée de la page qui la contient.
             j.about('page', s.titleOf(nested.child));
@@ -370,7 +378,8 @@ export const FRAME_CASES = {
         await page.reload();
         await alert.waitFor();
         assert.equal(await page.getByRole('navigation').count(), 0);
-        const closing = service.closes && service.closed();
+        // Tout coupé, la demande au service l'est aussi : la session se ferme ici.
+        const closing = j.exact && service.closes && service.closed();
         if (closing) j.respond('close', null, closing.body, closing.status);
         await j.leave.click();
         await j.leave.waitFor({ state: 'detached' });
