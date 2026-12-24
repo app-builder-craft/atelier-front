@@ -21,9 +21,11 @@ import { planApplicationUpdate } from './core/application-update.mjs';
 import {
     publishApplicationUpdate,
     recoverApplicationUpdate,
+} from './core/application-update-transaction.mjs';
+import {
     witnessControls,
     witnessTrees,
-} from './core/application-update-transaction.mjs';
+} from './core/application-update-witness.mjs';
 import { appManifestPath } from './renderers/external-product-layout.mjs';
 import { snapshotTree } from './test-support/external-application-fixture.mjs';
 import {

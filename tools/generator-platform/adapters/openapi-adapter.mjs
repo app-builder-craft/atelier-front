@@ -1,12 +1,14 @@
+import {
+    CONTRACT_EXTENSION,
+    ENVIRONMENT_EXTENSION,
+    environmentHelp,
+    identityHelp,
+} from './openapi-identity.mjs';
 import { normalizeNullSchema } from './openapi-null.mjs';
+import { isEmail, keepInputFormats } from './openapi-input-format.mjs';
 import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
-import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
-
-// Extensions OpenAPI de la signature de l'atelier (conventions d'entrée).
-const ENVIRONMENT_EXTENSION = `${SIGNATURE.openapiExtension}environment`;
-const CONTRACT_EXTENSION = `${SIGNATURE.openapiExtension}contract`;
 
 const HTTP_METHODS = [
     'get',
@@ -191,6 +193,7 @@ function projectModels(document, sourceId, status, report) {
     const models = [];
     const unions = [];
     const constants = new Map();
+    const emails = new Set();
     for (const [name, rawSchema] of Object.entries(schemas).sort(([a], [b]) =>
         a.localeCompare(b)
     )) {
@@ -257,6 +260,8 @@ function projectModels(document, sourceId, status, report) {
                         `${base.id} ${fieldName}`,
                         constantOf(fieldSchema)
                     );
+                    if (isEmail(fieldSchema))
+                        emails.add(`${base.id} ${fieldName}`);
                     const allowedValues = fieldSchema.enum?.filter(
                         (value) => value !== null
                     );
@@ -308,7 +313,7 @@ function projectModels(document, sourceId, status, report) {
                 canonicalId,
             })
         );
-    return { models, schemaIds };
+    return { models, schemaIds, emails };
 }
 
 function securityKind(scheme, path) {
@@ -649,6 +654,8 @@ function normalizedServers(servers) {
         url.pathname = url.pathname.endsWith('/')
             ? url.pathname
             : `${url.pathname}/`;
+        if (server[ENVIRONMENT_EXTENSION] === undefined)
+            fail(`${path}/${ENVIRONMENT_EXTENSION}`, environmentHelp);
         result.push({
             environment: canonicalId(
                 server[ENVIRONMENT_EXTENSION],
@@ -675,7 +682,7 @@ export function compileOpenApiBackendContract({
     if (!exactKeys(metadata, METADATA_KEYS))
         fail(
             `#/${CONTRACT_EXTENSION}`,
-            `keys must be exactly ${METADATA_KEYS.join(', ')}`
+            `keys must be exactly ${METADATA_KEYS.join(', ')}${identityHelp(document)}`
         );
     const status = metadata.lifecycle;
     if (!Object.hasOwn(LIFECYCLE_AUTHORITY, status))
@@ -696,7 +703,7 @@ export function compileOpenApiBackendContract({
         metadata.service_id,
         `#/${CONTRACT_EXTENSION}/service_id`
     );
-    const { models, schemaIds } = projectModels(
+    const { models, schemaIds, emails } = projectModels(
         document,
         sourceId,
         status,
@@ -759,6 +766,7 @@ export function compileOpenApiBackendContract({
             securityIds
         ),
     };
+    keepInputFormats(contract, emails);
     contract.schema_version = backendContractVersion(contract);
     const errors = validateBackendContract(contract, backendContractSchema);
     if (errors.length > 0)

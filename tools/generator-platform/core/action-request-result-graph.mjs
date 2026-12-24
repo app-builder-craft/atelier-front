@@ -47,8 +47,8 @@ const id = (value) =>
     /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(value);
 const fieldName = (value) => typeof value === 'string' && value.length > 0;
 
-function fail(code) {
-    const error = new Error(code);
+function fail(code, details) {
+    const error = Object.assign(new Error(code), details);
     error.name = 'ActionResultGraphError';
     error.stack = code;
     throw error;
@@ -305,7 +305,7 @@ export function actionGraphTypeAtPointer(graph, rootId, pointer) {
         (pointer !== '' && !pointer.startsWith('/')) ||
         /~(?:[^01]|$)/.test(pointer)
     )
-        fail('AR_GRAPH_POINTER');
+        fail('AR_GRAPH_POINTER', { model_id: rootId, pointer });
     const models = new Map(graph.map((model) => [model.id, model]));
     let current = {
         type: { kind: 'model', model_id: rootId },
@@ -341,7 +341,8 @@ export function actionGraphTypeAtPointer(graph, rootId, pointer) {
                 (candidate) => candidate.name === token
             );
             if (!field) {
-                if (!model.additional_properties) fail('AR_GRAPH_POINTER');
+                if (!model.additional_properties)
+                    fail('AR_GRAPH_POINTER', { model_id: rootId, pointer });
                 current = {
                     type: model.additional_properties,
                     required: false,
@@ -362,7 +363,7 @@ export function actionGraphTypeAtPointer(graph, rootId, pointer) {
                 required: false,
                 nullable: false,
             };
-        } else fail('AR_GRAPH_POINTER');
+        } else fail('AR_GRAPH_POINTER', { model_id: rootId, pointer });
     }
     return structuredClone(current);
 }

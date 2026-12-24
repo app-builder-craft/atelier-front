@@ -7,9 +7,11 @@ import {
     mergeMessages,
     messagesFromArb,
 } from './core/message-merge.mjs';
+import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { signInMessages } from './core/socle-messages.mjs';
 import { messageFixture } from './test-support/message-catalog-fixture.mjs';
 import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
+import { bytesOf } from './test-support/session-fixture-contract.mjs';
 
 test('les marqueurs Angular mesurés sont conservés ou refusés', () => {
     const arb = {
@@ -118,8 +120,12 @@ test('le catalogue refuse une traduction de titre blanche et conserve l’origin
     );
 });
 
-test('un défi ajouté à la session demande ses textes au catalogue de l’appli', () => {
-    const { design } = challengeFixture({ shape: 'account', mode: 'members' });
+test('un défi ajouté à la session demande ses textes au catalogue de l’appli', async () => {
+    const { design, protocol } = challengeFixture({
+        shape: 'account',
+        mode: 'members',
+    });
+    await bindSessionProtocols(design, async () => bytesOf(protocol));
     const [experience] = design.experiences;
     const { challenge, ...direct } = experience.session;
     assert.ok(challenge);

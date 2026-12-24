@@ -26,12 +26,14 @@ import { readFile } from 'node:fs/promises';
 
 import { sessionRenderConfiguration } from '../core/application-design-session.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
+import { signInContent } from '../core/sign-in-content.mjs';
 import {
     renderSessionProjection,
     sessionEndpointToken,
     sessionServices,
     tabSessionKey,
 } from './angular-application-session-renderer.mjs';
+import { ownPages, wireReactClosure } from './session-own-pages-renderer.mjs';
 import {
     sessionApp,
     sessionMain,
@@ -55,7 +57,7 @@ export const REACT_SESSION_NATIVE_SOURCES = Object.freeze({
 });
 
 // Les MÊMES interfaces que la session Angular, sans jeton d'injection.
-function sessionTypes() {
+function sessionTypes(accessType) {
     return `export interface SessionProducer {
     readonly page_id: string;
     readonly action_id: string;
@@ -75,7 +77,7 @@ export interface SessionStage {
 export interface SessionRoute {
     readonly page_id: string;
     readonly path: string;
-    readonly access: { readonly mode: 'public' | 'authenticated' | 'authorized'; readonly permissions: readonly string[] };
+    readonly access: { readonly mode: 'public' | 'authenticated' | 'authorized'; readonly permissions: readonly string[]${accessType} };
 }
 export interface SessionConfiguration {
     readonly storage: 'tab';
@@ -120,6 +122,7 @@ export interface ApplicationSessionPort {
 // session }`, lu par `useSyncExternalStore`. Même logique, même ordre de
 // contrôles que le magasin Angular.
 function sessionStore(config, appName, challenge) {
+    const own = ownPages(config);
     return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
@@ -271,11 +274,11 @@ export class ApplicationSession implements ApplicationSessionPort {
     destination(pageId: string): string | null {
         const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
         if (!route) return this.nextPath();
-        if (route.access.mode === 'public') return this.connected() ? this.nextPath() : null;
+        if (route.access.mode === 'public') return this.connected()${own.signInOnly} ? this.nextPath() : null;
         if (!this.connected()) return this.nextPath();
         const stage = this.stage();
         if (stage) return pageId === stage.page_id ? null : this.path(stage.page_id);
-        if (pageId === SESSION_CONFIGURATION.landing_page_id) return null;
+        if (pageId === SESSION_CONFIGURATION.landing_page_id${own.opened}) return null;
         const state = this.current.session;
         return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
     }
@@ -496,8 +499,8 @@ ${[...services]
 `;
 }
 
-async function renderReactSessionSupport() {
-    const files = { 'session.types.ts': sessionTypes() };
+async function renderReactSessionSupport(accessType) {
+    const files = { 'session.types.ts': sessionTypes(accessType) };
     for (const [target, source] of Object.entries(REACT_SESSION_NATIVE_SOURCES))
         files[target] = await readFile(
             new URL('../../../' + source, import.meta.url),
@@ -526,9 +529,14 @@ export async function renderReactApplicationSession({
     if (!layout) throw new Error('APP_SESSION_REACT_EXTERNAL_ONLY');
     const config = sessionRenderConfiguration(design, experience);
     const key = JSON.stringify(tabSessionKey(prefix, appName));
+    const own = ownPages(config);
     const session = {
-        ...(await renderReactSessionSupport()),
-        'session.projection.ts': renderSessionProjection(),
+        ...(await renderReactSessionSupport(own.accessType)),
+        'session.projection.ts': renderSessionProjection(
+            false,
+            own.public,
+            !challenge
+        ),
         'operation-access.ts': renderOperationAccess(false),
         'session.store.ts': sessionStore(config, appName, challenge),
         'session.transport.ts': sessionTransport(),
@@ -570,11 +578,16 @@ export * from './connectivity';
                 content,
             ])
         ),
-        ...challengeFiles(config, challenge, layout, false),
-        'src/app/app.tsx': wireReactRevocation(
-            sessionApp(design, layout),
-            config.logout_operation_ref,
-            layout
+        ...challengeFiles(config, challenge, layout, false, () =>
+            signInContent(design, experience.session)
+        ),
+        'src/app/app.tsx': wireReactClosure(
+            wireReactRevocation(
+                sessionApp(design, layout),
+                config.logout_operation_ref,
+                layout
+            ),
+            own.public
         ),
         'src/app/app.routes.tsx': sessionRoutes(
             config,

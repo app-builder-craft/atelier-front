@@ -118,6 +118,9 @@ l'interface, copies d'avant dans le journal). Dans cet ordre :
    code de sortie vaut 0 : un rapport rouge ne vaut jamais « tout va bien », le
    `lint` et la construction du produit restent rouges.
 5. `verified`, point de non-retour.
+6. Chaque plan de page publié est recompilé et comparé, empreintes de la page et
+   de la session exceptées : une ligne `PLANS_DE_PAGE:` dit lesquels republier,
+   ou que ce n'est pas nécessaire. Cette lecture n'annule jamais la mise à jour.
 
 Rejouer un plan appliqué est sans effet (`replayed: true`) : le dernier
 enregistrement porte déjà ce `plan_id`.

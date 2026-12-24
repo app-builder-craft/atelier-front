@@ -619,7 +619,13 @@ renvoie vers la reconnexion. Une condition de résultat booléenne peut être
 requise avant cet effet. Le sujet peut être optionnel dans une réponse de
 challenge ; établir la session exige néanmoins le sujet et un jeton valides. Les
 champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
-valeurs n’établit aucune session. Cette forme conserve la connexion directe. Une
+valeurs n’établit aucune session. Cette forme conserve la connexion directe. La
+commande qui ouvre une session directe ne juge que ce que la session lit : le
+jeton, le sujet, les chemins, les droits, les étapes, et dans le menu le
+libellé, le chemin et les enfants. Un autre champ, absent, en trop ou d’un autre
+type, n’empêche pas d’entrer et n’est pas gardé. Son modèle publié le dit par
+`response_reading: "session"`. Une commande de connexion déjà publiée prend
+cette règle à sa prochaine publication par `generate:action-request`. Une
 session sans étape obligatoire déclare une liste vide dans le protocole et dans
 la conception, en 1.0.0 comme en 1.1.0. Un protocole mal formé est refusé avec
 le nom de chaque champ fautif.
@@ -634,6 +640,24 @@ geste ; un échec du service est aussi signalé au journal de développement.
 Dans le menu, le groupe qui contient la page courante est ouvert. Chaque groupe
 est un bouton qui annonce son état (`aria-expanded`) et le montre par une
 flèche.
+
+### Pages que l’application possède seule
+
+Le service décide des pages qu’une personne connectée peut ouvrir : il envoie
+leurs chemins. Une page qu’il ne connaît pas (aide, mentions légales, mon
+compte) se déclare dans la conception, par son `access` :
+
+| `access`                                                                     | Ouverture                                                                       |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `{ "mode": "public", "permissions": [] }`                                    | Avec ou sans session, même quand une étape obligatoire est en attente.          |
+| `{ "mode": "authenticated", "permissions": [], "any_signed_in_user": true }` | À toute personne connectée, une fois les étapes obligatoires passées.           |
+| `{ "mode": "authenticated", "permissions": [] }`                             | Seulement si le service envoie le chemin de la page. Sinon, retour à l’accueil. |
+
+La page de connexion reste la seule page publique qu’une personne connectée ne
+rouvre pas. `any_signed_in_user` est refusé sur une page dont une opération
+exige une permission, sur une page d’étape et sans session. Une page publique
+n’appelle que des opérations publiques. Le menu vient toujours du service : ces
+pages s’atteignent par un lien, donc par une action `navigate` d’une autre page.
 
 ### Défi avant ouverture de session
 
@@ -676,9 +700,9 @@ s’il n’a aucun enfant visible : c’est la règle de la connexion directe.
 En développement, le journal du socle signale chaque écart entre la réponse et
 le contrat, par son chemin et son type, jamais par sa valeur. Une clé que le
 contrat n’annonce pas est comptée, jamais citée. Aucun pointeur du protocole ne
-traverse une table à clés libres. Les corps envoyés restent fermés. Ce mécanisme
-concerne uniquement la connexion qui demande un code. La connexion directe, les
-lectures et les commandes ordinaires gardent leurs règles.
+traverse une table à clés libres. Les corps envoyés restent fermés. Ce journal
+concerne uniquement la connexion qui demande un code. Les lectures et les
+commandes ordinaires gardent leurs règles.
 
 `reference` déclare une seule source pour désigner la demande de code.
 
@@ -701,6 +725,12 @@ lit la session y garde sa place, son obligation et sa forme.
 le renvoi. Sur un refus 429, `delay_seconds_pointer` peut indiquer un délai
 entier en secondes. Sans délai exploitable, le formulaire explique le refus. Le
 renvoi ne crée jamais de session.
+
+Les libellés des trois champs sont ceux des contrôles que la conception lie à
+ces champs. Leur description accompagne le texte au catalogue. Une action
+`navigate` de cette page vers une page publique de l’application y devient un
+lien. Après un changement de libellé, relancer `extract:messages`, traduire,
+puis `update-app`.
 
 Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
 titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le

@@ -21,7 +21,7 @@ export const challengeStore = `establish(producer:SessionProducer,result:unknown
     }
     #`;
 
-export function challengeFiles(config, descriptor, layout, angular) {
+export function challengeFiles(config, descriptor, layout, angular, content) {
     if (!config.challenge) return {};
     if (!descriptor || !layout) throw new Error('SESSION_PROTOCOL_OPERATION');
     return {
@@ -34,7 +34,12 @@ export function challengeFiles(config, descriptor, layout, angular) {
             challengeContract(descriptor),
         ['src/app/sign-in-' +
         config.reconnect_page_id +
-        (angular ? '.ts' : '.tsx')]: signInForm(layout, angular, descriptor),
+        (angular ? '.ts' : '.tsx')]: signInForm(
+            layout,
+            angular,
+            descriptor,
+            content()
+        ),
     };
 }
 

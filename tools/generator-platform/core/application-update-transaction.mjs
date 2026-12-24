@@ -21,7 +21,7 @@ import { checkUpdatedSourceWeight } from './generated-source-ownership.mjs';
 // l'état OBSERVÉ de chaque arbre et de chaque fichier ; à `verified`, elle
 // finit en avant ; un état ambigu est refusé sans rien déplacer.
 import { readdir } from 'node:fs/promises';
-import { basename, dirname, posix, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 
 import { EXTERNAL_WORKSPACE_SIGNATURE } from '../renderers/application-workspace-renderer.mjs';
 import { appManifestPath } from '../renderers/external-product-layout.mjs';
@@ -36,7 +36,6 @@ import {
     UPDATE_RECOVERY_COMMAND,
     validTransactionTree,
     WORKING_TREE,
-    workingTreeName,
 } from './application-transaction.mjs';
 import { planApplicationUpdate } from './application-update.mjs';
 import { ownedAppNames } from './application-workspace-root.mjs';
@@ -54,6 +53,7 @@ import {
     readProductFile,
     stageGeneratedTree,
 } from './external-application-paths.mjs';
+import { pagePlanReport } from './page-plan-freshness.mjs';
 import {
     removeTreeAndSync,
     renameAndSync,
@@ -79,37 +79,26 @@ import {
     writeTransactionJournal,
 } from './product-transaction.mjs';
 import {
+    stageWitnessTrees,
+    witnessControls,
+    witnessTrees,
+} from './application-update-witness.mjs';
+import {
     APPS_ROOT,
     coqueRoot,
-    INTERFACE_ENTRY,
-    interfaceAlias,
     interfaceLibraryName,
     interfaceRoot,
     LIBS_ROOT,
-    SOCLE_COQUE_ENTRY,
-    SOCLE_ENTRY,
-    socleAlias,
-    socleClientPattern,
-    SOCLE_CLIENT_DIR,
-    socleCoqueAlias,
     socleRoot,
 } from './socle-names.mjs';
 
 const GENRE = 'update';
 const HEX = /^[a-f0-9]{64}$/;
 const APP_NAME = /^[a-z][a-z0-9-]*$/;
-const WITNESS_CONFIG = 'tsconfig.witness.json';
 export const REPORT_PREFIX = 'RAPPORT_INTERFACE:';
 
 const stagingPrefix = (productRoot) =>
     `.${basename(productRoot)}.${GENRE}-staging-`;
-
-// Programmes témoins d'une appli : la coque et l'interface, à côté de leur
-// racine, nommés par le plan.
-export const witnessTrees = (app, planId) => [
-    `${APPS_ROOT}/${workingTreeName(app, GENRE, 'witness', planId)}`,
-    `${LIBS_ROOT}/${workingTreeName(interfaceLibraryName(app), GENRE, 'witness', planId)}`,
-];
 
 function ambiguous(detail, drift) {
     const error = new Error(
@@ -271,143 +260,6 @@ async function collected(run, command, args, root) {
     } catch (error) {
         return `${chunks.join('')}\n${error.message}`;
     }
-}
-
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-const relativeTo = (from, to) => posix.relative(from, to) || '.';
-
-// Programmes témoins (v3 V3.5 a) : l'interface rendue par le générateur
-// (configuration d'après et amorces de TOUTES les pages), et la coque
-// candidate ; leurs alias visent le socle candidat (ou le socle, s'il ne
-// change pas) et l'interface témoin.
-function witnessFiles(plan, app) {
-    const [coqueWitness, interfaceWitness] = witnessTrees(
-        app.app_name,
-        plan.plan_id
-    );
-    const socleTree = app.trees.find(
-        (tree) => tree.root === socleRoot(app.app_name)
-    );
-    const socle = socleTree
-        ? `${LIBS_ROOT}/${workingTreeName(basename(socleTree.root), GENRE, 'candidate', plan.plan_id)}`
-        : socleRoot(app.app_name);
-    const ui = interfaceRoot(app.app_name);
-    const interfaceFiles = {};
-    for (const [path, content] of Object.entries(app.product))
-        if (path.startsWith(`${ui}/`))
-            interfaceFiles[path.slice(ui.length + 1)] = content;
-    for (const [path, content] of Object.entries(app.allSeeds))
-        interfaceFiles[path.slice(ui.length + 1)] = content;
-    interfaceFiles[WITNESS_CONFIG] = json({
-        extends: './tsconfig.lib.json',
-        compilerOptions: {
-            paths: {
-                [socleClientPattern(app.app_name)]: [
-                    relativeTo(
-                        interfaceWitness,
-                        `${socle}/${SOCLE_CLIENT_DIR}/*`
-                    ),
-                ],
-                [socleAlias(app.app_name)]: [
-                    relativeTo(interfaceWitness, `${socle}/${SOCLE_ENTRY}`),
-                ],
-                [interfaceAlias(app.app_name)]: [`./${INTERFACE_ENTRY}`],
-            },
-        },
-    });
-    const coque = app.trees.find(
-        (tree) => tree.root === coqueRoot(app.app_name)
-    );
-    const coqueFiles = { ...coque.files };
-    coqueFiles[WITNESS_CONFIG] = json({
-        extends: './tsconfig.app.json',
-        compilerOptions: {
-            paths: {
-                [socleAlias(app.app_name)]: [
-                    relativeTo(coqueWitness, `${socle}/${SOCLE_ENTRY}`),
-                ],
-                [interfaceAlias(app.app_name)]: [
-                    relativeTo(
-                        coqueWitness,
-                        `${interfaceWitness}/${INTERFACE_ENTRY}`
-                    ),
-                ],
-                [socleCoqueAlias(app.app_name)]: [
-                    relativeTo(coqueWitness, `${socle}/${SOCLE_COQUE_ENTRY}`),
-                ],
-            },
-        },
-    });
-    return {
-        socle,
-        // L'interface d'abord : la coque l'importe.
-        trees: [
-            {
-                path: interfaceWitness,
-                files: interfaceFiles,
-                layer: 'interface',
-            },
-            { path: coqueWitness, files: coqueFiles, layer: 'coque' },
-        ],
-    };
-}
-
-// Arbres témoins d'une appli posés dans le produit (source unique de la
-// transaction et des preuves natives).
-export async function stageWitnessTrees(plan, app) {
-    for (const tree of witnessFiles(plan, app).trees)
-        await stageGeneratedTree(
-            resolve(plan.productRoot, tree.path),
-            tree.files
-        );
-}
-
-// Contrôles du témoin (v3 V3.5 a point 2), dans l'ordre : socle, interface
-// témoin, coque témoin, chacun compilé sans émettre (ngc en Angular, tsc en
-// React) ; PUIS l'ESLint de l'interface sur l'interface témoin
-// (configuration d'après et amorces de toutes les pages : une amorce doit
-// respecter les règles de l'interface), lancé depuis la racine du produit
-// avec la configuration de l'interface témoin, sans avertissement admis. La
-// règle de frontières de Nx lit le graphe EN CACHE et ne vise que les
-// fichiers d'un projet : elle se tait dans le témoin, qui n'en est pas un ;
-// les autres règles de l'interface s'y appliquent. `bin` : [paquet,
-// exécutable] du produit installé ; chemins absolus. Source unique de
-// l'exécution et des tests.
-export function witnessControls(plan, app) {
-    const compiler =
-        app.profile === 'angular-pwa'
-            ? ['@angular/compiler-cli', 'ngc']
-            : ['typescript', 'tsc'];
-    const { socle, trees } = witnessFiles(plan, app);
-    const at = (path) => resolve(plan.productRoot, path);
-    const label = (name) => `witness:${app.app_name}:${name}`;
-    const ui = trees.find(({ layer }) => layer === 'interface').path;
-    return [
-        ...[
-            { layer: 'socle', config: `${socle}/tsconfig.lib.json` },
-            ...trees.map(({ path, layer }) => ({
-                layer,
-                config: `${path}/${WITNESS_CONFIG}`,
-            })),
-        ].map(({ layer, config }) => ({
-            layer,
-            label: label(layer),
-            bin: compiler,
-            args: ['-p', at(config), '--noEmit'],
-        })),
-        {
-            layer: 'interface',
-            label: label('interface-lint'),
-            bin: ['eslint', 'eslint'],
-            args: [
-                '--config',
-                at(`${ui}/eslint.config.mjs`),
-                '--max-warnings',
-                '0',
-                at(ui),
-            ],
-        },
-    ];
 }
 
 function generatorBroken(app, location) {
@@ -698,7 +550,13 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                 await step('verified');
                 await phase('verified', plan);
                 await completeUpdate(plan.productRoot, journal);
-                return { plan_id: plan.plan_id, replayed: false, plan, report };
+                return {
+                    plan_id: plan.plan_id,
+                    replayed: false,
+                    plan,
+                    report,
+                    pagePlans: await pagePlanReport(plan.productRoot, apps),
+                };
             } catch (error) {
                 try {
                     const current = await readJournal(

@@ -141,7 +141,7 @@ function importOpenApi(document) {
     return contract;
 }
 
-// L'import ne porte pas le format d'une adresse : son champ reste un texte.
+// Le contrat vient de l'export : ses modèles remplacent ceux du témoin.
 export function importedWitness(f, key) {
     const { models } = importOpenApi(openApiOf(f, key));
     const read = new Map(models.map((model) => [model.id, model]));
@@ -151,6 +151,5 @@ export function importedWitness(f, key) {
             ({ id }) => !f.contract.models.some((model) => model.id === id)
         ),
     ];
-    f.email = false;
     return f;
 }

@@ -1,11 +1,13 @@
+import { MENU_READING_SOURCE } from './session-menu-renderer.mjs';
+
 export const TAB_SESSION_MAX_CHARS = 2621440;
 // Lot 2, commit 4 : session gardée dans l'onglet (cadrage § 22 ; conception
 // v3 V3.7, v4 V4.7). Fonctions PURES de la projection, rendues à la suite du
 // module `session.projection.ts` du socle (même portée : `own`, `pointer`,
 // `snapshot`, `stringList`, `sessionMenu`, `SessionFailure`) ; le magasin de
 // session les emploie, et l'atelier les éprouve sans Angular.
-export function renderTabSessionProjection() {
-    return `// Jeton de session : la règle de l'ouverture, une seule source, relue à la
+export function renderTabSessionProjection(direct = false) {
+    return `${direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
     if (typeof value !== 'string' || !value || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
@@ -44,7 +46,7 @@ export function projectSession(candidate: unknown, config: SessionConfiguration)
         if (value === undefined || (stage.predicate.operator === 'is-true' && typeof value !== 'boolean')) throw new SessionFailure('SESSION_RESULT');
         stages[stage.id] = stage.predicate.operator === 'is-null' ? value === null : value === true;
     }
-    const menu = pointer(candidate, projection.menu_pointer) ?? null;
+    const menu = ${direct ? 'keptMenu(pointer(candidate, projection.menu_pointer), config)' : 'pointer(candidate, projection.menu_pointer) ?? null'};
     sessionMenu(menu, paths, permissions, config);
     return Object.freeze({ token, menu, paths, permissions, stages: Object.freeze(stages), acknowledged: new Set<string>() });
 }

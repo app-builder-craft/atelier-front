@@ -16,6 +16,7 @@ import {
     publicApplicationUpdatePlan,
 } from './generator-platform/core/application-update.mjs';
 import { publishApplicationUpdate } from './generator-platform/core/application-update-transaction.mjs';
+import { pagePlanLines } from './generator-platform/core/page-plan-freshness.mjs';
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 import { repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -94,6 +95,12 @@ async function runCommand(options) {
                               ({ app_name, status }) => ({
                                   app_name,
                                   status,
+                                  ...(result.pagePlans?.[app_name]?.length
+                                      ? {
+                                            page_plans:
+                                                result.pagePlans[app_name],
+                                        }
+                                      : {}),
                               })
                           ),
                       }),
@@ -103,6 +110,9 @@ async function runCommand(options) {
         )}\n`
     );
     if (result.report) process.stderr.write(`${result.report}\n`);
+    if (!result.replayed)
+        for (const line of pagePlanLines(result.pagePlans))
+            process.stderr.write(`${line}\n`);
 }
 
 if (

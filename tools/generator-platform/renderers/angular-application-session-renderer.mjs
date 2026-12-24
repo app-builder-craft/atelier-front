@@ -27,7 +27,9 @@ import { sessionRenderConfiguration } from '../core/application-design-session.m
 import { PATH_TEMPLATE_MATCH_SOURCE } from '../core/path-parameter-value.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
 import { productForms } from '../core/product-identity.mjs';
+import { signInContent } from '../core/sign-in-content.mjs';
 import { renderTabSessionProjection } from './angular-session-tab-renderer.mjs';
+import { menuRoute, ownPages } from './session-own-pages-renderer.mjs';
 
 export const SESSION_NATIVE_SOURCES = Object.freeze({
     'auth-context.token.ts':
@@ -46,7 +48,7 @@ export const SESSION_NATIVE_SOURCES = Object.freeze({
         'libs/shared/domain/src/lib/errors/http/server-response.error.ts',
 });
 
-function sessionTypes() {
+function sessionTypes(accessType = '') {
     return `import { InjectionToken } from '@angular/core';
 
 export interface SessionProducer {
@@ -68,7 +70,7 @@ export interface SessionStage {
 export interface SessionRoute {
     readonly page_id: string;
     readonly path: string;
-    readonly access: { readonly mode: 'public' | 'authenticated' | 'authorized'; readonly permissions: readonly string[] };
+    readonly access: { readonly mode: 'public' | 'authenticated' | 'authorized'; readonly permissions: readonly string[]${accessType} };
 }
 export interface SessionConfiguration {
     readonly storage: 'tab';
@@ -113,7 +115,11 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 `;
 }
 
-export function renderSessionProjection(localize = false) {
+export function renderSessionProjection(
+    localize = false,
+    publicPages = false,
+    direct = false
+) {
     return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
 export class SessionFailure extends Error {
@@ -187,7 +193,7 @@ export function routePermitted(route: SessionRoute, permissions: readonly string
     return route.access.mode !== 'authorized' || route.access.permissions.every((permission) => permissions.includes(permission));
 }
 export function sessionMenu(value: unknown, paths: readonly string[], permissions: readonly string[], config: SessionConfiguration): readonly SessionMenuItem[] {
-    const available: ReadonlySet<string> = new Set<string>(config.routes.filter((route) => route.access.mode !== 'public' &&
+    const available: ReadonlySet<string> = new Set<string>(config.routes.filter((route) => ${menuRoute(publicPages)} &&
         !config.stages.some((stage) => stage.page_id === route.page_id) && routePermitted(route, permissions)).map((route) => route.path));
     const allowed: ReadonlySet<string> = new Set<string>(paths.filter((path) => canonicalPath(path) && available.has(path)));
     function visit(items: unknown, depth: number, prefix: string): readonly SessionMenuItem[] {
@@ -216,10 +222,11 @@ export function holdsPage(item: SessionMenuItem, url: string): boolean {
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
 ${PATH_TEMPLATE_MATCH_SOURCE}
-${renderTabSessionProjection()}`;
+${renderTabSessionProjection(direct)}`;
 }
 
 function sessionStore(config, appName, challenge) {
+    const own = ownPages(config);
     return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
 import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
@@ -358,11 +365,11 @@ export class ApplicationSession implements ApplicationSessionPort {
     destination(pageId: string): string | null {
         const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
         if (!route) return this.nextPath();
-        if (route.access.mode === 'public') return this.connected() ? this.nextPath() : null;
+        if (route.access.mode === 'public') return this.connected()${own.signInOnly} ? this.nextPath() : null;
         if (!this.connected()) return this.nextPath();
         const stage = this.stage();
         if (stage) return pageId === stage.page_id ? null : this.path(stage.page_id);
-        if (pageId === SESSION_CONFIGURATION.landing_page_id) return null;
+        if (pageId === SESSION_CONFIGURATION.landing_page_id${own.opened}) return null;
         const state = this.state();
         return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
     }
@@ -695,6 +702,7 @@ export async function renderAngularApplicationSession({
     const router = angularRouterProvider(config.routes.map(({ path }) => path));
     const key = JSON.stringify(tabSessionKey(prefix, appName));
     const support = await renderSessionHostSupport();
+    const own = ownPages(config);
     return {
         ...Object.fromEntries(
             Object.entries(support).map(([path, content]) => [
@@ -702,9 +710,11 @@ export async function renderAngularApplicationSession({
                 content,
             ])
         ),
-        'src/app/session/session.types.ts': sessionTypes(),
+        'src/app/session/session.types.ts': sessionTypes(own.accessType),
         'src/app/session/session.projection.ts': renderSessionProjection(
-            Boolean(boundApplicationTexts(design))
+            Boolean(boundApplicationTexts(design)),
+            own.public,
+            !challenge
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
         'src/app/session/session.store.ts': sessionStore(
@@ -718,7 +728,9 @@ export async function renderAngularApplicationSession({
         'src/app/session/session-menu.ts': angularSessionMenu(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
-        ...challengeFiles(config, challenge, layout, true),
+        ...challengeFiles(config, challenge, layout, true, () =>
+            signInContent(design, experience.session)
+        ),
         'src/app/app.ts': wireAngularRevocation(
             boundApplicationTexts(design)
                 ? markAngularSessionApp(

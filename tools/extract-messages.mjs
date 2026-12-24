@@ -35,6 +35,8 @@ import {
     mergeMessages,
     messagesFromArb,
 } from './generator-platform/core/message-merge.mjs';
+import { bindSessionProtocols } from './generator-platform/core/session-protocol.mjs';
+import { SIGN_IN_TEXTS } from './generator-platform/core/sign-in-content.mjs';
 
 export function parseExtractArguments(args) {
     const fields = {
@@ -104,6 +106,13 @@ async function nativeMessages(root, toolsRoot, app) {
         await rm(directory, { recursive: true, force: true });
     }
 }
+
+// La coque rend la connexion par code depuis la conception : le code en place
+// peut dater d'avant elle, et update-app le réécrit. Il ne la contredit pas.
+export const interfaceMessages = (messages) =>
+    Object.fromEntries(
+        Object.entries(messages).filter(([id]) => !id.startsWith(SIGN_IN_TEXTS))
+    );
 
 async function plan(options) {
     const { productRoot: root, toolsRoot } = await readOwnedWorkspace({
@@ -176,10 +185,18 @@ async function plan(options) {
         }
         if (plans.some((plan) => plan.result.catalog_uri === catalogUri))
             throw new Error('TEXTS_CATALOG_SHARED ' + catalogUri);
+        await bindSessionProtocols(design, async (path) => {
+            await assertSourcePath(root, path);
+            return readProductFile(root, path);
+        });
         sets.push(designMessages(design, experience));
 
         if (app.profile === 'angular-pwa' && installed.has(app.app_name))
-            sets.push(await nativeMessages(root, toolsRoot, app.app_name));
+            sets.push(
+                interfaceMessages(
+                    await nativeMessages(root, toolsRoot, app.app_name)
+                )
+            );
 
         const previous = (await pathExists(join(root, catalogUri)))
             ? await readProductFile(root, catalogUri)

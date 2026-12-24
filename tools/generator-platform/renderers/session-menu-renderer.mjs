@@ -7,6 +7,32 @@ export const MENU_GROUP_STYLES = (
         ${button}::after { content: ''; flex: none; inline-size: .5rem; block-size: .5rem; border-inline-end: 2px solid; border-block-end: 2px solid; transform: rotate(-45deg); }
         ${button}[aria-expanded='true']::after { transform: rotate(45deg); }`;
 
+// Menu gardé d'une connexion directe : le libellé, le chemin et les enfants de
+// chaque élément, jamais un champ que la session ne lit pas. La règle commune
+// (`sessionMenu`) le juge ensuite. La connexion par code le réduit à sa lecture.
+export const MENU_READING_SOURCE = `function place(target: Record<string, unknown>, path: string, value: unknown): void {
+    const keys = path.slice(1).split('/').map((key) => key.replaceAll('~1', '/').replaceAll('~0', '~'));
+    let node = target;
+    for (const key of keys.slice(0, -1)) {
+        if (!Object.hasOwn(node, key)) Object.defineProperty(node, key, { value: Object.create(null), enumerable: true });
+        node = node[key] as Record<string, unknown>;
+    }
+    Object.defineProperty(node, keys[keys.length - 1], { value, enumerable: true });
+}
+function keptMenu(items: unknown, config: SessionConfiguration): unknown {
+    if (!Array.isArray(items)) return items ?? null;
+    const { label_pointer, path_pointer, children_pointer } = config.menu;
+    return items.map((item: unknown) => {
+        const kept: Record<string, unknown> = Object.create(null);
+        for (const path of [label_pointer, path_pointer, children_pointer]) {
+            const value = path === undefined ? undefined : pointer(item, path);
+            if (path !== undefined && value !== undefined) place(kept, path, path === children_pointer ? keptMenu(value, config) : value);
+        }
+        return kept;
+    });
+}
+`;
+
 export function angularSessionMenu() {
     return `import { ChangeDetectionStrategy, Component, forwardRef, inject, input, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';

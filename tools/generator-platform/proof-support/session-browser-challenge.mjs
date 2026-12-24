@@ -6,7 +6,8 @@
 // et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
 // s'écarte du contrat là où la session ne lit rien, menu à groupes ; D6 cause
 // d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives ;
-// D7 session expirée et déconnexion que le service ne confirme pas.
+// D7 session expirée et déconnexion que le service ne confirme pas ; D8 pages
+// que l'application possède seule, que le service ne connaît pas.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -26,6 +27,7 @@ export const CHALLENGE_CASES = Object.freeze([
     'D5',
     'D6',
     'D7',
+    'D8',
 ]);
 
 const ORIGIN = 'https://fixture.example';
@@ -563,6 +565,87 @@ const cases = {
         await page.getByText('Connexion refusée.').waitFor();
         assert.equal(await notice.innerText(), '');
         await j.closed();
+    },
+    async D8(j) {
+        const { f, page } = j;
+        const links = page.locator('main').getByRole('link');
+        if (!f.own) return assert.equal(await links.count(), 0);
+        // Adresse directe : chaque ouverture recharge l'application.
+        const reaches = async (path, end, title) => {
+            await page.goto(at(path));
+            await page.waitForURL(at(end));
+            if (title)
+                await page.getByRole('heading', { name: title }).waitFor();
+            else await page.locator('main h1').waitFor();
+            assert.equal(page.url(), at(end), `${path} mène à ${end}`);
+        };
+        const enter = async (edit) => {
+            const body = structuredClone(f.accepted);
+            edit?.((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
+            j.respond('enter', j.entry('visitor'), body);
+            await j.user.fill(f.account('visitor'));
+            await j.password.fill(PASSWORD);
+            await j.button('Se connecter').click();
+        };
+        const signedIn = () => j.button('Se déconnecter').count();
+        // Sans session : l'aide s'ouvre par son lien et par son adresse.
+        await links.filter({ hasText: 'Aide' }).click();
+        await page.waitForURL(at('aide'));
+        await page.getByRole('heading', { name: 'Aide' }).waitFor();
+        await j.accessible('page publique');
+        await page.goBack();
+        await j.user.waitFor();
+        await reaches('aide', 'aide', 'Aide');
+        assert.equal(await signedIn(), 0);
+        await reaches('compte', 'enter');
+        await reaches('bilan', 'enter');
+        await j.closed();
+        // Connecté, le service n'envoie que l'accueil.
+        await enter();
+        await j.dashboard();
+        await reaches('aide', 'aide', 'Aide');
+        assert.equal(await signedIn(), 1);
+        await reaches('compte', 'compte', 'Mon compte');
+        await j.accessible('page ouverte à toute personne connectée');
+        await page.reload();
+        await page.getByRole('heading', { name: 'Mon compte' }).waitFor();
+        await reaches('bilan', 'dashboard');
+        await reaches('enter', 'dashboard');
+        const menu = page.locator('#application-navigation');
+        assert.doesNotMatch(await menu.innerText(), /Aide|compte|Bilan/i);
+        // Fermée depuis une page publique, la session mène à la connexion ; le
+        // retour arrière ne rouvre aucune page réservée.
+        await reaches('compte', 'compte', 'Mon compte');
+        await reaches('aide', 'aide', 'Aide');
+        await j.logout();
+        await page.goBack();
+        await page.locator('main h1').waitFor();
+        assert.equal(await page.getByText('Mon compte').count(), 0);
+        assert.equal(await signedIn(), 0);
+        await reaches('compte', 'enter');
+        // Session expirée, depuis la page ouverte à toute personne connectée.
+        await enter();
+        await j.dashboard();
+        await reaches('compte', 'compte', 'Mon compte');
+        await j.logout(f.closed, 401);
+        await page.getByText('Votre session a expiré.').waitFor();
+        // Étape obligatoire en attente : l'aide s'ouvre, le reste attend.
+        const stage = f.protocol.stages.find(
+            ({ predicate }) => predicate.operator === 'is-true'
+        );
+        const { page_id } = f.design.experiences[0].session.stages.find(
+            ({ id }) => id === stage.id
+        );
+        const step = f.design.pages
+            .find(({ id }) => id === page_id)
+            .path.slice(1);
+        const leaf = stage.predicate.pointer.split('/').at(-1);
+        await enter((person) => (person[leaf] = true));
+        await page.waitForURL(at(step));
+        await reaches('aide', 'aide', 'Aide');
+        for (const path of ['compte', 'bilan', 'dashboard', 'enter'])
+            await reaches(path, step);
+        await j.logout();
     },
 };
 

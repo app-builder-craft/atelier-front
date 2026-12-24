@@ -112,12 +112,17 @@ mots-clés ignorés ne citent que ce que le contrat atteint.
 Une opération dont l'accès n'est pas décrit est projetée **publique**. Le plan
 le dit, il ne le corrige pas.
 
+`format: email` est gardé sur un champ que l'application envoie : la saisie et
+sa vérification en dépendent. Une action qui envoie ce champ déclare alors la
+validation `format`. Un modèle employé aussi par une réponse y porte la même
+exigence. Un contrat déjà écrit ne change qu'à son prochain import.
+
 Parmi les mots-clés souvent ignorés : `format` autre que `date`, `date-time`,
-`uuid` et `binary`, `const` hors d'une réponse à deux issues, `uniqueItems`,
-`additionalProperties: false`, une énumération sur un paramètre, un modèle ou un
-élément de liste, les bornes d'un élément de liste, `style` et `explode` d'un
-paramètre. Les annotations et les extensions `x-` ne sont pas des pertes et ne
-sont pas listées.
+`uuid`, `binary` et cette adresse envoyée, `const` hors d'une réponse à deux
+issues, `uniqueItems`, `additionalProperties: false`, une énumération sur un
+paramètre, un modèle ou un élément de liste, les bornes d'un élément de liste,
+`style` et `explode` d'un paramètre. Les annotations et les extensions `x-` ne
+sont pas des pertes et ne sont pas listées.
 
 ## Avec un complément
 

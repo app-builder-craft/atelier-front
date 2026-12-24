@@ -48,7 +48,7 @@ Le tableau concerne les produits extérieurs. Pour chaque profil et leur combina
 | Lot 5, C3 à C5 | `package.json`, `bun.lock`, `.atelier/support/check-workspace.mjs`, `.atelier/support/check-interface-styles.mjs` | Comparer les dépendances projetées, la résolution verrouillée et les empreintes des scripts. |
 | Lot 5, C4 à C7 | Fichiers scellés de l’interface, dont `project.json`, `stylelint.config.mjs` et `stylelint.compiled.config.mjs` | Vérifier les dépendances entre cibles, les formats autorisés et l’ordre des contrôles. |
 | Lot 5, C8 | `eslint.advice.config.mjs`, `stylelint.advice.config.mjs` et `lint-advice.mjs` scellés par application | Vérifier la séparation des rapports et le maintien du refus d’une faute obligatoire. |
-| Lot 5, corrections des pages | `eslint.config.mjs`, `.atelier/support/eslint-<profil>.mjs`, `.prettierrc.json`, `styles.d.ts` de l’interface React | Comparer le contrat d’espace. Relancer `format:check` et `lint` du produit. |
+| Lot 5, corrections des pages | `eslint.config.mjs`, `.atelier/support/eslint-<profil>.mjs`, `.prettierrc.json`, `.prettierignore`, `styles.d.ts` de l’interface React | Comparer le contrat d’espace. Relancer `format:check` et `lint` du produit. |
 | Lot 5, C10 | ADR, index et guide dans l’atelier | Aucun fichier d’espace à migrer pour la documentation. |
 | Lot 9, évolution différée | Outillage, fichiers scellés, manifeste et empreintes de l’espace existant | Examiner un plan commun puis vérifier son application et la préservation des pages personnalisées. |
 

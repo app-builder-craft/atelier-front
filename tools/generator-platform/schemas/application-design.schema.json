@@ -246,6 +246,9 @@
           "items": {
             "$ref": "#/$defs/nonEmptyString"
           }
+        },
+        "any_signed_in_user": {
+          "const": true
         }
       }
     },

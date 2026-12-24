@@ -40,7 +40,7 @@ test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        14
+        16
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });
@@ -705,12 +705,15 @@ async function execute(t, stack, options) {
 
 for (const stack of ['angular', 'react']) {
     for (const domain of ['observatory', 'equipment-hire']) {
-        test(stack + ' 1.0.0 ' + domain + ' identique à la base', async () => {
-            assert.equal(
-                await legacyDigest(domain, stack),
-                legacy[domain + '-' + stack]
-            );
-        });
+        test(
+            stack + ' 1.0.0 ' + domain + ' identique à l’empreinte enregistrée',
+            async () => {
+                assert.equal(
+                    await legacyDigest(domain, stack),
+                    legacy[domain + '-' + stack]
+                );
+            }
+        );
     }
     for (const options of [
         ...variants,

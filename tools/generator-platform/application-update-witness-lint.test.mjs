@@ -13,23 +13,35 @@
 //   la racine RÉELLE ; un avertissement seul suffit à refuser ;
 // - Nx voit les arbres témoins (dossier caché que le `.gitignore` rendu
 //   n'ignore pas) : tant qu'ils existent, le graphe est refusé (deux projets
-//   du même nom). C'est pourquoi la transaction les retire avant l'échange.
+//   du même nom). C'est pourquoi la transaction les retire avant l'échange ;
+// - le témoin juge UN état : une page ajoutée appelle un texte que seul le
+//   socle à venir porte. Compilation et ESLint le lisent tous deux, et toute
+//   configuration TypeScript des arbres témoins résout ce socle.
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import ts from 'typescript';
+
+import { failureLocation } from './core/application-update-transaction.mjs';
 import {
-    failureLocation,
     stageWitnessTrees,
     witnessControls,
     witnessTrees,
-} from './core/application-update-transaction.mjs';
+} from './core/application-update-witness.mjs';
+import { workingTreeName } from './core/application-transaction.mjs';
+import { stageGeneratedTree } from './core/external-application-paths.mjs';
 import { removeTreeAndSync } from './core/generation-transaction.mjs';
 import {
     coqueRoot,
     INTERFACE_PAGES_DIR,
     interfaceRoot,
+    LIBS_ROOT,
+    SOCLE_ENTRY,
+    socleAlias,
+    socleLibraryName,
+    socleRoot,
 } from './core/socle-names.mjs';
 import {
     nativeEnv,
@@ -205,6 +217,86 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 await removeTreeAndSync(join(root, path));
             const after = await nxProjects(root);
             assert.equal(after.code, 0, after.output);
+        }
+    );
+}
+
+// Exécutable d'un contrôle, par le champ `bin` du paquet installé.
+async function installedCommand(root, [packageName, executable]) {
+    const folder = join(root, 'node_modules', packageName);
+    const { bin } = JSON.parse(
+        await readFile(join(folder, 'package.json'), 'utf8')
+    );
+    return join(folder, typeof bin === 'string' ? bin : bin[executable]);
+}
+
+// Socle que résout chaque configuration TypeScript d'un arbre témoin.
+async function resolvedSocles(root, tree) {
+    const folder = join(root, tree);
+    const names = (await readdir(folder)).filter((name) =>
+        /^tsconfig.*\.json$/.test(name)
+    );
+    return Object.fromEntries(
+        names.map((name) => {
+            const { config } = ts.readConfigFile(
+                join(folder, name),
+                ts.sys.readFile
+            );
+            const { options } = ts.parseJsonConfigFileContent(
+                config,
+                ts.sys,
+                folder
+            );
+            const { resolvedModule } = ts.resolveModuleName(
+                socleAlias(APP),
+                join(folder, 'src/index.ts'),
+                options,
+                ts.sys
+            );
+            return [name, resolvedModule?.resolvedFileName];
+        })
+    );
+}
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(
+        `${profile} : une page ajoutée appelle un texte du seul socle à venir ; tous les outils du témoin le lisent`,
+        { timeout: 420_000 },
+        async (t) => {
+            const { root, files } = await nativeProduct(t, profile);
+            const plan = { plan_id: PLAN_ID, productRoot: root };
+            const app = witnessApp(files, profile);
+            const socle = under(files, socleRoot(APP));
+            const candidate = {
+                ...socle,
+                [SOCLE_ENTRY]: `${socle[SOCLE_ENTRY]}\nexport const ajoutee = { title: () => 'Page ajoutée' } as const;\n`,
+            };
+            app.trees.push({ root: socleRoot(APP), files: candidate });
+            const [seed] = Object.keys(app.allSeeds).sort();
+            const added = join(dirname(dirname(seed)), 'ajoutee/titre.ts');
+            app.allSeeds[added] =
+                `import { ajoutee } from '${socleAlias(APP)}';\nexport const titre = ajoutee.title();\n`;
+            const staged = `${LIBS_ROOT}/${workingTreeName(socleLibraryName(APP), 'update', 'candidate', PLAN_ID)}`;
+            await stageGeneratedTree(join(root, staged), candidate);
+            await nxProjects(root);
+            await stageWitnessTrees(plan, app);
+            for (const tree of witnessTrees(APP, PLAN_ID)) {
+                const socles = await resolvedSocles(root, tree);
+                assert.ok(Object.keys(socles).length >= 2, tree);
+                for (const [name, file] of Object.entries(socles))
+                    assert.equal(
+                        file,
+                        join(root, staged, SOCLE_ENTRY),
+                        `${tree}/${name}`
+                    );
+            }
+            for (const control of witnessControls(plan, app)) {
+                const { code, output } = await command(root, [
+                    await installedCommand(root, control.bin),
+                    ...control.args,
+                ]);
+                assert.equal(code, 0, `${control.label}\n${output}`);
+            }
         }
     );
 }

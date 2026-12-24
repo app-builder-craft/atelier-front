@@ -288,7 +288,10 @@ Vérifie les cas transversaux :
 - erreur technique ;
 - absence de données ;
 - chargement ;
-- fonctionnement mobile.
+- fonctionnement mobile ;
+- page que le service ne connaît pas (aide, mentions légales, mon compte) :
+  publique, ou ouverte à toute personne connectée, à
+  [déclarer dans la conception](./docs/etape-b/external-application-creation.md#pages-que-lapplication-possède-seule).
 
 Fais valider explicitement la carte et l’ordre de construction par les agents
 responsables du pilotage. Consigne leur décision et ses justifications.
@@ -609,6 +612,12 @@ Le second appel écrit sur sa sortie d'erreur une ligne
   corriger ;
 - `ROUGE coque <chemin>` ou `ROUGE socle <chemin>` : faute du générateur ; ne
   touche à rien et rapporte-la avec la ligne exacte.
+
+Une seconde ligne parle des pages déjà composées. `PLANS_DE_PAGE: RIEN À
+REPUBLIER` : leurs plans et leurs compositions conviennent toujours.
+`PLANS_DE_PAGE: À REPUBLIER <app> <page> (<raison>)` : relancer
+`compile:page-execution-plan`, puis `generate:page-composition`, pour cette
+page. Sans plan publié, la ligne est absente.
 
 Son code de sortie vaut 0 même sur un rapport rouge. Ce rapport n'est jamais un
 succès : le `lint` et la construction du produit restent rouges tant que

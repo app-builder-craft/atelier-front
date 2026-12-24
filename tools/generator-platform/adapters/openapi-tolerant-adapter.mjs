@@ -9,6 +9,7 @@ import {
     compileOpenApiBackendContract,
     selectedOpenApiPrimitives as api,
 } from './openapi-adapter.mjs';
+import { identityHelp } from './openapi-identity.mjs';
 import { unionKey } from './openapi-outcomes.mjs';
 import { readDocument } from './openapi-tolerant-document.mjs';
 import { record, SCHEMAS } from './openapi-tolerant-schemas.mjs';
@@ -442,6 +443,15 @@ export function readTolerantOpenApi({
                 .flatMap(({ evidence }) => evidence.map((e) => e.locator))
         )
     );
+    // Le format d'une adresse envoyée est au contrat aussi.
+    const formats = new Set(
+        (contract?.models ?? []).flatMap(({ fields = [] }) =>
+            fields
+                .filter((field) => Object.hasOwn(field, 'format'))
+                .flatMap(({ evidence }) => evidence.map((e) => e.locator))
+        )
+    );
+    const told = { const: constants, format: formats };
     const reading = {
         mode: 'tolerant',
         operations: {
@@ -459,9 +469,7 @@ export function readTolerantOpenApi({
             reached
         ),
         ignored_keywords: grouped(
-            reader.ignored.filter(
-                ({ rule, at }) => rule !== 'const' || !constants.has(at)
-            ),
+            reader.ignored.filter(({ rule, at }) => !told[rule]?.has(at)),
             reached
         ),
         unused_models: Object.keys(raw.components?.schemas ?? {})
@@ -490,7 +498,8 @@ export function compileTolerantOpenApi(options) {
         fail(
             '#/' +
                 SIGNATURE.openapiExtension +
-                'contract/lifecycle: tolerant reading requires reference'
+                'contract/lifecycle: tolerant reading requires reference' +
+                identityHelp(options.document)
         );
     const { contract, reading } = readTolerantOpenApi(options);
     if (contract) return { contract, reading };
