@@ -24,6 +24,7 @@ import {
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { signatureName } from './core/atelier-signature.mjs';
 
+const interfaceImport = /^import \{ CadreComponent \} from '[^']+';$/m;
 const LINT_PACKAGES = [
     'eslint',
     '@eslint/js',
@@ -112,4 +113,17 @@ test('CI #389 : la coque extérieure avec session et relais passe le lint du pro
         'src/app/session/relay-endpoints.ts',
     ])
         assert.equal(await eslint.isPathIgnored(join(app, file)), false, file);
+    // La coque importe le cadre, que `@defer` rend dynamique ; jamais les pages,
+    // qui passeraient au premier chargement.
+    const shell = join(app, 'src/app/app.ts');
+    const [name] = interfaceImport.exec(await readFile(shell, 'utf8')) ?? [];
+    assert.ok(name, 'import du cadre');
+    const [refused] = await eslint.lintText(
+        `${name.replace('CadreComponent', 'pages')}\nexport const open = pages;\n`,
+        { filePath: shell }
+    );
+    assert.deepEqual(
+        refused.messages.map(({ ruleId, messageId }) => [ruleId, messageId]),
+        [['no-restricted-imports', 'allowedImportName']]
+    );
 });
