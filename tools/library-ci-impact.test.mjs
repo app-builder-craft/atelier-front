@@ -105,6 +105,14 @@ describe('impact CI des preuves bibliothèque', () => {
         );
     });
 
+    it('active les deux preuves pour un fichier de racine que rien ne classe', () => {
+        for (const path of ['.nvmrc', 'bunfig.toml', 'inconnu.config']) {
+            const result = classifyLibraryCiImpact([path]);
+            assert.equal(result.isolation, true, path);
+            assert.equal(result.integration, true, path);
+        }
+    });
+
     it('déduplique et trie les raisons pour un diagnostic déterministe', () => {
         assert.deepEqual(
             classifyLibraryCiImpact([
@@ -124,10 +132,13 @@ describe('impact CI des preuves bibliothèque', () => {
     });
 });
 
-// Deux sélecteurs publics, deux sélecteurs bibliothèque et deux bases Nx.
-// Chaque job doit garder exactement un calcul, identique aux cinq autres.
+// Deux sélecteurs publics, deux sélecteurs bibliothèque, deux bases Nx, la
+// durabilité et le choix des machines Mac. Chaque job doit garder exactement
+// un calcul, identique aux autres.
 const BASE_JOBS = [
     'guardrails',
+    'secrets',
+    'publication-durability',
     'library-candidate-isolation',
     'library-end-to-end',
     'oracle',
@@ -293,7 +304,7 @@ const BASE_STEPS = (() => {
         steps.map((step) => ({ job, step }))
     );
     const producers = all.filter(({ step }) =>
-        /NX_BASE=|(?:library-ci-impact|public-contracts\/impact)\.mjs --base/.test(
+        /NX_BASE=|(?:(?:library|publication)-ci-impact|public-contracts\/impact)\.mjs --base/.test(
             step.run ?? ''
         )
     );
@@ -335,7 +346,7 @@ function runBaseStep(t, { job, step }, cwd, github, shell = ['-e']) {
             ...env,
         },
     });
-    const published = Object.values(files)
+    const lines = Object.values(files)
         .flatMap((file) => {
             try {
                 return readFileSync(file, 'utf8').trim().split('\n');
@@ -344,6 +355,8 @@ function runBaseStep(t, { job, step }, cwd, github, shell = ['-e']) {
             }
         })
         .filter((line) => /^(?:probe|base|NX_BASE)=/.test(line));
+    // Une étape peut lancer deux sélecteurs : ils reçoivent la même base.
+    const published = [...new Set(lines)];
     // La sonde publie la référence reçue. Le plan publie en plus le SHA
     // de la base commune utilisé pour lire le verrou de capacités.
     if (job === 'public-contracts-plan') {
@@ -363,6 +376,12 @@ function runBaseStep(t, { job, step }, cwd, github, shell = ['-e']) {
     assert.equal(published.length, 1, published.join(' | '));
     return published[0].replace(/^(?:probe|base|NX_BASE)=/, '');
 }
+
+const SELECTORS = [
+    'library-ci-impact',
+    'publication-ci-impact',
+    'public-contracts/impact',
+];
 
 // Deux PR ; la file empile leurs entrées : celle de la seconde a pour parent
 // celle de la première (docs « Managing a merge queue »). La première entre
@@ -385,7 +404,7 @@ function queuedRepository(t) {
     git('update-ref', 'refs/remotes/origin/main', 'main');
     git('cherry-pick', 'main..pr2');
     mkdirSync(join(root, 'tools/public-contracts'), { recursive: true });
-    for (const selector of ['library-ci-impact', 'public-contracts/impact']) {
+    for (const selector of SELECTORS) {
         writeFileSync(
             join(root, `tools/${selector}.mjs`),
             "const a = process.argv.slice(2);\nconsole.log('probe=' + a[a.indexOf('--base') + 1]);\n"
@@ -485,6 +504,27 @@ describe('base du diff dans la file de fusion', () => {
                             !/^\++ [A-Za-z_][A-Za-z0-9_]*=/.test(line)
                     );
                 assert.match(traced.at(-1), lastCommand, label);
+            }
+    });
+
+    it('sélecteur d’impact en erreur : l’étape échoue, elle ne publie jamais « pas d’impact »', (t) => {
+        const { root, first, head } = queuedRepository(t);
+        const steps = BASE_STEPS.filter(({ step }) =>
+            SELECTORS.some((selector) => step.run.includes(selector))
+        );
+        assert.equal(steps.length, 6);
+        for (const entry of steps)
+            for (const selector of SELECTORS) {
+                if (!entry.step.run.includes(`${selector}.mjs`)) continue;
+                const path = join(root, `tools/${selector}.mjs`);
+                const working = readFileSync(path);
+                writeFileSync(path, 'process.exit(3);\n');
+                assert.throws(
+                    () => runBaseStep(t, entry, root, queueRun(head, first)),
+                    { status: 3 },
+                    `${entry.job} › ${selector}`
+                );
+                writeFileSync(path, working);
             }
     });
 
