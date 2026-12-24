@@ -360,6 +360,7 @@ export const EXTERNAL_COMMAND_CLASSES = Object.freeze({
         'recovery'
     ),
     'update-app': row('tools/update-app.mjs', 'update'),
+    'check:frame': row('tools/check-frame.mjs', 'consumer'),
     'recover:application-update': row(
         'tools/recover-application-update.mjs',
         'recovery'

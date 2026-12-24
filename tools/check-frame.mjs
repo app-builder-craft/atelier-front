@@ -81,7 +81,11 @@ export async function assertBuilt(productRoot, { app, build, locale }) {
 async function main(argv = process.argv.slice(2)) {
     const { targetRoot, app, details } = parseArgs(argv);
     const productRoot = resolve(targetRoot);
-    await readOwnedWorkspace({ workspaceRoot: repositoryRoot, targetRoot });
+    await readOwnedWorkspace({
+        workspaceRoot: repositoryRoot,
+        targetRoot,
+        command: 'check:frame',
+    });
     await assertBuilt(productRoot, await frameSubject({ productRoot, app }));
     const { chromium } = await import('@playwright/test');
     const browser = await chromium.launch();
