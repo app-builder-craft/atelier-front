@@ -62,7 +62,9 @@ jobs:
   guardrails:
     name: Garde-fous socle
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 20 à 43 min sur 24 passages du 23 décembre 2026. Le 24, le même code a pris
+    # 31 min, puis a été coupé à 45 sans test rouge, sur une machine plus lente.
+    timeout-minutes: 60
     steps:
       # Déclare le pin suivi par Dependabot. Les téléchargements s’effectuent
       # dans les workflows consommateurs, avec leurs propres permissions.
@@ -291,7 +293,8 @@ jobs:
   generator-core-shard-2:
     name: Moteur de l'étape B (tranche 2/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Même marge que `guardrails`.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -326,7 +329,8 @@ jobs:
   generator-core-shard-3:
     name: Moteur de l'étape B (tranche 3/3)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Même marge que `guardrails`.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
