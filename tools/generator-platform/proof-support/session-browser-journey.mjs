@@ -5,6 +5,7 @@
 // Chaque élément est trouvé par son rôle et par le nom de la description.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { extname, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -33,6 +34,8 @@ export function held() {
     const hold = new Promise((done) => (free = done));
     return { hold, free };
 }
+// Énoncés français des règles d'axe-core.
+const FRENCH = createRequire(import.meta.url)('axe-core/locales/fr.json');
 const pause = (delay) => new Promise((done) => setTimeout(done, delay));
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -177,7 +180,10 @@ export async function openJourney(
     const code = page.locator('[autocomplete="one-time-code"]');
     // Le geste en cours : s'il échoue, le refus porte ses deux phrases.
     const now = { gesture: 'page', name: undefined };
-    const about = (gesture, name) => Object.assign(now, { gesture, name });
+    const about = (gesture, name) =>
+        Object.assign(now, {
+            ...{ gesture, name, target: undefined, rule: undefined },
+        });
 
     const respond = (name, sent, body, status = 200, hold = undefined) =>
         expected.push({ name, sent, body, status, hold });
@@ -341,13 +347,19 @@ export async function openJourney(
                     }
                 );
                 return passes.length
-                    ? violations.map(({ id }) => id)
-                    : ['aucune règle jouée'];
+                    ? violations.map(({ id, nodes }) => ({
+                          id,
+                          target: nodes[0].target.join(' '),
+                      }))
+                    : [{ id: 'aucune règle jouée' }];
             },
             { inside: whole || exact }
         );
-        about('accessible', `${step} (${found.join(', ')})`);
-        assert.equal(found.join(' '), '', `axe-core, ${step}`);
+        const [first] = found;
+        about('accessible', FRENCH.rules[first?.id]?.help ?? first?.id);
+        now.target = first?.target;
+        now.rule = first?.id;
+        assert.deepEqual(found, [], `axe-core, ${step}`);
     }
     // Le focus du clavier se voit : l'élément ou son entour change d'aspect.
     async function outlined(locator, name) {

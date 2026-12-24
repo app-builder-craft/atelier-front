@@ -183,7 +183,10 @@ test('chaque refus tient en deux phrases : ce qui manque à une personne, puis q
     ];
     for (const subject of products)
         for (const gesture of GESTURES) {
-            const text = refusalText(subject, { gesture, name: 'Exemple' });
+            const text = refusalText(subject, {
+                gesture,
+                ...{ name: 'Exemple', target: 'header > button' },
+            });
             const lines = text.split('\n');
             assert.equal(lines.length, 2, gesture);
             for (const line of lines)

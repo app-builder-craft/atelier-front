@@ -43,6 +43,10 @@ async function skips(j) {
     j.about('skip');
     const skip = j.named('link', s.text('socle.navigation.skip'));
     await skip.waitFor({ state: 'attached' });
+    // La cible du lien est le contenu que le moteur désigne.
+    j.about('content');
+    const target = await skip.evaluate((link) => link.hash.slice(1));
+    assert.equal(await j.main.getAttribute('id'), target, 'cible du contenu');
     await page.evaluate(() => (window.fixtureWitness = 'posé'));
     const read = () => page.evaluate(() => location.pathname + location.search);
     const address = await read();

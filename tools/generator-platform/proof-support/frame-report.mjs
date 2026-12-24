@@ -25,12 +25,15 @@ export function frameReport({ subject, played }, { details = false } = {}) {
     const refusals = new Map();
     const stopped = [];
     const notes = new Set(OUTSIDE[subject.form]);
+    const unnamed = played.some(({ refusal }) => refusal?.gesture === 'field');
     for (const { name, refusal, cause, notes: said, gaps } of played) {
         for (const note of said) notes.add(note);
         for (const [id, reason] of gaps)
             notes.add(`réponse de « ${id} » : ${reason}`);
         if (!refusal) continue;
         stopped.push(name);
+        // Un champ sans nom est déjà dit, avec le nom attendu.
+        if (refusal.rule === 'label' && unnamed) continue;
         const key = EACH.has(refusal.gesture)
             ? `${refusal.gesture} ${refusal.name}`
             : refusal.gesture;

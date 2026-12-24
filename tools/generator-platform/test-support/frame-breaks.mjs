@@ -124,6 +124,23 @@ export const BREAKS = Object.freeze({
         react: [['menu', 'aria-expanded={item.open}', '']],
         angular: [[FRAME, '[attr.aria-expanded]="item.open"', '']],
     },
+    'contraste nul': {
+        gesture: 'accessible',
+        react: [
+            [
+                'cadre.css',
+                /$/,
+                '\n.cadre-entete button { color: var(--socle-color-surface); background: var(--socle-color-surface); }\n',
+            ],
+        ],
+        angular: [
+            [
+                'cadre.component.css',
+                /$/,
+                '\nheader button { color: var(--socle-color-surface); background: var(--socle-color-surface); }\n',
+            ],
+        ],
+    },
     // Un autre mot, écrit dans la page seule.
     'bouton renommé': {
         gesture: 'logout',

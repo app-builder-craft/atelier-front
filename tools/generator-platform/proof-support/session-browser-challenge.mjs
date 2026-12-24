@@ -274,12 +274,15 @@ const CASES = {
         j.about('menu-entries');
         assert.equal(await j.menu.getByText('Vide').count(), 0);
         await j.shows([entry.label]);
+        const group = j.menu.getByRole('button', {
+            ...{ name: 'Rubrique', exact: true },
+        });
+        if (grouped) {
+            j.about('group');
+            await group.waitFor();
+        }
         await j.accessible('menu ouvert', { page: false });
         if (grouped) {
-            const group = j.menu.getByRole('button', {
-                name: 'Rubrique',
-                exact: true,
-            });
             const state = () => group.getAttribute('aria-expanded');
             j.about('group-state');
             assert.equal(await state(), 'true');
@@ -300,7 +303,6 @@ const CASES = {
         }
         if (grouped && j.exact) {
             // Le choix de la personne vaut jusqu'à la navigation suivante.
-            const group = j.menu.getByRole('button', { name: 'Rubrique' });
             await group.click();
             await link.waitFor({ state: 'hidden' });
             await j.turn();

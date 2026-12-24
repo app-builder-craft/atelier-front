@@ -168,9 +168,9 @@ const gestures = {
         `retirer ${code('outline: none')} des styles, ou dessiner un autre contour`,
         'both',
     ],
-    accessible: (s, name) => [
+    accessible: (s, name, target) => [
         `Des personnes ne peuvent pas lire ou employer cet écran : ${name}.`,
-        'corriger l’élément en cause',
+        `corriger l’élément ${code(target)}`,
         'both',
     ],
     'sign-in-wait': () => [
@@ -208,8 +208,11 @@ function rename(subject, id) {
         : ' ; ce mot est celui de l’atelier, la page le garde';
 }
 
-export function refusalText(subject, { gesture, name }) {
-    const [cannot, write, place, id] = gestures[gesture](subject, name);
+export function refusalText(subject, { gesture, name, target }) {
+    const [cannot, write, place, id] = gestures[gesture](
+        subject,
+        ...[name, target]
+    );
     const folders = {
         frame: [subject.frameFolder],
         signIn: [subject.signInFolder],
