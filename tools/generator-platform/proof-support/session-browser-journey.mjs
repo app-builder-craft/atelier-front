@@ -181,7 +181,7 @@ export async function openJourney(
     const password = page.locator('[autocomplete="current-password"]');
     const code = page.locator('[autocomplete="one-time-code"]');
     // Le geste en cours : s'il échoue, le refus porte ses deux phrases.
-    const now = { gesture: 'page', name: undefined };
+    const now = { gesture: 'page', name: s.titleOf(s.home) };
     const about = (gesture, name) =>
         Object.assign(now, {
             ...{ gesture, name, target: undefined, rule: undefined },

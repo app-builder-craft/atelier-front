@@ -592,6 +592,7 @@ export async function playFrame(
 ) {
     const subject = await frameSubject(product);
     const service = frameService(subject);
+    service.assertPlayable();
     const names = casesOf(subject.form);
     const played = new Map();
     const next = names.values();

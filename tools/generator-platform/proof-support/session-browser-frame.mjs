@@ -160,9 +160,9 @@ async function modelOnly(j) {
 }
 
 // Une page sous une autre page du menu : sa fiche, son détail.
-const below = (s, pages) =>
-    pages.flatMap((child) =>
-        pages
+const below = (parents, children) =>
+    children.flatMap((child) =>
+        parents
             .filter((parent) => child.path.startsWith(parent.path + '/'))
             .map((parent) => ({ parent, child }))
     )[0];
@@ -262,7 +262,8 @@ export const FRAME_CASES = {
         const other = second && {
             ...{ label: s.titleOf(second), path: second.path, page: second },
         };
-        const nested = below(s, [s.landing, ...s.served, ...s.signedIn]);
+        const inside = [s.landing, ...s.served, ...s.signedIn];
+        const nested = below(inside, [...s.sheets, ...inside]);
         const entries = [home, other].filter(Boolean);
         const parent = nested && {
             label: s.titleOf(nested.parent),
@@ -273,8 +274,8 @@ export const FRAME_CASES = {
         const menu = s.session.menu.children_pointer
             ? [{ label: 'Rubrique', children: entries }]
             : entries;
-        const paths = [...s.served, ...s.signedIn, ...s.open].map(
-            ({ path }) => path
+        const paths = [...inside, ...s.sheets, ...s.open].map(
+            ({ pattern, path }) => pattern ?? path
         );
         await j.enter({ menu, paths });
         if (s.languages.length > 1 && j.exact)

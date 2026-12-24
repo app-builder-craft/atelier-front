@@ -9,6 +9,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import ts from 'typescript';
+
 import { canonicalOperationPath } from './core/application-design-session.mjs';
 import { designMessages } from './core/message-merge.mjs';
 import { compileChallenge } from './core/session-challenge.mjs';
@@ -17,6 +19,7 @@ import {
     composedSession,
 } from './core/session-protocol.mjs';
 import { interfaceIndex } from './renderers/external-product-layout.mjs';
+import { CURRENT_ENTRY } from './renderers/frame-content.mjs';
 import { applicationDesign } from './test-support/application-design-fixture.mjs';
 import { externalDesign } from './test-support/external-application-fixture.mjs';
 import { renderFrameFiles } from './test-support/frame-files.mjs';
@@ -75,6 +78,29 @@ const tags = (text) =>
                 /<(header|footer|nav|main|section|form|input|button|a|ul|select|h1)[\s>]/g
             ),
     ].map(([, name]) => name);
+
+test('menu : la page affichée, sinon celle qui la contient ; la plus précise l’emporte', () => {
+    const { outputText } = ts.transpileModule(CURRENT_ENTRY, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    });
+    const currentPath = new Function(`${outputText}; return currentPath;`)();
+    const item = (path, ...children) => ({ path, children });
+    const menu = [
+        item('/'),
+        item(null, item('/regions'), item('/regions/archives')),
+        item('/regions-voisines'),
+    ];
+    for (const [page, marked] of [
+        ['/regions', '/regions'],
+        ['/regions/12', '/regions'],
+        ['/regions/archives', '/regions/archives'],
+        ['/regions/archives/3', '/regions/archives'],
+        ['/regions-voisines/1', '/regions-voisines'],
+        ['/', '/'],
+        ['/compte', null],
+    ])
+        assert.equal(currentPath(menu, page), marked, page);
+});
 
 for (const stack of ['angular', 'react']) {
     test(`${stack} : le moteur ne rend rien`, async () => {

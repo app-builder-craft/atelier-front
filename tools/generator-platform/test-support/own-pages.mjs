@@ -20,18 +20,15 @@ export const OWN_PAGES = [
     [REPORT, '/bilan', 'Bilan', { mode: 'authenticated', permissions: [] }],
 ];
 
-// Une page sous une autre : le menu garde l'entrée de la page qui la contient.
+// Une fiche sous sa liste : le menu garde l'entrée de la page qui la contient.
 export const NESTED_PAGES = [
     ...OWN_PAGES,
     [
         DETAIL,
-        '/bilan/fiche',
+        '/bilan/:numero',
         'Fiche',
-        {
-            mode: 'authenticated',
-            permissions: [],
-            any_signed_in_user: true,
-        },
+        { mode: 'authenticated', permissions: [] },
+        [{ name: 'numero', type: 'integer' }],
     ],
 ];
 
@@ -62,11 +59,12 @@ export function addOwnPages(design, pages = OWN_PAGES) {
     const page = (id) => design.pages.find((entry) => entry.id === id);
     const signIn = page(experience.session.reconnect_page_id);
     const landing = page(experience.session.landing_page_id);
-    for (const [id, path, title, access] of pages) {
+    for (const [id, path, title, access, parameters] of pages) {
         const region = structuredClone(signIn.regions[0]);
         design.pages.push({
             ...structuredClone(signIn),
             ...structuredClone({ id, path, title, access }),
+            ...(parameters ? { parameters: structuredClone(parameters) } : {}),
             controls: [],
             actions: [],
             loads: [],

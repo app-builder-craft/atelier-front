@@ -135,6 +135,15 @@ test('une réponse que le contrat ne permet pas de fabriquer est dite, jamais co
         'GET',
         `/api/${service.id}/boucle`
     );
+    // La session, elle, doit se jouer en entier, ou rien n'est joué.
+    const { challenge } = subject.session;
+    const { session_model_id } = challenge;
+    challenge.session_model_id = 'boucle';
+    assert.throws(
+        () => frameService(subject).assertPlayable(),
+        /rien n’est joué : .*« equipment-hire-enter » .*model cycle boucle/
+    );
+    challenge.session_model_id = session_model_id;
     assert.equal(answer.id, 'lire-boucle');
     assert.match(answer.reason, /model cycle boucle/);
     const { text } = frameReport({
@@ -162,7 +171,12 @@ test('les noms viennent du catalogue de l’application ; une source retouchée 
         [subject.open, subject.signedIn].map((pages) =>
             pages.map(({ path }) => path)
         ),
-        [['/aide'], ['/compte', '/bilan/fiche']]
+        [['/aide'], ['/compte']]
+    );
+    // Une fiche a une adresse à jouer, et le chemin que le service autorise.
+    assert.deepEqual(
+        subject.sheets.map(({ path, pattern }) => [path, pattern]),
+        [['/bilan/1', '/bilan/:numero']]
     );
     const path = join(productRoot, subject.designPath);
     await writeFile(path, (await readFile(path, 'utf8')) + '\n');

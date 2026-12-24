@@ -56,8 +56,20 @@ async function sealedSources(productRoot, app) {
     return manifest;
 }
 
-// Pages, par ce qui les ouvre. Une page à paramètre n'a pas d'adresse sans une
-// valeur du service : elle ne se demande pas directement.
+// Une fiche : son adresse porte une valeur. `pattern` : le chemin que le service
+// autorise.
+const VALUES = { uuid: '00000000-0000-4000-8000-000000000000', integer: '1' };
+const sheet = (page) => ({
+    ...page,
+    pattern: page.path,
+    path: page.path.replace(
+        /:([^/]+)/g,
+        (_, name) =>
+            VALUES[page.parameters.find((p) => p.name === name).type] ?? 'essai'
+    ),
+});
+
+// Pages, par ce qui les ouvre.
 function pagesOf(design, experience, session) {
     const pages = design.pages.filter(({ id }) =>
         experience.page_ids.includes(id)
@@ -70,14 +82,9 @@ function pagesOf(design, experience, session) {
     }));
     const signIn = find(session.reconnect_page_id);
     const landing = find(session.landing_page_id);
-    const others = pages.filter(
-        (page) =>
-            ![
-                signIn,
-                landing,
-                ...stages.map(({ page: step }) => step),
-            ].includes(page) && !pageHasParameters(page)
-    );
+    const own = [signIn, landing, ...stages.map(({ page }) => page)];
+    const kept = pages.filter((page) => !own.includes(page));
+    const others = kept.filter((page) => !pageHasParameters(page));
     const open = others.filter(({ access }) => access.mode === 'public');
     const signedIn = others.filter(({ access }) => access.any_signed_in_user);
     return {
@@ -85,6 +92,12 @@ function pagesOf(design, experience, session) {
         served: others.filter(
             (page) => !open.includes(page) && !signedIn.includes(page)
         ),
+        sheets: kept
+            .filter(
+                (page) =>
+                    pageHasParameters(page) && page.access.mode !== 'public'
+            )
+            .map(sheet),
     };
 }
 

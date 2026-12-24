@@ -3,7 +3,7 @@
 // corps est synthétisé en entier depuis son modèle, puis reçoit les seules
 // valeurs que la session lit. Ce qu'il ne sait pas fabriquer est un refus
 // nommé : aucun essai n'est compté vert sans avoir été joué.
-import { pageHasParameters } from '../core/application-page-routes.mjs';
+import { externalFailure } from '../core/external-application-paths.mjs';
 import { synthesizeObject } from '../core/list-query-conformance.mjs';
 
 // Ce que le service ajoute sans l'annoncer : la page ne doit jamais le montrer.
@@ -85,7 +85,7 @@ function models(contract) {
               }
             : data;
     }
-    return { complete, field, resolveModel, wire };
+    return { complete, field, wire };
 }
 
 const success = (operation, status) =>
@@ -116,7 +116,7 @@ function strange(body) {
 }
 
 export function frameService(subject) {
-    const { contracts, design, session, challenge } = subject;
+    const { contracts, design, session } = subject;
     const operations = [...contracts.values()].flatMap(({ contract }) =>
         contract.operations.map((operation) => ({ contract, operation }))
     );
@@ -149,13 +149,13 @@ export function frameService(subject) {
             return { id, status: 500, reason: String(error.message) };
         }
     }
-    if (!session) return { other };
+    if (!session) return { other, assertPlayable: () => undefined };
 
     const reference = design.pages
         .find(({ id }) => id === session.producer.page_id)
         .actions.find(({ id }) => id === session.producer.action_id);
     const { contract } = contracts.get(reference.operation_ref.contract_id);
-    const { complete, field, resolveModel, wire } = models(contract);
+    const { complete, field, wire } = models(contract);
     const login = operation(reference.operation_ref);
     const sessionModel =
         session.challenge?.session_model_id ?? session.producer.result_model_id;
@@ -311,18 +311,35 @@ export function frameService(subject) {
                 value: textFor(entry, PASSWORD),
             };
         });
-    const detail = subject.pages.find(
-        (entry) => pageHasParameters(entry) && entry.access.mode !== 'public'
-    );
+    const closed = () => {
+        const response = success(steps.close);
+        return { status: response.status, body: wire(response) };
+    };
+    const sent = () => strange(wire(success(steps.repeat)));
+    const first = () => {
+        opened();
+        if (c) return [pending(), account('visitor'), secret()];
+        return directFields();
+    };
+    function assertPlayable() {
+        for (const [name, build] of [
+            ['enter', first],
+            ['repeat', sent],
+            ['close', closed],
+        ])
+            try {
+                if (steps[name]) build();
+            } catch (error) {
+                externalFailure(
+                    `rien n’est joué : le contrat ne permet pas de fabriquer la réponse de « ${steps[name].id} » (${error.message})`
+                );
+            }
+    }
     return {
-        ...{ other, steps, address, opened, deviant, broken, detail },
+        ...{ other, steps, address, opened, deviant, broken },
         ...{ denied, limited, pending, code, account, secret, said: SAID },
         closes: Boolean(steps.close),
-        closed: () => {
-            const response = success(steps.close);
-            return { status: response.status, body: wire(response) };
-        },
-        sent: () => strange(wire(success(steps.repeat))),
+        ...{ closed, sent },
         // Statuts que le contrat annonce, ou rien.
         refused: {
             enter: refusal(login),
@@ -341,11 +358,11 @@ export function frameService(subject) {
         }),
         again: (who) => ({ [c.resend.reference_field]: named(who) }),
         directFields,
+        // Chaque réponse de la session se fabrique, ou rien n'est joué.
+        assertPlayable,
         submit: reference.label,
-        hasModel: (id) => Boolean(resolveModel(id)),
         // Ce que la page ne garde nulle part hors de sa mémoire.
         secrets: () => [TOKEN, ...(c ? [REFERENCE, code(), secret()] : [])],
         challengeStatus: c?.challenge_status,
-        expects: challenge?.login.path,
     };
 }
