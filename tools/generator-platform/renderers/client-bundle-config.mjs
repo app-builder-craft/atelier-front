@@ -47,7 +47,7 @@ export function shellRestrictions(layer, appName) {
 // depuis un import statique, qu'il rend dynamique. Un seul fichier de la coque
 // l'écrit, pour le seul composant du cadre.
 export const deferredFrameRestriction = (appName, pages) =>
-    `'no-restricted-imports': ['error', {${shellPatterns(appName)}, paths: [{ name: '${pages}', allowImportNames: ['CadreComponent'], message: 'La coque ne diffère que le cadre.' }] }]`;
+    `'no-restricted-imports': ['error', {${shellPatterns(appName)}, paths: [{ name: '${pages}', allowImportNames: ['CadreComponent'] }] }]`;
 // Un build de preuve seulement. Le manifeste ordinaire ne connaît pas les
 // modules regroupés dans un chunk. Aucun chemin local ne sort de la collecte.
 export const viteEvidencePlugin = `{

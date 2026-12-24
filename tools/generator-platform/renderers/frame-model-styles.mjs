@@ -62,7 +62,7 @@ ${at.header} button[aria-disabled='true'] {
     ${RULE}
     overflow-wrap: anywhere;
 }
-.cadre-menu.ouvert {
+.cadre-menu[data-ouvert='true'] {
     display: block;
 }
 .cadre-menu ul {
@@ -111,11 +111,11 @@ ${at.main} {
 .cadre-avis {
     margin: 0;
 }
-.cadre-avis.dit {
+.cadre-avis[data-dit='true'] {
     margin-block-end: ${step(4)};
 }
 @media (min-width: 48rem) {
-    .cadre-corps.connecte {
+    .cadre-corps[data-connecte='true'] {
         grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
     }
     ${at.main} {

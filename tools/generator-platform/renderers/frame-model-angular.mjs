@@ -57,14 +57,14 @@ const sessionFrame = ({
         </nav>
     }
 </header>
-<div class="cadre-corps" [class.connecte]="frame.connected()">
+<div class="cadre-corps" [attr.data-connecte]="frame.connected()">
     @if (frame.connected()) {
-        <nav [id]="frame.menuId" ${label('socle.navigation.label')} class="cadre-menu" [class.ouvert]="frame.menuOpen()">
+        <nav [id]="frame.menuId" ${label('socle.navigation.label')} class="cadre-menu" [attr.data-ouvert]="frame.menuOpen()">
             <ng-container [ngTemplateOutlet]="menu" [ngTemplateOutletContext]="{ $implicit: frame.menu() }" />
         </nav>
     }
     <main appFrameContent>
-        <p class="cadre-avis" [class.dit]="frame.notice()" role="status">{{ frame.notice() }}</p>
+        <p class="cadre-avis" [attr.data-dit]="frame.notice() !== ''" role="status">{{ frame.notice() }}</p>
         <ng-content />
     </main>
 </div>

@@ -63,14 +63,14 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
                     </nav>
                 )}
             </header>
-            <div className={frame.connected ? 'cadre-corps connecte' : 'cadre-corps'}>
+            <div className="cadre-corps" data-connecte={frame.connected}>
                 {frame.connected && (
-                    <nav id={frame.menuId} aria-label=${text('socle.navigation.label')} className={frame.menuOpen ? 'cadre-menu ouvert' : 'cadre-menu'}>
+                    <nav id={frame.menuId} aria-label=${text('socle.navigation.label')} className="cadre-menu" data-ouvert={frame.menuOpen}>
                         <Menu items={frame.menu} />
                     </nav>
                 )}
                 <main {...frame.content} className="cadre-contenu">
-                    <p className={frame.notice ? 'cadre-avis dit' : 'cadre-avis'} role="status">{frame.notice}</p>
+                    <p className="cadre-avis" data-dit={frame.notice !== ''} role="status">{frame.notice}</p>
                     {children}
                 </main>
             </div>
