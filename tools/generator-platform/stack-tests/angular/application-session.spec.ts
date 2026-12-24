@@ -92,9 +92,10 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             expect(
                 component.nativeElement.querySelector('main#app-main')
             ).not.toBeNull();
+            // L'adresse affichée, jamais un fragment seul : il partirait de `<base>`.
             expect(
-                component.nativeElement.querySelector('a[href="#app-main"]')
-            ).not.toBeNull();
+                component.nativeElement.querySelector('a').getAttribute('href')
+            ).toBe(new URL('#app-main', document.location.href).href);
             session.establish(
                 runtime.SESSION_CONFIGURATION.producer,
                 runtime.fixture.sessionResult,
