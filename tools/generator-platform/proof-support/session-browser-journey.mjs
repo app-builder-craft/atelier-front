@@ -340,14 +340,32 @@ export async function openJourney(
         await page.evaluate(axe.source);
         const found = await page.evaluate(
             async ({ inside }) => {
-                const { passes, violations } = await globalThis.axe.run(
-                    inside ? document : { exclude: [['main > *']] },
-                    {
-                        runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'],
-                    }
-                );
+                const { passes, violations, incomplete } =
+                    await globalThis.axe.run(
+                        inside ? document : { exclude: [['main > *']] },
+                        {
+                            runOnly: [
+                                'wcag2a',
+                                'wcag2aa',
+                                'wcag21aa',
+                                'wcag22aa',
+                            ],
+                        }
+                    );
+                // Un texte de la couleur de son fond : axe-core le laisse à revoir,
+                // une personne ne le voit pas.
+                const hidden = incomplete
+                    .map((rule) => ({
+                        ...rule,
+                        nodes: rule.nodes.filter(({ any }) =>
+                            any.some(
+                                ({ data }) => data?.messageKey === 'equalRatio'
+                            )
+                        ),
+                    }))
+                    .filter(({ nodes }) => nodes.length);
                 return passes.length
-                    ? violations.map(({ id, nodes }) => ({
+                    ? [...violations, ...hidden].map(({ id, nodes }) => ({
                           id,
                           target: nodes[0].target.join(' '),
                       }))
