@@ -15,7 +15,7 @@ import {
     bindSessionProtocols,
     composedSession,
 } from './core/session-protocol.mjs';
-import { addOwnPages } from './test-support/own-pages.mjs';
+import { ACCOUNT, addOwnPages } from './test-support/own-pages.mjs';
 import {
     challengeFixture,
     variants,
@@ -53,7 +53,15 @@ async function signIn(options, own) {
         challenge.verification.code_field,
         FIELDS.code
     );
-    if (own) addOwnPages(design);
+    if (own) {
+        addOwnPages(design);
+        // Un lien vers une page réservée serait renvoyé ici : il n'est pas rendu.
+        page.actions.push({
+            ...structuredClone(page.actions.at(-1)),
+            id: 'ouvrir-compte',
+            destination_page_id: ACCOUNT,
+        });
+    }
     await bindSessionProtocols(design, async () => bytesOf(protocol));
     const contracts = new Map([
         [
