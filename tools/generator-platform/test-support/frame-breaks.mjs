@@ -92,9 +92,15 @@ export const BREAKS = Object.freeze({
     },
     'contour retiré': {
         gesture: 'focus',
-        react: [['cadre.css', /$/, '\nbutton { outline: none; }\n']],
+        react: [
+            ['cadre.css', /$/, '\nbutton:focus-visible { outline: none; }\n'],
+        ],
         angular: [
-            ['cadre.component.css', /$/, '\nbutton { outline: none; }\n'],
+            [
+                'cadre.component.css',
+                /$/,
+                '\nbutton:focus-visible { outline: none; }\n',
+            ],
         ],
     },
     'entrée ajoutée': {
