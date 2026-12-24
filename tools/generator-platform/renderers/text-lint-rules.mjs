@@ -1,10 +1,18 @@
 import angular from 'angular-eslint';
 import axe from 'axe-core';
+import {
+    BUTTON_INPUT,
+    READ_ARIA,
+    technicalAttributes,
+} from './native-text-attributes.mjs';
 
-const aria = Object.entries(axe.utils.getStandards().ariaAttrs)
-    .filter(([, { type }]) => type !== 'string')
-    .map(([name]) => name);
-const ignoredAttributes = [
+const aria = Object.keys(axe.utils.getStandards().ariaAttrs).filter(
+    (name) => !READ_ARIA.includes(name)
+);
+// Attributs techniques sur TOUT élément, composant compris. Ceux de HTML et
+// de SVG (`technical`) ne le sont que sur un élément natif : un composant peut
+// donner à lire une entrée du même nom.
+export const ignoredAttributes = [
     ...new Set([
         ...angular.templatePlugin.rules.i18n.meta.defaultOptions[0]
             .ignoreAttributes,
@@ -19,12 +27,30 @@ export const LETTER_PATTERN = '/\\p{L}/u';
 // Seuls les opérandes directs d'une comparaison sont techniques.
 // Une concaténation ou une branche de ternaire peut fournir le libellé.
 const comparison = 'Binary[operation=/^(?:===|!==|==|!=|<|<=|>|>=)$/]';
-const literal = `LiteralPrimitive[value=${LETTER_PATTERN}]:not(${comparison} > LiteralPrimitive)`;
+// Le format d'un tube d'Angular (F21) : `date: 'mediumDate'`, un code de
+// devise. Un format qui cite un mot (`"d 'de' MMMM"`) reste un texte.
+const format = [
+    'BindingPipe[name=/^(?:date|number|percent)$/] > LiteralPrimitive.args',
+    // Le code de la devise, puis la langue ; l'affichage peut être un texte.
+    'BindingPipe[name="currency"] > LiteralPrimitive.args:matches(:first-child, :nth-child(4))',
+    'BindingPipe[name="currency"] > LiteralPrimitive.args[value=/^(?:code|symbol|symbol-narrow)$/]',
+]
+    .map((selector) => `${selector}:not([value=/'/])`)
+    .join(', ');
+const literal = `LiteralPrimitive[value=${LETTER_PATTERN}]:not(${comparison} > LiteralPrimitive, ${format})`;
 const template = `TemplateLiteralElement[text=${LETTER_PATTERN}]:not(${comparison} > TemplateLiteral > TemplateLiteralElement)`;
 const block =
     ':matches(IfBlockBranch[expressionAlias], ForLoopBlock) > *.expression';
 
 const restriction = (selector, message) => ({ selector, message });
+
+const { names: technical, pattern: technicalPattern } = technicalAttributes();
+const component = 'Element[name=/-/]';
+const button = `Element[name="input"]:has(TextAttribute[name="type"][value=${BUTTON_INPUT}])`;
+const ignored = `/^(?:${ignoredAttributes.join('|')})$/`;
+// Liaisons dont la valeur se lit : hors des attributs techniques, le libellé
+// d'un bouton `input`, et toute entrée d'un composant.
+const readBinding = `:matches(BoundAttribute[name!=${ignored}]:not([name=${technicalPattern}]), ${component} > BoundAttribute[name!=${ignored}], ${button} > BoundAttribute[name="value"])`;
 
 const angularRuntimeCompilers = [
     '@angular/compiler',
@@ -43,7 +69,9 @@ export const TEXT_RULES = Object.freeze({
         requireDescription: true,
         allowMarkupInContent: true,
         checkDuplicateId: false,
-        ignoreAttributes: ignoredAttributes,
+        ignoreAttributes: [
+            ...new Set([...ignoredAttributes, ...technical]),
+        ].sort(),
     },
     angularHtml: [
         restriction(
@@ -55,7 +83,7 @@ export const TEXT_RULES = Object.freeze({
             'Traduire le texte littéral déclaré.'
         ),
         restriction(
-            `:matches(BoundText, LetDeclaration, BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/]) ${template}`,
+            `:matches(BoundText, LetDeclaration, ${readBinding}) ${template}`,
             'Traduire le texte du littéral de gabarit.'
         ),
         restriction(
@@ -63,8 +91,14 @@ export const TEXT_RULES = Object.freeze({
             'Traduire le texte littéral interpolé.'
         ),
         restriction(
-            `BoundAttribute[name!=/^(?:${ignoredAttributes.join('|')})$/] ${literal}`,
+            `${readBinding} ${literal}`,
             'Traduire le libellé littéral lié.'
+        ),
+        // Ce que la règle i18n ne sait pas dire : un nom natif sur un
+        // composant, la valeur d'un bouton `input`.
+        restriction(
+            `:matches(${component} > TextAttribute[name=${technicalPattern}][name!=${ignored}], ${button} > TextAttribute[name="value"])[value=${LETTER_PATTERN}]:not([i18n], [value=/^(?:true|false)$/])`,
+            'Traduire le libellé littéral de l’attribut.'
         ),
     ],
     angularCode: [
@@ -94,6 +128,16 @@ export const TEXT_RULES = Object.freeze({
         ),
     ],
 });
+
+// Table écrite dans la configuration du produit. Le vocabulaire natif tient
+// sur une ligne : un nom par ligne dépasserait le poids d'une source.
+export function renderedTextRules(react) {
+    const names = TEXT_RULES.angularTemplate.ignoreAttributes;
+    return JSON.stringify({ ...TEXT_RULES, ...react }).replace(
+        JSON.stringify(names),
+        () => `${JSON.stringify(names.join(' '))}.split(' ')`
+    );
+}
 
 export function angularTypeScriptSyntax(layer, imports, code) {
     const interfaceRules =

@@ -130,7 +130,16 @@ export default defineConfig(() => ({
 // racine du produit, calculée depuis celle du projet.
 export const productRootDir = (root) => posix.relative(root, '.');
 
-export function libraryTsconfigs({ profile, specs, root }) {
+// Feuille importée par une page React pour son seul effet
+// (`import './page.css'`) : TypeScript 6.0 la refuse sans déclaration
+// (TS2882). L'interface la reçoit, close : ni valeur exportée, ni les formes
+// d'import de Vite (`?raw`, images) qu'ouvrirait `vite/client`.
+const styleTypes = (profile, layer) =>
+    profile === 'react-spa' && layer === 'interface'
+        ? { 'styles.d.ts': "declare module '*.css' {}\n" }
+        : {};
+
+export function libraryTsconfigs({ profile, specs, root, layer }) {
     const angular = profile === 'angular-pwa';
     const rootDir = productRootDir(root);
     const references = [{ path: './tsconfig.lib.json' }];
@@ -178,7 +187,10 @@ export function libraryTsconfigs({ profile, specs, root }) {
                           outDir: '../../dist/out-tsc',
                           rootDir,
                       },
-                      include: LIBRARY_FILES.react,
+                      include: [
+                          ...LIBRARY_FILES.react,
+                          ...Object.keys(styleTypes(profile, layer)),
+                      ],
                       exclude: LIBRARY_FILES.reactExcluded,
                   }
         ),
@@ -397,7 +409,13 @@ export function layoutExternalProduct({
             specs: false,
             localized: Boolean(texts),
         }),
-        ...libraryTsconfigs({ profile, specs: false, root: ui }),
+        ...libraryTsconfigs({
+            profile,
+            specs: false,
+            root: ui,
+            layer: 'interface',
+        }),
+        ...styleTypes(profile, 'interface'),
         [STYLELINT_CONFIG]: renderSourceStylelint(),
         [COMPILED_CONFIG]: renderCompiledStylelint(),
         'eslint.config.mjs': projectEslint({

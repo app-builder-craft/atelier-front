@@ -1,3 +1,14 @@
+// Valeur écrite dans une source générée : toujours un littéral, qui ne sort ni
+// de ses guillemets, ni d'une balise, ni de sa ligne. `</script>` et les deux
+// séparateurs de ligne d'Unicode restent des échappements.
+export function sourceText(value) {
+    return JSON.stringify(value).replace(
+        /[<>\u2028\u2029]/g,
+        (character) =>
+            '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')
+    );
+}
+
 export function pascalCase(value) {
     return value
         .split(/[-_]/)

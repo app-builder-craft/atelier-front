@@ -42,7 +42,11 @@ import {
     contractModels,
     resolveListCollection,
 } from './list-query-collection.mjs';
-import { EXTERNAL_READ_PRIMITIVES } from './list-query-entity.mjs';
+import {
+    EXTERNAL_READ_PRIMITIVES,
+    jsonPointer,
+    resolvePointerList,
+} from './list-query-entity.mjs';
 import { EXTERNAL_LIST_QUERY_EXECUTION } from './list-query-external-profile.mjs';
 import { SOCLE_CLIENT_DIR, socleRoot } from './socle-names.mjs';
 
@@ -122,9 +126,25 @@ const feature = (id, contract) => ({
     description: `Client par défaut de ${contract.contract.id}.`,
 });
 
+// Champs de la réponse que la liste désignée ne lit pas, par leur pointeur.
+function besideRows(resolveModel, model, tokens) {
+    const names = [];
+    let level = model;
+    for (const [depth, token] of tokens.entries()) {
+        const base = tokens.slice(0, depth).join('/');
+        for (const field of level.fields)
+            if (field.name !== token)
+                names.push(`/${base ? base + '/' : ''}${field.name}`);
+        const next = level.fields.find((field) => field.name === token).type;
+        level = next.kind === 'model' ? resolveModel(next.model_id) : undefined;
+    }
+    return names;
+}
+
 // GET : lecture 2.0.0 au profil extérieur. Corps binaire → fichier ; objet →
-// fiche ; tableau d'objets → liste. Champs lisibles lus, les autres nommés.
-function readDefinition(operation, contract, reference, id) {
+// fiche, ou liste si la conception dit où sont ses lignes (`rows`) ; tableau
+// d'objets → liste. Champs lisibles lus, les autres nommés.
+function readDefinition(operation, contract, reference, id, rows) {
     const success = operation.responses.find(
         (entry) => entry.outcome === 'success' && entry.body
     );
@@ -134,9 +154,16 @@ function readDefinition(operation, contract, reference, id) {
     const model = resolveModel(success.body.model_id);
     let result;
     let item;
+    let beside = [];
     if (model?.kind === 'scalar' && model.type?.name === 'binary')
         result = { kind: 'file' };
-    else if (model?.kind === 'object') {
+    else if (model?.kind === 'object' && rows) {
+        result = { kind: 'list', items_pointer: jsonPointer(rows) };
+        const list = resolvePointerList(resolveModel, model, result);
+        if (list.error) refuse('CLIENT_READ_RESULT', operation, list.error);
+        item = list.item;
+        beside = besideRows(resolveModel, model, rows);
+    } else if (model?.kind === 'object') {
         result = { kind: 'object' };
         item = model;
     } else {
@@ -154,9 +181,12 @@ function readDefinition(operation, contract, reference, id) {
     }));
     return {
         itemId: item?.id,
-        unread: (item?.fields ?? [])
-            .filter((field) => !fields.includes(field))
-            .map((field) => field.name),
+        unread: [
+            ...beside,
+            ...(item?.fields ?? [])
+                .filter((field) => !fields.includes(field))
+                .map((field) => field.name),
+        ],
         definition: {
             schema_version: '2.0.0',
             kind: 'list-query',
@@ -363,7 +393,8 @@ async function renderOperation(
     productRoot,
     id,
     profile,
-    localized
+    localized,
+    rows
 ) {
     const { contract, reference } = backend;
     const read = operation.method === 'GET';
@@ -387,7 +418,7 @@ async function renderOperation(
     const token = sessionEndpointToken(operation.service_id);
     const { definition, unread, itemId } = (
         read ? readDefinition : commandDefinition
-    )(operation, contract, reference, id);
+    )(operation, contract, reference, id, rows);
     const document = Buffer.from(JSON.stringify(definition));
     // Le profil est dans la clé : une même définition rendue par les deux
     // piles dans un même processus ne relit jamais la sortie de l'autre.
@@ -455,6 +486,22 @@ async function targetContracts(productRoot, design) {
 
 const byId = (left, right) => (left.id < right.id ? -1 : 1);
 
+// Où la CONCEPTION dit que sont les lignes d'une opération : le `source_path`
+// de ses liaisons (jugées à la compilation de la conception). Rien n'est
+// deviné : sans liaison, ou si deux liaisons se contredisent, l'opération
+// reste lue comme une fiche et le rapport nomme ce qui n'est pas lu.
+function designRows(design) {
+    const paths = new Map();
+    for (const { data_bindings: bindings = [] } of design.pages ?? [])
+        for (const { operation_ref: ref, source_path: path } of bindings) {
+            const key = `${ref.contract_id}:${ref.operation_id}`;
+            const known = paths.get(key);
+            const same = JSON.stringify(known) === JSON.stringify(path ?? []);
+            paths.set(key, !known || same ? (path ?? []) : []);
+        }
+    return new Map([...paths].filter(([, path]) => path.length));
+}
+
 // Client d'une appli extérieure à session, des deux piles (React depuis
 // l'étape D, commit 12) ; sans session, aucun point d'accès lié.
 // Rend `{ files, report }`, chemins relatifs au dossier du client, ou
@@ -483,6 +530,7 @@ async function renderClient({
             )
         ),
     };
+    const lines = designRows(design);
     const files = {};
     const operations = [];
     const owners = new Map();
@@ -527,7 +575,8 @@ async function renderClient({
                     productRoot,
                     id,
                     profile,
-                    Boolean(boundApplicationTexts(design))
+                    Boolean(boundApplicationTexts(design)),
+                    lines.get(`${entry.contract_id}:${operation.id}`)
                 );
                 const location = modules.add(
                     id,

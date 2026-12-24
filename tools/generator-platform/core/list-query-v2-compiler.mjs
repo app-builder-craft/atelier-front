@@ -15,11 +15,14 @@ import { validateListQueryV2Definition } from './list-query-v2.mjs';
 import {
     externalObjectOutputValid,
     externalPathParameterError,
+    externalPointerListValid,
     externalPointerPageValid,
     isObjectResult,
+    isPointerList,
     isPointerPage,
     pointerPageTransport,
     resolveObjectResult,
+    resolvePointerList,
     resolvePointerPage,
 } from './list-query-entity.mjs';
 import { externalFileOutputValid, isFileResult } from './list-query-file.mjs';
@@ -281,7 +284,10 @@ function compileQuery(definitionOperation, backendContract, profile) {
     // Lot 2, commit 9 : fichier téléchargé (sans modèle de lecture).
     const file = isFileResult(designated);
     if (
-        (isObjectResult(designated) || isPointerPage(designated) || file) &&
+        (isObjectResult(designated) ||
+            isPointerPage(designated) ||
+            isPointerList(designated) ||
+            file) &&
         !external
     )
         fail(
@@ -293,8 +299,10 @@ function compileQuery(definitionOperation, backendContract, profile) {
         ? { bindingModelId: responseModel.id }
         : isObjectResult(designated)
           ? resolveObjectResult(responseModel)
-          : isPointerPage(designated)
-            ? resolvePointerPage(
+          : isPointerPage(designated) || isPointerList(designated)
+            ? (isPointerPage(designated)
+                  ? resolvePointerPage
+                  : resolvePointerList)(
                   contractModels(backendContract),
                   responseModel,
                   designated
@@ -314,6 +322,12 @@ function compileQuery(definitionOperation, backendContract, profile) {
     else if (isObjectResult(designated)) result = { kind: 'object' };
     else if (isPointerPage(designated))
         result = pointerPageTransport(responseModel, designated);
+    else if (isPointerList(designated))
+        result = {
+            kind: 'list',
+            page_model_id: responseModel.id,
+            items_pointer: designated.items_pointer,
+        };
     else if (definitionOperation.result?.kind === 'page') {
         result = {
             kind: 'page',
@@ -510,6 +524,7 @@ export function validateListQueryV2ExecutionModel(model) {
             external &&
             (externalObjectOutputValid(query) ||
                 externalPointerPageValid(query) ||
+                externalPointerListValid(query) ||
                 externalFileOutputValid(query));
         if (
             output?.item_model_id !== query.read_model?.id ||

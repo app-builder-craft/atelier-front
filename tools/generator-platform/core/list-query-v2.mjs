@@ -5,8 +5,10 @@ import {
 } from './list-query-collection.mjs';
 import {
     isObjectResult,
+    isPointerList,
     isPointerPage,
     resolveObjectResult,
+    resolvePointerList,
     resolvePointerPage,
 } from './list-query-entity.mjs';
 import {
@@ -130,10 +132,14 @@ function resolveListResponse(
     }
     if (isFileResult(result)) return { response, file: true };
     // Lot 2, commit 8 : fiche (résultat objet) et page désignée par pointeurs.
-    if (isObjectResult(result) || isPointerPage(result)) {
+    if (
+        isObjectResult(result) ||
+        isPointerPage(result) ||
+        isPointerList(result)
+    ) {
         const resolved = isObjectResult(result)
             ? resolveObjectResult(responseModel)
-            : resolvePointerPage(
+            : (isPointerPage(result) ? resolvePointerPage : resolvePointerList)(
                   contractModels(contract),
                   responseModel,
                   result

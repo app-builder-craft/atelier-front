@@ -1,3 +1,4 @@
+import { focusTemplate, focusView } from './interface-focus.mjs';
 import { visualRules } from './interface-visual.mjs';
 import { INTERFACE_GUIDE } from './interface-guide.mjs';
 import { RELAY_API_PREFIX } from './socle-names.mjs';
@@ -351,6 +352,7 @@ const html = [
         'opener',
         String.raw`TextAttribute[name="rel"][value=/\bopener\b/i]`
     ),
+    ...restrict('focus-zone', ...focusTemplate),
 ];
 const jsx = [
     ...visual.jsx,
@@ -382,13 +384,14 @@ const jsx = [
         'opener',
         String.raw`JSXAttribute[name.name="rel"][value.value=/\bopener\b/i]`
     ),
+    ...restrict('focus-zone', ...focusView),
 ];
 export function codeRules(profile) {
     const angular = profile === 'angular-pwa';
     return {
         code: [...code, ...(angular ? angularCode : reactCode)],
-        html,
-        jsx,
+        // La vue de la pile, elle seule.
+        ...(angular ? { html } : { jsx }),
         patterns: [
             { regex: network, message: message('transport') },
             ...(angular

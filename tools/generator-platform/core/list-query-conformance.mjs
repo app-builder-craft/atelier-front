@@ -245,7 +245,7 @@ function designatedPage(result, item) {
         target[tokens.at(-1)] = value;
     };
     place(result.items_pointer, [item]);
-    for (const field of Object.values(result.page_pointers))
+    for (const field of Object.values(result.page_pointers ?? {}))
         place(field.pointer, 1);
     return page;
 }

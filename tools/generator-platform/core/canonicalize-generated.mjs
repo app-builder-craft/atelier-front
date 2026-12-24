@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { format, getFileInfo, resolveConfig } from 'prettier';
 
 import { repositoryRoot } from '../validate-ir.mjs';
+
+// Mise en forme des fichiers rendus. Le produit reçoit la MÊME : sans elle,
+// son `format:check` refuse ce que l'atelier vient de lui écrire (F17).
+export const generatedFormat = JSON.parse(
+    readFileSync(resolve(repositoryRoot, '.prettierrc.json'), 'utf8')
+);
 
 async function formatToFixedPoint(content, options, path) {
     let current = content;

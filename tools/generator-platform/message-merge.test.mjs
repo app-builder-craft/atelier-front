@@ -32,6 +32,30 @@ test('les marqueurs Angular mesurés sont conservés ou refusés', () => {
         );
 });
 
+test('F14, F15 : chaque refus d’extraction dit quoi écrire, tous ensemble', () => {
+    assert.throws(
+        () =>
+            messagesFromArb({
+                'page.total': ' {$ICU} ',
+                'page.nom': 'Bonjour {$INTERPOLATION}',
+                'page.sain': 'Bonjour',
+            }),
+        (error) => {
+            const lines = error.message.split('\n');
+            assert.equal(lines.length, 2);
+            assert.match(
+                lines[0],
+                /^MESSAGE_ICU_EMBEDDED page\.total : .*seul dans son élément.*prettier-ignore/
+            );
+            assert.match(
+                lines[1],
+                /^MESSAGE_PLACEHOLDER_UNNAMED page\.nom : .*i18n\(ph=/
+            );
+            return true;
+        }
+    );
+});
+
 test('le titre suit la conception et conserve la base de traduction', () => {
     const catalog = messageFixture('observatory');
     const id = 'socle.document.title';

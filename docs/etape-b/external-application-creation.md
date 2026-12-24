@@ -1417,6 +1417,22 @@ publiée par `generate:list-query` :
 - une lecture republiée nomme les pages dont le plan la référence, à recompiler
   ensuite.
 
+La conception relie la lecture à l’écran par `data_bindings`. Une liaison de
+lecture prend les lignes entières, jamais des champs choisis :
+
+- `field_names: []` toujours : les champs lus sont ceux de la lecture publiée ;
+- `source_path` est le chemin des lignes dans la réponse. Il est absent pour une
+  liste ou une fiche, `["rows"]` pour une page à plat, `["content", "rows"]`
+  pour des lignes rangées sous un objet (lecture publiée avec
+  `items_pointer: "/content/rows"`). Chaque étage traversé est requis et non nul
+  ;
+- `absent_text` dès qu’un champ lu peut manquer.
+
+`compile:application-design` juge ces liaisons avec les règles du plan de page :
+celle que le plan refuserait toujours est refusée dès la conception, et le
+message dit quoi écrire. Seul un `absent_text` manquant attend le plan, car
+c’est la lecture publiée qui choisit les champs lus.
+
 `generate:page-composition --target-root` consomme la lecture publiée telle
 quelle. Elle la rend de nouveau et la compare à l’octet ; un écart est refusé («
 republish it with generate:list-query »). Chaque lecture publie six membres

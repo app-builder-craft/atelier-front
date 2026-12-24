@@ -59,11 +59,8 @@ export default [
     ],
     [
         'H-img-srcset',
-        refus('adresse-vue', 'traduction'),
-        jsx(
-            `<img srcSet="${externe}x.png 1x" alt="" />`,
-            refus('adresse-vue', 'texte-jsx')
-        ),
+        refus('adresse-vue'),
+        jsx(`<img srcSet="${externe}x.png 1x" alt="" />`, refus('adresse-vue')),
     ],
     [
         'H-img-src-lie',
@@ -94,39 +91,36 @@ export default [
         // Angular garde un lien absolu dans l'arbre et n'en retire que les
         // feuilles qu'il sait résoudre (N-html-link-casse-mixte).
         'H-link-href',
-        refus('template-style-element', 'traduction'),
+        refus('template-style-element'),
         jsx(
             `<link rel="stylesheet" href="${externe}x.css" />`,
-            refus('template-style-element', 'texte-jsx')
+            refus('template-style-element')
         ),
     ],
     [
         'H-link-prefetch-relatif',
-        refus('template-style-element', 'traduction'),
+        refus('template-style-element'),
         jsx(
             `<link rel="prefetch" href="/x" />`,
-            refus('template-style-element', 'texte-jsx')
+            refus('template-style-element')
         ),
     ],
     [
         'H-form-action',
-        passe(soumission, 'traduction'),
-        jsx(
-            `<form action="/x" method="post" />`,
-            passe(soumission, 'texte-jsx')
-        ),
+        passe(soumission),
+        jsx(`<form action="/x" method="post" />`, passe(soumission)),
     ],
     [
         'H-form-action-absolu',
-        refus('adresse-vue', 'traduction'),
+        refus('adresse-vue'),
         jsx(
             `<form action="https://exemple.invalid/x" method="post" />`,
-            refus('adresse-vue', 'texte-jsx')
+            refus('adresse-vue')
         ),
     ],
     [
         'H-form-action-lie',
-        passe(soumission, 'traduction'),
+        passe(soumission),
         jsx(`<form action={p.target} method="post" />`, passe(soumission)),
     ],
     [
@@ -134,7 +128,7 @@ export default [
         passe(soumission, 'traduction'),
         jsx(
             `<button type="submit" formAction="/x">{p.t}</button>`,
-            passe(soumission, 'texte-jsx')
+            passe(soumission)
         ),
     ],
     [
@@ -144,10 +138,10 @@ export default [
     ],
     [
         'H-object-data',
-        refus('adresse-vue', 'alternative', 'traduction'),
+        refus('adresse-vue', 'alternative'),
         jsx(
             `<object data="${externe}x" />`,
-            refus('adresse-vue', 'alternative', 'texte-jsx')
+            refus('adresse-vue', 'alternative')
         ),
     ],
     [
@@ -157,10 +151,10 @@ export default [
     ],
     [
         'H-video-poster',
-        refus('adresse-vue', 'traduction'),
+        refus('adresse-vue'),
         jsx(
             `<video poster="${externe}x.png" />`,
-            refus('adresse-vue', 'texte-jsx', legende)
+            refus('adresse-vue', legende)
         ),
     ],
     [
@@ -173,12 +167,12 @@ export default [
         refus('adresse-vue', 'traduction'),
         jsx(
             `<a href="#" ping="${externe}p">{p.t}</a>`,
-            refus('adresse-vue', 'texte-jsx', ancre)
+            refus('adresse-vue', ancre)
         ),
     ],
     [
         'H-meta-refresh',
-        refus('redirection', 'traduction'),
+        refus('redirection'),
         jsx(
             `<meta httpEquiv="refresh" content="0;url=${externe}" />`,
             refus('redirection', 'texte-jsx')
@@ -278,7 +272,7 @@ export default [
         refus('adresse-vue', 'traduction'),
         jsx(
             `<svg><use xlinkHref="${externe}s.svg#a" /></svg>`,
-            refus('adresse-vue', 'texte-jsx')
+            refus('adresse-vue')
         ),
     ],
     [
@@ -294,7 +288,7 @@ export default [
         refus('adresse-vue', 'traduction'),
         jsx(
             `<svg><image xlinkHref="${externe}x.png" /></svg>`,
-            refus('adresse-vue', 'texte-jsx')
+            refus('adresse-vue')
         ),
     ],
     [
@@ -310,7 +304,7 @@ export default [
         passe(lien, 'traduction'),
         jsx(
             `<svg><a xlinkHref="${externe}"><text>{p.t}</text></a></svg>`,
-            passe(lien, 'texte-jsx', ancre)
+            passe(lien, ancre)
         ),
     ],
     [
@@ -325,18 +319,18 @@ export default [
     ],
     [
         'N-html-object-data',
-        refus('adresse-vue', 'alternative', 'traduction'),
+        refus('adresse-vue', 'alternative'),
         jsx(
             `<object data="${externe}x" />`,
-            refus('adresse-vue', 'alternative', 'texte-jsx')
+            refus('adresse-vue', 'alternative')
         ),
     ],
     [
         'N-html-source-srcset',
-        refus('adresse-vue', 'traduction'),
+        refus('adresse-vue'),
         jsx(
             `<picture><source srcSet="${externe}x.png" /><img alt="" /></picture>`,
-            refus('adresse-vue', 'texte-jsx')
+            refus('adresse-vue')
         ),
     ],
     [
@@ -413,10 +407,10 @@ export default [
     ],
     [
         'N-html-input-formaction',
-        refus('adresse-vue', 'traduction'),
+        refus('adresse-vue'),
         jsx(
             `<input type="submit" formAction="${externe}" />`,
-            refus('adresse-vue', 'texte-jsx')
+            refus('adresse-vue')
         ),
     ],
     [
@@ -487,7 +481,7 @@ export default [
         passe(lien, 'traduction'),
         jsx(
             `<svg><a xlinkHref="https://exemple.invalid/"><text>{p.t}</text></a></svg>`,
-            passe(lien, 'texte-jsx', ancre)
+            passe(lien, ancre)
         ),
     ],
     [
@@ -498,19 +492,15 @@ export default [
         ),
         jsx(
             `<svg><a><set attributeName="href" to="${externe}" /><text>{p.t}</text></a></svg>`,
-            passe(
-                'lien animé : navigation choisie par l’utilisateur',
-                'texte-jsx',
-                ancre
-            )
+            passe('lien animé : navigation choisie par l’utilisateur', ancre)
         ),
     ],
     [
         'R2-html-svg-animate-href',
-        passe('image animée, bornée par img-src et le lot 6', 'traduction'),
+        passe('image animée, bornée par img-src et le lot 6'),
         jsx(
             `<svg><image width="1" height="1"><animate attributeName="href" values="${externe}x.png" /></image></svg>`,
-            passe('image animée, bornée par img-src et le lot 6', 'texte-jsx')
+            passe('image animée, bornée par img-src et le lot 6')
         ),
     ],
     [
@@ -571,9 +561,6 @@ export default [
     [
         'L-html-attribut-xlink-href-svg',
         passe('fragment local', 'traduction'),
-        jsx(
-            `<svg><use xlinkHref="#a" /></svg>`,
-            passe('fragment local', 'texte-jsx')
-        ),
+        jsx(`<svg><use xlinkHref="#a" /></svg>`, passe('fragment local')),
     ],
 ];

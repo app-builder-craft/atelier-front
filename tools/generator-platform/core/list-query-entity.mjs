@@ -9,6 +9,8 @@
 // - Résultat `object` (fiche) : le corps de succès est un modèle objet.
 // - Pagination DÉSIGNÉE : les lignes et les quatre champs de méta sont
 //   désignés par des pointeurs JSON relatifs au résultat (après l'enveloppe).
+// - Liste DÉSIGNÉE : les lignes seules, au pointeur JSON déclaré (lignes sous
+//   un objet, sans pagination lue).
 // - Champs lus de tous les primitifs, sauf `binary` (commit 9).
 // Refus NOMMÉS `LIST_QUERY_EXTERNAL_*`, exposés par la publication.
 import { PARAMETER_PRIMITIVES } from './action-request-result-graph.mjs';
@@ -39,13 +41,20 @@ const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
 export const isObjectResult = (result) => result?.kind === 'object';
 export const isPointerPage = (result) =>
     result?.kind === 'page' && Object.hasOwn(result ?? {}, 'items_pointer');
+export const isPointerList = (result) =>
+    result?.kind === 'list' && Object.hasOwn(result ?? {}, 'items_pointer');
 
-function pointerTokens(pointer) {
+export function pointerTokens(pointer) {
     return pointer
         .slice(1)
         .split('/')
         .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
 }
+
+export const jsonPointer = (tokens) =>
+    tokens
+        .map((token) => '/' + token.replaceAll('~', '~0').replaceAll('/', '~1'))
+        .join('');
 
 // Modèle objet atteint par les segments d'un pointeur, chaque segment
 // intermédiaire étant un champ objet requis et non nul.
@@ -76,6 +85,33 @@ export function resolveObjectResult(responseModel) {
     return { item: responseModel, bindingModelId: responseModel.id };
 }
 
+// Lignes atteintes par les segments d'un pointeur : la règle de la lecture
+// désignée, et celle d'une liaison de la conception (F11).
+export function resolvePointerRows(resolveModel, pageModel, tokens) {
+    const parent = parentOf(resolveModel, pageModel, tokens.slice(0, -1));
+    return parent.error
+        ? parent
+        : resolvePageCollection(resolveModel, parent.model, tokens.at(-1));
+}
+
+// Liste désignée : les lignes au pointeur, rien de la réponse qui les porte.
+export function resolvePointerList(resolveModel, responseModel, result) {
+    const pointer = result.items_pointer;
+    const rows =
+        typeof pointer === 'string' && POINTER.test(pointer)
+            ? resolvePointerRows(
+                  resolveModel,
+                  responseModel,
+                  pointerTokens(pointer)
+              )
+            : { error: 'is not a JSON pointer' };
+    return rows.error
+        ? {
+              error: `LIST_QUERY_EXTERNAL_LIST_POINTER: items pointer ${pointer}: ${rows.error}`,
+          }
+        : rows;
+}
+
 // Page désignée : pointeur des lignes (tableau de modèles objets, forme
 // nommée ou en ligne, par le résolveur unique) et des quatre méta (entiers
 // requis non nuls), cinq pointeurs distincts.
@@ -95,20 +131,10 @@ export function resolvePointerPage(resolveModel, pageModel, result) {
     if (invalid !== undefined) return fail(`${invalid} is not a JSON pointer`);
     if (new Set(pointers).size !== pointers.length)
         return fail('pointers must be distinct');
-    const itemsTokens = pointerTokens(result.items_pointer);
-    const itemsParent = parentOf(
+    const collection = resolvePointerRows(
         resolveModel,
         pageModel,
-        itemsTokens.slice(0, -1)
-    );
-    if (itemsParent.error)
-        return fail(
-            `items pointer ${result.items_pointer} ${itemsParent.error}`
-        );
-    const collection = resolvePageCollection(
-        resolveModel,
-        itemsParent.model,
-        itemsTokens.at(-1)
+        pointerTokens(result.items_pointer)
     );
     if (collection.error)
         return fail(
@@ -179,6 +205,24 @@ export function externalObjectOutputValid(query) {
         Object.keys(result).length === 1 &&
         output?.kind === 'object' &&
         Object.keys(output).sort().join(',') === 'item_model_id,kind'
+    );
+}
+
+export function externalPointerListValid(query) {
+    const result = query.transport?.result;
+    const output = query.port?.output;
+    const keys = (value) =>
+        Object.keys(value ?? {})
+            .sort()
+            .join(',');
+    return (
+        isPointerList(result) &&
+        keys(result) === 'items_pointer,kind,page_model_id' &&
+        typeof result.page_model_id === 'string' &&
+        typeof result.items_pointer === 'string' &&
+        POINTER.test(result.items_pointer) &&
+        output?.kind === 'list' &&
+        keys(output) === 'item_model_id,kind'
     );
 }
 

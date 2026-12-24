@@ -54,6 +54,9 @@ function tokenOptions(tokens) {
     return {
         famille: { '/^font-family$/i': names('font-family') },
         échelle: {
+            // Forme abrégée publiée par la charte (graisse, corps, interligne
+            // et famille d'un même échelon).
+            '/^font$/i': names('typography'),
             '/^font-size$/i': typography('size'),
             '/^line-height$/i': typography('line-height'),
             '/^letter-spacing$/i': typography('letter-spacing'),
@@ -120,16 +123,19 @@ export function sourceStyleRows(usage = THEME_ROLE_USAGE) {
     };
     for (const [id, options] of Object.entries(tokenOptions(tokens))) {
         add(custom, id, options);
-        const pattern = String.raw`/^(?:var\(\s*--[\w-]+\s*\)|${keywords[id]})$/`;
+        const pattern = (words) =>
+            String.raw`/^(?:var\(\s*--[\w-]+\s*\)|${words})$/`;
         add(
             allowed,
             id,
             Object.fromEntries(
-                Object.keys(options).map((key) => [key, [pattern]])
+                Object.keys(options).map((key) => [
+                    key,
+                    [pattern(key === '/^font$/i' ? 'inherit' : keywords[id])],
+                ])
             )
         );
     }
-    add(property, 'famille', ['/^font$/i']);
     add(property, 'mode-css', ['/^color-scheme$/i']);
     add('media-feature-name-disallowed-list', 'mode-css', [
         '/^prefers-color-scheme$/i',

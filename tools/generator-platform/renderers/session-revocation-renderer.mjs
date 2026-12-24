@@ -1,4 +1,4 @@
-import { pascalCase } from './shared.mjs';
+import { pascalCase, sourceText } from './shared.mjs';
 
 // La référence sert au câblage de la coque et au calcul de l’empreinte du
 // protocole complet. Le magasin ne consomme que la configuration de session.
@@ -28,7 +28,11 @@ export function lazyRevocation(profile, operation, client) {
     if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(source))
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const load =
-        'const {' + source + "}=await import('./client/" + entry.module + "');";
+        'const {' +
+        source +
+        '}=await import(' +
+        sourceText('./client/' + entry.module) +
+        ');';
     const react = profile === 'react-spa';
     const call = react
         ? `new ${source}(socle).submit()`

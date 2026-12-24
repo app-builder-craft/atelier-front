@@ -20,6 +20,7 @@ import counters from './test-support/corpus-verdicts-contre-sondes.mjs';
 import styles from './test-support/corpus-verdicts-styles.mjs';
 import code from './test-support/corpus-verdicts-code.mjs';
 import views from './test-support/corpus-verdicts-vues.mjs';
+import { APPLICATION } from './test-support/corpus-application.mjs';
 import { CASES } from './test-support/corpus-cases.mjs';
 import { ELSEWHERE, FAULTS } from './test-support/corpus-fiches.mjs';
 import { PAGES, place } from './test-support/corpus-pages.mjs';
@@ -31,7 +32,7 @@ import {
 import { COUNTER_PROBES, PAGE_PROBES } from './test-support/page-probes.mjs';
 
 const PROFILES = ['angular-pwa', 'react-spa'];
-const ADDED = [...CASES, ...FAULTS];
+const ADDED = [...CASES, ...FAULTS, ...APPLICATION];
 const verdicts = new Map(
     [...code, ...views, ...styles, ...counters].map(([id, angular, react]) => [
         id,

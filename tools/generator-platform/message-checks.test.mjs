@@ -37,9 +37,9 @@ test('réunit les erreurs K4, K5, K6, K7 et K10', () => {
         'K4 ' + title + ' en',
         'K5 page.add en',
         'K5 page.omit en',
-        'K6 page.plural fr n one',
-        'K6 page.plural fr n many',
-        'K6 page.plural en n one',
+        'K6 page.plural fr n one : ajouter la branche one {…}, exigée par la langue ; son texte peut répéter celui de other',
+        'K6 page.plural fr n many : ajouter la branche many {…}, exigée par la langue ; son texte peut répéter celui de other',
+        'K6 page.plural en n one : ajouter la branche one {…}, exigée par la langue ; son texte peut répéter celui de other',
         'K7 page.previous en',
         'K10 ' + absent + ' en',
     ])

@@ -1,6 +1,7 @@
 // X5 C4/C5 : produit fictif à page de lecture (coque avec session, lecture
 // publiée, plan de page publié), partagé par les tests de composition.
-// `edit` (facultatif) modifie le contrat et la conception avant leur empreinte.
+// `edit` (facultatif) modifie le contrat et la conception avant leur empreinte ;
+// `definition`, la définition de la lecture ; `profile` choisit la pile.
 import {
     planExternalListQuery,
     publishExternalListQuery,
@@ -16,11 +17,17 @@ const native = () => ({ run: () => undefined });
 
 // Produit fictif : coque avec session, lecture publiée, plan de la page à
 // lecture publié.
-export async function queryPage(t, domain, edit) {
-    const product = await sessionApp(t, domain, edit);
+export async function queryPage(
+    t,
+    domain,
+    edit,
+    { definition, profile = 'angular-pwa' } = {}
+) {
+    const product = await sessionApp(t, domain, edit, profile);
     const definitionPath = await writeExternalQueryDefinition(
         product.root,
-        domain
+        domain,
+        definition
     );
     const read = { ...product.base, definitionPath };
     const plan = await planExternalListQuery(read);

@@ -36,7 +36,9 @@ function styleAdvice(row) {
     const property =
         '/^(?:(?:margin|padding|inset)(?:-.+)?|(?:row-|column-)?gap)$/i';
     const token = String.raw`var\(--socle-spacing-[\w-]+\)`;
-    const unit = String.raw`(?:0|auto|${token}|calc\(\s*${token}\s*\*\s*\d+(?:\.\d+)?\s*\))`;
+    // Un multiple de la grille s'écrit dans les deux ordres du produit.
+    const factor = String.raw`\d+(?:\.\d+)?`;
+    const unit = String.raw`(?:0|auto|${token}|calc\(\s*(?:${token}\s*\*\s*${factor}|${factor}\s*\*\s*${token})\s*\))`;
     const value = String.raw`/^\s*${unit}(?:\s+${unit}){0,3}\s*$/`;
     return `export default ${JSON.stringify({
         defaultSeverity: 'warning',

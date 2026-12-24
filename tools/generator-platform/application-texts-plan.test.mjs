@@ -28,7 +28,7 @@ const faults = [
         },
     ],
     [
-        'K6 page.plural en n one',
+        'K6 page.plural en n one : ajouter la branche one {…}, exigée par la langue ; son texte peut répéter celui de other',
         (messages) => {
             const source = '{n, plural, one {x} many {x} other {x}}';
             messages['page.plural'] = {
