@@ -411,6 +411,14 @@ test('X0 : la coque extérieure avec session porte son test de garde ; le mode a
                 path
             );
             if (path === SIGNATURE_FILES.appManifest) continue;
+            // Le menu dessiné : dehors, il est dans le modèle du cadre (ADR 0118).
+            if (path === 'src/app/session/session-menu.ts') {
+                assert.equal(
+                    Object.hasOwn(external, `${socle}/session-menu.ts`),
+                    false
+                );
+                continue;
+            }
             // L-5 : sans spec, la coque perd aussi sa configuration de specs.
             if (path === 'tsconfig.spec.json') {
                 assert.equal(
