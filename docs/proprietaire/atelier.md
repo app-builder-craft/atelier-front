@@ -729,12 +729,12 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Garde-fous socle                                           | un contrôle `check:…` a échoué ; le nom de l'étape le dit. « Format check » : lancer `bun run format`                                                                |
 | Moteur de l'étape B (tranche 2/3)                          | un test du moteur a échoué (deuxième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`            |
 | Moteur de l'étape B (tranche 3/3)                          | un test du moteur a échoué (troisième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-3`           |
-| Publication durability (linux-ext4 / macos-apfs)           | une régression des publications transactionnelles du moteur                                                                                                          |
+| Publication durability (linux-ext4 / macos-apfs)           | une régression des publications transactionnelles du moteur (sur Mac, lancé seulement si ce qu'il prouve change)                                                     |
 | Library candidate isolation (linux-docker / macos-sandbox) | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                             |
 | Library integration (create-app → Material → Tailwind)     | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent          |
 | External application shells                                | une régression de la chaîne de création sur des produits réellement installés, ou de la coque ouverte dans le navigateur                                             |
 | External application shells (paths, plans and relay config) | un test de `test:external-application-shells`, le relais nginx, ou la forme de son image : `ATELIER_NGINX_IMAGE_INVALID` (§ 8). Une image republiée ne le rougit pas (§ 8.2) |
-| Secret scan (gitleaks)                                     | un secret dans l'historique : ne pas contourner, le retirer et le révoquer                                                                                           |
+| Secret scan (gitleaks)                                     | un secret dans l'historique : ne pas contourner, le retirer et le révoquer ; ou le calcul d'impact des preuves Mac en erreur                                         |
 | Oracle — lint + build + ngc + test                         | un projet modifié ne compile pas, a un avertissement de lint ou un test rouge                                                                                        |
 | E2E smoke (Playwright)                                     | la preuve navigateur du projet `workspace-react-proof` a échoué (lancée seulement si ce projet est concerné)                                                         |
 | Dead-code (knip)                                           | un fichier, un export ou une dépendance inutilisés                                                                                                                   |
@@ -748,6 +748,15 @@ Les deux jobs macOS de la CI tournent sur `macos-15-intel` : le 22 décembre
 sans machine empêche toute fusion. `nightly-integration.yml` et
 `nx-migrations.yml` restent sur `macos-15`, car ils ne bloquent aucune fusion.
 
+Ces deux jobs ne demandent un Mac que si le changement touche à ce qu'ils
+prouvent : leurs outils et leurs tests, `ci.yml`, les versions de Node et Bun,
+le verrou, ou un fichier de racine que rien ne classe. Sinon ils tournent sur
+Linux, écrivent « non concernée » dans leur journal et réussissent. Le job
+« Secret scan (gitleaks) » fait ce calcul pour choisir la machine : s'il échoue,
+la fusion est bloquée. Chaque job le refait ensuite, et rougit si la preuve est
+nécessaire mais que la machine n'est pas la bonne. Dans le doute, c'est un Mac.
+La nightly joue toujours les deux preuves sur Mac.
+
 GitHub retire toutes les images macOS 15, Intel et Apple Silicon,
 [le 29 novembre 2027](https://github.com/actions/runner-images/issues/15456).
 Leur abandon commence le 2 août 2027, et des coupures d'essai sont prévues du
@@ -757,7 +766,8 @@ Leur abandon commence le 2 août 2027, et des coupures d'essai sont prévues du
    `macos-26` (Apple Silicon) si ses jobs trouvent de nouveau une machine sans
    attendre. Passe la nightly et `nx-migrations.yml` à `macos-26` ;
 2. essaie-la d'abord sur une branche, avec
-   `gh workflow run ci.yml --ref <branche>` : les deux jobs doivent être verts ;
+   `gh workflow run ci.yml --ref <branche>` : les deux jobs doivent être verts
+   (change la machine dans le dernier commit, sinon aucun Mac n'est demandé) ;
 3. change la valeur partout dans la même PR : les trois workflows,
    `publication-durability.contract.json`, `publication-durability.mjs` et leurs
    tests. `check:publication-durability` et `check:library-setup` restent rouges

@@ -26,6 +26,13 @@ export const COMMON_EXACT_INPUTS = Object.freeze([
     'tools/library-ci-policy.test.mjs',
 ]);
 
+/**
+ * Fichier de racine, hors documentation : version, verrou ou configuration.
+ * Quand rien ne le classe, le doute vaut impact.
+ */
+export const isRootConfiguration = (path) =>
+    !path.includes('/') && !path.endsWith('.md');
+
 // Points d'entrée exécutables des preuves ; les dépendances ne sont pas énumérées.
 export const LIBRARY_CI_ENTRYPOINTS = Object.freeze({
     isolation: Object.freeze([
@@ -125,7 +132,11 @@ export function createLibraryCiClassifier(root = ROOT) {
         isolation,
         integration,
         classifyPath(path) {
-            if (common.has(path)) return { isolation: true, integration: true };
+            if (
+                common.has(path) ||
+                (isRootConfiguration(path) && !integration.has(path))
+            )
+                return { isolation: true, integration: true };
             return {
                 isolation: isolation.has(path),
                 integration:
