@@ -19,6 +19,15 @@ const SCHEME = `<div className="cadre-apparence">
                 </select>
                 </div>`;
 
+// Avant la connexion ; toujours, dans une application sans session.
+const LANGUAGES = `{frame.languages.length > 1 && (
+                    <nav className="cadre-langues" aria-label=${text('socle.language.label')}>
+                        {frame.languages.map(({ code, label, href, current }) => (
+                            <a key={code} href={href} hrefLang={code} lang={code} aria-current={current ? 'page' : undefined}>{label}</a>
+                        ))}
+                    </nav>
+                )}`;
+
 const plainFrame = (socle) => `import type { ReactNode } from 'react';
 import { m, useFrame } from '${socle}';
 import './cadre.css';
@@ -29,6 +38,7 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
         <>
             <header className="cadre-entete">
                 ${SCHEME}
+                ${LANGUAGES}
             </header>
             {children}
         </>
@@ -55,13 +65,7 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
                     </>
                 )}
                 ${SCHEME}
-                {frame.languages.length > 0 && (
-                    <nav className="cadre-langues" aria-label=${text('socle.language.label')}>
-                        {frame.languages.map(({ code, label, href, current }) => (
-                            <a key={code} href={href} hrefLang={code} lang={code} aria-current={current ? 'page' : undefined}>{label}</a>
-                        ))}
-                    </nav>
-                )}
+                ${LANGUAGES}
             </header>
             <div className="cadre-corps" data-connecte={frame.connected}>
                 {frame.connected && (

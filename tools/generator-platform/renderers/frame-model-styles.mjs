@@ -23,6 +23,11 @@ ${at.header} button {
     align-items: center;
     gap: ${step(2)};
 }
+.cadre-langues {
+    display: flex;
+    flex-wrap: wrap;
+    gap: ${step(3)};
+}
 `;
 
 export const plainFrameStyles = header;
@@ -46,11 +51,6 @@ ${header(at)}.cadre-titre {
 ${at.header} button[aria-disabled='true'] {
     color: var(--socle-color-on-surface-variant);
     cursor: progress;
-}
-.cadre-langues {
-    display: flex;
-    flex-wrap: wrap;
-    gap: ${step(3)};
 }
 .cadre-corps {
     display: grid;

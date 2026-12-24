@@ -33,8 +33,18 @@ const SCHEME = `<div class="cadre-apparence">
     </select>
     </div>`;
 
+// Avant la connexion ; toujours, dans une application sans session.
+const LANGUAGES = `@if (frame.languages().length > 1) {
+        <nav class="cadre-langues" ${label('socle.language.label')}>
+            @for (language of frame.languages(); track language.code) {
+                <a [href]="language.href" [attr.hreflang]="language.code" [attr.lang]="language.code" [attr.aria-current]="language.current ? 'page' : null">{{ language.label }}</a>
+            }
+        </nav>
+    }`;
+
 const plainFrame = `<header>
     ${SCHEME}
+    ${LANGUAGES}
 </header>
 <ng-content />
 `;
@@ -49,13 +59,7 @@ const sessionFrame = ({
         <button type="button" [attr.aria-disabled]="frame.signingOut()" (click)="frame.signOut()" ${marked('app.logout', { description: 'Bouton de déconnexion', source: logout })}</button>
     }
     ${SCHEME}
-    @if (frame.languages().length) {
-        <nav class="cadre-langues" ${label('socle.language.label')}>
-            @for (language of frame.languages(); track language.code) {
-                <a [href]="language.href" [attr.hreflang]="language.code" [attr.lang]="language.code" [attr.aria-current]="language.current ? 'page' : null">{{ language.label }}</a>
-            }
-        </nav>
-    }
+    ${LANGUAGES}
 </header>
 <div class="cadre-corps" [attr.data-connecte]="frame.connected()">
     @if (frame.connected()) {

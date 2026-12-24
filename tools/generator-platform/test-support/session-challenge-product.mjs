@@ -8,6 +8,7 @@ import { bindSessionProtocols } from '../core/session-protocol.mjs';
 import { renderApplicationWorkspace } from '../renderers/application-workspace-renderer.mjs';
 import {
     TOOLS_ROOT,
+    writeExternalDesign,
     writeExternalTheme,
 } from './external-application-fixture.mjs';
 import {
@@ -88,20 +89,11 @@ async function writeFaults(root, profile) {
     }
 }
 
-// `imported` : le contrat vient de l'export OpenAPI du témoin.
-export async function createChallengeProduct(root, profile, options) {
-    const fixture = options.imported
-        ? importedWitness(challengeFixture(options))
-        : challengeFixture(options);
-    const { design, contract, source, protocol } = fixture;
-    // Un témoin porte aussi des pages que l'application possède seule.
-    const own = options.shape === 'account';
-    if (own) addOwnPages(design, NESTED_PAGES);
-    const domain = design.backend_contracts[0].id.replace(/-api$/, '');
-    const write = async (path, content) => {
-        await mkdir(dirname(join(root, path)), { recursive: true });
-        await writeFile(join(root, path), content, { flag: 'wx' });
-    };
+const writer = (root) => async (path, content) => {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content, { flag: 'wx' });
+};
+async function writeWorkspace(write, profile) {
     const manifest = JSON.parse(
         await readFile(join(TOOLS_ROOT, 'package.json'), 'utf8')
     );
@@ -124,6 +116,38 @@ export async function createChallengeProduct(root, profile, options) {
     for (const [path, content] of Object.entries(workspace))
         await write(path, content);
     await write('bun.lock', await readFile(join(TOOLS_ROOT, 'bun.lock')));
+}
+
+// Une application sans session : le cadre n'y porte que l'apparence et la
+// langue.
+export async function createPlainProduct(root, profile) {
+    const write = writer(root);
+    await writeWorkspace(write, profile);
+    const { design, designPath, experienceId } =
+        await writeExternalDesign(root);
+    await prepareAppCatalogs(root, design, [CHALLENGE_APP]);
+    const { files, seeds } = await renderProductShell({
+        ...{ productRoot: root, toolsRoot: TOOLS_ROOT, prefix: 'ns' },
+        ...{ appName: CHALLENGE_APP, profile, designPath, experienceId },
+    });
+    for (const [path, content] of Object.entries({ ...files, ...seeds }))
+        await write(path, content);
+    await linkDependencies(root);
+    return { productRoot: root, app: CHALLENGE_APP };
+}
+
+// `imported` : le contrat vient de l'export OpenAPI du témoin.
+export async function createChallengeProduct(root, profile, options) {
+    const fixture = options.imported
+        ? importedWitness(challengeFixture(options))
+        : challengeFixture(options);
+    const { design, contract, source, protocol } = fixture;
+    // Un témoin porte aussi des pages que l'application possède seule.
+    const own = options.shape === 'account';
+    if (own) addOwnPages(design, NESTED_PAGES);
+    const domain = design.backend_contracts[0].id.replace(/-api$/, '');
+    const write = writer(root);
+    await writeWorkspace(write, profile);
     const designPath = 'descriptions/design.json';
     design.sources[0].snapshot_uri = 'descriptions/brief.md';
     design.backend_contracts[0].snapshot_uri = 'descriptions/backend.json';

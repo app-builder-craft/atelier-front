@@ -141,14 +141,14 @@ export const BREAKS = Object.freeze({
         react: [
             [
                 FRAME,
-                /\{frame\.languages\.length > 0 && \([\s\S]*?<\/nav>\s*\)\}/,
+                /\{frame\.languages\.length > 1 && \([\s\S]*?<\/nav>\s*\)\}/,
                 '',
             ],
         ],
         angular: [
             [
                 FRAME,
-                /@if \(frame\.languages\(\)\.length\) \{[\s\S]*?<\/nav>\s*\}/,
+                /@if \(frame\.languages\(\)\.length > 1\) \{[\s\S]*?<\/nav>\s*\}/,
                 '',
             ],
         ],

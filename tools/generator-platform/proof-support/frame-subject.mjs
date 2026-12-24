@@ -133,9 +133,10 @@ export async function frameSubject({ productRoot, app }) {
         languages: [catalog.source_locale, ...catalog.target_locales].map(
             (code) => ({ code, name: languageName(code) })
         ),
-        // Texte de la langue jouée. `described` : écrit par l'auteur de la
-        // description, donc changeable là.
-        text: (id) => message(id).source,
+        // Texte de la langue jouée. Sans session, le catalogue n'a ni menu ni
+        // déconnexion : l'identifiant seul ne nomme rien à l'écran.
+        // `described` : écrit par l'auteur de la description, changeable là.
+        text: (id) => message(id)?.source ?? id,
         described: (id) => message(id).origin === 'conception',
         titleOf: (page) => message(page.id + '.route-title').source,
         links: session?.challenge
