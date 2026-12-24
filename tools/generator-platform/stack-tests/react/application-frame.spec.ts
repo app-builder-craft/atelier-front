@@ -1,7 +1,7 @@
 // Interface libre (ADR 0118) : le moteur du cadre React, sans aucun dessin de
 // l'atelier. Un cadre minimal, écrit ici, lit `useFrame` ; le moteur garde le
 // menu, le focus, l'expiration et la déconnexion.
-import { act, type ReactNode } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -29,22 +29,21 @@ let router: ReturnType<typeof createMemoryRouter>;
 
 function Probe({ children }: { readonly children: ReactNode }) {
     frame = useFrame();
-    return (
-        <div>
-            {frame.connected && <button {...frame.menuButton} id="menu" />}
-            <main {...frame.content}>{children}</main>
-        </div>
+    return createElement(
+        'div',
+        null,
+        frame.connected &&
+            createElement('button', { ...frame.menuButton, id: 'menu' }),
+        createElement('main', frame.content, children)
     );
 }
-const Shell = () => (
-    <SocleProvider socle={socle}>
-        <FrameProvider>
-            <Probe>
-                <Outlet />
-            </Probe>
-        </FrameProvider>
-    </SocleProvider>
-);
+function Shell() {
+    const children = createElement(Probe, { children: createElement(Outlet) });
+    return createElement(SocleProvider, {
+        socle,
+        children: createElement(FrameProvider, { children }),
+    });
+}
 
 // Session complète : les étapes de la fixture sont passées.
 function result(): Record<string, unknown> {
@@ -84,7 +83,7 @@ beforeEach(async () => {
             {
                 path: '/',
                 Component: Shell,
-                children: [{ path: '*', element: <input /> }],
+                children: [{ path: '*', element: createElement('input') }],
             },
         ],
         { initialEntries: [HOME] }
@@ -92,7 +91,7 @@ beforeEach(async () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => {
-        root.render(<RouterProvider router={router} />);
+        root.render(createElement(RouterProvider, { router }));
     });
 });
 afterEach(async () => {

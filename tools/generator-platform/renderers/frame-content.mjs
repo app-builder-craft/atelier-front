@@ -3,7 +3,7 @@
 // Donnée neutre : aucune des deux piles n'y apparaît.
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { composedSession } from '../core/session-protocol.mjs';
-import { signInContent, SIGN_IN_TEXTS } from '../core/sign-in-content.mjs';
+import { signInContent } from '../core/sign-in-content.mjs';
 
 // Une étape à la fois, les règles de chaque champ tirées du contrat : la
 // validation native du navigateur passe avant celle du contrat.
@@ -58,9 +58,3 @@ export const frameLanguagesSource = ({ languages }) =>
     const label = new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code;
     return { code, label: label.charAt(0).toLocaleUpperCase(code) + label.slice(1) };
 })`;
-
-// Nom court d'un texte de la connexion : \`app.signin.link.aide\` → \`linkAide\`.
-export const signInTextName = (id) =>
-    id
-        .slice(SIGN_IN_TEXTS.length)
-        .replace(/[.-]+(.)/g, (_, next) => next.toUpperCase());

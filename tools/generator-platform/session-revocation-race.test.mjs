@@ -41,10 +41,11 @@ for (const profile of ['angular-pwa', 'react-spa'])
                     target: ts.ScriptTarget.ES2022,
                 },
             }).outputText;
+            await mkdir(join(root, 'session'));
             await writeFile(join(root, 'package.json'), '{"type":"module"}');
             await writeFile(
-                join(root, 'coque.mjs'),
-                js.replace("'./journal'", "'./journal.mjs'")
+                join(root, 'session/revocation.mjs'),
+                js.replace("'../journal'", "'../journal.mjs'")
             );
             await writeFile(
                 join(root, 'journal.mjs'),
@@ -63,7 +64,9 @@ for (const profile of ['angular-pwa', 'react-spa'])
  submit(){calls++;return answer();}
  }`
             );
-            const { revoke } = await import(join(root, 'coque.mjs'));
+            const { revoke } = await import(
+                join(root, 'session/revocation.mjs')
+            );
             const host =
                 profile === 'angular-pwa'
                     ? Injector.create({ providers: [] })

@@ -78,7 +78,8 @@ nom. Une appli sans session reste refusée (« application has no session module
   initialiseur : c'est la forme que lit `shellServiceBinding` avant toute
   publication.
 - Entrées du socle : l'API publique (`useApplicationSession`,
-  `useSessionSnapshot`, `SessionMenu`, les espaces des pages, le client) et
+  `useSessionSnapshot`, le moteur du cadre et de la connexion
+  ([ADR 0118](./0118-interface-libre.md)), les espaces des pages, le client) et
   l'entrée réservée à la coque (`createSocle`, `SocleProvider`, `SessionGuard`,
   `SESSION_CONFIGURATION`). Le transport n'en sort pas.
 - Le contrat de page est une donnée NEUTRE : la coque React emploie la même
