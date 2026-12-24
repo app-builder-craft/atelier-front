@@ -172,7 +172,7 @@ test('la révocation est absente sans déclaration et appelle une seule source s
     for (const profile of ['angular-pwa', 'react-spa']) {
         const load = lazyRevocation(profile, operation, files);
         assert.ok(
-            load.includes("await import('./client/session/close-session')")
+            load.includes('await import("./client/session/close-session")')
         );
         assert.ok(load.includes('if(active())'));
         assert.equal(load.split('new CloseSessionSource(').length, 2);
