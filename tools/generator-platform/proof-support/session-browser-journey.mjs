@@ -440,28 +440,27 @@ export async function openJourney(
         const opened = { menu: false, group: false };
         const seen = () => link.isVisible();
         if (!(await seen()) && !(await menu.isVisible())) {
-            about((await menu.count()) ? 'menu-button' : 'menu');
-            if (!(await toggle.count())) {
-                about('menu-button');
-                await toggle.waitFor();
-            }
+            const small = page.viewportSize().width < WIDE.width;
+            about(small || (await toggle.count()) ? 'menu-button' : 'menu');
             await toggle.waitFor();
+            const state = attribute(toggle, 'aria-expanded');
             about('menu-state');
-            await becomes(attribute(toggle, 'aria-expanded'), 'false', 'fermé');
+            await becomes(state, 'false', 'fermé');
             await toggle.focus();
             await page.keyboard.press('Enter');
+            about('menu');
             await menu.waitFor();
-            await becomes(attribute(toggle, 'aria-expanded'), 'true', 'ouvert');
+            about('menu-state');
+            await becomes(state, 'true', 'ouvert');
             opened.menu = true;
         }
         about('menu');
         await menu.waitFor();
         if (group && !(await seen())) {
             about('group');
-            const button_ = menu.getByRole('button', {
-                ...{ name: group, exact: true },
-            });
-            await button_.focus();
+            await menu
+                .getByRole('button', { name: group, exact: true })
+                .focus();
             await page.keyboard.press('Enter');
             opened.group = true;
         }

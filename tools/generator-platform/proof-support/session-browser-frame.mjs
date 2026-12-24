@@ -193,7 +193,7 @@ async function menuOnPhone(j, home, other, menu) {
     await j.reveal(next, group);
     j.about('current');
     assert.equal(await next.getAttribute('aria-current'), null);
-    j.about('page', other.label);
+    j.about('page', s.titleOf(other.page));
     await next.click();
     await j.arrives(other.page);
     j.about('menu-state');
@@ -256,21 +256,21 @@ export const FRAME_CASES = {
         } else await skips(j);
         await small(j, [360, 320]);
         await page.setViewportSize({ width: 360, height: 740 });
-        // Le service envoie un groupe et ses pages.
-        const home = { label: s.titleOf(s.landing), path: s.landing.path };
+        // Le service envoie un groupe et ses pages, sous des noms à lui.
+        const home = { label: 'Entrée une', path: s.landing.path };
         const [second] = [...s.served, ...s.signedIn, ...s.open];
         const other = second && {
-            ...{ label: s.titleOf(second), path: second.path, page: second },
+            ...{ label: 'Entrée deux', path: second.path, page: second },
         };
         const inside = [s.landing, ...s.served, ...s.signedIn];
         const nested = below(inside, [...s.sheets, ...inside]);
         const entries = [home, other].filter(Boolean);
         const parent = nested && {
-            label: s.titleOf(nested.parent),
+            label: 'Entrée trois',
             path: nested.parent.path,
         };
-        if (parent && !entries.some(({ path }) => path === parent.path))
-            entries.push(parent);
+        const known = entries.find(({ path }) => path === parent?.path);
+        if (parent && !known) entries.push(parent);
         const menu = s.session.menu.children_pointer
             ? [{ label: 'Rubrique', children: entries }]
             : entries;
@@ -325,7 +325,7 @@ export const FRAME_CASES = {
             j.about('page', s.titleOf(nested.child));
             await page.goto(j.at(nested.child.path));
             await j.arrives(nested.child);
-            const link = j.entry(parent.label);
+            const link = j.entry((known ?? parent).label);
             await j.reveal(link, group);
             j.about('current');
             await j.becomes(attribute(link, 'aria-current'), 'true', 'parente');
@@ -403,7 +403,7 @@ export const FRAME_CASES = {
         const [other] = [...s.served, ...s.signedIn, ...s.open];
         if (!other) return undefined;
         // Page absente : le cadre reste, on en sort.
-        const entry = { label: s.titleOf(other), path: other.path };
+        const entry = { label: 'Entrée une', path: other.path };
         const paths = [entry.path, ...s.served.map(({ path }) => path)];
         await j.enter({ menu: [entry], paths });
         await j.reveal(j.entry(entry.label));

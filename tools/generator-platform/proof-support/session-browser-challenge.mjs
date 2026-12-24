@@ -267,7 +267,7 @@ const CASES = {
     },
     async D5(j) {
         const { s, service, page } = j;
-        const entry = { label: s.titleOf(s.landing), path: s.landing.path };
+        const entry = { label: 'Entrée une', path: s.landing.path };
         const grouped = Boolean(s.session.menu.children_pointer);
         const menu = grouped
             ? [{ label: 'Rubrique', children: [entry] }, { label: 'Vide' }]
