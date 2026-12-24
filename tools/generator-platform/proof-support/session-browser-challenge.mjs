@@ -204,15 +204,21 @@ const CASES = {
             assert.ok(await j.focused(code));
             await j.closed();
         }
-        if (!service.expired)
+        if (service.expired)
+            await j.verify(
+                service.denied('check', service.expired),
+                service.expired
+            );
+        else if (s.session.challenge.lifetime_seconds_pointer) {
+            // Le code expire de lui-même, à la durée que le service a donnée.
+            await j.page.reload();
+            await j.ready();
+            await j.submit(service.pending(1), service.challengeStatus);
+        } else
             return j.skip(
                 'code expiré',
-                'aucun statut d’expiration au protocole'
+                'le protocole ne donne ni durée ni statut'
             );
-        await j.verify(
-            service.denied('check', service.expired),
-            service.expired
-        );
         await said(s.text('app.signin.expired'));
         j.about('step');
         assert.ok(await j.focused(j.title));
@@ -420,11 +426,18 @@ const CASES = {
             await j.logout();
             assert.equal(await page.getByText(unconfirmed).count(), 0);
             // Sans déconnexion au service, l'expiration vient d'une lecture.
-            if (!s.landing.loads.length)
-                return j.skip('session expirée', 'aucune opération protégée');
-            await open();
+            const reader = [s.landing, ...s.signedIn, ...s.served].find(
+                ({ loads }) => loads.length
+            );
+            const silent = 'aucune page ne lit de donnée protégée';
+            if (!reader) return j.skip('session expirée', silent);
+            await j.enter({ paths: [reader.path] });
+            await page.goto(j.at(reader.path));
+            await j.arrives(reader);
             j.answers.expired = true;
             await page.reload();
+            await page.waitForLoadState('networkidle');
+            if (!j.answers.refused) return j.skip('session expirée', silent);
             j.about('notice', expired);
             return j.said(expired);
         }

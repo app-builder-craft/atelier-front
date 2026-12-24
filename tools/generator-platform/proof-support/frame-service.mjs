@@ -252,7 +252,7 @@ export function frameService(subject) {
             .slice(0, c.verification.length);
     const named = (who) =>
         c.reference.source === 'username' ? account(who) : REFERENCE;
-    function pending() {
+    function pending(lifetime = LIFETIME) {
         const body = complete(c.challenge_model_id);
         if (c.selection.mode === 'literal')
             put(body, c.selection.pointer, c.selection.challenge_value);
@@ -268,7 +268,7 @@ export function frameService(subject) {
         if (c.reference.source === 'response')
             put(body, c.reference.pointer, REFERENCE);
         if (c.lifetime_seconds_pointer)
-            put(body, c.lifetime_seconds_pointer, LIFETIME);
+            put(body, c.lifetime_seconds_pointer, lifetime);
         return strange(body);
     }
     // Un refus dont le corps porte un texte : l'écran ne le redit jamais.

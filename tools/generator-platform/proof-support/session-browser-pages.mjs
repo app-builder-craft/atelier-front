@@ -130,13 +130,15 @@ export function Page() {
         enter.submit(input).catch(() => setFailure(m['reference.enter.failure']()));
     };
     const login = (user: keyof typeof USERS) => send(USERS[user]);
-    const typed = (event: SubmitEvent<HTMLFormElement>, name: string) =>
-        String(new FormData(event.currentTarget).get(name));
+    const typed = (event: SubmitEvent<HTMLFormElement>, name: string) => {
+        const field = event.currentTarget.elements.namedItem(name);
+        return field instanceof HTMLInputElement ? field.value : '';
+    };
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
             {BUTTONS.map(({ user, label }) => (
-                <button key={user} type="button" onClick={() => login(user)}>{m[label]()}</button>
+                <p key={user}><button type="button" onClick={() => login(user)}>{m[label]()}</button></p>
             ))}
             <form onSubmit={(event) => { event.preventDefault(); send({ ${fields.map((name) => `${name}: typed(event, '${name}')`).join(', ')} }); }}>
                 ${fields.map((name) => `<label>{m['reference.enter.field.${name}']()}<input name="${name}" /></label>`).join('')}
@@ -206,7 +208,7 @@ ${composed ? `    providers: [...${ns}.PAGE_COMPOSITION_PROVIDERS],\n` : ''}    
             return `${imports}
 const USERS = ${text(inputs)} as const;
 
-${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}<form (submit)="$event.preventDefault(); send({ ${fields.map((name) => `${name}: ${name}.value`).join(', ')} })">${fields.map((name) => `<label><ng-container i18n="Champ de la connexion@@reference.enter.field.${name}">${name}</ng-container><input #${name} name="${name}" /></label>`).join('')}<button type="submit" i18n="Envoi de la connexion@@reference.enter.submit">${SUBMIT}</button></form>${failure}</section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<p><button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button></p>`).join('')}<form (submit)="$event.preventDefault(); send({ ${fields.map((name) => `${name}: ${name}.value`).join(', ')} })">${fields.map((name) => `<label><ng-container i18n="Champ de la connexion@@reference.enter.field.${name}">${name}</ng-container><input #${name} name="${name}" /></label>`).join('')}<button type="submit" i18n="Envoi de la connexion@@reference.enter.submit">${SUBMIT}</button></form>${failure}</section>`)}
 export class PageComponent {
     private readonly page = inject(${ns}.PageComposition);
     protected readonly failure = signal<string | null>(null);

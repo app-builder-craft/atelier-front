@@ -77,8 +77,10 @@ async function serve(
                 return route.abort();
             }
             if (found.reason) gaps.set(found.id, found.reason);
-            if (answers.expired)
+            if (answers.expired) {
+                answers.refused = true;
                 return route.fulfill({ status: 401, json: {} });
+            }
             return route.fulfill(
                 found.body === undefined
                     ? { status: found.status }
