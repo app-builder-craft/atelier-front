@@ -581,7 +581,7 @@ const cases = {
         };
         const enter = async (edit) => {
             const body = structuredClone(f.accepted);
-            edit?.(body[f.access][f.owner]);
+            edit?.((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
             j.respond('enter', j.entry('visitor'), body);
             await j.user.fill(f.account('visitor'));
             await j.password.fill(PASSWORD);
