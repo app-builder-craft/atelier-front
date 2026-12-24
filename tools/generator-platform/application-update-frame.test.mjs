@@ -132,6 +132,20 @@ test('une application créée avant le cadre reçoit le modèle, en entier, et l
     );
     assert.deepEqual(frameLines(again.plan.apps), []);
     assert.equal(await readFile(join(fixture.root, MODEL[1]), 'utf8'), drawn);
+    // Le dossier du cadre a disparu, et rien d'autre ne change : il est rendu,
+    // jamais « à jour ».
+    await rm(join(fixture.root, FRAME), { recursive: true });
+    const lost = await planApplicationUpdate(updateOptions(fixture));
+    const [bare] = publicApplicationUpdatePlan(lost).apps;
+    assert.equal(bare.status, 'updated');
+    assert.equal(bare.interface_frame, 'added');
+    assert.deepEqual(bare.interface_seeds, MODEL);
+    await publishApplicationUpdate(
+        updateOptions(fixture, { expectedPlanId: lost.plan_id }),
+        { run: quietRun }
+    );
+    for (const path of MODEL)
+        assert.ok((await readFile(join(fixture.root, path))).length, path);
 });
 
 test('un chemin du modèle déjà pris arrête tout : rien n’est écrit', async (t) => {

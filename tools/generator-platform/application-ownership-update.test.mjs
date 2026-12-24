@@ -319,6 +319,16 @@ test('N7 : enregistrements forgés puis rescellés, chacun refusé', () => {
             /update record is invalid/,
         ],
         [
+            'amorces dites à côté d’un vrai changement',
+            forge(before, { ...FIRST, seeds: [] }),
+            /update record is invalid/,
+        ],
+        [
+            'amorces reposées, sans aucune',
+            forge(before, { ...record('1', 0, 0, []), seeds: [] }, fields(0)),
+            /update record is invalid/,
+        ],
+        [
             'fichiers non triés',
             forge(before, {
                 ...FIRST,

@@ -440,6 +440,10 @@ export async function planApplicationUpdate(
             sources_before: app.sources_before,
             sources_after: app.sources_after,
             files: app.changes,
+            // Rien d'autre à dire : les amorces reposées, et elles seules.
+            ...(app.changes.length === 0 && app.reason !== 'sources'
+                ? { seeds: fileArtifacts(app.seeds) }
+                : {}),
         };
         const next = updatedManifest(
             app.manifest,
