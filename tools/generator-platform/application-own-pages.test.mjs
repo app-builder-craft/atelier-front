@@ -234,7 +234,7 @@ for (const stack of ['angular', 'react'])
         // Le service connaît la page : il la liste et la met au menu.
         const { names: n } = f;
         await connect((person) => {
-            person[n.paths] = ['/dashboard', '/aide', '/bilan'];
+            person[n.paths] = ['/dashboard', '/aide', '/bilan', login];
             person[n.menu] = ['/aide', '/bilan', login].map((path) => ({
                 [n.label]: path,
                 [n.path]: path,
