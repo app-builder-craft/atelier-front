@@ -110,7 +110,9 @@ export function mergeMessages(catalog, messageSets) {
         for (const [id, message] of Object.entries(set)) {
             const known = merged.get(id);
             if (known && known.source !== message.source)
-                throw new Error('MESSAGE_CONFLICT ' + id);
+                throw new Error(
+                    `MESSAGE_CONFLICT ${id} : « ${known.source} » et « ${message.source} » ; écrire le même texte dans la page et dans la conception, ou prendre un autre identifiant`
+                );
             if (
                 !known ||
                 (known.origin === 'code' && message.origin !== 'code')

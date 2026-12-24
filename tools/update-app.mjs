@@ -12,6 +12,7 @@ import {
 import { pathToFileURL } from 'node:url';
 
 import {
+    frameLines,
     planApplicationUpdate,
     publicApplicationUpdatePlan,
 } from './generator-platform/core/application-update.mjs';
@@ -111,7 +112,10 @@ async function runCommand(options) {
     );
     if (result.report) process.stderr.write(`${result.report}\n`);
     if (!result.replayed)
-        for (const line of pagePlanLines(result.pagePlans))
+        for (const line of [
+            ...frameLines(result.plan.apps),
+            ...pagePlanLines(result.pagePlans),
+        ])
             process.stderr.write(`${line}\n`);
 }
 

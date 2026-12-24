@@ -1,15 +1,13 @@
-// Page de connexion par code, rendue par la coque (première application
-// réelle, F4) : le libellé et la description de chaque champ sont ceux du
+// Page de connexion par code, posée par le modèle (interface libre ; première
+// application réelle, F4) : le libellé et la description de chaque champ sont ceux du
 // contrôle de la conception, jamais un « Identifiant » fixe ; un lien déclaré
 // vers une page publique est rendu, un autre jamais.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ɵparseMessage as parseMessage } from '@angular/localize';
-
 import { interfaceMessages } from '../extract-messages.mjs';
 import { canonicalOperationPath } from './core/application-design-session.mjs';
-import { designMessages } from './core/message-merge.mjs';
+import { designMessages, mergeMessages } from './core/message-merge.mjs';
 import { compileChallenge } from './core/session-challenge.mjs';
 import {
     bindSessionProtocols,
@@ -21,7 +19,7 @@ import {
     variants,
 } from './test-support/session-challenge-fixture.mjs';
 import { bytesOf } from './test-support/session-fixture-contract.mjs';
-import { renderSessionFiles } from './test-support/session-legacy-digest.mjs';
+import { renderFrameFiles } from './test-support/frame-files.mjs';
 
 // Un texte libre peut porter les signes que `$localize` réserve.
 const FIELDS = {
@@ -71,7 +69,7 @@ async function signIn(options, own) {
     ]);
     const form = async (stack) => {
         const composed = composedSession(session);
-        const files = await renderSessionFiles(
+        const { model } = renderFrameFiles(
             stack,
             design,
             compileChallenge(
@@ -81,11 +79,15 @@ async function signIn(options, own) {
                 canonicalOperationPath
             )
         );
-        const extension = stack === 'angular' ? '.ts' : '.tsx';
-        return files['src/app/sign-in-' + page.id + extension];
+        return model.signIn[
+            stack === 'angular' ? 'page.component.html' : 'page.tsx'
+        ];
     };
     return { form, messages: designMessages(design, design.experiences[0]) };
 }
+
+const decoded = (text) =>
+    text.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(code));
 
 test('chaque champ porte le libellé et la description de la conception, pour chaque témoin', async () => {
     for (const options of variants) {
@@ -99,16 +101,12 @@ test('chaque champ porte le libellé et la description de la conception, pour ch
                 source,
                 origin: 'conception',
             });
-            const [, block] = new RegExp(
-                name + ':\\s*(\\$localize`(?:[^`\\\\]|\\\\.)*`)'
+            const [, note, text] = new RegExp(
+                `<ng-container i18n="([^"]*)@@${id}">([^<]*)</ng-container>`
             ).exec(angular);
-            const read = new Function('$localize', 'return ' + block)(
-                (strings) => parseMessage(strings, [])
-            );
-            assert.equal(read.id, id);
-            assert.equal(read.text, source);
-            assert.equal(read.description, description.replaceAll('|', '/'));
-            assert.ok(react.includes(`${name}: m["${id}"]()`), react);
+            assert.equal(decoded(text), source);
+            assert.equal(decoded(note), description.replaceAll('|', '/'));
+            assert.ok(react.includes(`{m['${id}']()}<input {...${name}} />`));
         }
         for (const text of [angular, react]) {
             assert.doesNotMatch(text, /Identifiant/);
@@ -129,23 +127,36 @@ test('un lien déclaré vers une page publique est rendu, et lui seul', async ()
     );
     assert.match(
         await form('angular'),
-        /<li><a routerLink="\/aide">\{\{ text\.linkOuvrirAide \}\}<\/a><\/li>/
+        /<li><a routerLink="\/aide" i18n="[^"]+@@app\.signin\.link\.ouvrir-aide">Aide<\/a><\/li>/
     );
     assert.match(
         await form('react'),
-        /<li><Link to="\/aide">\{text\.linkOuvrirAide\}<\/Link><\/li>/
+        /<li><Link to="\/aide">\{m\['app\.signin\.link\.ouvrir-aide'\]\(\)\}<\/Link><\/li>/
     );
 });
 
-test('le code en place de la coque ne contredit pas la conception', () => {
-    assert.deepEqual(
+test('une ancienne coque ne contredit pas la conception ; la page de l’application, si', () => {
+    const code = { 'app.signin.username': {}, 'app.title': {} };
+    const read = (path) =>
         Object.keys(
-            interfaceMessages({
-                'app.signin.username': {},
-                'app.title': {},
-                'accueil.titre': {},
+            interfaceMessages(code, {
+                app_name: 'demo',
+                generated_files: [{ path }],
             })
-        ),
-        ['app.title', 'accueil.titre']
+        );
+    assert.deepEqual(read('apps/demo/src/app/sign-in-page_1.ts'), [
+        'app.title',
+    ]);
+    assert.deepEqual(read('apps/demo/src/app/app.ts'), Object.keys(code));
+    const message = (source, origin) => ({
+        'app.signin.username': { description: 'Compte', source, origin },
+    });
+    assert.throws(
+        () =>
+            mergeMessages({ messages: {} }, [
+                message('Courriel', 'conception'),
+                message('Compte', 'code'),
+            ]),
+        /MESSAGE_CONFLICT app\.signin\.username : « Courriel » et « Compte » ; écrire le même texte dans la page/
     );
 });
