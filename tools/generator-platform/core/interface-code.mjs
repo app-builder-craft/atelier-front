@@ -322,14 +322,6 @@ const html = [
     ),
     ...restrict('script-url', ...attributes('', script)),
     ...restrict(
-        'fragment-seul',
-        ...attributes(
-            '[name=/^href$/i]',
-            fragment,
-            'Element[name=/^(?:a|area)$/i] > '
-        )
-    ),
-    ...restrict(
         'html-vue',
         'BoundAttribute[name=/^innerHTML$/i]',
         `${reads}[name=/^(?:${htmlNames})$/]`,
@@ -377,17 +369,6 @@ const jsx = [
         `JSXAttribute[name.name=/^(?:href|${addresses})$/i][value.value=/${relay}/]`
     ),
     ...restrict(
-        'fragment-seul',
-        ...[
-            `[value.value=/${fragment}/]`,
-            ` > JSXExpressionContainer Literal[value=/${fragment}/]`,
-            ` > JSXExpressionContainer TemplateElement:first-child[value.raw=/${fragment}/]`,
-        ].map(
-            (value) =>
-                `JSXOpeningElement[name.name=/^(?:a|area)$/] > JSXAttribute[name.name="href"]${value}`
-        )
-    ),
-    ...restrict(
         'html-jsx',
         'JSXAttribute[name.name="dangerouslySetInnerHTML"]'
     ),
@@ -408,6 +389,34 @@ const jsx = [
     ),
     ...restrict('focus-zone', ...focusView),
 ];
+// Rendue dans la configuration de l'application, jamais dans l'espace du produit
+// (`codeRules`) : `update-app` ne change pas l'espace, et une règle qui y entre
+// ne rejoindrait aucune application existante.
+export const anchorRules = (profile) =>
+    profile === 'angular-pwa'
+        ? [
+              ...restrict(
+                  'fragment-seul',
+                  ...attributes(
+                      '[name=/^href$/i]',
+                      fragment,
+                      'Element[name=/^(?:a|area)$/i] > '
+                  )
+              ),
+          ]
+        : [
+              ...restrict(
+                  'fragment-seul',
+                  ...[
+                      `[value.value=/${fragment}/]`,
+                      ` > JSXExpressionContainer Literal[value=/${fragment}/]`,
+                      ` > JSXExpressionContainer TemplateElement:first-child[value.raw=/${fragment}/]`,
+                  ].map(
+                      (value) =>
+                          `JSXOpeningElement[name.name=/^(?:a|area)$/] > JSXAttribute[name.name="href"]${value}`
+                  )
+              ),
+          ];
 export function codeRules(profile) {
     const angular = profile === 'angular-pwa';
     return {

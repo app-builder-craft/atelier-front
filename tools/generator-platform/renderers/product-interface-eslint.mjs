@@ -6,6 +6,7 @@ import {
     DOCUMENT_TITLE_MODULE,
     interfaceAlias,
 } from '../core/socle-names.mjs';
+import { anchorRules } from '../core/interface-code.mjs';
 import { FOCUS_RULE, focusOptions } from '../core/interface-focus.mjs';
 import {
     interfaceReferences,
@@ -134,7 +135,7 @@ export function projectEslint({ profile, layer, appName, root }) {
     const jsxSyntax =
         imports +
         (interfaceLayer
-            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, `
+            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ...${JSON.stringify(anchorRules(profile))}, `
             : '') +
         '...TEXT_RULES.react';
     const units = interfaceLayer
@@ -223,7 +224,7 @@ export default ts.config(
     {
         files: ['**/*.html'],
         extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    },${frontiers}${deferredFrame}${angularTextLintGroups(layer, imports, code)}${units}${journeys}
+    },${frontiers}${deferredFrame}${angularTextLintGroups(layer, imports, code, anchorRules(profile))}${units}${journeys}
 );
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
