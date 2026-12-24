@@ -288,7 +288,10 @@ Vérifie les cas transversaux :
 - erreur technique ;
 - absence de données ;
 - chargement ;
-- fonctionnement mobile.
+- fonctionnement mobile ;
+- page que le service ne connaît pas (aide, mentions légales, mon compte) :
+  publique, ou ouverte à toute personne connectée, à
+  [déclarer dans la conception](./docs/etape-b/external-application-creation.md#pages-que-lapplication-possède-seule).
 
 Fais valider explicitement la carte et l’ordre de construction par les agents
 responsables du pilotage. Consigne leur décision et ses justifications.
