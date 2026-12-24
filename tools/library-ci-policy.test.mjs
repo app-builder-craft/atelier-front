@@ -11,7 +11,8 @@ import { readCiActionVersions } from './ci-action-versions.mjs';
 import { classifyLibraryCiImpact } from './library-ci-impact.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ISOLATION_CONDITION = "steps.library-impact.outputs.isolation == 'true'";
+// Seule la réponse exacte « false » dispense de la preuve ; une sortie vide non.
+const ISOLATION_CONDITION = "steps.library-impact.outputs.isolation != 'false'";
 const INTEGRATION_CONDITION =
     "steps.library-impact.outputs.integration == 'true'";
 const DURABILITY_CONTRACT =
@@ -177,15 +178,28 @@ describe('politique CI bibliothèque proportionnelle', () => {
                 ({ profile, runner }) => [profile, runner]
             )
         );
-        for (const [job, runner] of [
-            [ci.jobs['library-candidate-isolation'], 'macos-15-intel'],
-            [nightly.jobs['library-candidate-isolation'], 'macos-15'],
-        ]) {
-            assert.deepEqual(job.strategy.matrix.include, [
+        assert.deepEqual(
+            ci.jobs['library-candidate-isolation'].strategy.matrix.include,
+            [
+                {
+                    profile: 'linux-docker',
+                    runner: 'ubuntu-24.04',
+                    platform: 'linux',
+                },
+                {
+                    profile: 'macos-sandbox',
+                    runner: 'macos-15-intel',
+                    platform: 'darwin',
+                },
+            ]
+        );
+        assert.deepEqual(
+            nightly.jobs['library-candidate-isolation'].strategy.matrix.include,
+            [
                 { profile: 'linux-docker', runner: 'ubuntu-24.04' },
-                { profile: 'macos-sandbox', runner },
-            ]);
-        }
+                { profile: 'macos-sandbox', runner: 'macos-15' },
+            ]
+        );
         for (const job of [nx.jobs.calculate, nx.jobs.qualification]) {
             assert.deepEqual(job.strategy.matrix.os, [
                 'ubuntu-latest',
