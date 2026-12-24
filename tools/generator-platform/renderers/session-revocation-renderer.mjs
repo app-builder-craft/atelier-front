@@ -25,6 +25,8 @@ export function lazyRevocation(profile, operation, client) {
     if (!entry || !Object.hasOwn(client, entry.module + '.ts'))
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const source = pascalCase(entry.client_id) + 'Source';
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(source))
+        throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const load =
         'const {' + source + "}=await import('./client/" + entry.module + "');";
     const react = profile === 'react-spa';
