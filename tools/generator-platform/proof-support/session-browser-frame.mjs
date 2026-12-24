@@ -72,8 +72,21 @@ export const FRAME_CASES = {
             assert.ok((await titleLines(page, name)) <= 2, `titre, ${width}`);
             assert.ok((await overflow(page)) <= 0, `débordement, ${width}`);
         }
+        // Langue et apparence, proposées avant la connexion.
+        const languages = page.getByRole('navigation', { name: 'Langue' });
+        assert.equal(
+            await languages.locator('[aria-current="page"]').count(),
+            1
+        );
+        await page
+            .getByRole('combobox', { name: 'Apparence' })
+            .selectOption({ label: 'Sombre' });
+        await page.waitForFunction(
+            () => document.documentElement.style.colorScheme === 'dark'
+        );
         await page.setViewportSize({ width: 360, height: 740 });
         await enter(j, (person) => menuOf(f, person, extra));
+        assert.equal(await languages.count(), 0, 'langue choisie avant');
         assert.ok((await titleLines(page, name)) <= 2, 'titre, connecté');
         assert.ok((await overflow(page)) <= 0, 'débordement, connecté');
         await j.accessible('cadre étroit');
@@ -123,7 +136,9 @@ export const FRAME_CASES = {
         assert.ok(await j.focused(j.main), 'focus au contenu');
         if (f.own) {
             await toggle.click();
-            await menu.getByRole('link', { name: 'Bilan' }).click();
+            const other = menu.getByRole('link', { name: 'Bilan' });
+            assert.equal(await other.getAttribute('aria-current'), null);
+            await other.click();
             await page.waitForURL(j.at('bilan'));
             await page.getByRole('heading', { name: 'Bilan' }).waitFor();
             await becomes(attribute(toggle, 'aria-expanded'), 'false', 'fermé');
@@ -212,6 +227,7 @@ export const FRAME_CASES = {
         await alert.waitFor();
         assert.equal(await leave.count(), 1);
         cut = () => false;
+        // Une page qui lève ne fait pas tomber le cadre.
         await page.goto(j.at('bilan#faute'));
         await alert.waitFor();
         await retry.waitFor();
@@ -220,6 +236,17 @@ export const FRAME_CASES = {
         await page.waitForURL(j.at('dashboard'));
         await alert.waitFor({ state: 'detached' });
         await j.title.waitFor();
-        return j.logout();
+        // Un cadre qui lève à sa création : jamais un écran blanc.
+        await page.goto(j.at('aide'));
+        await page.goto(j.at('dashboard#cadre'));
+        await alert.waitFor();
+        assert.equal(await page.getByRole('navigation').count(), 0);
+        if (f.closes) j.respond('close', null, f.closed);
+        await leave.click();
+        await leave.waitFor({ state: 'detached' });
+        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+        await page.goto(j.at('enter'));
+        await j.user.waitFor();
+        return j.closed();
     },
 };

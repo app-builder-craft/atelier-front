@@ -197,6 +197,8 @@ async function openJourney(browser, { fixture: f, build }) {
         await password.fill(PASSWORD);
         await button('Se connecter').click();
         await code.waitFor();
+        // Aucune saisie ne passe d'une étape à l'autre.
+        assert.equal(await code.inputValue(), '');
         await closed();
     }
     // axe-core sur l'écran affiché : règles WCAG A et AA, sans exception.

@@ -367,7 +367,7 @@ export async function readStackSpecs(directory, names) {
 // appli de la vue.
 export const REACT_STACK_SPECS = Object.freeze([
     'action-request-command.spec.ts',
-    'application-frame.spec.ts',
+    'application-frame.spec.tsx',
     'application-session-tab.spec.ts',
     'entity-files.spec.ts',
     'page-composition-session.spec.ts',

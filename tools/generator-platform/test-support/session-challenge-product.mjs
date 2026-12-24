@@ -22,53 +22,70 @@ import { bytesOf } from './session-fixture-contract.mjs';
 
 export const CHALLENGE_APP = 'app';
 
-// Une page écrite par l'application lève une erreur au rendu, à la demande :
-// `#faute` dans l'adresse.
-function faultyPage(profile, id) {
-    const folder = `libs/${CHALLENGE_APP}-interface/src/pages/${id}`;
-    const edits =
-        profile === 'react-spa'
-            ? {
-                  'page.tsx': [
-                      [/^/, "import { useLocation } from 'react-router';\n"],
-                      [
-                          'export function Page() {',
-                          `export function Page() {
+// Ce que l'application écrit peut lever une erreur : ici une page au rendu
+// (`#faute` dans l'adresse) et le cadre à sa création (`#cadre`).
+const REACT_HASH = [/^/, "import { useLocation } from 'react-router';\n"];
+const FAULTS = {
+    'react-spa': {
+        [`pages/${REPORT}/page.tsx`]: [
+            REACT_HASH,
+            [
+                'export function Page() {',
+                `export function Page() {
     if (useLocation().hash === '#faute') throw new Error('faute');`,
-                      ],
-                  ],
-              }
-            : {
-                  'page.component.ts': [
-                      [', Component }', `, Component, inject }`],
-                      [
-                          /(?=\n@Component)/,
-                          "import { Router } from '@angular/router';\n",
-                      ],
-                      [
-                          'export class PageComponent {}',
-                          `export class PageComponent {
+            ],
+        ],
+        'cadre/cadre.tsx': [
+            REACT_HASH,
+            [
+                'const frame = useFrame();',
+                `const frame = useFrame();
+    if (useLocation().hash === '#cadre') throw new Error('faute');`,
+            ],
+        ],
+    },
+    'angular-pwa': {
+        [`pages/${REPORT}/page.component.ts`]: [
+            [', Component }', ', Component, inject }'],
+            [/(?=\n@Component)/, "import { Router } from '@angular/router';\n"],
+            [
+                'export class PageComponent {}',
+                `export class PageComponent {
     private readonly router = inject(Router);
     protected fault(): string {
         if (this.router.url.endsWith('#faute')) throw new Error('faute');
         return '';
     }
 }`,
-                      ],
-                  ],
-                  'page.component.html': [
-                      ['</section>', '{{ fault() }}</section>'],
-                  ],
-              };
-    return Object.entries(edits).map(([name, changes]) => [
-        `${folder}/${name}`,
-        (text) =>
-            changes.reduce((value, [from, to]) => {
-                const next = value.replace(from, to);
-                if (next === value) throw new Error('CHALLENGE_FAULT ' + name);
-                return next;
-            }, text),
-    ]);
+            ],
+        ],
+        [`pages/${REPORT}/page.component.html`]: [
+            ['</section>', '{{ fault() }}</section>'],
+        ],
+        'cadre/cadre.component.ts': [
+            ['{ NgTemplateOutlet }', '{ Location, NgTemplateOutlet }'],
+            [
+                'export class CadreComponent {',
+                `export class CadreComponent {
+    constructor() {
+        if (inject(Location).path(true).endsWith('#cadre'))
+            throw new Error('faute');
+    }`,
+            ],
+        ],
+    },
+};
+async function writeFaults(root, profile) {
+    for (const [name, changes] of Object.entries(FAULTS[profile])) {
+        const path = join(root, `libs/${CHALLENGE_APP}-interface/src`, name);
+        let text = await readFile(path, 'utf8');
+        for (const [from, to] of changes) {
+            const next = text.replace(from, to);
+            if (next === text) throw new Error('CHALLENGE_FAULT ' + name);
+            text = next;
+        }
+        await writeFile(path, text);
+    }
 }
 
 // `imported` : le contrat vient de l'export OpenAPI du témoin.
@@ -134,11 +151,7 @@ export async function createChallengeProduct(root, profile, options) {
     });
     for (const [path, content] of Object.entries({ ...files, ...seeds }))
         await write(path, content);
-    if (fixture.own)
-        for (const [path, edit] of faultyPage(profile, REPORT)) {
-            const file = join(root, path);
-            await writeFile(file, edit(await readFile(file, 'utf8')));
-        }
+    if (fixture.own) await writeFaults(root, profile);
     await linkDependencies(root);
     return {
         fixture,
