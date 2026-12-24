@@ -227,6 +227,9 @@ export const FRAME_CASES = {
         cut = () => false;
         await retry.click();
         await j.user.waitFor();
+        // Le cadre arrive après la première navigation : le contenu prend quand
+        // même le focus.
+        assert.ok(await j.focused(j.main), 'focus au contenu, au chargement');
         await enter(j);
         // Cadre absent, session ouverte : la page protégée n'est pas montrée.
         cut = every;
