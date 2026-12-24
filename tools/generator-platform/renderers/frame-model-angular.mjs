@@ -88,7 +88,7 @@ const sessionFrame = ({
 </ng-template>
 <ng-template #entry let-item>
     @if (item.path) {
-        <a [routerLink]="item.path" [attr.aria-current]="item.current ? 'page' : null">{{ item.label }}</a>
+        <a [routerLink]="item.path" [attr.aria-current]="item.current">{{ item.label }}</a>
     }
 </ng-template>
 `;

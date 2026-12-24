@@ -61,6 +61,23 @@ export const ANCHOR = `// Adresse d'un élément de la page affichée. Un fragme
     // \`<base>\`, donc de l'accueil, et rechargerait l'application.`;
 export const anchorOf = (address) => `new URL('#' + id, ${address}).href`;
 
+// Entrée du menu à marquer, commune aux deux moteurs : la page affichée ou, à
+// défaut, la page qui la contient (une fiche sous sa liste). La plus précise
+// l'emporte.
+export const CURRENT_TYPE = `// \`page\` : page affichée ; \`true\` : page qui la contient. À poser tel quel
+    // dans \`aria-current\`.
+    readonly current: 'page' | 'true' | undefined;`;
+export const CURRENT_ENTRY = `function currentPath(items: readonly SessionMenuItem[], page: string): string | null {
+    const paths = items.flatMap((item) => [item.path, currentPath(item.children, page)]);
+    return paths.reduce<string | null>(
+        (best, path) =>
+            path !== null && (page === path || page.startsWith(path + '/')) && path.length > (best ?? '').length
+                ? path
+                : best,
+        null
+    );
+}`;
+
 // Nom de chaque langue, écrit dans cette langue.
 export const frameLanguagesSource = ({ languages }) =>
     `${sourceText(languages)}.map((code) => {

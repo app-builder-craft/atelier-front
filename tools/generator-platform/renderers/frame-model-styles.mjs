@@ -75,7 +75,7 @@ ${at.header} button[aria-disabled='true'] {
     display: block;
     padding: ${step(3)};
 }
-.cadre-menu a[aria-current='page'] {
+.cadre-menu a[aria-current] {
     font-weight: var(--socle-font-weight-bold);
 }
 .cadre-menu button {

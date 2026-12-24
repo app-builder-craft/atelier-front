@@ -152,7 +152,13 @@ describe('moteur du cadre', () => {
         if (!inside) throw new Error('Missing group page');
         await go(inside);
         expect(group()?.open).toBe(true);
-        expect(group()?.children.filter((item) => item.current).length).toBe(1);
+        const marks = () =>
+            group()?.children.flatMap(({ current }) => current ?? []);
+        expect(marks()).toEqual(['page']);
+        // Une fiche garde l'entrée de sa liste.
+        await go(inside + '/12');
+        expect(marks()).toEqual(['true']);
+        expect(group()?.open).toBe(true);
         await go(HOME);
         expect(group()?.open).toBe(false);
     });

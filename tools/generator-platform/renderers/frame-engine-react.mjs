@@ -3,7 +3,13 @@
 // l'application (`frame-model-react.mjs` n'en pose que le premier). Chaque
 // élément à désigner (contenu, bouton du menu, formulaire, champ) est rendu en
 // attributs à étaler, la forme native de React.
-import { ANCHOR, anchorOf, frameLanguagesSource } from './frame-content.mjs';
+import {
+    ANCHOR,
+    anchorOf,
+    CURRENT_ENTRY,
+    CURRENT_TYPE,
+    frameLanguagesSource,
+} from './frame-content.mjs';
 import { sourceText } from './shared.mjs';
 
 const LANGUAGE_TYPE = `export interface FrameLanguage {
@@ -100,8 +106,7 @@ export interface FrameMenuItem {
     readonly id: string;
     readonly label: string;
     readonly path: string | null;
-    // Page affichée : à dire par \`aria-current="page"\`.
-    readonly current: boolean;
+    ${CURRENT_TYPE}
     // Groupe ouvert : à dire par \`aria-expanded\`. Au départ, celui de la page.
     readonly open: boolean;
     readonly children: readonly FrameMenuItem[];
@@ -141,14 +146,20 @@ const CONTENT_ID = 'app-main';
 const MENU_ID = 'application-navigation';
 ${languages(content)}const FrameContext = createContext<Frame | null>(null);
 
-function menuItems(items: readonly SessionMenuItem[], page: string, chosen: Readonly<Record<string, boolean>>): readonly FrameMenuItem[] {
+${CURRENT_ENTRY}
+function menuItems(
+    items: readonly SessionMenuItem[],
+    page: string,
+    chosen: Readonly<Record<string, boolean>>,
+    held = currentPath(items, page)
+): readonly FrameMenuItem[] {
     return items.map((item) => ({
         id: item.id,
         label: item.label,
         path: item.path,
-        current: item.path === page,
+        current: item.path === null || item.path !== held ? undefined : held === page ? 'page' : 'true',
         open: chosen[item.id] ?? holdsPage(item, page),
-        children: menuItems(item.children, page, chosen),
+        children: menuItems(item.children, page, chosen, held),
     }));
 }
 function findItem(items: readonly FrameMenuItem[], id: string): FrameMenuItem | undefined {

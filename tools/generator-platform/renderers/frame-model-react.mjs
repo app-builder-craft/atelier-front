@@ -108,7 +108,7 @@ export function Menu({ items }: { readonly items: readonly FrameMenuItem[] }) {
 }
 
 function Entry({ item }: { readonly item: FrameMenuItem }) {
-    return item.path === null ? null : <Link to={item.path} aria-current={item.current ? 'page' : undefined}>{item.label}</Link>;
+    return item.path === null ? null : <Link to={item.path} aria-current={item.current}>{item.label}</Link>;
 }
 `;
 
