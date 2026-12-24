@@ -7,7 +7,10 @@
 // s'écarte du contrat là où la session ne lit rien, menu à groupes ; D6 cause
 // d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives ;
 // D7 session expirée et déconnexion que le service ne confirme pas ; D8 pages
-// que l'application possède seule, que le service ne connaît pas.
+// que l'application possède seule, que le service ne connaît pas ; D9 cadre du
+// modèle : clavier, écran étroit, déconnexion lente ; D10 cadre absent, page
+// absente, page fautive : la personne n'est jamais coincée.
+// Repérage par rôle et par nom accessible : le même jeu juge un autre dessin.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -18,6 +21,7 @@ import {
     FREE_KEY,
     UNKNOWN,
 } from '../test-support/session-challenge-fixture.mjs';
+import { FRAME_CASES } from './session-browser-frame.mjs';
 
 export const CHALLENGE_CASES = Object.freeze([
     'D1',
@@ -28,6 +32,8 @@ export const CHALLENGE_CASES = Object.freeze([
     'D6',
     'D7',
     'D8',
+    'D9',
+    'D10',
 ]);
 
 const ORIGIN = 'https://fixture.example';
@@ -81,6 +87,7 @@ async function openJourney(browser, { fixture: f, build }) {
                 return route.abort();
             }
             calls.push(item.name);
+            await item.hold;
             if (item.body === CUT) return route.abort('internetdisconnected');
             if (item.body === UNREADABLE)
                 return route.fulfill({
@@ -117,10 +124,11 @@ async function openJourney(browser, { fixture: f, build }) {
     const user = page.locator('[autocomplete="username"]');
     const password = page.locator('[autocomplete="current-password"]');
     const code = page.locator('[autocomplete="one-time-code"]');
-    const title = page.locator('main h1');
+    const main = page.getByRole('main');
+    const title = main.getByRole('heading', { level: 1 });
     const button = (name) => page.getByRole('button', { name, exact: true });
-    const respond = (name, sent, body, status = 200) =>
-        expected.push({ name, sent, body, status });
+    const respond = (name, sent, body, status = 200, hold = undefined) =>
+        expected.push({ name, sent, body, status, hold });
     const entry = (who) => ({
         [f.username]: f.account(who),
         [f.password]: PASSWORD,
@@ -221,9 +229,12 @@ async function openJourney(browser, { fixture: f, build }) {
     await closed();
     return {
         ...{ f, page, context, calls, user, password, code, title, button },
+        ...{ at, root },
         ...{ respond, entry, proof, focused, described, closed, ask },
-        ...{ accessible, dashboard, discreet, logout },
-        notice: page.locator('.session-notice'),
+        ...{ accessible, dashboard, discreet, logout, main },
+        menu: page.getByRole('navigation', { name: 'Navigation principale' }),
+        // Avis du cadre : la première zone d'état du contenu.
+        notice: main.getByRole('status').first(),
         async close() {
             assert.deepEqual(faults, []);
             assert.equal(expected.length, 0, 'réponse non consommée');
@@ -233,6 +244,7 @@ async function openJourney(browser, { fixture: f, build }) {
 }
 
 const cases = {
+    ...FRAME_CASES,
     async D1(j) {
         const { f, page, code } = j;
         assert.equal(
@@ -340,7 +352,7 @@ const cases = {
         await page.keyboard.type(f.code);
         await press('Enter');
         await j.dashboard();
-        assert.ok(await j.focused(page.locator('#app-main')));
+        assert.ok(await j.focused(j.main));
     },
     async D3(j) {
         const { f, page, code } = j;
@@ -424,7 +436,7 @@ const cases = {
             ];
         });
         await page.waitForURL(at('dashboard'));
-        const nav = page.locator('#application-navigation');
+        const nav = j.menu;
         const group = nav.getByRole('button', { name: 'Espace' });
         const link = nav.getByRole('link', { name: 'Accueil' });
         assert.equal(await nav.getByText('Vide').count(), 0);
@@ -534,8 +546,9 @@ const cases = {
             [CUT, 200, unconfirmed],
         ]) {
             await page.evaluate(() => {
-                const region = document.querySelector('.session-notice');
-                globalThis.region = region;
+                globalThis.region = document.querySelector(
+                    'main [role="status"]'
+                );
             });
             await j.logout(body, status);
             await said(text);
@@ -543,7 +556,7 @@ const cases = {
                 await page.evaluate(
                     () =>
                         globalThis.region ===
-                        document.querySelector('.session-notice')
+                        document.querySelector('main [role="status"]')
                 ),
                 'même zone, déjà présente'
             );
@@ -611,8 +624,7 @@ const cases = {
         await page.getByRole('heading', { name: 'Mon compte' }).waitFor();
         await reaches('bilan', 'dashboard');
         await reaches('enter', 'dashboard');
-        const menu = page.locator('#application-navigation');
-        assert.doesNotMatch(await menu.innerText(), /Aide|compte|Bilan/i);
+        assert.doesNotMatch(await j.menu.innerText(), /Aide|compte|Bilan/i);
         // Fermée depuis une page publique, la session mène à la connexion ; le
         // retour arrière ne rouvre aucune page réservée.
         await reaches('compte', 'compte', 'Mon compte');

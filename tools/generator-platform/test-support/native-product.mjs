@@ -1,6 +1,3 @@
-import { bindApplicationTexts } from '../core/application-texts.mjs';
-import { fullMessageFixture } from './message-catalog-fixture.mjs';
-import { bindApplicationTheme } from '../core/application-theme.mjs';
 // Produits fictifs écrits sur disque pour les preuves natives LÉGÈRES des
 // frontières (lot 2) : l'espace rendu, deux applis d'un profil, leurs
 // amorces, le verrou de l'atelier (Nx y lit les dépendances externes) et les
@@ -15,7 +12,7 @@ import {
     symlink,
     writeFile,
 } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { renderAngularPwaShell } from '../renderers/angular-pwa-shell-renderer.mjs';
@@ -26,11 +23,8 @@ import {
     FIXTURE_PREFIX,
 } from './application-design-fixture.mjs';
 import { createApplicationSessionFixture } from './application-session-fixture.mjs';
-import {
-    externalDesign,
-    fixtureParent,
-    TOOLS_ROOT,
-} from './external-application-fixture.mjs';
+import { boundExternalDesign } from './bound-external-design.mjs';
+import { fixtureParent, TOOLS_ROOT } from './external-application-fixture.mjs';
 
 export const run = promisify(execFile);
 
@@ -92,31 +86,14 @@ export async function nativeProduct(
         ['app', session?.design ?? plain],
         ['other', plain],
     ]) {
-        const design = externalDesign(structuredClone(unbound), domain);
-        design.texts.catalog_uri = `descriptions/texts/${appName}.json`;
-        const catalog = fullMessageFixture(design, domain);
+        const { design, catalog } = await boundExternalDesign(
+            unbound,
+            domain,
+            appName
+        );
         const designPath = `descriptions/${appName}.json`;
         files[designPath] = JSON.stringify(design);
         files[design.texts.catalog_uri] = JSON.stringify(catalog);
-        await bindApplicationTheme(design, (path) =>
-            readFile(
-                new URL(`./themes/${domain}/${basename(path)}`, import.meta.url)
-            )
-        );
-        await bindApplicationTexts(design, async (path) =>
-            Buffer.from(
-                JSON.stringify(
-                    path === design.texts.catalog_uri
-                        ? catalog
-                        : {
-                              schema_version: '1.0.0',
-                              kind: 'glossary',
-                              tone: {},
-                              terms: [],
-                          }
-                )
-            )
-        );
         const output = await render({
             design,
             experienceId: design.experiences[0].id,

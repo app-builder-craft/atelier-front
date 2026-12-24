@@ -134,8 +134,9 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                     expectedMeta: resolveColor('var(--socle-color-surface)'),
                     target: target.tagName + ' ' + target.textContent.trim(),
                     // La surface habille le lien, quelle que soit la cible de Tab.
-                    skip: getComputedStyle(document.querySelector('a.skip'))
-                        .backgroundColor,
+                    skip: getComputedStyle(
+                        document.querySelector('a[href$="#app-main"]')
+                    ).backgroundColor,
                     border: getComputedStyle(document.querySelector('header'))
                         .borderBottomColor,
                     expectedBorder: resolveColor(

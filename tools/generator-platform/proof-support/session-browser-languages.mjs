@@ -9,13 +9,15 @@ export async function assertLoginLanguageAndScheme(
     const page = await context.newPage();
     try {
         await page.goto(origin + '/fr' + reconnectPath);
-        const english = page.locator('nav.language-links a[hreflang="en"]');
+        const english = page
+            .getByRole('navigation', { name: 'Langue' })
+            .getByRole('link', { name: 'English' });
         await english.waitFor();
         assert.equal(await english.getAttribute('lang'), 'en');
         await english.click();
         await page.waitForURL(origin + '/en' + reconnectPath);
         assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-        const scheme = page.locator('#socle-scheme');
+        const scheme = page.getByRole('combobox');
         await scheme.selectOption('dark');
         await page.waitForFunction(
             () => document.documentElement.style.colorScheme === 'dark'

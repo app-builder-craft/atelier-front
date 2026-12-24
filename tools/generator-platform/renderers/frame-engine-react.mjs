@@ -174,9 +174,17 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
     }
     const menuOpen = connected && opened;
 
+    // Une autre page, ou une entrée du menu : le contenu prend le focus. Un
+    // paramètre ou un fragment changé sur place ne le prend jamais.
+    const shownPath = useRef<string | null>(null);
+    const menuWasOpen = useRef(false);
     useEffect(() => {
-        contentElement.current?.focus();
-    }, [pathname]);
+        if (shownPath.current !== pathname || menuWasOpen.current) contentElement.current?.focus();
+        shownPath.current = pathname;
+    }, [key, pathname]);
+    useEffect(() => {
+        menuWasOpen.current = menuOpen;
+    }, [menuOpen]);
     // Une page publique reste permise sans session : la fermeture mène quand
     // même à la connexion, qui dit pourquoi.
     const wasConnected = useRef(connected);

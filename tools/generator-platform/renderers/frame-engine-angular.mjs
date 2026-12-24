@@ -84,7 +84,7 @@ function sessionFrame(content) {
     return `import { DOCUMENT } from '@angular/common';
 import { afterNextRender, computed, DestroyRef, Directive, ElementRef, inject, Injector, linkedSignal, LOCALE_ID, Service, signal, type Signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, NavigationSkipped, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 ${content.revoke ? "import { revoke } from '../session/revocation';\n" : ''}import { holdsPage } from '../session/session.projection';
 import { ApplicationSession } from '../session/session.store';
@@ -160,9 +160,17 @@ export class ApplicationFrame {
     );
 
     constructor() {
-        this.router.events.pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
+        // Une navigation vers la page affichée est ignorée par le routeur : elle
+        // referme le menu comme les autres. Une autre page, ou une entrée du menu :
+        // le contenu prend le focus. Un paramètre ou un fragment changé sur place ne
+        // le prend jamais.
+        let shown: string | null = null;
+        this.router.events.pipe(filter((event) => event instanceof NavigationEnd || event instanceof NavigationSkipped), takeUntilDestroyed()).subscribe(() => {
+            const page = this.router.url.split(/[?#]/)[0];
+            const moved = page !== shown || this.opened();
+            shown = page;
             this.opened.set(false);
-            afterNextRender(() => this.contentElement?.focus(), { injector: this.injector });
+            if (moved) afterNextRender(() => this.contentElement?.focus(), { injector: this.injector });
         });
         const document = inject(DOCUMENT);
         const close = (event: KeyboardEvent) => {

@@ -15,12 +15,61 @@ import {
     writeExternalTexts,
 } from './message-catalog-fixture.mjs';
 import { linkDependencies } from './native-product.mjs';
-import { addOwnPages } from './own-pages.mjs';
+import { addOwnPages, REPORT } from './own-pages.mjs';
 import { challengeFixture } from './session-challenge-fixture.mjs';
 import { importedWitness } from './session-challenge-openapi.mjs';
 import { bytesOf } from './session-fixture-contract.mjs';
 
 export const CHALLENGE_APP = 'app';
+
+// Une page écrite par l'application lève une erreur au rendu, à la demande :
+// `#faute` dans l'adresse.
+function faultyPage(profile, id) {
+    const folder = `libs/${CHALLENGE_APP}-interface/src/pages/${id}`;
+    const edits =
+        profile === 'react-spa'
+            ? {
+                  'page.tsx': [
+                      [/^/, "import { useLocation } from 'react-router';\n"],
+                      [
+                          'export function Page() {',
+                          `export function Page() {
+    if (useLocation().hash === '#faute') throw new Error('faute');`,
+                      ],
+                  ],
+              }
+            : {
+                  'page.component.ts': [
+                      [', Component }', `, Component, inject }`],
+                      [
+                          /(?=\n@Component)/,
+                          "import { Router } from '@angular/router';\n",
+                      ],
+                      [
+                          'export class PageComponent {}',
+                          `export class PageComponent {
+    private readonly router = inject(Router);
+    protected fault(): string {
+        if (this.router.url.endsWith('#faute')) throw new Error('faute');
+        return '';
+    }
+}`,
+                      ],
+                  ],
+                  'page.component.html': [
+                      ['</section>', '{{ fault() }}</section>'],
+                  ],
+              };
+    return Object.entries(edits).map(([name, changes]) => [
+        `${folder}/${name}`,
+        (text) =>
+            changes.reduce((value, [from, to]) => {
+                const next = value.replace(from, to);
+                if (next === value) throw new Error('CHALLENGE_FAULT ' + name);
+                return next;
+            }, text),
+    ]);
+}
 
 // `imported` : le contrat vient de l'export OpenAPI du témoin.
 export async function createChallengeProduct(root, profile, options) {
@@ -85,6 +134,11 @@ export async function createChallengeProduct(root, profile, options) {
     });
     for (const [path, content] of Object.entries({ ...files, ...seeds }))
         await write(path, content);
+    if (fixture.own)
+        for (const [path, edit] of faultyPage(profile, REPORT)) {
+            const file = join(root, path);
+            await writeFile(file, edit(await readFile(file, 'utf8')));
+        }
     await linkDependencies(root);
     return {
         fixture,
