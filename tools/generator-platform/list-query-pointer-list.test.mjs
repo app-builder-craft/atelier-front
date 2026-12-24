@@ -31,6 +31,7 @@ import { prepareFixture } from './test-support/external-application-fixture.mjs'
 import { writeExternalSessionDesign } from './test-support/external-session-fixture.mjs';
 import { entityCommandContract } from './test-support/session-command-fixture.mjs';
 import { entityReadDefinitions } from './test-support/session-entity-read-fixture.mjs';
+import { sourceText } from './renderers/shared.mjs';
 
 const POINTERS = { observatory: '/entries', 'equipment-hire': '/data' };
 const definitionOf = (backend, domain, pointer = POINTERS[domain]) => {
@@ -229,4 +230,19 @@ test('client : la liste que la conception désigne est lue, le reste nommé, deu
         );
         assert.deepEqual(unbound.entry.unread_fields, [outer]);
     }
+});
+
+test('une valeur écrite dans une source reste un littéral, sans balise ni saut de ligne', () => {
+    for (const value of [
+        '</script><script>',
+        'a\u2028b\u2029c',
+        `"'\\\n\t\${x}`,
+        '$.data.lignes',
+    ]) {
+        const text = sourceText(value);
+        assert.equal(JSON.parse(text), value);
+        assert.doesNotMatch(text, /[<>\n\u2028\u2029]/);
+    }
+    // Une valeur ordinaire garde ses octets.
+    assert.equal(sourceText('/api/{id}'), '"/api/{id}"');
 });

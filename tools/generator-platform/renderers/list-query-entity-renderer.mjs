@@ -12,8 +12,8 @@ import {
     isPointerPage,
 } from '../core/list-query-entity.mjs';
 import { VALUE_PREDICATE_SOURCES } from './primitive-value-predicates.mjs';
+import { sourceText } from './shared.mjs';
 
-const property = (name) => JSON.stringify(name);
 const STRING_LIKE = new Set(['string', 'uuid', 'date', 'datetime']);
 const UUID =
     '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
@@ -112,7 +112,7 @@ export function renderSpecialFieldDecoder(field, name, returnType) {
     if (field.type.name === 'null')
         return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
     const path = \`\${basePath}.${field.name}\`;
-    const value = record[${property(field.name)}];
+    const value = record[${sourceText(field.name)}];
     if (value === undefined) ${absent}
     if (value !== null) invalid(path, 'null');
     return null;
@@ -120,7 +120,7 @@ export function renderSpecialFieldDecoder(field, name, returnType) {
     if (field.type.name === 'json')
         return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
     const path = \`\${basePath}.${field.name}\`;
-    const value = record[${property(field.name)}];
+    const value = record[${sourceText(field.name)}];
     if (value === undefined) ${absent}
     if (value === null) ${field.nullable ? 'return null;' : "invalid(path, 'json');"}
     return decodeJson(value, path);
@@ -172,10 +172,10 @@ export function renderTypedRequestPath(query, inputName, exported = false) {
             const variable = `parameter${index}`;
             const at = `'$.${binding.source_field}'`;
             return [
-                `    const ${variable} = input[${property(binding.source_field)}];`,
+                `    const ${variable} = input[${sourceText(binding.source_field)}];`,
                 ...pathValueCheck(binding, variable, at),
                 `    if (!pathParameterValueAdmitted(String(${variable}))) invalidInput(${at}, 'path segment');`,
-                `    path = path.replace(${JSON.stringify(`{${binding.name}}`)}, encodeURIComponent(String(${variable})));`,
+                `    path = path.replace(${sourceText(`{${binding.name}}`)}, encodeURIComponent(String(${variable})));`,
             ].join('\n');
         })
         .join('\n');
@@ -187,7 +187,7 @@ export function renderTypedRequestPath(query, inputName, exported = false) {
 ${PATH_PARAMETER_VALUE_SOURCE}
 
 ${exported ? 'export ' : ''}function requestPath(input: ${inputName}): string {
-    let path = ${JSON.stringify(query.transport.path)};
+    let path = ${sourceText(query.transport.path)};
 ${checks}
     return path;
 }`;
@@ -198,7 +198,7 @@ function pointerExpression(tokens, resultPath) {
     let expression = 'result';
     let path = resultPath;
     for (const token of tokens) {
-        expression = `asRecord(${expression}, ${JSON.stringify(path)})[${property(token)}]`;
+        expression = `asRecord(${expression}, ${sourceText(path)})[${sourceText(token)}]`;
         path = `${path}.${token}`;
     }
     return { expression, path };
@@ -218,16 +218,16 @@ export function renderEntityDecoderBody(query, pieces) {
     if (isObjectResult(result))
         return `export function ${decoderName}(payload: unknown): ${outputName} {
 ${collectionExpression}
-    return mapReadModel(decodeWireRecord(result, ${JSON.stringify(resultPath)}));
+    return mapReadModel(decodeWireRecord(result, ${sourceText(resultPath)}));
 }
 `;
     const items = pointerExpression(tokensOf(result.items_pointer), resultPath);
-    const rows = `Object.freeze(collection.map((item, index) => mapReadModel(decodeWireRecord(item, ${JSON.stringify(items.path)} + \`[\${index}]\`))))`;
+    const rows = `Object.freeze(collection.map((item, index) => mapReadModel(decodeWireRecord(item, ${sourceText(items.path)} + \`[\${index}]\`))))`;
     if (isPointerList(result))
         return `export function ${decoderName}(payload: unknown): ${outputName} {
 ${collectionExpression}
     const collection = ${items.expression};
-    if (!Array.isArray(collection)) invalid(${JSON.stringify(items.path)}, 'array');
+    if (!Array.isArray(collection)) invalid(${sourceText(items.path)}, 'array');
     return ${rows};
 }
 `;
@@ -237,16 +237,16 @@ ${collectionExpression}
             resultPath
         );
         return `    const pageField${index} = ${at.expression};
-    if (typeof pageField${index} !== 'number' || !Number.isInteger(pageField${index})) invalid(${JSON.stringify(at.path)}, 'integer');`;
+    if (typeof pageField${index} !== 'number' || !Number.isInteger(pageField${index})) invalid(${sourceText(at.path)}, 'integer');`;
     });
     return `export function ${decoderName}(payload: unknown): ${outputName} {
 ${collectionExpression}
     const collection = ${items.expression};
-    if (!Array.isArray(collection)) invalid(${JSON.stringify(items.path)}, 'array');
+    if (!Array.isArray(collection)) invalid(${sourceText(items.path)}, 'array');
 ${meta.join('\n')}
     return Object.freeze({
         items: ${rows},
-${PAGE_POINTER_FIELDS.map((name, index) => `        ${property(name)}: pageField${index},`).join('\n')}
+${PAGE_POINTER_FIELDS.map((name, index) => `        ${sourceText(name)}: pageField${index},`).join('\n')}
     });
 }
 `;

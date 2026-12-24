@@ -163,7 +163,7 @@ test('la révocation est absente sans déclaration et appelle une seule source s
         assert.equal(lazyRevocation(profile, undefined, files), '');
         const load = lazyRevocation(profile, operation, files);
         assert.ok(
-            load.includes("await import('../client/session/close-session')")
+            load.includes('await import("../client/session/close-session")')
         );
         assert.ok(load.includes('if(active())'));
         assert.equal(load.split('new CloseSessionSource(').length, 2);
@@ -197,6 +197,36 @@ test('la révocation est absente sans déclaration et appelle une seule source s
             /finally \{[^}]*if \(.*identity\(\) === identity[^\n]*clear\([^\n]*confirmed \? '' : 'unconfirmed'\)/
         );
     }
+});
+
+test('la révocation refuse un client dont le nom ne peut pas être celui d’une classe', () => {
+    const operation = { contract_id: 'example', operation_id: 'close-session' };
+    for (const client_id of [
+        '2-close',
+        'close session',
+        'close}=x;evil(',
+        'close\nsession',
+    ])
+        for (const profile of ['angular-pwa', 'react-spa'])
+            assert.throws(
+                () =>
+                    lazyRevocation(profile, operation, {
+                        'client-report.json': JSON.stringify({
+                            operations: [
+                                {
+                                    ...operation,
+                                    status: 'rendered',
+                                    verb: 'command',
+                                    client_id,
+                                    module: 'session/close-session',
+                                },
+                            ],
+                        }),
+                        'session/close-session.ts': '',
+                    }),
+                /SESSION_PROTOCOL_LOGOUT_CLIENT/,
+                client_id
+            );
 });
 
 test('RV4 : configuration du magasin inchangée, référence conservée pour l’empreinte', () => {
