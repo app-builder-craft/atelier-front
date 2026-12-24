@@ -525,7 +525,7 @@ import { ApplicationSessionMenu } from './session/session-menu';
 @Component({
     selector: 'app-root', changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [RouterOutlet, ApplicationSessionMenu],
-    template: \`<a class="skip" href="#app-main">Aller au contenu</a>
+    template: \`<a class="skip" [href]="content()">Aller au contenu</a>
         <header><span>{{ title }}</span>
             @if (session.connected()) {
                 <button id="navigation-toggle" type="button" aria-controls="application-navigation" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">Navigation</button>
@@ -561,6 +561,8 @@ import { ApplicationSessionMenu } from './session/session-menu';
 export class App {
     readonly session = inject(ApplicationSession);
     readonly menuOpen = signal(false);
+    // Adresse complète : un fragment seul partirait de \`<base>\`.
+    readonly content = signal('');
     readonly title = ${JSON.stringify(design.design.title)};
     readonly logoutLabel = SESSION_CONFIGURATION.logout_label;
     readonly notices = { '': '', expired: ${JSON.stringify(sessionMessages['socle.session.expired'].source)}, unconfirmed: ${JSON.stringify(sessionMessages['socle.session.unconfirmed'].source)} };
@@ -570,6 +572,7 @@ export class App {
     constructor() {
         this.router.events.pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
             this.menuOpen.set(false);
+            this.content.set(new URL('#app-main', this.document.location.href).href);
             afterNextRender(() => this.document.getElementById('app-main')?.focus(), { injector: this.injector });
         });
     }

@@ -391,6 +391,8 @@ test('X0 : la coque extérieure avec session porte son test de garde ; le mode a
         const specs = (files) =>
             Object.keys(files).filter((path) => path.endsWith('.spec.ts'));
         assert.deepEqual(specs(atelier), []);
+        // `<base>` : un fragment seul rechargerait l'application.
+        assert.doesNotMatch(atelier['src/app/app.ts'], /href="#/);
         // Lot 2 : la garde, la connectivité (X4-sécurité-3, G1) et la
         // navigation bornée (P-A4) et leurs specs vivent dans le socle.
         const socle = session('session-mode');
