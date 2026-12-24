@@ -159,7 +159,8 @@ code. L’atelier en pose un modèle correct, qui appartient ensuite à
 l’application ([ADR 0118](./docs/adr/0118-interface-libre.md)). Pars de lui,
 garde les appels au moteur et change le dessin. Il est interdit d’ajouter une
 entrée au menu, qui vient du service, et de retirer la déconnexion, l’avis de
-session ou l’accès au contenu. Le détail est dans
+session ou l’accès au contenu. N’écris jamais `href="#section"` : il recharge
+l’application ; écris `frame.anchor('section')`. Le détail est dans
 [« Cadre et connexion »](./docs/etape-b/external-application-creation.md).
 
 ### 7. Textes de la page
