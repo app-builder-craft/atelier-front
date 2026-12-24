@@ -30,13 +30,14 @@ export const plainFrameStyles = header;
 export const frameStyles = (at) => `.cadre-evitement {
     position: absolute;
     inset-inline-start: ${step(2)};
-    inset-block-start: ${step(-20)};
+    inset-block-start: ${step(2)};
     z-index: 2;
+    transform: translateY(-200%);
     padding: ${step(3)};
     background: var(--socle-color-surface);
 }
 .cadre-evitement:focus {
-    inset-block-start: ${step(2)};
+    transform: none;
 }
 ${header(at)}.cadre-titre {
     flex: 1 1 12rem;
@@ -105,7 +106,7 @@ ${at.header} button[aria-disabled='true'] {
 }
 ${at.main} {
     min-inline-size: 0;
-    padding: clamp(0.75rem, 2vw, 2rem);
+    padding: ${step(3)};
 }
 .cadre-avis {
     margin: 0;
@@ -116,6 +117,9 @@ ${at.main} {
 @media (min-width: 48rem) {
     .cadre-corps.connecte {
         grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+    }
+    ${at.main} {
+        padding: ${step(6)};
     }
     .cadre-menu {
         display: block;
