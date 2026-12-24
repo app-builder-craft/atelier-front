@@ -292,6 +292,9 @@ const addresses = String.raw`^(?:src|srcset|ngSrc|ngSrcset|action|formaction|pos
 const absolute = String.raw`^(?:(?:https?|wss?):)?\x2f\x2f`;
 const relay = '^' + RELAY_API_PREFIX.replace('/', '\\x2f') + '(?:\\x2f|$)';
 const script = String.raw`^\s*javascript:`;
+// Le document porte `<base>` : un fragment seul désigne l'accueil. Une image
+// SVG, elle, désigne son propre document (`<use href="#a">`).
+const fragment = String.raw`^\s*#`;
 // Un littéral lié ou le début d'une interpolation fixe la même adresse que
 // l'attribut statique.
 function attributes(filter, pattern, parent = '') {
@@ -318,6 +321,14 @@ const html = [
         ...attributes(`[name=/^href$|${addresses}/i]`, relay)
     ),
     ...restrict('script-url', ...attributes('', script)),
+    ...restrict(
+        'fragment-seul',
+        ...attributes(
+            '[name=/^href$/i]',
+            fragment,
+            'Element[name=/^(?:a|area)$/i] > '
+        )
+    ),
     ...restrict(
         'html-vue',
         'BoundAttribute[name=/^innerHTML$/i]',
@@ -364,6 +375,17 @@ const jsx = [
     ...restrict(
         'relais-lien',
         `JSXAttribute[name.name=/^(?:href|${addresses})$/i][value.value=/${relay}/]`
+    ),
+    ...restrict(
+        'fragment-seul',
+        ...[
+            `[value.value=/${fragment}/]`,
+            ` > JSXExpressionContainer Literal[value=/${fragment}/]`,
+            ` > JSXExpressionContainer TemplateElement:first-child[value.raw=/${fragment}/]`,
+        ].map(
+            (value) =>
+                `JSXOpeningElement[name.name=/^(?:a|area)$/] > JSXAttribute[name.name="href"]${value}`
+        )
     ),
     ...restrict(
         'html-jsx',

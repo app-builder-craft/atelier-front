@@ -325,6 +325,16 @@ const templates = rows('angular-pwa', 'html', [
         '<a href="/api/documents/{{ id }}">{{ t() }}</a>\n',
         refus('relais-lien'),
     ],
+    [
+        '[href] fragment composé',
+        '<a [href]="\'#\' + id">{{ t() }}</a>\n',
+        refus('fragment-seul'),
+    ],
+    [
+        '[href] adresse complète d’un élément',
+        '<a [href]="frame.anchor(id)">{{ t() }}</a>\n',
+        ordinaire,
+    ],
     ['[innerHTML]', '<p [innerHTML]="x"></p>\n', refus('html-vue')],
     ['[style.color]', '<p [style.color]="c"></p>\n', refus('style-ligne')],
 
@@ -482,6 +492,11 @@ const component2 = (body, imports = '') =>
     `${imports}export function V(p: { t: string }) {\n    ${body}\n}\n`;
 const react = [
     ...rows('react-spa', 'tsx', [
+        [
+            'fragment composé',
+            "<a href={'#' + p.id}>{p.t}</a>",
+            refus('fragment-seul'),
+        ],
         [
             'dangerouslySetInnerHTML étalé, clé en chaîne',
             "<p {...{ 'dangerouslySetInnerHTML': { __html: p.t } }} />",

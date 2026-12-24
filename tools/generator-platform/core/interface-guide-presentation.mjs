@@ -626,6 +626,18 @@ export default [
     ],
     [
         'vues',
+        'fragment-seul',
+        'H',
+        'E',
+        'ADR-0118',
+        'a et area href commençant par #, statique, lié ou gabarit',
+        'le document porte une base : le lien recharge l’application, mène à l’accueil et perd la saisie',
+        "Écrire l’adresse avec anchor('section') du cadre.",
+        '<a href="#section">',
+        `A [href]="frame.anchor('section')", R href={frame.anchor('section')}`,
+    ],
+    [
+        'vues',
         'texte-jsx',
         'R tsx',
         'E',

@@ -808,6 +808,23 @@ node tools/generator-platform/interface-docs.mjs --check
 
 <!-- fin-fiche -->
 
+### fragment-seul
+
+- Mission `vues`
+- Groupe `H`
+- Profils `angular-pwa`, `react-spa`
+- Niveau `E`
+- Effet `error`
+- Décision `ADR-0118`
+- Mécanisme `a et area href commençant par #, statique, lié ou gabarit`
+- Risque `le document porte une base : le lien recharge l’application, mène à l’accueil et perd la saisie`
+- Message `Écrire l’adresse avec anchor('section') du cadre.`
+- Exemple `<a href="#section">`
+- Solution `A [href]="frame.anchor('section')", R href={frame.anchor('section')}`
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-eslint.test.mjs](../../tools/generator-platform/interface-eslint.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
+
+<!-- fin-fiche -->
+
 ### texte-jsx
 
 - Mission `vues`
