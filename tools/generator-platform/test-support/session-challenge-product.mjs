@@ -15,7 +15,7 @@ import {
     writeExternalTexts,
 } from './message-catalog-fixture.mjs';
 import { linkDependencies } from './native-product.mjs';
-import { addOwnPages, REPORT } from './own-pages.mjs';
+import { addOwnPages, NESTED_PAGES, REPORT } from './own-pages.mjs';
 import { challengeFixture } from './session-challenge-fixture.mjs';
 import { importedWitness } from './session-challenge-openapi.mjs';
 import { bytesOf } from './session-fixture-contract.mjs';
@@ -95,8 +95,8 @@ export async function createChallengeProduct(root, profile, options) {
         : challengeFixture(options);
     const { design, contract, source, protocol } = fixture;
     // Un témoin porte aussi des pages que l'application possède seule.
-    fixture.own = options.shape === 'account';
-    if (fixture.own) addOwnPages(design);
+    const own = options.shape === 'account';
+    if (own) addOwnPages(design, NESTED_PAGES);
     const domain = design.backend_contracts[0].id.replace(/-api$/, '');
     const write = async (path, content) => {
         await mkdir(dirname(join(root, path)), { recursive: true });
@@ -151,15 +151,7 @@ export async function createChallengeProduct(root, profile, options) {
     });
     for (const [path, content] of Object.entries({ ...files, ...seeds }))
         await write(path, content);
-    if (fixture.own) await writeFaults(root, profile);
+    if (own) await writeFaults(root, profile);
     await linkDependencies(root);
-    return {
-        fixture,
-        build: join(
-            root,
-            'dist/apps',
-            CHALLENGE_APP,
-            ...(profile === 'angular-pwa' ? ['browser'] : [])
-        ),
-    };
+    return { fixture, productRoot: root, app: CHALLENGE_APP };
 }

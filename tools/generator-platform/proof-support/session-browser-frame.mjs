@@ -1,78 +1,55 @@
 // Le cadre de l'application, joué comme une personne (interface libre, ADR
-// 0118). D9 : clavier, écran étroit, menu, déconnexion lente. D10 : le cadre,
-// une page ou son code manque. Chaque élément est trouvé par son rôle et son
-// nom accessible, jamais par une classe : un autre dessin passe les mêmes cas.
+// 0118). D9 : clavier, écran étroit, langue, apparence, menu, déconnexion
+// lente. D10 : le cadre, une page ou son code manque. Chaque élément est trouvé
+// par son rôle et par le nom de la description, jamais par une classe : un
+// autre dessin passe les mêmes cas.
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const FAILED = 'La page n’a pas pu être chargée.';
+import { REPORT } from '../test-support/own-pages.mjs';
+import { attribute, WIDE } from './session-browser-journey.mjs';
 
-// Un état se lit quand il est stable : les deux piles ne dessinent pas au même
-// instant.
-async function becomes(read, expected, message) {
-    let seen;
-    for (let tries = 0; tries < 60; tries += 1) {
-        seen = await read();
-        if (seen === expected) return;
-        await new Promise((done) => setTimeout(done, 50));
-    }
-    assert.equal(seen, expected, message);
-}
-const attribute = (locator, name) => () => locator.getAttribute(name);
-
-// Le service envoie un groupe et ses pages ; `extra` : une page de plus.
-function menuOf(f, person, extra = []) {
-    const { menu, label, path, children, paths } = f.names;
-    const entry = ([name, target]) => ({ [label]: name, [path]: target });
-    person[menu] = [
-        {
-            [label]: 'Espace',
-            [children]: [['Accueil', '/dashboard'], ...extra].map(entry),
-        },
-    ];
-    person[paths] = ['/dashboard', ...extra.map(([, target]) => target)];
-}
-
-async function enter(j, edit = () => undefined) {
-    const { f } = j;
-    const body = structuredClone(f.accepted);
-    edit((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
-    j.respond('enter', j.entry('visitor'), body);
-    await j.user.fill(f.account('visitor'));
-    await j.password.fill('fixture-value');
-    await j.button('Se connecter').click();
-    await j.page.waitForURL(j.at('dashboard'));
-    await j.title.waitFor();
-}
-
-// Lignes que le titre occupe : une lettre par ligne en ferait vingt.
-const titleLines = (page, name) =>
-    page
-        .getByRole('banner')
-        .getByText(name, { exact: true })
-        .evaluate((element) => {
-            const range = document.createRange();
-            range.selectNodeContents(element);
-            return new Set(
-                [...range.getClientRects()].map(({ top }) => Math.round(top))
-            ).size;
-        });
+// Lignes que le titre occupe : jamais plus que de mots.
+const titleLines = (locator) =>
+    locator.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set(
+            [...range.getClientRects()].map(({ top }) => Math.round(top))
+        ).size;
+    });
 const overflow = (page) =>
     page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+async function narrow(j) {
+    const { s, page } = j;
+    const name = s.text('app.title');
+    const shown = page.getByRole('banner').getByText(name, { exact: true });
+    if ((await shown.count()) === 1 && (await shown.isVisible())) {
+        j.about('title');
+        const words = name.trim().split(/\s+/).length;
+        assert.ok((await titleLines(shown)) <= words, 'titre coupé');
+    }
+    j.about('narrow');
+    assert.ok((await overflow(page)) <= 0, 'débordement');
+}
 
 // Le lien d'évitement reste dans la page. Le document porte `<base>` : un
 // fragment seul désignerait l'accueil, rechargerait l'application et perdrait la
 // saisie. Le témoin posé dans `window` ne survit pas à un rechargement.
 async function skips(j) {
-    const { page } = j;
-    const skip = page.getByRole('link', { name: 'Aller au contenu' });
+    const { s, page } = j;
+    j.about('skip');
+    const skip = j.named('link', s.text('socle.navigation.skip'));
+    await skip.waitFor({ state: 'attached' });
     await page.evaluate(() => (window.fixtureWitness = 'posé'));
     const read = () => page.evaluate(() => location.pathname + location.search);
     const address = await read();
+    j.about('skip-effect');
     await skip.focus();
     const box = await skip.boundingBox();
-    assert.ok(box.y >= 0 && box.x >= 0, 'lien d’évitement visible');
+    assert.ok(box?.y >= 0 && box.x >= 0, 'lien d’évitement visible');
     await page.keyboard.press('Enter');
     await page.waitForURL((url) => url.hash !== '');
     assert.ok(await j.focused(j.main), 'lien d’évitement');
@@ -84,199 +61,359 @@ async function skips(j) {
     );
 }
 
-export const FRAME_CASES = {
-    async D9(j) {
-        const { f, page, menu } = j;
-        const name = f.design.design.title;
-        const extra = f.own ? [['Bilan', '/bilan']] : [];
-        const toggle = j.button('Navigation');
-        for (const width of [360, 320]) {
-            await page.setViewportSize({ width, height: 740 });
-            assert.ok((await titleLines(page, name)) <= 2, `titre, ${width}`);
-            assert.ok((await overflow(page)) <= 0, `débordement, ${width}`);
-        }
-        // Langue et apparence, proposées avant la connexion.
-        const languages = page.getByRole('navigation', { name: 'Langue' });
-        assert.equal(
-            await languages.locator('[aria-current="page"]').count(),
-            1
-        );
-        await page
-            .getByRole('combobox', { name: 'Apparence' })
-            .selectOption({ label: 'Sombre' });
+// Chaque langue déclarée se choisit, et la page la parle.
+async function languages(j) {
+    const { s, page } = j;
+    if (s.languages.length < 2) return;
+    for (const { code, name } of s.languages.slice(1)) {
+        j.about('language', name);
+        const from = page.url();
+        await j.named('link', name).click();
+        await page.waitForURL((url) => url.pathname.startsWith(`/${code}/`));
         await page.waitForFunction(
-            () => document.documentElement.style.colorScheme === 'dark'
+            (wanted) => document.documentElement.lang === wanted,
+            code
         );
-        // Hors de l'accueil, une saisie en cours survit au lien d'évitement.
-        await j.user.fill(f.account('visitor'));
-        await skips(j);
-        assert.equal(await j.user.inputValue(), f.account('visitor'));
-        await page.setViewportSize({ width: 360, height: 740 });
-        await enter(j, (person) => menuOf(f, person, extra));
-        assert.equal(await languages.count(), 0, 'langue choisie avant');
-        assert.ok((await titleLines(page, name)) <= 2, 'titre, connecté');
-        assert.ok((await overflow(page)) <= 0, 'débordement, connecté');
-        await j.accessible('cadre étroit');
-        // Sans avis, aucun vide : la page commence au bord du contenu.
-        assert.equal(
-            await j.notice.evaluate((element) => {
+        await page.goto(from);
+        await j.named('link', name).waitFor();
+    }
+    if (!j.exact) return;
+    const nav = j.named('navigation', s.text('socle.language.label'));
+    assert.equal(await nav.locator('[aria-current="page"]').count(), 1);
+}
+
+// L'apparence est facultative ; présente, elle marche.
+async function scheme(j) {
+    const { s, page } = j;
+    const name = s.text('socle.color-scheme.label');
+    const dark = s.text('socle.color-scheme.dark');
+    const list = j.named('combobox', name);
+    const group = j.named('group', name).or(j.named('radiogroup', name));
+    j.about('scheme');
+    if (await list.count()) await list.selectOption({ label: dark });
+    else if (await group.count()) {
+        const radio = group.getByRole('radio', { name: dark, exact: true });
+        if (await radio.count()) await radio.check();
+        else
+            await group
+                .getByRole('button', { name: dark, exact: true })
+                .click();
+    } else return void (j.plain = true);
+    await page.waitForFunction(
+        () => getComputedStyle(document.documentElement).colorScheme === 'dark'
+    );
+    return undefined;
+}
+
+// Un écran étroit : tout tient, avant puis après la connexion.
+async function small(j, widths) {
+    for (const width of widths) {
+        await j.page.setViewportSize({ width, height: 740 });
+        await narrow(j);
+    }
+}
+
+// Ce que le modèle de l'atelier promet de plus qu'un autre dessin.
+async function modelOnly(j) {
+    if (!j.exact) return;
+    j.about('narrow');
+    // Sans avis, aucun vide : la page commence au bord du contenu.
+    assert.equal(
+        await j.main
+            .getByRole('status')
+            .first()
+            .evaluate((element) => {
                 const { marginBlockEnd } = getComputedStyle(element);
                 return element.offsetHeight + parseFloat(marginBlockEnd);
             }),
-            0,
-            'vide sous un avis absent'
-        );
-        // Une page qui porte sa propre navigation garde ses styles.
-        assert.deepEqual(
-            await j.main.evaluate((element) => {
-                const nav = document.createElement('nav');
-                element.append(nav);
-                const style = getComputedStyle(nav);
-                const seen = [
-                    style.display,
-                    style.paddingBlockStart,
-                    style.borderBlockEndWidth,
-                    style.borderInlineEndWidth,
-                ];
-                nav.remove();
-                return seen;
-            }),
-            ['block', '0px', '0px', '0px'],
-            'styles du cadre dans une page'
-        );
-        // Menu au clavier, puis Échap : le focus revient au bouton.
-        const link = menu.getByRole('link', { name: 'Accueil', exact: true });
-        await toggle.focus();
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        await page.keyboard.press('Enter');
-        await link.waitFor();
-        await becomes(attribute(toggle, 'aria-expanded'), 'true', 'ouvert');
-        await becomes(attribute(link, 'aria-current'), 'page', 'courante');
-        await page.keyboard.press('Tab');
-        await page.keyboard.press('Escape');
-        await link.waitFor({ state: 'hidden' });
-        assert.ok(await j.focused(toggle), 'focus rendu par Échap');
-        // Toute navigation referme le menu, vers la même page aussi.
-        await page.keyboard.press('Enter');
-        await link.click();
-        await link.waitFor({ state: 'hidden' });
-        assert.ok(await j.focused(j.main), 'focus au contenu');
-        if (f.own) {
-            await toggle.click();
-            const other = menu.getByRole('link', { name: 'Bilan' });
-            assert.equal(await other.getAttribute('aria-current'), null);
-            await other.click();
-            await page.waitForURL(j.at('bilan'));
-            await page.getByRole('heading', { name: 'Bilan' }).waitFor();
-            await becomes(attribute(toggle, 'aria-expanded'), 'false', 'fermé');
-            assert.ok(await j.focused(j.main), 'focus au contenu');
-            // Le retour ne rouvre pas le menu tout seul.
-            await page.goBack();
-            await page.waitForURL(j.at('dashboard'));
-            await j.title.waitFor();
-            await page.waitForTimeout(150);
-            assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        0,
+        'vide sous un avis absent'
+    );
+    // Une page qui porte sa propre navigation garde ses styles.
+    assert.deepEqual(
+        await j.main.evaluate((element) => {
+            const nav = document.createElement('nav');
+            element.append(nav);
+            const style = getComputedStyle(nav);
+            const seen = [
+                style.display,
+                style.paddingBlockStart,
+                style.borderBlockEndWidth,
+                style.borderInlineEndWidth,
+            ];
+            nav.remove();
+            return seen;
+        }),
+        ['block', '0px', '0px', '0px'],
+        'styles du cadre dans une page'
+    );
+}
+
+// Une page sous une autre page du menu : sa fiche, son détail.
+const below = (s, pages) =>
+    pages.flatMap((child) =>
+        pages
+            .filter((parent) => child.path.startsWith(parent.path + '/'))
+            .map((parent) => ({ parent, child }))
+    )[0];
+
+async function menuOnPhone(j, home, other, menu) {
+    const { s, page } = j;
+    const link = j.entry(home.label);
+    const group = menu[0].children ? menu[0].label : undefined;
+    const used = await j.reveal(link, group);
+    j.about('current');
+    await j.becomes(attribute(link, 'aria-current'), 'page', 'courante');
+    await narrow(j);
+    if (!used.menu) return;
+    j.about('menu-state');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await link.waitFor({ state: 'hidden' });
+    assert.ok(await j.focused(j.toggle), 'focus rendu par Échap');
+    // Toute navigation referme le menu, vers la même page aussi.
+    await j.reveal(link, group);
+    j.about('menu-state');
+    await link.click();
+    await link.waitFor({ state: 'hidden' });
+    j.about('content');
+    assert.ok(await j.focused(j.main), 'focus au contenu');
+    if (!other) return;
+    const next = j.entry(other.label);
+    await j.reveal(next, group);
+    j.about('current');
+    assert.equal(await next.getAttribute('aria-current'), null);
+    j.about('page', other.label);
+    await next.click();
+    await j.arrives(other.page);
+    j.about('menu-state');
+    await j.becomes(attribute(j.toggle, 'aria-expanded'), 'false', 'fermé');
+    j.about('content');
+    assert.ok(await j.focused(j.main), 'focus au contenu');
+    // Le retour ne rouvre pas le menu tout seul.
+    await page.goBack();
+    await j.arrives(s.landing);
+    await page.waitForTimeout(150);
+    j.about('menu-state');
+    assert.equal(await j.toggle.getAttribute('aria-expanded'), 'false');
+}
+
+async function slowLogout(j) {
+    const { service, leave } = j;
+    if (!service.closes) return j.logout();
+    // Service lent : une seule demande, et l'attente se voit.
+    let answer;
+    const hold = new Promise((done) => (answer = done));
+    const { status, body } = service.closed();
+    j.respond('close', null, body, status, hold);
+    j.about('logout');
+    await leave.waitFor();
+    j.about('logout-effect');
+    await leave.click();
+    j.about('logout-wait');
+    await j.becomes(
+        async () =>
+            !(await leave.isEnabled()) ||
+            (await leave.getAttribute('aria-busy')) === 'true',
+        true,
+        'attente'
+    );
+    await leave.click({ force: true });
+    answer();
+    j.about('logout-effect');
+    await j.ready();
+    assert.equal(j.calls.filter((call) => call === 'close').length, 1);
+    return j.closed();
+}
+
+export const FRAME_CASES = {
+    async D9(j) {
+        const { s, page } = j;
+        await languages(j);
+        await scheme(j);
+        if (!s.session) {
+            await small(j, [360, 320]);
+            return j.accessible('cadre étroit', { page: false });
         }
-        await page.setViewportSize({ width: 1280, height: 800 });
-        await link.waitFor();
-        assert.equal(await toggle.count(), 0, 'bouton inutile, écran large');
-        // Le lien d'évitement est le premier arrêt et mène au contenu.
+        if (s.form === 'code') {
+            // Hors de l'accueil, une saisie survit au lien d'évitement.
+            const typed = j.service.account('visitor');
+            await j.user.fill(typed);
+            await skips(j);
+            assert.equal(await j.user.inputValue(), typed);
+            await j.outlined(j.user, s.text('app.signin.username'));
+            await j.outlined(
+                j.button('app.signin.login'),
+                s.text('app.signin.login')
+            );
+        } else await skips(j);
+        await small(j, [360, 320]);
+        await page.setViewportSize({ width: 360, height: 740 });
+        // Le service envoie un groupe et ses pages.
+        const home = { label: s.titleOf(s.landing), path: s.landing.path };
+        const [second] = [...s.served, ...s.signedIn, ...s.open];
+        const other = second && {
+            ...{ label: s.titleOf(second), path: second.path, page: second },
+        };
+        const nested = below(s, [s.landing, ...s.served, ...s.signedIn]);
+        const entries = [home, other].filter(Boolean);
+        const parent = nested && {
+            label: s.titleOf(nested.parent),
+            path: nested.parent.path,
+        };
+        if (parent && !entries.some(({ path }) => path === parent.path))
+            entries.push(parent);
+        const menu = s.session.menu.children_pointer
+            ? [{ label: 'Rubrique', children: entries }]
+            : entries;
+        const paths = [...s.served, ...s.signedIn, ...s.open].map(
+            ({ path }) => path
+        );
+        await j.enter({ menu, paths });
+        if (s.languages.length > 1 && j.exact)
+            assert.equal(
+                await j
+                    .named('navigation', s.text('socle.language.label'))
+                    .count(),
+                0,
+                'langue choisie avant'
+            );
+        await narrow(j);
+        await j.accessible('cadre étroit', { page: false });
+        await modelOnly(j);
+        if (await j.toggle.count())
+            await j.outlined(j.toggle, s.text('socle.navigation.open'));
+        await menuOnPhone(j, home, other, menu);
+        await page.setViewportSize(WIDE);
+        const group = menu[0].children ? menu[0].label : undefined;
+        await j.reveal(j.entry(home.label), group);
+        await j.shows(entries.map(({ label }) => label));
+        if (j.exact)
+            assert.equal(
+                await j.toggle.count(),
+                0,
+                'bouton inutile, écran large'
+            );
+        if (group)
+            await j.outlined(
+                j.menu.getByRole('button', { name: group, exact: true }),
+                group
+            );
+        await j.outlined(j.leave, s.text('app.logout'));
+        if (nested) {
+            // Une fiche garde l'entrée de la page qui la contient.
+            j.about('page', s.titleOf(nested.child));
+            await page.goto(j.at(nested.child.path));
+            await j.arrives(nested.child);
+            const link = j.entry(parent.label);
+            await j.reveal(link, group);
+            j.about('current');
+            await j.becomes(attribute(link, 'aria-current'), 'true', 'parente');
+        }
+        // Le lien d'évitement mène au contenu, session ouverte.
         await skips(j);
-        if (!f.closes) return j.logout();
-        // Service lent : une seule demande, et l'attente se voit.
-        let answer;
-        const hold = new Promise((done) => (answer = done));
-        j.respond('close', null, f.closed, 200, hold);
-        const leave = j.button('Se déconnecter');
-        await leave.click();
-        await becomes(attribute(leave, 'aria-disabled'), 'true', 'attente');
-        await leave.click({ force: true });
-        answer();
-        await j.user.waitFor();
-        assert.equal(j.calls.filter((call) => call === 'close').length, 1);
-        await j.closed();
+        return slowLogout(j);
     },
     async D10(j) {
-        const { f, page } = j;
-        const alert = page.getByRole('alert').filter({ hasText: FAILED });
-        const retry = j.button('Réessayer');
-        const leave = j.button('Se déconnecter');
-        // Le morceau du cadre : seul à porter la cible du lien d'évitement.
+        const { s, service, page } = j;
+        const alert = page
+            .getByRole('alert')
+            .filter({ hasText: s.text('socle.page.failed') });
+        const retry = j.button('socle.page.retry');
+        // Tout ce que le document ne charge pas lui-même : le cadre, puis les
+        // pages. Le modèle se reconnaît, et se coupe seul.
+        const root = join(s.build, s.locale);
+        const html = await readFile(join(root, 'index.html'), 'utf8');
+        const first = (name) => html.includes(name);
         const frame = [];
-        for (const path of await readdir(j.root, { recursive: true }))
+        for (const path of j.exact
+            ? await readdir(root, { recursive: true })
+            : [])
             if (
                 path.endsWith('.js') &&
-                (await readFile(join(j.root, path), 'utf8')).includes(
-                    'cadre-evitement'
+                (await readFile(join(root, path), 'utf8')).includes(
+                    s.session ? 'cadre-evitement' : 'cadre-apparence'
                 )
             )
                 frame.push(path.split('/').at(-1));
-        assert.equal(frame.length, 1, 'le cadre est un morceau à part');
-        let cut = (name) => name === frame[0];
+        if (j.exact) assert.equal(frame.length, 1, 'le cadre, morceau à part');
+        const lazy = (name) => (j.exact ? name === frame[0] : !first(name));
+        let cut = lazy;
         let late = 0;
         await page.route('**/*.js', async (route) => {
             const file = route.request().url().split('/').at(-1);
             if (cut(file)) return route.abort('connectionfailed');
-            if (file === frame[0])
-                await new Promise((done) => setTimeout(done, late));
+            if (lazy(file)) await new Promise((done) => setTimeout(done, late));
             return route.fallback();
         });
+        j.about('shell');
         await page.reload();
         await alert.waitFor();
-        assert.equal(await leave.count(), 0, 'aucune session à fermer');
+        assert.equal(await j.leave.count(), 0, 'aucune session à fermer');
         assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
         await j.accessible('cadre absent');
-        const every = cut;
+        j.about('shell');
         cut = () => false;
         // Le cadre arrive après la première navigation : le contenu prend quand
         // même le focus.
-        late = 800;
+        late = s.session && j.exact ? 800 : 0;
         await retry.click();
-        await j.user.waitFor();
+        if (!s.session) return j.arrives(s.home);
+        await j.ready();
+        j.about('content');
         assert.ok(await j.focused(j.main), 'focus au contenu, au chargement');
         late = 0;
-        await enter(j);
+        await j.enter();
         // Cadre absent, session ouverte : la page protégée n'est pas montrée.
-        cut = every;
+        j.about('shell');
+        cut = lazy;
         await page.reload();
         await alert.waitFor();
-        assert.equal(await page.getByText('réalisée depuis').count(), 0);
-        if (f.closes) j.respond('close', null, f.closed);
-        await leave.click();
-        await leave.waitFor({ state: 'detached' });
+        assert.equal(await page.getByRole('navigation').count(), 0);
+        const closing = service.closes && service.closed();
+        if (closing) j.respond('close', null, closing.body, closing.status);
+        await j.leave.click();
+        await j.leave.waitFor({ state: 'detached' });
         assert.equal(await page.evaluate(() => sessionStorage.length), 0);
         cut = () => false;
         await retry.click();
-        await j.user.waitFor();
+        await j.ready();
         await j.closed();
-        if (!f.own) return undefined;
-        // Page absente, puis page fautive : le cadre reste, on en sort.
-        await enter(j, (person) => menuOf(f, person, [['Bilan', '/bilan']]));
+        const [other] = [...s.served, ...s.signedIn, ...s.open];
+        if (!other) return undefined;
+        // Page absente : le cadre reste, on en sort.
+        const entry = { label: s.titleOf(other), path: other.path };
+        const paths = [entry.path, ...s.served.map(({ path }) => path)];
+        await j.enter({ menu: [entry], paths });
+        await j.reveal(j.entry(entry.label));
+        j.about('shell');
         cut = () => true;
-        await j.menu.getByRole('link', { name: 'Bilan' }).click();
+        await j.entry(entry.label).click();
         await alert.waitFor();
-        assert.equal(await leave.count(), 1);
+        assert.equal(await j.leave.count(), 1);
         cut = () => false;
-        // Une page qui lève ne fait pas tomber le cadre.
-        await page.goto(j.at('bilan#faute'));
-        await alert.waitFor();
-        await retry.waitFor();
-        assert.equal(await leave.count(), 1, 'le cadre tient');
-        await j.menu.getByRole('link', { name: 'Accueil' }).click();
-        await page.waitForURL(j.at('dashboard'));
-        await alert.waitFor({ state: 'detached' });
-        await j.title.waitFor();
-        // Un cadre qui lève à sa création : jamais un écran blanc.
-        await page.goto(j.at('aide'));
-        await page.goto(j.at('dashboard#cadre'));
-        await alert.waitFor();
-        assert.equal(await page.getByRole('navigation').count(), 0);
-        if (f.closes) j.respond('close', null, f.closed);
-        await leave.click();
-        await leave.waitFor({ state: 'detached' });
-        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
-        await page.goto(j.at('enter'));
-        await j.user.waitFor();
-        return j.closed();
+        await retry.click();
+        await j.arrives(other);
+        if (j.exact && s.open.length) await faulty(j, alert, retry);
+        return j.logout();
     },
 };
+
+// Le témoin porte une page et un cadre qui lèvent une erreur (`#faute`,
+// `#cadre`) : jamais un écran blanc, jamais une impasse.
+async function faulty(j, alert, retry) {
+    const { s, page } = j;
+    const report = s.served.find(({ id }) => id === REPORT);
+    await page.goto(j.at(report.path) + '#faute');
+    await alert.waitFor();
+    await retry.waitFor();
+    assert.equal(await j.leave.count(), 1, 'le cadre tient');
+    await page.goto(j.at(s.open[0].path));
+    await j.arrives(s.open[0]);
+    await alert.waitFor({ state: 'detached' });
+    await page.goto(j.at(s.landing.path) + '#cadre');
+    await alert.waitFor();
+    assert.equal(await page.getByRole('navigation').count(), 0);
+    await page.goto(j.at(s.landing.path));
+    await j.arrives(s.landing);
+}

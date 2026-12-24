@@ -4,6 +4,7 @@
 export const HELP = 'page_aaaaaaaaaaaaaaaa';
 export const ACCOUNT = 'page_bbbbbbbbbbbbbbbb';
 export const REPORT = 'page_cccccccccccccccc';
+export const DETAIL = 'page_dddddddddddddddd';
 export const OWN_PAGES = [
     [HELP, '/aide', 'Aide', { mode: 'public', permissions: [] }],
     [
@@ -17,6 +18,21 @@ export const OWN_PAGES = [
         },
     ],
     [REPORT, '/bilan', 'Bilan', { mode: 'authenticated', permissions: [] }],
+];
+
+// Une page sous une autre : le menu garde l'entrée de la page qui la contient.
+export const NESTED_PAGES = [
+    ...OWN_PAGES,
+    [
+        DETAIL,
+        '/bilan/fiche',
+        'Fiche',
+        {
+            mode: 'authenticated',
+            permissions: [],
+            any_signed_in_user: true,
+        },
+    ],
 ];
 
 // Lien déclaré : une action de navigation, posée dans la première zone.

@@ -1,0 +1,444 @@
+// Une application construite, jouée comme une personne dans un navigateur réel.
+// Les fichiers viennent de l'interception de Playwright, sans relais ni Docker ;
+// le faux service (`frame-service.mjs`) ne répond à la session qu'à l'opération
+// attendue, avec les valeurs exactes, et aux pages d'après leur contrat.
+// Chaque élément est trouvé par son rôle et par le nom de la description.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+import { expect } from '@playwright/test';
+import axe from 'axe-core';
+
+import { TOKEN, UNKNOWN } from './frame-service.mjs';
+
+const ORIGIN = 'https://fixture.example';
+export const WIDE = { width: 1280, height: 800 };
+// Le réseau coupe, ou un intermédiaire répond à la place du service.
+export const CUT = Symbol('coupure');
+export const UNREADABLE = Symbol('illisible');
+const TYPES = {
+    '.css': 'text/css',
+    '.html': 'text/html',
+    '.js': 'text/javascript',
+    '.json': 'application/json',
+    '.svg': 'image/svg+xml',
+    '.webmanifest': 'application/manifest+json',
+    '.woff2': 'font/woff2',
+};
+const pause = (delay) => new Promise((done) => setTimeout(done, delay));
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Un état se lit quand il est stable : les deux piles ne dessinent pas au même
+// instant.
+export async function becomes(read, expected, message) {
+    let seen;
+    for (let tries = 0; tries < 60; tries += 1) {
+        seen = await read();
+        if (isDeepStrictEqual(seen, expected)) return;
+        await pause(50);
+    }
+    assert.deepEqual(seen, expected, message);
+}
+export const attribute = (locator, name) => () => locator.getAttribute(name);
+
+// Sert le produit, et le faux service sous `/api/`. Une requête de session
+// inattendue, ou que le contrat ne connaît pas, est une faute.
+async function serve(
+    context,
+    { subject, service, expected, calls, faults, gaps }
+) {
+    const steps = Object.entries(service.steps ?? {}).filter(
+        ([, step]) => step
+    );
+    const answers = { expired: false };
+    async function api(route, request, url) {
+        const sent = request.postDataJSON();
+        const bearer = request.headers().authorization ?? null;
+        const called = steps.find(
+            ([, step]) =>
+                request.method() === step.method &&
+                url.pathname === service.address(step)
+        )?.[0];
+        if (!called) {
+            const found = service.other(request.method(), url.pathname);
+            if (!found) {
+                faults.push('requête hors du contrat');
+                return route.abort();
+            }
+            if (found.reason) gaps.set(found.id, found.reason);
+            if (answers.expired)
+                return route.fulfill({ status: 401, json: {} });
+            return route.fulfill(
+                found.body === undefined
+                    ? { status: found.status }
+                    : { status: found.status, json: found.body }
+            );
+        }
+        const item = expected.shift();
+        if (
+            item?.name !== called ||
+            url.search ||
+            bearer !== (called === 'close' ? `Bearer ${TOKEN}` : null) ||
+            !isDeepStrictEqual(sent, item.sent)
+        ) {
+            faults.push('requête hors du contrat');
+            return route.abort();
+        }
+        calls.push(called);
+        await item.hold;
+        if (item.body === CUT) return route.abort('internetdisconnected');
+        if (item.body === UNREADABLE)
+            return route.fulfill({
+                status: item.status,
+                contentType: 'text/html',
+                body: '<h1>Panne</h1>',
+            });
+        return route.fulfill(
+            item.body === undefined
+                ? { status: item.status }
+                : { status: item.status, json: item.body }
+        );
+    }
+    await context.route('**/*', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== ORIGIN) {
+            faults.push('origine étrangère');
+            return route.abort();
+        }
+        if (url.pathname.startsWith('/api/')) return api(route, request, url);
+        const [, locale, rest] = /^\/([^/]*)\/?(.*)$/.exec(url.pathname);
+        const root = resolve(
+            subject.build,
+            subject.languages.some(({ code }) => code === locale)
+                ? locale
+                : subject.locale
+        );
+        const file = resolve(
+            root,
+            request.resourceType() === 'document' ? 'index.html' : rest
+        );
+        if (!file.startsWith(root + sep)) return route.abort();
+        return readFile(file).then(
+            (body) =>
+                route.fulfill({
+                    body,
+                    contentType:
+                        TYPES[extname(file)] ?? 'application/octet-stream',
+                }),
+            () => route.abort()
+        );
+    });
+    return answers;
+}
+
+export async function openJourney(
+    browser,
+    { subject: s, service, exact, patience }
+) {
+    const context = await browser.newContext({
+        locale: s.locale,
+        serviceWorkers: 'block',
+        reducedMotion: 'reduce',
+    });
+    if (patience) context.setDefaultTimeout(patience);
+    const [calls, expected, faults] = [[], [], []];
+    const gaps = new Map();
+    const notes = [];
+    const answers = await serve(context, {
+        ...{ subject: s, service, expected, calls, faults, gaps },
+    });
+    const page = await context.newPage();
+    await page.setViewportSize(WIDE);
+    const secrets = service.secrets?.() ?? [];
+    page.on('pageerror', () => faults.push('erreur non interceptée'));
+    page.on('console', (message) => {
+        if (secrets.some((secret) => message.text().includes(secret)))
+            faults.push('secret au journal');
+    });
+    const at = (path) => `${ORIGIN}/${s.locale}${path === '/' ? '/' : path}`;
+    const main = page.getByRole('main');
+    const title = main.getByRole('heading', { level: 1 });
+    const named = (role, name) => page.getByRole(role, { name, exact: true });
+    const button = (id) => named('button', s.text(id));
+    const user = page.locator('[autocomplete="username"]');
+    const password = page.locator('[autocomplete="current-password"]');
+    const code = page.locator('[autocomplete="one-time-code"]');
+    // Le geste en cours : s'il échoue, le refus porte ses deux phrases.
+    const now = { gesture: 'page', name: undefined };
+    const about = (gesture, name) => Object.assign(now, { gesture, name });
+
+    const respond = (name, sent, body, status = 200, hold = undefined) =>
+        expected.push({ name, sent, body, status, hold });
+    const focused = (locator) =>
+        locator.evaluate(
+            (element) =>
+                new Promise((done) => {
+                    const end = Date.now() + 5000;
+                    const look = () =>
+                        document.activeElement === element || Date.now() > end
+                            ? done(document.activeElement === element)
+                            : requestAnimationFrame(look);
+                    look();
+                })
+        );
+    const described = (locator) =>
+        locator.evaluate((element) =>
+            (element.getAttribute('aria-describedby') ?? '')
+                .split(' ')
+                .map((id) => document.getElementById(id)?.textContent ?? '∅')
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+        );
+    // Un message est dit s'il est visible ET dans une zone annoncée.
+    const zones = page.getByRole('status').or(page.getByRole('alert'));
+    const said = (text) =>
+        zones
+            .filter({
+                hasText:
+                    text instanceof RegExp ? text : new RegExp(escaped(text)),
+            })
+            .first()
+            .waitFor();
+    // La page est affichée quand la coque a posé son titre de document.
+    async function arrives(target) {
+        await page.waitForURL(at(target.path));
+        await page.waitForFunction(
+            (wanted) => document.title === wanted,
+            s.titleOf(target)
+        );
+    }
+    // Attend la connexion : ses champs, quelle que soit la forme de session.
+    async function ready() {
+        about('sign-in');
+        if (s.form === 'code') await user.waitFor();
+        else await arrives(s.signIn);
+    }
+    // Un champ non annoncé n'arrive nulle part.
+    async function discreet() {
+        const shown = await page.evaluate(
+            () =>
+                document.body.innerText +
+                JSON.stringify([history.state, { ...sessionStorage }])
+        );
+        assert.ok(!shown.includes(UNKNOWN), 'donnée inconnue gardée');
+    }
+    // Ni session, ni référence, ni secret hors de la mémoire de la page.
+    async function closed() {
+        assert.equal(page.url(), at(s.signIn.path));
+        const kept = await page.evaluate(() =>
+            JSON.stringify([
+                history.state,
+                Object.entries(sessionStorage),
+                Object.entries(localStorage),
+                document.cookie,
+            ])
+        );
+        for (const secret of secrets)
+            assert.ok(!kept.includes(secret), 'secret conservé');
+        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+        await discreet();
+        assert.deepEqual(faults, []);
+    }
+    // Remplit la connexion et l'envoie. Le service répond `body`.
+    async function submit(body, status = 200, who = 'visitor') {
+        const fields =
+            s.form === 'code'
+                ? undefined
+                : service.directFields().map((field) => ({
+                      ...field,
+                      input: page.getByLabel(field.label, { exact: true }),
+                  }));
+        respond(
+            'enter',
+            fields
+                ? Object.fromEntries(
+                      fields.map(({ name, value }) => [name, value])
+                  )
+                : service.credentials(who),
+            body,
+            status
+        );
+        if (!fields) {
+            about('sign-in');
+            await user.fill(service.account(who));
+            await password.fill(service.secret());
+        } else
+            for (const { label, value, input } of fields) {
+                about('field', label);
+                await input.fill(value);
+            }
+        const name = fields ? service.submit : s.text('app.signin.login');
+        about('submit', name);
+        await named('button', name).click();
+    }
+    // Connexion acceptée ; `edit` change ce que le service envoie.
+    async function enter(options = {}) {
+        const body = service.opened(options);
+        await submit(body, s.session.producer.response_status);
+        await inside(s.stages.find(({ id }) => id === options.due)?.page);
+    }
+    // Une page de l'application, session ouverte.
+    async function inside(target = s.landing) {
+        about('session');
+        await arrives(target);
+        assert.equal(await page.evaluate(() => sessionStorage.length), 1);
+        await discreet();
+    }
+    async function ask(who = 'visitor') {
+        await submit(service.pending(), service.challengeStatus, who);
+        about('step');
+        await code.waitFor();
+        // Aucune saisie ne passe d'une étape à l'autre.
+        assert.equal(await code.inputValue(), '');
+        await closed();
+    }
+    // Envoie le code ; le service répond `body`.
+    async function verify(body, status = 200, who = 'visitor') {
+        respond('check', service.proof(who), body, status);
+        await code.fill(service.code());
+        about('submit', s.text('app.signin.verify'));
+        await button('app.signin.verify').click();
+    }
+    // axe-core sur l'écran affiché : règles WCAG A et AA. Le contenu d'une page
+    // qui n'est pas la connexion relève de la page, pas du cadre.
+    async function accessible(step, { page: whole = true } = {}) {
+        await page.evaluate(axe.source);
+        const found = await page.evaluate(
+            async ({ inside }) => {
+                const { passes, violations } = await globalThis.axe.run(
+                    inside ? document : { exclude: [['main > *']] },
+                    {
+                        runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'],
+                    }
+                );
+                return passes.length
+                    ? violations.map(({ id }) => id)
+                    : ['aucune règle jouée'];
+            },
+            { inside: whole || exact }
+        );
+        about('accessible', `${step} (${found.join(', ')})`);
+        assert.equal(found.join(' '), '', `axe-core, ${step}`);
+    }
+    // Le focus du clavier se voit : l'élément ou son entour change d'aspect.
+    async function outlined(locator, name) {
+        about('focus', name);
+        const { x, y, width, height } = await locator.boundingBox();
+        const clip = {
+            ...{ x: Math.max(0, x - 6), y: Math.max(0, y - 6) },
+            ...{ width: width + 12, height: height + 12 },
+        };
+        const shot = () => page.screenshot({ clip, animations: 'disabled' });
+        // Une touche d'abord : le navigateur montre alors le focus du clavier.
+        await page.keyboard.press('Tab');
+        await page.evaluate(() => document.activeElement?.blur());
+        const before = await shot();
+        await locator.focus();
+        assert.ok(!before.equals(await shot()), `focus invisible : ${name}`);
+    }
+    // Le nom que le navigateur donne au champ est celui de la description.
+    async function nameOf(field, name) {
+        about('sign-in');
+        await field.waitFor();
+        about('field', name);
+        await expect(field).toHaveAccessibleName(name, { timeout: patience });
+    }
+    const enabled = (locator) =>
+        expect(locator).toBeEnabled({ timeout: 10_000 });
+    // Le menu : celui de la description, avec les seules entrées du service.
+    const menu = named('navigation', s.text('socle.navigation.label'));
+    const toggle = button('socle.navigation.open');
+    const entry = (label) =>
+        menu.getByRole('link', { name: label, exact: true });
+    async function shows(labels) {
+        about('menu-entries');
+        const links = menu.getByRole('link', { includeHidden: true });
+        await becomes(() => links.count(), labels.length, 'entrées du menu');
+        for (const label of labels)
+            await menu
+                .getByRole('link', {
+                    ...{ name: label, exact: true, includeHidden: true },
+                })
+                .waitFor({ state: 'attached' });
+    }
+    // Amène une entrée à l'écran, au clavier : le bouton du menu, puis son
+    // groupe, seulement si le dessin les cache. Rend ce qui a été ouvert.
+    async function reveal(link, group) {
+        const opened = { menu: false, group: false };
+        const seen = () => link.isVisible();
+        if (!(await seen()) && !(await menu.isVisible())) {
+            about((await menu.count()) ? 'menu-button' : 'menu');
+            if (!(await toggle.count())) {
+                about('menu-button');
+                await toggle.waitFor();
+            }
+            await toggle.waitFor();
+            about('menu-state');
+            await becomes(attribute(toggle, 'aria-expanded'), 'false', 'fermé');
+            await toggle.focus();
+            await page.keyboard.press('Enter');
+            await menu.waitFor();
+            await becomes(attribute(toggle, 'aria-expanded'), 'true', 'ouvert');
+            opened.menu = true;
+        }
+        about('menu');
+        await menu.waitFor();
+        if (group && !(await seen())) {
+            about('group');
+            const button_ = menu.getByRole('button', {
+                ...{ name: group, exact: true },
+            });
+            await button_.focus();
+            await page.keyboard.press('Enter');
+            opened.group = true;
+        }
+        about(group ? 'group' : 'menu-entries');
+        await link.waitFor();
+        return opened;
+    }
+    const leave = button('app.logout');
+    // La coque ferme la session du service, puis la sienne, quoi qu'il réponde.
+    async function logout(body, status) {
+        if (service.closes) {
+            const usual = service.closed();
+            respond(
+                'close',
+                null,
+                status === undefined ? usual.body : body,
+                status ?? usual.status
+            );
+        }
+        about('logout');
+        await leave.click();
+        about('logout-effect');
+        await leave.waitFor({ state: 'detached' });
+        await ready();
+        about('session');
+        await closed();
+    }
+    return {
+        ...{ s, service, exact, page, context, calls, user, password, code },
+        ...{ at, main, title, named, button, about, now, gaps, answers },
+        ...{ respond, focused, described, said, arrives, ready, closed },
+        ...{ submit, enter, ask, verify, accessible, outlined, leave, logout },
+        ...{ discreet, inside, nameOf, enabled, menu, toggle, entry },
+        ...{ shows, reveal, becomes, notes },
+        skip: (what, why) => void notes.push(`${what} : ${why}`),
+        async start() {
+            if (!s.session) return page.goto(at(s.home.path));
+            await page.goto(at(s.landing.path));
+            await ready();
+            return closed();
+        },
+        async close() {
+            about('session');
+            assert.deepEqual(faults, []);
+            assert.equal(expected.length, 0, 'réponse non consommée');
+        },
+        dispose: () => context.close(),
+    };
+}
