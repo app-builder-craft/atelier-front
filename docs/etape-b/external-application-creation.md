@@ -686,9 +686,18 @@ piles : `href={frame.anchor('section')}`, `[href]="frame.anchor('section')"`. Le
 document porte `<base href="/fr/">` : un fragment seul (`href="#section"`)
 désigne donc l’accueil, recharge toute l’application et perd la saisie en cours.
 
+Dans le menu, `item.current` se pose tel quel dans `aria-current` : `page` pour
+la page affichée, `true` pour la page qui la contient. Une fiche garde ainsi
+l’entrée de sa liste.
+
 **Libre** : la place, l’ordre, les couleurs de la charte, le nombre de fichiers,
-un groupe ouvert ou fermé au départ, et les mots. Pour un autre mot, prendre un
-identifiant à soi : ceux de l’atelier gardent leur texte.
+un groupe ouvert ou fermé au départ, et tout texte que l’application ajoute.
+
+**Les noms essentiels viennent de la description** : la déconnexion, le bouton et
+la navigation du menu, les champs et les boutons de la connexion, le lien
+d’évitement. Pour un autre mot, le changer dans la conception (`logout_label`,
+libellé du contrôle), puis lancer `extract:messages` et `update-app`. Un autre
+mot écrit dans la page seule est refusé.
 
 **Interdit** :
 
@@ -702,12 +711,35 @@ identifiant à soi : ceux de l’atelier gardent leur texte.
 Un cadre qui ne se charge pas, ou qui lève une erreur, laisse la place à l’écran
 scellé : réessayer, se déconnecter. Une page en erreur garde le cadre.
 
-Les règles et les tests ne voient ni un avis masqué à l’œil, ni un ordre visuel
-différent de l’ordre du document : les regarder.
+**Contrôler** : une fois l’application construite, la commande joue le cadre et la
+connexion dans un navigateur, sans service réel.
+
+```sh
+bun run check:frame --target-root <racine> --app <app>
+```
+
+Le service est simulé d’après le contrat et le protocole de l’application. Les
+noms attendus sont ceux de son catalogue, dans la langue source. Tout autre
+dessin passe les mêmes essais. Un refus dit ce qu’une personne ne peut pas faire,
+puis quoi écrire et où ; `--details` ajoute le motif technique.
+
+| Session             | Joué                                                                                     | Pas joué                                         |
+| ------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Connexion par code  | cadre, menu, connexion, code, refus, pannes, attente, langue, téléphone, page absente    | rien                                             |
+| Connexion directe   | cadre, menu, déconnexion, session expirée, langue, téléphone, page absente               | refus et panne de la connexion, dits par la page |
+| Sans session        | langue, apparence, téléphone, page absente                                               | menu, déconnexion et connexion                   |
+
+L’exigence se déduit : plusieurs langues déclarées demandent leur choix, un
+service qui renvoie un code demande « Renvoyer », une durée donnée doit être dite.
+L’apparence est facultative : absente, le rapport le dit ; présente, elle marche.
+Ce que la description ne permet pas de jouer est nommé, jamais compté vert.
+
+La commande ne voit ni un avis masqué à l’œil, ni un ordre visuel différent de
+l’ordre du document : les regarder.
 
 **Application créée avant le cadre** : `update-app` pose le modèle, dans la même
 transaction, et écrit `CADRE: MODÈLE POSÉ`. L’ancien dessin est remplacé une
-fois ; un cadre présent n’est ensuite jamais touché. Si un fichier occupe déjà
+fois ; un cadre présent n’est ensuite jamais touché, un cadre disparu est reposé. Si un fichier occupe déjà
 la place, la commande refuse sans rien écrire : `UPDATE_SEED_PATH_TAKEN` pour le
 cadre, `UPDATE_SIGN_IN_PAGE_TAKEN` pour la page de connexion par code. Déplacer
 ces fichiers, puis refaire le plan.

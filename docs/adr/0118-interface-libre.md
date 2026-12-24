@@ -34,8 +34,14 @@ apparence, et un défaut de dessin ne se corrigeait que dans l’atelier.
    présent n’est jamais touché. Un chemin déjà pris est un refus, jamais un
    écrasement.
 
+5. **`check:frame`** refuse une interface cassée. La commande joue l’application
+   construite dans un navigateur, avec un faux service tiré de son contrat. Elle
+   trouve chaque élément par son rôle et par le nom de la description, jamais
+   par une classe : le dessin reste libre, les noms essentiels non. Rien n’est
+   ajouté à la conception : ce qui est exigé se déduit de ce qu’elle décrit.
+
 Toute application extérieure a un cadre. Sans session, il porte seulement
-l’apparence, et chaque page garde son contenu principal.
+l’apparence et les langues, et chaque page garde son contenu principal.
 
 ## Ce qu’un cadre ne peut pas faire
 
@@ -58,6 +64,8 @@ déconnexion, l’avis de session ou l’accès au contenu.
 - Une correction du modèle n’arrive pas aux applications existantes.
 - La feuille de la coque React ne vise plus `nav`, `header` ni `main` : une page
   qui recevait ces styles sans les demander les perd.
-- Les règles de l’interface et les tests ne voient ni un avis masqué à l’œil, ni
+- La règle qui refuse `href="#…"` vit dans la configuration de l’application,
+  pas dans l’espace du produit, que `update-app` ne change jamais.
+- `check:frame`, les règles et les tests ne voient ni un avis masqué à l’œil, ni
   un ordre visuel différent de l’ordre du document. L’essai du propriétaire et
   les images les jugent.
