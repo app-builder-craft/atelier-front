@@ -3,7 +3,7 @@
 // l'application (`frame-model-angular.mjs` n'en pose que le premier). Chaque
 // élément à désigner (contenu, bouton du menu, formulaire, champ) reçoit une
 // directive sans gabarit, l'équivalent natif des attributs que React étale.
-import { frameLanguagesSource } from './frame-content.mjs';
+import { ANCHOR, anchorOf, frameLanguagesSource } from './frame-content.mjs';
 import { templateMessage } from './angular-external-texts.mjs';
 import { sessionMessages, signInMessages } from '../core/socle-messages.mjs';
 
@@ -26,13 +26,22 @@ const URL_SIGNAL = `private readonly url = toSignal(
         this.router.events.pipe(filter((event) => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)),
         { initialValue: this.router.url }
     );`;
+// L'adresse affichée, telle que le navigateur la porte : celle du routeur n'est
+// pas encore à jour quand la première page n'a pas pu se charger.
+const ADDRESS_SIGNAL = `private readonly document = inject(DOCUMENT);
+    private readonly address = signal(this.document.location.href);`;
+const FOLLOW_ADDRESS =
+    'inject(Location).onUrlChange(() => this.address.set(this.document.location.href));';
+const ANCHOR_METHOD = `${ANCHOR}
+    anchor(id: string): string { return ${anchorOf('this.address()')}; }`;
 const languageItems =
     "LANGUAGES.map(({ code, label }) => ({ code, label, href: '/' + code + this.url(), current: this.locale.toLowerCase() === code.toLowerCase() }))";
 
 // Sans session : le titre, l'apparence et les langues. Les pages portent leur
 // propre contenu principal.
 function plainFrame(content) {
-    return `import { computed, inject, LOCALE_ID, Service } from '@angular/core';
+    return `import { DOCUMENT, Location } from '@angular/common';
+import { computed, inject, LOCALE_ID, Service, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -46,9 +55,12 @@ export class ApplicationFrame {
     private readonly router = inject(Router);
     private readonly locale = inject(LOCALE_ID);
     ${URL_SIGNAL}
+    ${ADDRESS_SIGNAL}
     readonly title = ${title(content)};
     readonly scheme = computed(() => getPreference());
     readonly languages = computed<readonly FrameLanguage[]>(() => ${languageItems});
+    constructor() { ${FOLLOW_ADDRESS} }
+    ${ANCHOR_METHOD}
     setScheme(value: Preference): void { setPreference(value); }
 }
 `;
@@ -81,7 +93,7 @@ const LOCAL_SIGN_OUT = `    // Le protocole ne déclare aucune déconnexion au s
     }`;
 
 function sessionFrame(content) {
-    return `import { DOCUMENT } from '@angular/common';
+    return `import { DOCUMENT, Location } from '@angular/common';
 import { afterNextRender, computed, DestroyRef, Directive, ElementRef, inject, Injector, linkedSignal, LOCALE_ID, Service, signal, type Signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router } from '@angular/router';
@@ -134,6 +146,7 @@ export class ApplicationFrame {
     private readonly injector = inject(Injector);
     private readonly locale = inject(LOCALE_ID);
     ${URL_SIGNAL}
+    ${ADDRESS_SIGNAL}
     // Le choix de la personne vaut jusqu'à la navigation suivante.
     private readonly chosen = linkedSignal<string, Readonly<Record<string, boolean>>>({ source: this.url, computation: () => ({}) });
     private readonly opened = signal(false);
@@ -172,15 +185,16 @@ export class ApplicationFrame {
             this.opened.set(false);
             if (moved) afterNextRender(() => this.contentElement?.focus(), { injector: this.injector });
         });
-        const document = inject(DOCUMENT);
+        ${FOLLOW_ADDRESS}
         const close = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || !this.menuOpen()) return;
             this.opened.set(false);
             this.menuButtonElement?.focus();
         };
-        document.addEventListener('keydown', close);
-        inject(DestroyRef).onDestroy(() => document.removeEventListener('keydown', close));
+        this.document.addEventListener('keydown', close);
+        inject(DestroyRef).onDestroy(() => this.document.removeEventListener('keydown', close));
     }
+    ${ANCHOR_METHOD}
     toggleMenu(): void { this.opened.set(!this.menuOpen()); }
     toggleGroup(id: string): void {
         const group = findItem(this.menu(), id);

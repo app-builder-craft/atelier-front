@@ -3,7 +3,7 @@
 // l'application (`frame-model-react.mjs` n'en pose que le premier). Chaque
 // élément à désigner (contenu, bouton du menu, formulaire, champ) est rendu en
 // attributs à étaler, la forme native de React.
-import { frameLanguagesSource } from './frame-content.mjs';
+import { ANCHOR, anchorOf, frameLanguagesSource } from './frame-content.mjs';
 
 const LANGUAGE_TYPE = `export interface FrameLanguage {
     readonly code: string;
@@ -28,6 +28,8 @@ import { getPreference, setPreference, subscribePreference, type Preference } fr
 // Moteur du cadre : ce qui se passe autour des pages, sans rien dessiner.
 ${LANGUAGE_TYPE}export interface Frame {
     readonly title: string;
+    ${ANCHOR}
+    readonly anchor: (id: string) => string;
     readonly scheme: Preference;
     readonly setScheme: (value: Preference) => void;
     readonly languages: readonly FrameLanguage[];
@@ -40,6 +42,7 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
     const scheme = useSyncExternalStore(subscribePreference, getPreference, getPreference);
     const frame: Frame = {
         title: m['app.title'](),
+        anchor: (id) => ${anchorOf('document.location.href')},
         scheme,
         setScheme: setPreference,
         languages: LANGUAGES.map(({ code, label }) => ({ code, label, href: '/' + code + pathname + search + hash, current: code === LOCALE })),
@@ -104,6 +107,8 @@ export interface FrameMenuItem {
 }
 ${LANGUAGE_TYPE}export interface Frame {
     readonly title: string;
+    ${ANCHOR}
+    readonly anchor: (id: string) => string;
     readonly connected: boolean;
     // Session expirée, déconnexion non confirmée : à dire, une fois.
     readonly notice: string;
@@ -216,6 +221,7 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
 ${content.revoke ? REVOKED_SIGN_OUT : LOCAL_SIGN_OUT}
     const frame: Frame = {
         title: m['app.title'](),
+        anchor: (id) => ${anchorOf('document.location.href')},
         connected,
         notice: snapshot.notice === '' ? '' : snapshot.notice === 'expired' ? m['socle.session.expired']() : m['socle.session.unconfirmed'](),
         content: { id: CONTENT_ID, tabIndex: -1, ref: contentRef },

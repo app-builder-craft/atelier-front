@@ -61,6 +61,29 @@ const titleLines = (page, name) =>
 const overflow = (page) =>
     page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+// Le lien d'évitement reste dans la page. Le document porte `<base>` : un
+// fragment seul désignerait l'accueil, rechargerait l'application et perdrait la
+// saisie. Le témoin posé dans `window` ne survit pas à un rechargement.
+async function skips(j) {
+    const { page } = j;
+    const skip = page.getByRole('link', { name: 'Aller au contenu' });
+    await page.evaluate(() => (window.fixtureWitness = 'posé'));
+    const read = () => page.evaluate(() => location.pathname + location.search);
+    const address = await read();
+    await skip.focus();
+    const box = await skip.boundingBox();
+    assert.ok(box.y >= 0 && box.x >= 0, 'lien d’évitement visible');
+    await page.keyboard.press('Enter');
+    await page.waitForURL((url) => url.hash !== '');
+    assert.ok(await j.focused(j.main), 'lien d’évitement');
+    assert.equal(await read(), address, 'même page');
+    assert.equal(
+        await page.evaluate(() => window.fixtureWitness),
+        'posé',
+        'aucun rechargement'
+    );
+}
+
 export const FRAME_CASES = {
     async D9(j) {
         const { f, page, menu } = j;
@@ -84,6 +107,10 @@ export const FRAME_CASES = {
         await page.waitForFunction(
             () => document.documentElement.style.colorScheme === 'dark'
         );
+        // Hors de l'accueil, une saisie en cours survit au lien d'évitement.
+        await j.user.fill(f.account('visitor'));
+        await skips(j);
+        assert.equal(await j.user.inputValue(), f.account('visitor'));
         await page.setViewportSize({ width: 360, height: 740 });
         await enter(j, (person) => menuOf(f, person, extra));
         assert.equal(await languages.count(), 0, 'langue choisie avant');
@@ -154,12 +181,7 @@ export const FRAME_CASES = {
         await link.waitFor();
         assert.equal(await toggle.count(), 0, 'bouton inutile, écran large');
         // Le lien d'évitement est le premier arrêt et mène au contenu.
-        const skip = page.getByRole('link', { name: 'Aller au contenu' });
-        await skip.focus();
-        const box = await skip.boundingBox();
-        assert.ok(box.y >= 0 && box.x >= 0, 'lien d’évitement visible');
-        await page.keyboard.press('Enter');
-        assert.ok(await j.focused(j.main), 'lien d’évitement');
+        await skips(j);
         if (!f.closes) return j.logout();
         // Service lent : une seule demande, et l'attente se voit.
         let answer;

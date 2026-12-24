@@ -681,6 +681,11 @@ injecte `ApplicationFrame`, appelle `injectSignIn()`, et pose les directives
 `appSignInField`. Le moteur garde alors le focus, Échap, les règles de chaque
 champ et l’envoi. La page n’a ni saisie à lire, ni secret à effacer.
 
+Un lien vers un endroit de la page affichée s’écrit avec `anchor`, dans les deux
+piles : `href={frame.anchor('section')}`, `[href]="frame.anchor('section')"`. Le
+document porte `<base href="/fr/">` : un fragment seul (`href="#section"`)
+désigne donc l’accueil, recharge toute l’application et perd la saisie en cours.
+
 **Libre** : la place, l’ordre, les couleurs de la charte, le nombre de fichiers,
 un groupe ouvert ou fermé au départ, et les mots. Pour un autre mot, prendre un
 identifiant à soi : ceux de l’atelier gardent leur texte.

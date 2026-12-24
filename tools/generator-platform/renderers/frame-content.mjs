@@ -52,6 +52,14 @@ export function frameContent({ design, experience, challenge }) {
     };
 }
 
+// Lien vers un élément de la page affichée, écrit dans les deux moteurs. Le
+// document porte `<base>` : un fragment seul désigne l'accueil et recharge
+// l'application. L'adresse complète, elle, reste un déplacement natif : ni
+// rechargement, ni routeur, et le navigateur donne le focus à sa cible.
+export const ANCHOR = `// Adresse d'un élément de la page affichée. Un fragment seul partirait de
+    // \`<base>\`, donc de l'accueil, et rechargerait l'application.`;
+export const anchorOf = (address) => `new URL('#' + id, ${address}).href`;
+
 // Nom de chaque langue, écrit dans cette langue.
 export const frameLanguagesSource = ({ languages }) =>
     `${JSON.stringify(languages)}.map((code) => {

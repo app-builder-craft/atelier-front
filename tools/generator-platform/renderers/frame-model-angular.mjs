@@ -41,7 +41,7 @@ const plainFrame = `<header>
 
 const sessionFrame = ({
     logout,
-}) => `<a class="cadre-evitement" [href]="'#' + frame.contentId" ${text('socle.navigation.skip')}</a>
+}) => `<a class="cadre-evitement" [href]="frame.anchor(frame.contentId)" ${text('socle.navigation.skip')}</a>
 <header>
     <span class="cadre-titre">{{ frame.title }}</span>
     @if (frame.connected()) {

@@ -45,7 +45,7 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
     const frame = useFrame();
     return (
         <>
-            <a className="cadre-evitement" href={'#' + frame.content.id}>${text('socle.navigation.skip')}</a>
+            <a className="cadre-evitement" href={frame.anchor(frame.content.id)}>${text('socle.navigation.skip')}</a>
             <header className="cadre-entete">
                 <span className="cadre-titre">{frame.title}</span>
                 {frame.connected && (
