@@ -659,6 +659,54 @@ exige une permission, sur une page d’étape et sans session. Une page publique
 n’appelle que des opérations publiques. Le menu vient toujours du service : ces
 pages s’atteignent par un lien, donc par une action `navigate` d’une autre page.
 
+### Cadre et connexion : le dessin est à l’application
+
+L’en-tête, le menu, la déconnexion et la page de connexion par code sont des
+fichiers de l’interface ([ADR 0118](../adr/0118-interface-libre.md)). La création
+en pose un modèle correct ; l’application le redessine, et l’atelier ne le
+réécrit jamais.
+
+| Où                                               | À qui       | Quoi                                                            |
+| ------------------------------------------------ | ----------- | --------------------------------------------------------------- |
+| `libs/<app>-socle/src/cadre/`                    | atelier     | moteur, sans aucun rendu                                        |
+| `libs/<app>-interface/src/cadre/`                | application | en-tête, menu, déconnexion, avis, contenu                       |
+| `libs/<app>-interface/src/pages/<page connexion>` | application | formulaire, quand le protocole demande un code                  |
+| `apps/<app>/src/app/`                            | atelier     | montage du cadre, écran de démarrage, écran « page non chargée » |
+
+React lit `useFrame()` et `useSignIn()`, et étale les attributs rendus :
+`<main {...frame.content}>`, `<button {...frame.menuButton}>`,
+`<form {...signIn.form}>`, `<input {...signIn.fields.username} />`. Angular
+injecte `ApplicationFrame`, appelle `injectSignIn()`, et pose les directives
+`appFrameContent`, `appFrameMenuButton`, `appSignInTitle`, `appSignInForm` et
+`appSignInField`. Le moteur garde alors le focus, Échap, les règles de chaque
+champ et l’envoi. La page n’a ni saisie à lire, ni secret à effacer.
+
+**Libre** : la place, l’ordre, les couleurs de la charte, le nombre de fichiers,
+un groupe ouvert ou fermé au départ, et les mots. Pour un autre mot, prendre un
+identifiant à soi : ceux de l’atelier gardent leur texte.
+
+**Interdit** :
+
+- ajouter une entrée au menu : il vient du service ; une page de l’application
+  s’atteint par un lien de page ;
+- retirer la déconnexion, l’avis de session (`notice`) ou l’accès au contenu
+  (lien d’évitement et cible du contenu) ;
+- dire une attente ou un refus par la couleur seule. `signingOut` est vrai tant
+  que le service n’a pas répondu à la déconnexion : le montrer.
+
+Un cadre qui ne se charge pas, ou qui lève une erreur, laisse la place à l’écran
+scellé : réessayer, se déconnecter. Une page en erreur garde le cadre.
+
+Les règles et les tests ne voient ni un avis masqué à l’œil, ni un ordre visuel
+différent de l’ordre du document : les regarder.
+
+**Application créée avant le cadre** : `update-app` pose le modèle, dans la même
+transaction, et écrit `CADRE: MODÈLE POSÉ`. L’ancien dessin est remplacé une
+fois ; un cadre présent n’est ensuite jamais touché. Si un fichier occupe déjà
+la place, la commande refuse sans rien écrire : `UPDATE_SEED_PATH_TAKEN` pour le
+cadre, `UPDATE_SIGN_IN_PAGE_TAKEN` pour la page de connexion par code. Déplacer
+ces fichiers, puis refaire le plan.
+
 ### Défi avant ouverture de session
 
 Pour une application extérieure, garder la conception 1.4.0 et choisir
@@ -669,7 +717,8 @@ conserve le producteur de la page publique. Sur cette même page, déclarer dans
 `session.challenge` les identifiants des actions de vérification
 (`verification_action_id`) et de renvoi éventuel (`resend_action_id`). Chaque
 action doit correspondre à l’opération du producteur déclaré dans le protocole.
-La coque charge le formulaire de connexion sur la route de cette page. Les
+La route de cette page charge le modèle de connexion, posé dans l’interface de
+l’application (voir « Cadre et connexion : le dessin est à l’application »). Les
 autres routes conservent leurs gardes.
 
 Dans `challenge` du protocole, fournir les noms des deux champs de connexion et
@@ -729,8 +778,8 @@ renvoi ne crée jamais de session.
 Les libellés des trois champs sont ceux des contrôles que la conception lie à
 ces champs. Leur description accompagne le texte au catalogue. Une action
 `navigate` de cette page vers une page publique de l’application y devient un
-lien. Après un changement de libellé, relancer `extract:messages`, traduire,
-puis `update-app`.
+lien du modèle. Après un changement de libellé, l’écrire aussi dans la page de
+connexion Angular, relancer `extract:messages`, traduire, puis `update-app`.
 
 Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
 titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le

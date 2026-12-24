@@ -151,8 +151,16 @@ n’est jamais simulée.
 L’atelier ne réalise plus l’interface d’une page : le bon de travail, la
 grammaire fermée et les preuves de réalisation sont retirés
 ([ADR 0104](./docs/adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
-grammaire héritée »). Jusqu’à l’arrivée de l’interface libre et de ses
-contrôles, la chaîne s’arrête au plan et à la composition de la page.
+grammaire héritée »). La chaîne s’arrête au plan et à la composition de la
+page ; tu écris la page dans `libs/<app>-interface`.
+
+Tu dessines aussi le cadre : en-tête, menu, déconnexion et page de connexion par
+code. L’atelier en pose un modèle correct, qui appartient ensuite à
+l’application ([ADR 0118](./docs/adr/0118-interface-libre.md)). Pars de lui,
+garde les appels au moteur et change le dessin. Il est interdit d’ajouter une
+entrée au menu, qui vient du service, et de retirer la déconnexion, l’avis de
+session ou l’accès au contenu. Le détail est dans
+[« Cadre et connexion »](./docs/etape-b/external-application-creation.md).
 
 ### 7. Textes de la page
 
