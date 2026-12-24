@@ -37,11 +37,11 @@ const designSchema = json('./schemas/application-design.schema.json');
 test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     assert.deepEqual(
         [...WITNESSES].sort(),
-        [...new Set(variants.map(({ shape }) => shape))].sort()
+        [...new Set(variants.map(({ shape }) => shape)), 'plain'].sort()
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        20
+        22
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });

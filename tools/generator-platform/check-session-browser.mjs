@@ -18,7 +18,9 @@
 // deux formes de la fixture). Données fictives ; aucune adresse réelle.
 // Le défi avant session a ses propres produits, un par témoin et par pile.
 // Leur parcours ne passe pas par le relais : `--journeys challenge` se joue
-// sans Docker.
+// sans Docker. Ses cas sont ceux de `check:frame` : ils lisent le produit. Un
+// témoin sans session y joue sa part, un témoin cassé exprès y est refusé, et
+// les produits à connexion directe du premier parcours les jouent aussi.
 // Usage : node tools/generator-platform/check-session-browser.mjs
 //           [--engines chromium,firefox,webkit] [--stacks angular-pwa,react-spa]
 //           [--journeys session,challenge] [--witnesses nested,root,account]
@@ -67,9 +69,11 @@ import {
     referencePages,
 } from './proof-support/session-browser-pages.mjs';
 import {
-    CHALLENGE_CASES,
+    casesOf,
     playChallenge,
+    playFrame,
 } from './proof-support/session-browser-challenge.mjs';
+import { frameSubject } from './proof-support/frame-subject.mjs';
 import { REVOCATION_CASES } from './proof-support/session-browser-revocation.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
@@ -78,11 +82,13 @@ import {
     relayServiceTable,
 } from './renderers/external-relay-renderer.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
+import { BREAKS, breakFrame } from './test-support/frame-breaks.mjs';
 import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
 import { createReactStackProduct } from './test-support/react-stack-runtime.mjs';
 import {
     CHALLENGE_APP,
     createChallengeProduct,
+    createPlainProduct,
 } from './test-support/session-challenge-product.mjs';
 import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { contractPath } from './test-support/session-client-fixture.mjs';
@@ -93,8 +99,19 @@ export const STACKS = Object.freeze([
 ]);
 export const ENGINES = Object.freeze(['chromium', 'firefox', 'webkit']);
 export const JOURNEYS = Object.freeze(['session', 'challenge']);
-// Formes du défi (`test-support/session-challenge-fixture.mjs`).
-export const WITNESSES = Object.freeze(['nested', 'root', 'account']);
+// Formes du défi (`test-support/session-challenge-fixture.mjs`), puis une
+// application sans session.
+export const WITNESSES = Object.freeze(['nested', 'root', 'account', 'plain']);
+// Une casse par cas, pour qu'un seul produit les montre toutes ; le refus nomme
+// chaque geste perdu, et lui seul.
+export const BROKEN = Object.freeze([
+    'durée du code tue',
+    'renvoi oublié',
+    'annuler oublié',
+    'groupe sans état',
+    'expiration non dite',
+    'langues retirées',
+]);
 // Entrée d'étape « renouveler » de la fixture (mêmes champs dans les deux
 // domaines).
 const ROTATE_INPUT = Object.freeze({
@@ -129,12 +146,20 @@ export const expectedResults = (
         ? (engines.includes('chromium')
               ? CHROMIUM_CASES.length +
                 LANGUAGE_CASES.length +
+                // La connexion directe, sans puis avec révocation.
+                2 * casesOf('direct').length +
                 REVOCATION_CASES.length
               : 0) +
           ALL_ENGINE_CASES.length * engines.length
         : 0) +
         (journeys.includes('challenge') && engines.includes('chromium')
-            ? CHALLENGE_CASES.length * witnesses.length
+            ? witnesses.reduce(
+                  (count, shape) =>
+                      count +
+                      casesOf(shape === 'plain' ? 'none' : 'code').length +
+                      (shape === 'account' ? 1 : 0),
+                  0
+              )
             : 0));
 
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
@@ -441,21 +466,16 @@ export async function runStack(stack, engines, other) {
 // construit, puis joué dans Chromium.
 async function runChallenge(parent, profile, shape) {
     const label = `${profile} chromium défi-${shape}`;
-    const product = await createChallengeProduct(
-        join(parent, `challenge-${shape}`),
-        profile,
-        { shape, mode: 'members' }
-    );
     const root = join(parent, `challenge-${shape}`);
+    const product =
+        shape === 'plain'
+            ? await createPlainProduct(root, profile)
+            : await createChallengeProduct(root, profile, {
+                  shape,
+                  mode: 'members',
+              });
     const native = [];
-    for (const [project, target] of [
-        [`${CHALLENGE_APP}-socle`, 'typecheck'],
-        [`${CHALLENGE_APP}-socle`, 'lint'],
-        [`${CHALLENGE_APP}-socle`, 'test'],
-        [CHALLENGE_APP, 'lint'],
-        [`${CHALLENGE_APP}-interface`, 'lint'],
-        [CHALLENGE_APP, 'build:production'],
-    ]) {
+    const check = async (project, target) => {
         const result = await nxTarget(root, project, target);
         native.push(`${project}:${target} rc=${result.code}`);
         assert.equal(
@@ -463,12 +483,45 @@ async function runChallenge(parent, profile, shape) {
             0,
             `${label} ${project}:${target} rouge :\n${result.output.slice(-3000)}`
         );
-    }
+    };
+    for (const [project, target] of [
+        [`${CHALLENGE_APP}-socle`, 'typecheck'],
+        [`${CHALLENGE_APP}-socle`, 'lint'],
+        ...(shape === 'plain' ? [] : [[`${CHALLENGE_APP}-socle`, 'test']]),
+        [CHALLENGE_APP, 'lint'],
+        [`${CHALLENGE_APP}-interface`, 'lint'],
+        [CHALLENGE_APP, 'build:production'],
+    ])
+        await check(project, target);
     console.log(`PASS session-browser/${label} ${native.join(', ')}`);
+    return withChromium(async (browser) => {
+        const results = await playChallenge(browser, product, label);
+        if (shape !== 'account') return results;
+        const subject = await frameSubject(product);
+        for (const name of BROKEN) await breakFrame(subject, root, name);
+        await check(CHALLENGE_APP, 'build:production');
+        const { played } = await playFrame(browser, product, {
+            patience: 10_000,
+        });
+        const seen = new Set(
+            played.flatMap(({ refusal }) => refusal?.gesture ?? [])
+        );
+        const wanted = BROKEN.map((name) => BREAKS[name].gesture);
+        return {
+            ...results,
+            [`${label} interface cassée`]:
+                [...seen].sort().join() === wanted.sort().join()
+                    ? 'PASS'
+                    : `FAIL refus : ${[...seen].join(', ')}`,
+        };
+    });
+}
+
+async function withChromium(play) {
     const { chromium } = await import('@playwright/test');
     const browser = await chromium.launch({ headless: true });
     try {
-        return await playChallenge(browser, product, label);
+        return await play(browser);
     } finally {
         await browser.close();
     }
@@ -519,12 +572,23 @@ async function main() {
                 `PASS session-browser/${spec.profile} page de référence acceptée : ${stack.native.join(', ')}`
             );
             Object.assign(results, await runStack(stack, engines, other));
+            const direct = ({ root, app }, kind) =>
+                withChromium((browser) =>
+                    playChallenge(
+                        browser,
+                        { productRoot: root, app },
+                        `${spec.profile} chromium directe${kind}`
+                    )
+                );
+            if (engines.includes('chromium'))
+                Object.assign(results, await direct(stack, ''));
             if (engines.includes('chromium')) {
                 const second = await mkdtemp(join(parent, 'revocation-'));
                 const declared = await prepareStack(second, spec, true);
                 Object.assign(
                     results,
-                    await runStack(declared, ['chromium'], other)
+                    await runStack(declared, ['chromium'], other),
+                    await direct(declared, '-révoquée')
                 );
             }
         }

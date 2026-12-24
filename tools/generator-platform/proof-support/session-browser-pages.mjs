@@ -129,13 +129,14 @@ export function Page() {
         setFailure(null);
         enter.submit(input).catch(() => setFailure(m['reference.enter.failure']()));
     };
+    const login = (user: keyof typeof USERS) => send(USERS[user]);
     const typed = (event: SubmitEvent<HTMLFormElement>, name: string) =>
         String(new FormData(event.currentTarget).get(name));
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
             {BUTTONS.map(({ user, label }) => (
-                <button key={user} type="button" onClick={() => send(USERS[user])}>{m[label]()}</button>
+                <button key={user} type="button" onClick={() => login(user)}>{m[label]()}</button>
             ))}
             <form onSubmit={(event) => { event.preventDefault(); send({ ${fields.map((name) => `${name}: typed(event, '${name}')`).join(', ')} }); }}>
                 ${fields.map((name) => `<label>{m['reference.enter.field.${name}']()}<input name="${name}" /></label>`).join('')}
