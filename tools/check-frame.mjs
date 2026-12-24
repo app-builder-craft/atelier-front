@@ -24,6 +24,7 @@ import { repositoryRoot } from './generator-platform/validate-ir.mjs';
 const CLI_USAGE = toolEnv('CLI_USAGE');
 // Un élément absent se dit vite : la page est servie depuis le disque.
 const PATIENCE = 5000;
+const LANES = 4;
 
 const fail = (message) => {
     throw Object.assign(new Error(message), { code: CLI_USAGE });
@@ -88,7 +89,7 @@ async function main(argv = process.argv.slice(2)) {
         const result = await playFrame(
             browser,
             { productRoot, app },
-            { patience: PATIENCE }
+            { patience: PATIENCE, lanes: LANES }
         );
         const { accepted, text } = frameReport(result, { details });
         process.stdout.write(text);

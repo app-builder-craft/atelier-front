@@ -16,6 +16,11 @@ const OUTSIDE = {
     none: ['menu, déconnexion et connexion : cette application n’en a pas'],
 };
 
+// Le même geste manqué se dit une fois, sauf s'il porte un élément précis.
+const EACH = new Set([
+    ...['field', 'submit', 'link', 'language', 'focus', 'page', 'accessible'],
+]);
+
 export function frameReport({ subject, played }, { details = false } = {}) {
     const refusals = new Map();
     const stopped = [];
@@ -26,14 +31,20 @@ export function frameReport({ subject, played }, { details = false } = {}) {
             notes.add(`réponse de « ${id} » : ${reason}`);
         if (!refusal) continue;
         stopped.push(name);
-        const text = refusalText(subject, refusal);
-        const causes = refusals.get(text) ?? [];
-        refusals.set(text, [...causes, `${name} ${cause}`]);
+        const key = EACH.has(refusal.gesture)
+            ? `${refusal.gesture} ${refusal.name}`
+            : refusal.gesture;
+        const known = refusals.get(key) ?? {
+            text: refusalText(subject, refusal),
+            causes: [],
+        };
+        known.causes.push(`${name} ${cause}`);
+        refusals.set(key, known);
     }
     const lines = [
         `check:frame ${subject.app} : ${FORMS[subject.form]}, ${subject.languages[0].name}`,
     ];
-    for (const [text, causes] of refusals) {
+    for (const { text, causes } of refusals.values()) {
         lines.push(
             '',
             ...text.split('\n').map((l, i) => (i ? '  ' : 'REFUS ') + l)

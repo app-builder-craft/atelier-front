@@ -215,13 +215,15 @@ async function slowLogout(j) {
     await leave.waitFor();
     j.about('logout-effect');
     await leave.click();
+    const asked = async () => j.calls.filter((c) => c === 'close').length;
+    await j.becomes(asked, 1, 'demande au service');
     j.about('logout-wait');
     await j.waits(leave);
     await leave.click({ force: true });
     free();
     j.about('logout-effect');
     await j.ready();
-    assert.equal(j.calls.filter((call) => call === 'close').length, 1);
+    assert.equal(await asked(), 1);
     return j.closed();
 }
 
@@ -240,7 +242,9 @@ export const FRAME_CASES = {
             await j.user.fill(typed);
             await skips(j);
             assert.equal(await j.user.inputValue(), typed);
+            j.about('sign-in');
             await j.outlined(j.user, s.text('app.signin.username'));
+            j.about('submit', s.text('app.signin.login'));
             await j.outlined(
                 j.button('app.signin.login'),
                 s.text('app.signin.login')
@@ -280,6 +284,7 @@ export const FRAME_CASES = {
         await narrow(j);
         await j.accessible('cadre étroit', { page: false });
         await modelOnly(j);
+        j.about('menu-button');
         if (await j.toggle.count())
             await j.outlined(j.toggle, s.text('socle.navigation.open'));
         await menuOnPhone(j, home, other, menu);
@@ -293,11 +298,13 @@ export const FRAME_CASES = {
                 0,
                 'bouton inutile, écran large'
             );
+        j.about('group');
         if (group)
             await j.outlined(
                 j.menu.getByRole('button', { name: group, exact: true }),
                 group
             );
+        j.about('logout');
         await j.outlined(j.leave, s.text('app.logout'));
         // Une recherche change l'adresse : ni la saisie ni l'entrée ne bougent.
         j.about('turn');
@@ -399,7 +406,9 @@ export const FRAME_CASES = {
         cut = () => true;
         await j.entry(entry.label).click();
         await alert.waitFor();
-        assert.equal(await j.leave.count(), 1);
+        j.about('logout');
+        await j.leave.waitFor();
+        j.about('shell');
         cut = () => false;
         await retry.click();
         await j.arrives(other);

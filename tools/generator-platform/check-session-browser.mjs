@@ -144,15 +144,15 @@ export async function prepareStack(
     { profile, domain },
     revoke = false
 ) {
+    const data = await createApplicationSessionFixture({ domain });
     const product = await createReactStackProduct(
         parent,
         domain,
         profile,
-        referenceMessages(),
+        referenceMessages(Object.keys(data.enterInput)),
         revoke
     );
     const app = product.appName;
-    const data = await createApplicationSessionFixture({ domain });
     try {
         const design = JSON.parse(
             await readFile(

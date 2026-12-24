@@ -7,7 +7,8 @@
 // coque, avec un titre `h1` et un état lisible par la preuve
 // (`data-etat`). Aucun accès au stockage, aucun appel réseau direct.
 //
-// Rôles : `enter` (trois connexions : « un », « deux », « etape »), `agree`
+// Rôles : `enter` (trois connexions : « un », « deux », « etape », et le
+// formulaire aux noms de la description, que `check:frame` remplit), `agree`
 // et `rotate` (étapes), `dashboard` (accueil, aucune requête protégée),
 // `catalogue` (lecture protégée au montage), `restricted`.
 import { INTERFACE_PAGES_DIR, interfaceRoot } from '../core/socle-names.mjs';
@@ -36,7 +37,10 @@ const ENGLISH_TITLES = {
     restricted: 'Reference restricted page',
 };
 
-export function referenceMessages() {
+// Nom que la fixture donne au bouton de sa connexion.
+const SUBMIT = 'Submit report';
+
+export function referenceMessages(fields = []) {
     const translated = (source, message, description) => ({
         source,
         description,
@@ -65,6 +69,17 @@ export function referenceMessages() {
             'Confirm step',
             'Action de validation'
         );
+    for (const name of fields)
+        entries['reference.enter.field.' + name] = translated(
+            name,
+            'Field ' + name,
+            'Champ de la connexion'
+        );
+    entries['reference.enter.submit'] = translated(
+        SUBMIT,
+        'Send',
+        'Envoi de la connexion'
+    );
     entries['reference.enter.failure'] = translated(
         'Connexion refusée.',
         'Sign-in denied.',
@@ -98,10 +113,11 @@ export function userInputs(enterInput) {
 function reactPage(role, page, app, inputs, rotateInput) {
     const title = `{m['reference.${role}.title']()}`;
     const ns = page.id;
+    const fields = Object.keys(inputs.un);
     const head = `import { m, ${ns} } from '@socle/${app}';\n`;
     switch (role) {
         case 'enter':
-            return `import { useState } from 'react';
+            return `import { useState, type SubmitEvent } from 'react';
 ${head}
 const USERS = ${text(inputs)} as const;
 const BUTTONS = ${text(USERS.map((user) => ({ user, label: 'reference.enter.' + user })))} as const;
@@ -109,16 +125,22 @@ const BUTTONS = ${text(USERS.map((user) => ({ user, label: 'reference.enter.' + 
 export function Page() {
     const { enter } = ${ns}.usePageComposition();
     const [failure, setFailure] = useState<string | null>(null);
-    const login = (user: keyof typeof USERS) => {
+    const send = (input: Parameters<typeof enter.submit>[0]) => {
         setFailure(null);
-        enter.submit(USERS[user]).catch(() => setFailure(m['reference.enter.failure']()));
+        enter.submit(input).catch(() => setFailure(m['reference.enter.failure']()));
     };
+    const typed = (event: SubmitEvent<HTMLFormElement>, name: string) =>
+        String(new FormData(event.currentTarget).get(name));
     return (
         <section tabIndex={-1}>
             <h1>${title}</h1>
             {BUTTONS.map(({ user, label }) => (
-                <button key={user} type="button" onClick={() => login(user)}>{m[label]()}</button>
+                <button key={user} type="button" onClick={() => send(USERS[user])}>{m[label]()}</button>
             ))}
+            <form onSubmit={(event) => { event.preventDefault(); send({ ${fields.map((name) => `${name}: typed(event, '${name}')`).join(', ')} }); }}>
+                ${fields.map((name) => `<label>{m['reference.enter.field.${name}']()}<input name="${name}" /></label>`).join('')}
+                <button type="submit">{m['reference.enter.submit']()}</button>
+            </form>
             {failure ? <p role="alert">{failure}</p> : null}
         </section>
     );
@@ -166,6 +188,7 @@ export function Page() {
 
 function angularPage(role, page, app, inputs, rotateInput) {
     const title = PAGE_TITLES[role];
+    const fields = Object.keys(inputs.un);
     const ns = page.id;
     const selector = `app-page-${page.id.slice(-8)}`;
     const composed = page.composed;
@@ -182,14 +205,17 @@ ${composed ? `    providers: [...${ns}.PAGE_COMPOSITION_PROVIDERS],\n` : ''}    
             return `${imports}
 const USERS = ${text(inputs)} as const;
 
-${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}${failure}</section>`)}
+${decorator(`<section tabindex="-1"><h1 i18n="Titre ou action de référence@@reference.enter.title">${title}</h1>${USERS.map((user, index) => `<button type="button" (click)="login(userIds[${index}])" i18n="Titre ou action de référence@@reference.enter.${user}">${LABELS[user]}</button>`).join('')}<form (submit)="$event.preventDefault(); send({ ${fields.map((name) => `${name}: ${name}.value`).join(', ')} })">${fields.map((name) => `<label><ng-container i18n="Champ de la connexion@@reference.enter.field.${name}">${name}</ng-container><input #${name} name="${name}" /></label>`).join('')}<button type="submit" i18n="Envoi de la connexion@@reference.enter.submit">${SUBMIT}</button></form>${failure}</section>`)}
 export class PageComponent {
     private readonly page = inject(${ns}.PageComposition);
     protected readonly failure = signal<string | null>(null);
     protected readonly userIds = ${text(USERS)} as const;
     protected login(user: keyof typeof USERS): void {
+        this.send(USERS[user]);
+    }
+    protected send(input: Parameters<typeof this.page.enter.submit>[0]): void {
         this.failure.set(null);
-        this.page.enter.submit(USERS[user]).subscribe({ error: () => this.failure.set($localize\`:Alerte de connexion@@reference.enter.failure:Connexion refusée.\`) });
+        this.page.enter.submit(input).subscribe({ error: () => this.failure.set($localize\`:Alerte de connexion@@reference.enter.failure:Connexion refusée.\`) });
     }
 }
 `;

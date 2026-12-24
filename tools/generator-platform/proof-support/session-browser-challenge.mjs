@@ -449,7 +449,9 @@ const CASES = {
         await said(unconfirmed);
         const bad = service.refused.enter;
         await j.submit(service.denied('enter', bad), bad);
+        j.about('sign-in-notice', s.text('app.signin.refused'));
         await j.said(s.text('app.signin.refused'));
+        j.about('notice', unconfirmed);
         assert.equal(await page.getByText(unconfirmed).count(), 0);
         return j.closed();
     },
@@ -543,36 +545,54 @@ export const CHALLENGE_CASES = Object.freeze(Object.keys(FORMS));
 export const casesOf = (form) =>
     CHALLENGE_CASES.filter((name) => FORMS[name].includes(form));
 
+async function playCase(browser, name, options) {
+    const start = performance.now();
+    const journey = await openJourney(browser, options);
+    const { notes, gaps } = journey;
+    const result = { name, notes, gaps };
+    try {
+        await journey.start();
+        await CASES[name](journey);
+        await journey.close();
+        result.plain = journey.plain;
+    } catch (error) {
+        result.refusal = { ...journey.now };
+        // Le motif et sa ligne : ni corps, ni saisie.
+        const line = /session-browser-\w+\.mjs:\d+/.exec(error.stack)?.[0];
+        result.cause = `${String(error.message).split('\n')[0]} (${line})`;
+    } finally {
+        await journey.dispose();
+    }
+    result.ms = Math.round(performance.now() - start);
+    return result;
+}
+
 // Joue une application construite. `exact` : le dessin est le modèle de
-// l'atelier, jugé aussi sur ce qu'un autre dessin a le droit de changer.
-export async function playFrame(browser, product, options = {}) {
+// l'atelier, jugé aussi sur ce qu'un autre dessin a le droit de changer ;
+// `lanes` : cas joués en même temps, chacun dans son contexte.
+export async function playFrame(
+    browser,
+    product,
+    { lanes = 1, ...options } = {}
+) {
     const subject = await frameSubject(product);
     const service = frameService(subject);
-    const played = [];
-    for (const name of casesOf(subject.form)) {
-        const journey = await openJourney(browser, {
-            ...{ subject, service },
-            ...options,
-        });
-        const start = performance.now();
-        const result = { name, notes: journey.notes, gaps: journey.gaps };
-        try {
-            await journey.start();
-            await CASES[name](journey);
-            await journey.close();
-            result.plain = journey.plain;
-        } catch (error) {
-            result.refusal = { ...journey.now };
-            // Le motif et sa ligne : ni corps, ni saisie.
-            const line = /session-browser-\w+\.mjs:\d+/.exec(error.stack)?.[0];
-            result.cause = `${String(error.message).split('\n')[0]} (${line})`;
-        } finally {
-            await journey.dispose();
-        }
-        result.ms = Math.round(performance.now() - start);
-        played.push(result);
-    }
-    return { subject, played };
+    const names = casesOf(subject.form);
+    const played = new Map();
+    const next = names.values();
+    await Promise.all(
+        Array.from({ length: lanes }, async () => {
+            for (const name of next)
+                played.set(
+                    name,
+                    await playCase(browser, name, {
+                        ...{ subject, service },
+                        ...options,
+                    })
+                );
+        })
+    );
+    return { subject, played: names.map((name) => played.get(name)) };
 }
 
 // Même jeu sur un témoin de l'atelier ; rend { libellé: issue }.

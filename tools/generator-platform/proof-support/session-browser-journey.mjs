@@ -298,6 +298,7 @@ export async function openJourney(
         const name = fields ? service.submit : s.text('app.signin.login');
         about('submit', name);
         await named('button', name).click();
+        about('session');
     }
     // Connexion acceptée ; `edit` change ce que le service envoie.
     async function enter(options = {}) {
@@ -350,6 +351,7 @@ export async function openJourney(
     }
     // Le focus du clavier se voit : l'élément ou son entour change d'aspect.
     async function outlined(locator, name) {
+        await locator.waitFor();
         about('focus', name);
         const { x, y, width, height } = await locator.boundingBox();
         const clip = {
