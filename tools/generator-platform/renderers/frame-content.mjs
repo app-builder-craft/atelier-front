@@ -4,6 +4,7 @@
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { composedSession } from '../core/session-protocol.mjs';
 import { signInContent } from '../core/sign-in-content.mjs';
+import { sourceText } from './shared.mjs';
 
 // Une étape à la fois, les règles de chaque champ tirées du contrat : la
 // validation native du navigateur passe avant celle du contrat.
@@ -62,7 +63,7 @@ export const anchorOf = (address) => `new URL('#' + id, ${address}).href`;
 
 // Nom de chaque langue, écrit dans cette langue.
 export const frameLanguagesSource = ({ languages }) =>
-    `${JSON.stringify(languages)}.map((code) => {
+    `${sourceText(languages)}.map((code) => {
     const label = new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code;
     return { code, label: label.charAt(0).toLocaleUpperCase(code) + label.slice(1) };
 })`;

@@ -6,6 +6,7 @@
 import { ANCHOR, anchorOf, frameLanguagesSource } from './frame-content.mjs';
 import { templateMessage } from './angular-external-texts.mjs';
 import { sessionMessages, signInMessages } from '../core/socle-messages.mjs';
+import { sourceText } from './shared.mjs';
 
 const said = (messages, id) =>
     templateMessage(id, messages[id].description, messages[id].source);
@@ -240,7 +241,7 @@ function signInEngine({ signIn }) {
         const { type, autocomplete, inputmode, pattern } = signIn.fields[name];
         const rules = [
             ...(inputmode ? [`inputmode: '${inputmode}'`] : []),
-            ...(pattern ? [`pattern: ${JSON.stringify(pattern)}`] : []),
+            ...(pattern ? [`pattern: ${sourceText(pattern)}`] : []),
             ...(name === 'code' && signIn.lifetime
                 ? ["describedby: LIFETIME_ID + ' ' + NOTICE_ID"]
                 : []),

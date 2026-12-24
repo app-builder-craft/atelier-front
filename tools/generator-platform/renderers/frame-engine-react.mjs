@@ -4,6 +4,7 @@
 // élément à désigner (contenu, bouton du menu, formulaire, champ) est rendu en
 // attributs à étaler, la forme native de React.
 import { ANCHOR, anchorOf, frameLanguagesSource } from './frame-content.mjs';
+import { sourceText } from './shared.mjs';
 
 const LANGUAGE_TYPE = `export interface FrameLanguage {
     readonly code: string;
@@ -263,7 +264,7 @@ function signInEngine({ signIn }) {
                 ? [`inputMode: '${fields[name].inputmode}'`]
                 : []),
             ...(fields[name].pattern
-                ? [`pattern: ${JSON.stringify(fields[name].pattern)}`]
+                ? [`pattern: ${sourceText(fields[name].pattern)}`]
                 : []),
         ].join(', ')} })`;
     return `import { useEffect, useRef, useState, useSyncExternalStore, type RefCallback, type SubmitEvent } from 'react';
