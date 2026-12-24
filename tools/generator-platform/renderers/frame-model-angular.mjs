@@ -24,12 +24,14 @@ const label = (id) => {
     const { description, source } = SOCLE_MESSAGES[id];
     return `aria-label="${escaped(source)}" i18n-aria-label="${note(description)}@@${id}"`;
 };
-const SCHEME = `<label for="cadre-apparence" ${text('socle.color-scheme.label')}</label>
+const SCHEME = `<div class="cadre-apparence">
+    <label for="cadre-apparence" ${text('socle.color-scheme.label')}</label>
     <select id="cadre-apparence" [value]="frame.scheme()" (change)="choose($event)">
         <option value="system" ${text('socle.color-scheme.system')}</option>
         <option value="light" ${text('socle.color-scheme.light')}</option>
         <option value="dark" ${text('socle.color-scheme.dark')}</option>
-    </select>`;
+    </select>
+    </div>`;
 
 const plainFrame = `<header>
     ${SCHEME}

@@ -18,6 +18,11 @@ ${at.header} button {
     min-block-size: 44px;
     padding: ${step(2)} ${step(3)};
 }
+.cadre-apparence {
+    display: flex;
+    align-items: center;
+    gap: ${step(2)};
+}
 `;
 
 export const plainFrameStyles = header;

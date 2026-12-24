@@ -8,14 +8,16 @@ import {
 } from './frame-model-styles.mjs';
 
 const text = (id) => `{m['${id}']()}`;
-const SCHEME = `<label htmlFor="cadre-apparence">${text('socle.color-scheme.label')}</label>
+const SCHEME = `<div className="cadre-apparence">
+                    <label htmlFor="cadre-apparence">${text('socle.color-scheme.label')}</label>
                 <select id="cadre-apparence" value={frame.scheme} onChange={({ target: { value } }) => {
                     if (value === 'system' || value === 'light' || value === 'dark') frame.setScheme(value);
                 }}>
                     <option value="system">${text('socle.color-scheme.system')}</option>
                     <option value="light">${text('socle.color-scheme.light')}</option>
                     <option value="dark">${text('socle.color-scheme.dark')}</option>
-                </select>`;
+                </select>
+                </div>`;
 
 const plainFrame = (socle) => `import type { ReactNode } from 'react';
 import { m, useFrame } from '${socle}';
