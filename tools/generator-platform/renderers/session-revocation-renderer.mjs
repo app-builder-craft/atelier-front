@@ -4,6 +4,7 @@ import { pascalCase } from './shared.mjs';
 // protocole complet. Le magasin ne consomme que la configuration de session.
 export function sessionStoreConfiguration(config) {
     const runtime = { ...config };
+    delete runtime.challenge;
     delete runtime.logout_operation_ref;
     delete runtime.protected_operations;
     return runtime;
@@ -24,20 +25,38 @@ export function lazyRevocation(profile, operation, client) {
     if (!entry || !Object.hasOwn(client, entry.module + '.ts'))
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const source = pascalCase(entry.client_id) + 'Source';
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(source))
+        throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const load =
         'const {' + source + "}=await import('./client/" + entry.module + "');";
-    if (profile === 'react-spa')
-        return `import type {Socle} from './session/session.context';
-export async function revoke(socle:Socle,active:()=>boolean):Promise<void>{
- ${load}
- if(active())await new ${source}(socle).submit();
-}
-`;
-    return `import {Injector,runInInjectionContext} from '@angular/core';
-import {firstValueFrom} from 'rxjs';
-export async function revoke(injector:Injector,active:()=>boolean):Promise<void>{
- ${load}
- if(active())await firstValueFrom(runInInjectionContext(injector,()=>new ${source}().execute()));
+    const react = profile === 'react-spa';
+    const call = react
+        ? `new ${source}(socle).submit()`
+        : `firstValueFrom(runInInjectionContext(injector,()=>new ${source}().execute()))`;
+    return `${
+        react
+            ? "import type {Socle} from './session/session.context';"
+            : "import {Injector,runInInjectionContext} from '@angular/core';\nimport {firstValueFrom} from 'rxjs';"
+    }
+import {warn} from './journal';
+// Sans réponse à temps, la personne n'attend pas : sa session se ferme ici.
+const REVOCATION_DELAY=10_000;
+export async function revoke(${react ? 'socle:Socle' : 'injector:Injector'},active:()=>boolean):Promise<boolean>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ const late=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('REVOCATION_DELAY')),REVOCATION_DELAY);});
+ const close=async()=>{
+  ${load}
+  if(active())await ${call};
+ };
+ try{
+  await Promise.race([close(),late]);
+  return true;
+ }catch{
+  warn('Déconnexion : le service ne l’a pas confirmée. Le jeton peut y rester valable.');
+  return false;
+ }finally{
+  clearTimeout(timer);
+ }
 }
 `;
 }
@@ -53,12 +72,13 @@ export function wireAngularRevocation(text, operation, layout) {
     async logout(): Promise<void> {
         const identity = this.session.identity();
         if (identity === null) return;
+        // La session se ferme ici dans tous les cas ; la page suivante dit si le
+        // service ne l'a pas confirmé.
+        let confirmed = false;
         try {
-            await revoke(this.revocationInjector,()=>this.session.identity()===identity);
-        } catch {
-            // La déconnexion locale reste possible si le serveur ne répond pas.
+            confirmed = await revoke(this.revocationInjector,()=>this.session.identity()===identity);
         } finally {
-            if (this.session.identity() === identity && this.session.clear())
+            if (this.session.identity() === identity && this.session.clear(this.session.epoch(), confirmed ? '' : 'unconfirmed'))
                 await this.router.navigateByUrl(this.session.nextPath(), { replaceUrl: true });
         }
     }`
@@ -79,12 +99,13 @@ export function wireReactRevocation(text, operation, layout) {
     const logout = async (): Promise<void> => {
         const identity = session.identity();
         if (identity === null) return;
+        // La session se ferme ici dans tous les cas ; la page suivante dit si le
+        // service ne l'a pas confirmé.
+        let confirmed = false;
         try {
-            await revoke(socle,()=>session.identity()===identity);
-        } catch {
-            // La déconnexion locale reste possible si le serveur ne répond pas.
+            confirmed = await revoke(socle,()=>session.identity()===identity);
         } finally {
-            if (session.identity() === identity) session.clear();
+            if (session.identity() === identity) session.clear(session.epoch(), confirmed ? '' : 'unconfirmed');
         }
     };`
             )

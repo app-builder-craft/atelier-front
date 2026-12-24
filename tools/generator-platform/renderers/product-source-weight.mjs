@@ -50,12 +50,12 @@ export const productSourceWeight =
         const path = resolve(directory, entry.name);
         assert.equal(entry.isSymbolicLink(), false, 'Lien dans les sources');
         if (entry.isDirectory()) {
-            if (directory!==root || !ignored.has(entry.name)) await sources(path, found, expected);
+            if (directory===root ? !ignored.has(entry.name) : !workingTree(directory, entry.name)) await sources(path, found, expected);
         } else if (entry.isFile() && /\\.(?:${scriptPattern}|${stylesAndTemplates.join('|')})$/.test(entry.name)) {
             const content = await readFile(path, 'utf8');
             const lines = content.split('\\n').length - (content.endsWith('\\n') ? 1 : 0);
             if (expected.has(path)) assert.equal(hash(content),expected.get(path),'Octets du socle');
-            else assert.ok(lines <= 800, 'Poids source');
+            else if (lines > 800) drift('Poids source : ' + path.slice(root.length + 1) + ', ' + lines + ' lignes pour 800 au plus');
             found.push([path, content]);
         }
     }

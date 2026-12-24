@@ -16,8 +16,12 @@
 // dérivé des listes statiques.
 // Piles : Angular sur le domaine observatory, React sur equipment-hire (les
 // deux formes de la fixture). Données fictives ; aucune adresse réelle.
+// Le défi avant session a ses propres produits, un par témoin et par pile.
+// Leur parcours ne passe pas par le relais : `--journeys challenge` se joue
+// sans Docker.
 // Usage : node tools/generator-platform/check-session-browser.mjs
 //           [--engines chromium,firefox,webkit] [--stacks angular-pwa,react-spa]
+//           [--journeys session,challenge] [--witnesses nested,root,account]
 import assert from 'node:assert/strict';
 import {
     cp,
@@ -62,6 +66,10 @@ import {
     referenceMessages,
     referencePages,
 } from './proof-support/session-browser-pages.mjs';
+import {
+    CHALLENGE_CASES,
+    playChallenge,
+} from './proof-support/session-browser-challenge.mjs';
 import { REVOCATION_CASES } from './proof-support/session-browser-revocation.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
 import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
@@ -72,6 +80,10 @@ import {
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
 import { createReactStackProduct } from './test-support/react-stack-runtime.mjs';
+import {
+    CHALLENGE_APP,
+    createChallengeProduct,
+} from './test-support/session-challenge-product.mjs';
 import { bindSessionProtocols } from './core/session-protocol.mjs';
 import { contractPath } from './test-support/session-client-fixture.mjs';
 
@@ -80,6 +92,9 @@ export const STACKS = Object.freeze([
     Object.freeze({ profile: 'react-spa', domain: 'equipment-hire' }),
 ]);
 export const ENGINES = Object.freeze(['chromium', 'firefox', 'webkit']);
+export const JOURNEYS = Object.freeze(['session', 'challenge']);
+// Formes du défi (`test-support/session-challenge-fixture.mjs`).
+export const WITNESSES = Object.freeze(['nested', 'root', 'account']);
 // Entrée d'étape « renouveler » de la fixture (mêmes champs dans les deux
 // domaines).
 const ROTATE_INPUT = Object.freeze({
@@ -103,14 +118,24 @@ export const LANGUAGE_CASES = Object.freeze([
     'login-language-and-scheme',
 ]);
 
-export const expectedResults = (stacks, engines) =>
+export const expectedResults = (
+    stacks,
+    engines,
+    journeys = JOURNEYS,
+    witnesses = WITNESSES
+) =>
     stacks.length *
-    ((engines.includes('chromium')
-        ? CHROMIUM_CASES.length +
-          LANGUAGE_CASES.length +
-          REVOCATION_CASES.length
+    ((journeys.includes('session')
+        ? (engines.includes('chromium')
+              ? CHROMIUM_CASES.length +
+                LANGUAGE_CASES.length +
+                REVOCATION_CASES.length
+              : 0) +
+          ALL_ENGINE_CASES.length * engines.length
         : 0) +
-        ALL_ENGINE_CASES.length * engines.length);
+        (journeys.includes('challenge') && engines.includes('chromium')
+            ? CHALLENGE_CASES.length * witnesses.length
+            : 0));
 
 // Produit d'une pile : créé, pages de référence écrites, contrôles natifs de
 // la page de référence (types, lint, construction).
@@ -412,6 +437,43 @@ export async function runStack(stack, engines, other) {
     return results;
 }
 
+// Produit d'un témoin du défi : socle et coque jugés par les outils natifs,
+// construit, puis joué dans Chromium.
+async function runChallenge(parent, profile, shape) {
+    const label = `${profile} chromium défi-${shape}`;
+    const product = await createChallengeProduct(
+        join(parent, `challenge-${shape}`),
+        profile,
+        { shape, mode: 'members' }
+    );
+    const root = join(parent, `challenge-${shape}`);
+    const native = [];
+    for (const [project, target] of [
+        [`${CHALLENGE_APP}-socle`, 'typecheck'],
+        [`${CHALLENGE_APP}-socle`, 'lint'],
+        [`${CHALLENGE_APP}-socle`, 'test'],
+        [CHALLENGE_APP, 'lint'],
+        [`${CHALLENGE_APP}-interface`, 'lint'],
+        [CHALLENGE_APP, 'build:production'],
+    ]) {
+        const result = await nxTarget(root, project, target);
+        native.push(`${project}:${target} rc=${result.code}`);
+        assert.equal(
+            result.code,
+            0,
+            `${label} ${project}:${target} rouge :\n${result.output.slice(-3000)}`
+        );
+    }
+    console.log(`PASS session-browser/${label} ${native.join(', ')}`);
+    const { chromium } = await import('@playwright/test');
+    const browser = await chromium.launch({ headless: true });
+    try {
+        return await playChallenge(browser, product, label);
+    } finally {
+        await browser.close();
+    }
+}
+
 function option(name, all) {
     const index = process.argv.indexOf(name);
     if (index < 0) return [...all];
@@ -430,13 +492,28 @@ async function main() {
         STACKS.map((stack) => stack.profile)
     );
     const stacks = STACKS.filter((stack) => profiles.includes(stack.profile));
+    const journeys = option('--journeys', JOURNEYS);
+    const witnesses = option('--witnesses', WITNESSES);
     const parent = await realpath(
         await mkdtemp(join(tmpdir(), signatureName('session-products-')))
     );
     const other = await startOtherOrigin();
     const results = {};
     try {
-        for (const spec of stacks) {
+        for (const { profile } of stacks) {
+            if (
+                !journeys.includes('challenge') ||
+                !engines.includes('chromium')
+            )
+                break;
+            const products = await mkdtemp(join(parent, 'challenge-'));
+            for (const shape of witnesses)
+                Object.assign(
+                    results,
+                    await runChallenge(products, profile, shape)
+                );
+        }
+        for (const spec of journeys.includes('session') ? stacks : []) {
             const stack = await prepareStack(parent, spec);
             console.log(
                 `PASS session-browser/${spec.profile} page de référence acceptée : ${stack.native.join(', ')}`
@@ -469,7 +546,7 @@ async function main() {
     }
     for (const [name, reason] of Object.entries(NOT_PLAYED))
         console.log(`NON JOUÉ session-browser/${name} : ${reason}`);
-    const expected = expectedResults(stacks, engines);
+    const expected = expectedResults(stacks, engines, journeys, witnesses);
     const count = Object.keys(results).length;
     console.log(
         `session-browser résultats=${count}/${expected} échecs=${failed}`

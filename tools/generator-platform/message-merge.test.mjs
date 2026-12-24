@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     assertPlainDocumentTitle,
+    assertDeclaredMessages,
     designMessages,
     mergeMessages,
     messagesFromArb,
 } from './core/message-merge.mjs';
+import { signInMessages } from './core/socle-messages.mjs';
 import { messageFixture } from './test-support/message-catalog-fixture.mjs';
+import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
 
 test('les marqueurs Angular mesurés sont conservés ou refusés', () => {
     const arb = {
@@ -88,5 +91,32 @@ test('le catalogue refuse une traduction de titre blanche et conserve l’origin
             { page_ids: [] }
         )['socle.document.title'].origin,
         'conception'
+    );
+});
+
+test('un défi ajouté à la session demande ses textes au catalogue de l’appli', () => {
+    const { design } = challengeFixture({ shape: 'account', mode: 'members' });
+    const [experience] = design.experiences;
+    const { challenge, ...direct } = experience.session;
+    assert.ok(challenge);
+    const messages = designMessages(design, { ...experience, session: direct });
+    assert.throws(
+        () =>
+            assertDeclaredMessages(design, experience.id, { messages }, 'app'),
+        (error) => {
+            assert.deepEqual(
+                error.message.match(/app\.signin\.[a-z]+/g),
+                Object.keys(signInMessages).sort()
+            );
+            return / ; lancer d'abord extract:messages --app app$/.test(
+                error.message
+            );
+        }
+    );
+    assertDeclaredMessages(
+        design,
+        experience.id,
+        { messages: designMessages(design, experience) },
+        'app'
     );
 });

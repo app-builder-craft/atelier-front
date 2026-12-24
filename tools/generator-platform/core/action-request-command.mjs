@@ -21,6 +21,7 @@ import {
     REQUEST_PRIMITIVES,
     validateActionErrorPresentations,
 } from './action-request-result-graph.mjs';
+import { hasTwoOutcomes } from './response-outcomes.mjs';
 
 // Codes que la validation de la définition rend tels quels (refus nommés).
 export const NAMED_COMMAND_REFUSALS = Object.freeze(
@@ -336,6 +337,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
         );
         if (resultModel?.kind !== 'object' || resultModel.additional_properties)
             fail('AR_GRAPH_RESULTMODEL');
+        if (hasTwoOutcomes(resultModel)) fail('AR_GRAPH_OUTCOMES');
     }
     const roots = resultModel ? [resultModel.id] : [];
     for (const error of operation.responses.filter(

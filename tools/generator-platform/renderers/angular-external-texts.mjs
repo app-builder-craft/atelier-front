@@ -1,5 +1,5 @@
 import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
-import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+import { sessionMessages, SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 
 const html = (text) =>
     [...text]
@@ -99,6 +99,12 @@ export function markAngularSessionApp(source, title, logout) {
             'readonly logoutLabel = ' +
                 templateMessage('app.logout', 'Bouton de déconnexion', logout),
         ],
+        ...Object.entries(sessionMessages).map(
+            ([id, { description, source: text }]) => [
+                JSON.stringify(text),
+                templateMessage(id, description, text),
+            ]
+        ),
     ]);
 }
 

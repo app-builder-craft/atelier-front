@@ -20,6 +20,8 @@ import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
 import { compileLibraryCandidates as compileCandidates } from './application-candidate-compiler.mjs';
 import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';
+import { boundApplicationTexts } from './application-texts.mjs';
+import { assertDeclaredMessages } from './message-merge.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import { runConfinedProductCommand } from './external-product-confinement.mjs';
 import {
@@ -439,6 +441,9 @@ export async function renderProductShell(options) {
     // est refusée (une seule source).
     const prefix = assertSealedPrefix(design, options.prefix);
     const inputs = await productInputClosure(productRoot, designPath, design);
+    const texts = boundApplicationTexts(design);
+    if (texts)
+        assertDeclaredMessages(design, experienceId, texts.catalog, appName);
     const render =
         profile === 'angular-pwa' ? renderAngularPwaShell : renderReactSpaShell;
     const rendered = await render({

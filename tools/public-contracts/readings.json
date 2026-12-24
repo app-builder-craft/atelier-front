@@ -4,7 +4,8 @@
     "compiled": 606,
     "excluded": {
       "allOf is not representable without loss": 35,
-      "anyOf is not representable without loss": 67,
+      "anyOf is not representable without loss": 63,
+      "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
       "at least one success response is required": 8,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 27,
@@ -13,19 +14,22 @@
       "null value inside array items": 18,
       "null value inside body": 10,
       "null value inside map values": 7,
-      "oneOf is not representable without loss": 299,
+      "oneOf is not representable without loss": 296,
+      "oneOf is not representable without loss: the outcomes cannot be told apart": 1,
       "operation-level servers are not supported": 1,
       "response headers are not represented by the canonical contract": 153,
+      "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 12
     },
-    "operations_sha256": "ca93df29a24db3c7eb8d9073c08a4ba781f7d5977821cd7156a551fd19a52c5a"
+    "operations_sha256": "806695887352146aad477664b03b91cc181ebf6eda23cf4b5a742449268bc2af"
   },
   "github-3.1": {
     "declared": 1288,
     "compiled": 604,
     "excluded": {
       "allOf is not representable without loss": 34,
-      "anyOf is not representable without loss": 63,
+      "anyOf is not representable without loss": 59,
+      "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
       "at least one success response is required": 8,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 27,
@@ -34,12 +38,14 @@
       "null value inside array items": 23,
       "null value inside body": 10,
       "null value inside map values": 7,
-      "oneOf is not representable without loss": 302,
+      "oneOf is not representable without loss": 299,
+      "oneOf is not representable without loss: the outcomes cannot be told apart": 1,
       "operation-level servers are not supported": 1,
       "response headers are not represented by the canonical contract": 152,
+      "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 12
     },
-    "operations_sha256": "865e95c37d523ee975f70f7a936d85dd7a42f5526f0474157409f6bdcdcab5fe"
+    "operations_sha256": "9223be5d963372ad42b09fcf999aa4909c65e37b4f11f9599aea26298f1ceb6b"
   },
   "stripe-3.0": {
     "declared": 612,

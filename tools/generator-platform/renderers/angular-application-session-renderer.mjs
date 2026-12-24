@@ -1,9 +1,15 @@
+import {
+    challengeFiles,
+    challengeStore,
+} from './session-challenge-renderer.mjs';
+import { angularSessionMenu } from './session-menu-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import {
     angularLimitSource,
     RESPONSE_DEPTH_LIMIT,
 } from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
+import { sessionMessages } from '../core/socle-messages.mjs';
 import {
     angularSocleMessage,
     markAngularSessionApp,
@@ -90,6 +96,8 @@ export interface SessionMenuItem {
     readonly path: string | null;
     readonly children: readonly SessionMenuItem[];
 }
+// Ce que la page de connexion dit une fois : jamais gardé, jamais une donnée.
+export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
     connected(): boolean;
@@ -199,6 +207,11 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
     }
     return visit(value, 0, 'item');
 }
+// Groupe de menu qui contient la page courante, ou une page sous elle.
+export function holdsPage(item: SessionMenuItem, url: string): boolean {
+    const current = url.split(/[?#]/)[0];
+    return (item.path !== null && (current === item.path || current.startsWith(item.path + '/'))) || item.children.some((child) => holdsPage(child, url));
+}
 // Frontière du Bearer (décision T-C2, ADR 0108) : règle de valeur R0, segment
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
@@ -206,11 +219,11 @@ ${PATH_TEMPLATE_MATCH_SOURCE}
 ${renderTabSessionProjection()}`;
 }
 
-function sessionStore(config, appName) {
-    return `import { DOCUMENT } from '@angular/common';
+function sessionStore(config, appName, challenge) {
+    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
 import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
-import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem } from './session.types';
+import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem, type SessionNotice } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
@@ -218,7 +231,7 @@ import { operationMatches, OPERATION_ACCESS } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
-export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(config))};
+export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(challenge ? { ...config, challenge } : config))};
 const SESSION_APP = ${JSON.stringify(appName)};
 function sameProducer(left: SessionProducer, right: SessionProducer): boolean {
     return left.page_id === right.page_id && left.action_id === right.action_id &&
@@ -237,6 +250,8 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly storage = this.key === null ? null : tabStorage(this.view);
     private readonly state = signal<TabSession | null>(null);
     private readonly generation = signal(0);
+    private readonly said = signal<SessionNotice>('');
+    readonly notice = this.said.asReadonly();
     readonly epoch = this.generation.asReadonly();
     // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
     readonly identity = computed(() => this.state()?.token ?? null);
@@ -303,11 +318,12 @@ export class ApplicationSession implements ApplicationSessionPort {
         return route.path;
     }
     nextPath(): string { return this.path(!this.connected() ? SESSION_CONFIGURATION.reconnect_page_id : this.stage()?.page_id ?? SESSION_CONFIGURATION.landing_page_id); }
-    establish(producer: SessionProducer, result: unknown, epoch: number): string {
+    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
         this.generation.update((value) => value + 1);
+        this.said.set('');
         this.state.set(session);
         this.persist(session);
         return this.nextPath();
@@ -330,11 +346,12 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Déconnexion, 401, effet clear-and-reconnect : la clé de l'onglet est
     // effacée, PUIS l'état.
-    clear(epoch = this.epoch()): boolean {
+    clear(epoch = this.epoch(), notice: SessionNotice = ''): boolean {
         if (epoch !== this.epoch()) return false;
         const wasConnected = this.connected();
         this.forget();
         this.generation.update((value) => value + 1);
+        this.said.set(wasConnected ? notice : '');
         this.state.set(null);
         return wasConnected;
     }
@@ -393,7 +410,7 @@ export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) 
         }),
         catchError((error: unknown) => {
             if (session.identity() !== identity) return throwError(() => new SessionFailure('SESSION_CHANGED'));
-            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear())
+            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear(session.epoch(), 'expired'))
                 void router.navigateByUrl(session.nextPath(), { replaceUrl: true });
             return throwError(() => error);
         })
@@ -414,37 +431,6 @@ export const applicationSessionGuard: CanActivateFn = (route) => {
     const destination = typeof pageId === 'string' ? session.destination(pageId) : session.nextPath();
     return destination === null ? true : router.parseUrl(destination);
 };
-`;
-}
-
-function navigationComponent() {
-    return `import { ChangeDetectionStrategy, Component, forwardRef, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
-import type { SessionMenuItem } from './session.types';
-
-@Component({
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    selector: 'app-session-menu',
-    imports: [RouterLink, RouterLinkActive, forwardRef(() => ApplicationSessionMenu)],
-    template: \`<ul>
-        @for (item of items(); track item.id) {
-            <li>
-                @if (item.children.length) {
-                    <details><summary>{{ item.label }}</summary>
-                        @if (item.path) { <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a> }
-                        <app-session-menu [items]="item.children" />
-                    </details>
-                } @else if (item.path) {
-                    <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a>
-                }
-            </li>
-        }
-    </ul>\`,
-    styles: \`ul { list-style: none; padding-inline-start: .75rem; margin: 0; }
-        a, summary { display: block; padding: .75rem; overflow-wrap: anywhere; }
-        summary { cursor: pointer; } .active { font-weight: var(--socle-font-weight-bold); }\`,
-})
-export class ApplicationSessionMenu { readonly items = input.required<readonly SessionMenuItem[]>(); }
 `;
 }
 
@@ -568,7 +554,7 @@ ${imports.menu}
                     <app-session-menu [items]="session.menu()" />
                 </nav>
             }
-            <main id="app-main" tabindex="-1"><router-outlet /></main>
+            <main id="app-main" tabindex="-1"><p class="session-notice" role="status">{{ notices[session.notice()] }}</p><router-outlet /></main>
         </div>\`,
     styles: \`:host { display: block; min-inline-size: 0; }
         .skip { position: absolute; inset-inline-start: .5rem; inset-block-start: -5rem; z-index: 2; background: var(--socle-color-surface); padding: .75rem; }
@@ -580,6 +566,8 @@ ${imports.menu}
         nav { display: none; padding: .5rem; border-block-end: 1px solid var(--socle-color-outline-variant); overflow-wrap: anywhere; }
         nav.is-open { display: block; }
         main { min-inline-size: 0; padding: clamp(.75rem, 2vw, 2rem); }
+        .session-notice { margin: 0; }
+        .session-notice:not(:empty) { margin-block-end: 1rem; }
         @media (min-width: 48rem) {
             .layout.authenticated { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
             nav { display: block; border-inline-end: 1px solid var(--socle-color-outline-variant); border-block-end: 0; }
@@ -591,6 +579,7 @@ export class App {
     readonly menuOpen = signal(false);
     readonly title = ${JSON.stringify(design.design.title)};
     readonly logoutLabel = SESSION_CONFIGURATION.logout_label;
+    readonly notices = { '': '', expired: ${JSON.stringify(sessionMessages['socle.session.expired'].source)}, unconfirmed: ${JSON.stringify(sessionMessages['socle.session.unconfirmed'].source)} };
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);
     private readonly injector = inject(Injector);
@@ -620,7 +609,7 @@ function sessionRoutes(config, layout) {
 ${sessionImports(layout).guard}
 
 export const appRoutes: Routes = [
-${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${angularPageLoader(route.page_id, layout)} },`).join('\n')}
+${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${config.challenge && route.page_id === config.reconnect_page_id ? "() => import('./sign-in-" + route.page_id + "').then((module) => module.SignIn)" : angularPageLoader(route.page_id, layout)} },`).join('\n')}
     { path: '**', redirectTo: ${JSON.stringify(config.routes.find((route) => route.page_id === config.reconnect_page_id).path)} },
 ];
 `;
@@ -693,6 +682,7 @@ export const tabSessionKey = (prefix, appName) =>
     `${productForms(prefix).kebab}session-v1:${appName}`;
 
 export async function renderAngularApplicationSession({
+    challenge,
     design,
     experience,
     prefix,
@@ -717,13 +707,18 @@ export async function renderAngularApplicationSession({
             Boolean(boundApplicationTexts(design))
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
-        'src/app/session/session.store.ts': sessionStore(config, appName),
+        'src/app/session/session.store.ts': sessionStore(
+            config,
+            appName,
+            challenge
+        ),
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
-        'src/app/session/session-menu.ts': navigationComponent(),
+        'src/app/session/session-menu.ts': angularSessionMenu(),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
+        ...challengeFiles(config, challenge, layout, true),
         'src/app/app.ts': wireAngularRevocation(
             boundApplicationTexts(design)
                 ? markAngularSessionApp(

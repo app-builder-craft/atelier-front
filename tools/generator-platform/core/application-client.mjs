@@ -1,6 +1,9 @@
 import { operationDomains } from './client-domains.mjs';
 import { clientModules } from '../renderers/client-model-modules.mjs';
 import { boundApplicationTexts } from './application-texts.mjs';
+import { compileChallenge } from './session-challenge.mjs';
+import { canonicalOperationPath } from './application-design-session.mjs';
+import { answersTwoOutcomes, TWO_OUTCOMES } from './response-outcomes.mjs';
 import { composedSession } from './session-protocol.mjs';
 // Lot 2, étape C, commit 11 (conception v1 § 4.4 point 1 ; v2 R2.1.5 ;
 // v3 V3.9 ligne 11 ; remise de l'étape C, L-11-1 à L-11-4) : le CLIENT sur
@@ -209,6 +212,8 @@ function commandDefinition(operation, contract, reference, id) {
     );
     if (!success)
         refuse('CLIENT_COMMAND_RESULT', operation, 'has no success response');
+    if (answersTwoOutcomes(contract, operation))
+        refuse('CLIENT_COMMAND_OUTCOMES', operation, TWO_OUTCOMES);
     const body = operation.request?.body;
     const bound = parameters(operation, (parameter, name) => ({
         name,
@@ -482,7 +487,19 @@ async function renderClient({
     const operations = [];
     const owners = new Map();
     const groups = new Map();
-    for (const backend of await targetContracts(productRoot, design)) {
+    const targets = await targetContracts(productRoot, design);
+    const challenge = compileChallenge(
+        config,
+        design,
+        new Map(
+            targets.map(({ reference, contract }) => [
+                reference.id,
+                { role: 'target', contract },
+            ])
+        ),
+        canonicalOperationPath
+    );
+    for (const backend of targets) {
         const domains = operationDomains(backend.contract.operations);
         const modules = clientModules(backend.contract);
         for (const operation of [...backend.contract.operations].sort(byId)) {
@@ -577,7 +594,11 @@ async function renderClient({
         operations,
     };
     files[CLIENT_REPORT] = `${JSON.stringify(report, null, 2)}\n`;
-    return { files: await canonicalClient(appName, files), report };
+    return {
+        ...(challenge ? { challenge } : {}),
+        files: await canonicalClient(appName, files),
+        report,
+    };
 }
 
 // Forme canonique des fichiers du client, à leur chemin du PRODUIT (même

@@ -27,6 +27,20 @@ const fail = (reason) => {
     throw new Error(reason);
 };
 
+// Le refus nomme chaque champ fautif. Le seul choix global du schéma lie la
+// version au défi ; il n'est dit que s'il est seul en cause.
+function schemaRefusal(path, errors) {
+    const named = errors.filter((error) => !error.startsWith('$: must match'));
+    return (
+        'SESSION_PROTOCOL_SCHEMA ' +
+        path +
+        ': ' +
+        (named.length
+            ? named.join('; ')
+            : '$.challenge: required with schema_version 1.1.0, refused with 1.0.0')
+    );
+}
+
 export function protocolPaths(design) {
     return (design.experiences ?? []).flatMap((experience) => {
         if (!Object.hasOwn(experience.session ?? {}, 'protocol_ref')) return [];
@@ -68,7 +82,23 @@ export function composeSession(design, session, protocol) {
         fail('SESSION_PROTOCOL_STAGES');
     const { protocol_ref: _reference, ...local } = session;
     const { schema_version: _version, kind: _kind, ...shared } = protocol;
+    if (Boolean(local.challenge) !== Boolean(shared.challenge))
+        fail('SESSION_PROTOCOL_OPERATION');
+    const challenge = structuredClone(shared.challenge);
+    if (challenge) {
+        for (const name of ['verification', 'resend']) {
+            const binding = {
+                page_id: local.producer.page_id,
+                action_id: local.challenge[name + '_action_id'],
+            };
+            const step = challenge[name];
+            if (Boolean(step) !== Boolean(binding.action_id))
+                fail('SESSION_PROTOCOL_OPERATION');
+            if (step) step.producer = linked(binding, step.producer);
+        }
+    }
     return {
+        ...(challenge ? { challenge } : {}),
         storage: shared.storage,
         producer: linked(local.producer, shared.producer),
         projection: shared.projection,
@@ -109,8 +139,8 @@ export async function bindSessionProtocols(design, read) {
             if (/^INPUT_TOO_/.test(error.message)) throw error;
             fail('SESSION_PROTOCOL_JSON');
         }
-        if (validateJsonSchema(protocol, schema).length)
-            fail('SESSION_PROTOCOL_SCHEMA');
+        const errors = validateJsonSchema(protocol, schema);
+        if (errors.length) fail(schemaRefusal(path, errors));
         digests.set(path, sha256(bytes));
         for (const { session } of design.experiences)
             if (session?.protocol_ref?.snapshot_uri === path)

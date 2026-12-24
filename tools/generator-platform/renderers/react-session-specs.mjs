@@ -81,19 +81,22 @@ function replaceExactly(text, replacements) {
 
 // P-A4 : la MÊME spec que la coque Angular, le magasin React construit sans
 // injecteur ni stockage.
-export function renderReactSessionNavigationSpec(routePattern) {
-    return replaceExactly(renderExternalSessionNavigationSpec(routePattern), [
+export function renderReactSessionNavigationSpec(routePattern, challengeApp) {
+    return replaceExactly(
+        renderExternalSessionNavigationSpec(routePattern, challengeApp, false),
         [
-            "import { TestBed } from '@angular/core/testing';\nimport { afterEach, describe, expect, it } from 'vitest';",
-            "import { describe, expect, it } from 'vitest';",
-        ],
-        ['    afterEach(() => TestBed.resetTestingModule());\n\n', ''],
-        [
-            'TestBed.inject(ApplicationSession)',
-            'new ApplicationSession({ storageKey: null })',
-            2,
-        ],
-    ]);
+            [
+                "import { TestBed } from '@angular/core/testing';\nimport { afterEach, describe, expect, it } from 'vitest';",
+                "import { describe, expect, it } from 'vitest';",
+            ],
+            ['    afterEach(() => TestBed.resetTestingModule());\n\n', ''],
+            [
+                'TestBed.inject(ApplicationSession)',
+                'new ApplicationSession({ storageKey: null })',
+                challengeApp ? 1 : 2,
+            ],
+        ]
+    );
 }
 
 // G1 : connectivité du document, valeur initiale et événements de la fenêtre.

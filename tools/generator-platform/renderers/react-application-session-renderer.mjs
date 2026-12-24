@@ -1,3 +1,8 @@
+import {
+    challengeFiles,
+    challengeStore,
+} from './session-challenge-renderer.mjs';
+import { reactSessionMenu } from './session-menu-renderer.mjs';
 import { renderOperationAccess } from './session-operation-access.mjs';
 import { renderSocleErrorTexts } from './socle-error-texts.mjs';
 import {
@@ -98,6 +103,8 @@ export interface SessionMenuItem {
     readonly path: string | null;
     readonly children: readonly SessionMenuItem[];
 }
+// Ce que la page de connexion dit une fois : jamais gardé, jamais une donnée.
+export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
     connected(): boolean;
@@ -112,8 +119,8 @@ export interface ApplicationSessionPort {
 // de l'onglet est SYNCHRONE dans son constructeur. État gelé `{ epoch,
 // session }`, lu par `useSyncExternalStore`. Même logique, même ordre de
 // contrôles que le magasin Angular.
-function sessionStore(config, appName) {
-    return `import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionProducer, SessionStage } from './session.types';
+function sessionStore(config, appName, challenge) {
+    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
@@ -121,7 +128,7 @@ import { operationMatches, type OperationAccess } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
-export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(config))};
+export const SESSION_CONFIGURATION_SHA256 = ${JSON.stringify(configurationDigest(challenge ? { ...config, challenge } : config))};
 const SESSION_APP = ${JSON.stringify(appName)};
 function sameProducer(left: SessionProducer, right: SessionProducer): boolean {
     return left.page_id === right.page_id && left.action_id === right.action_id &&
@@ -143,6 +150,7 @@ export interface ApplicationSessionOptions {
 export interface SessionSnapshot {
     readonly epoch: number;
     readonly session: TabSession | null;
+    readonly notice: SessionNotice;
 }
 export class ApplicationSession implements ApplicationSessionPort {
     readonly endpoints: readonly SessionEndpoint[];
@@ -157,15 +165,15 @@ export class ApplicationSession implements ApplicationSessionPort {
         this.endpoints = Object.freeze([...(options.endpoints ?? [])]);
         this.view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
         this.storage = this.key === null ? null : tabStorage(this.view);
-        this.current = Object.freeze({ epoch: 0, session: this.restore() });
+        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: '' });
     }
     readonly subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         return () => { this.listeners.delete(listener); };
     };
     readonly getSnapshot = (): SessionSnapshot => this.current;
-    private publish(session: TabSession | null): void {
-        this.current = Object.freeze({ epoch: this.current.epoch + 1, session });
+    private publish(session: TabSession | null, notice: SessionNotice = ''): void {
+        this.current = Object.freeze({ epoch: this.current.epoch + 1, session, notice });
         for (const listener of [...this.listeners]) listener();
     }
     epoch(): number { return this.current.epoch; }
@@ -228,7 +236,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         return route.path;
     }
     nextPath(): string { return this.path(!this.connected() ? SESSION_CONFIGURATION.reconnect_page_id : this.stage()?.page_id ?? SESSION_CONFIGURATION.landing_page_id); }
-    establish(producer: SessionProducer, result: unknown, epoch: number): string {
+    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
@@ -253,11 +261,11 @@ export class ApplicationSession implements ApplicationSessionPort {
     }
     // Déconnexion, 401, effet clear-and-reconnect : la clé de l'onglet est
     // effacée, PUIS l'état.
-    clear(epoch = this.epoch()): boolean {
+    clear(epoch = this.epoch(), notice: SessionNotice = ''): boolean {
         if (epoch !== this.epoch()) return false;
         const wasConnected = this.connected();
         this.forget();
-        this.publish(null);
+        this.publish(null, wasConnected ? notice : '');
         return wasConnected;
     }
     destination(pageId: string): string | null {
@@ -346,7 +354,7 @@ export class SessionTransport {
             throw error;
         }
         if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
-        if (response.status === 401) this.session.clear();
+        if (response.status === 401) this.session.clear(this.session.epoch(), 'expired');
         return response;
     }
 }
@@ -457,32 +465,6 @@ export function SessionGuard({ pageId, children }: { readonly pageId: string; re
 `;
 }
 
-function sessionMenu() {
-    return `import { NavLink } from 'react-router';
-import type { SessionMenuItem } from './session.types';
-
-export function SessionMenu({ items }: { readonly items: readonly SessionMenuItem[] }) {
-    return (
-        <ul className="session-menu">
-            {items.map((item) => (
-                <li key={item.id}>
-                    {item.children.length ? (
-                        <details>
-                            <summary>{item.label}</summary>
-                            {item.path ? <NavLink to={item.path} end>{item.label}</NavLink> : null}
-                            <SessionMenu items={item.children} />
-                        </details>
-                    ) : item.path ? (
-                        <NavLink to={item.path} end>{item.label}</NavLink>
-                    ) : null}
-                </li>
-            ))}
-        </ul>
-    );
-}
-`;
-}
-
 // Résolveur de la base d'un service, par service de la session, nommé comme
 // le jeton Angular (\`sessionEndpointToken\`), mêmes règles de validation. Le
 // filtre compare \`contract_id\` et \`service_id\` à des LITTÉRAUX dans
@@ -531,6 +513,7 @@ async function renderReactSessionSupport() {
 // à elle ; la session vit sous `src/app/session/` (la disposition la range
 // dans le socle).
 export async function renderReactApplicationSession({
+    challenge,
     design,
     experience,
     prefix,
@@ -547,16 +530,18 @@ export async function renderReactApplicationSession({
         ...(await renderReactSessionSupport()),
         'session.projection.ts': renderSessionProjection(),
         'operation-access.ts': renderOperationAccess(false),
-        'session.store.ts': sessionStore(config, appName),
+        'session.store.ts': sessionStore(config, appName, challenge),
         'session.transport.ts': sessionTransport(),
         'session.context.tsx': sessionContext(),
         'session.guard.tsx': sessionGuard(),
         'session.guard.spec.tsx': renderReactSessionGuardSpec(),
-        'session-menu.tsx': sessionMenu(),
+        'session-menu.tsx': reactSessionMenu(),
         'connectivity.ts': connectivity(),
         'connectivity.spec.ts': renderReactConnectivitySpec(),
-        'session.navigation.spec.ts':
-            renderReactSessionNavigationSpec(routePattern),
+        'session.navigation.spec.ts': renderReactSessionNavigationSpec(
+            routePattern,
+            challenge ? appName : undefined
+        ),
         'service-endpoints.ts': serviceEndpoints(config),
         'index.ts': `export * from './session.types';
 export * from './native-errors/http/invalid-payload.error';
@@ -585,6 +570,7 @@ export * from './connectivity';
                 content,
             ])
         ),
+        ...challengeFiles(config, challenge, layout, false),
         'src/app/app.tsx': wireReactRevocation(
             sessionApp(design, layout),
             config.logout_operation_ref,

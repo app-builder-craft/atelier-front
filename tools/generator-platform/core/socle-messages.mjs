@@ -81,3 +81,62 @@ export const SOCLE_MESSAGES_BY_PROFILE = Object.freeze({
     'angular-pwa': Object.freeze({ ...shared, ...angular }),
     'react-spa': Object.freeze({ ...shared, ...react }),
 });
+
+// Dits une fois par la coque, à la page de connexion, pour toute session.
+export const sessionMessages = Object.freeze({
+    'socle.session.expired': definition(
+        'Retour à la connexion après une session expirée',
+        'Votre session a expiré. Reconnectez-vous.'
+    ),
+    'socle.session.unconfirmed': definition(
+        'Déconnexion que le service n’a pas confirmée',
+        'Votre session est fermée ici, mais le service n’a pas confirmé la déconnexion.'
+    ),
+});
+
+export const signInMessages = Object.freeze({
+    'app.signin.title': definition('Titre du formulaire', 'Connexion'),
+    'app.signin.username': definition('Compte', 'Identifiant'),
+    'app.signin.password': definition('Secret du compte', 'Mot de passe'),
+    'app.signin.login': definition('Envoyer les identifiants', 'Se connecter'),
+    'app.signin.step': definition('Titre de l’étape du code', 'Saisie du code'),
+    'app.signin.code': definition('Code temporaire', 'Code de vérification'),
+    'app.signin.verify': definition('Vérifier le code', 'Valider le code'),
+    'app.signin.resend': definition(
+        'Demander un autre code',
+        'Renvoyer le code'
+    ),
+    'app.signin.cancel': definition('Abandonner la connexion', 'Annuler'),
+    'app.signin.refused': definition(
+        'Refus',
+        'Connexion refusée. Vérifiez votre saisie.'
+    ),
+    'app.signin.unavailable': definition(
+        'Panne, coupure ou réponse illisible',
+        'Le service est indisponible. Réessayez dans un instant.'
+    ),
+    'app.signin.expired': definition(
+        'Expiration',
+        'Le code a expiré. Reconnectez-vous.'
+    ),
+    'app.signin.limited': definition(
+        'Limitation sans délai',
+        'Trop de tentatives. Réessayez plus tard.'
+    ),
+    'app.signin.wait': definition(
+        'Limitation avec délai',
+        'Patientez avant de demander un autre code.'
+    ),
+    'app.signin.delay': definition(
+        'Suivi du nombre de secondes à attendre',
+        'Attente en secondes :'
+    ),
+    'app.signin.lifetime': definition(
+        'Suivi du nombre de secondes de validité du code',
+        'Validité du code en secondes :'
+    ),
+    'app.signin.sent': definition(
+        'Confirmation du renvoi',
+        'Un nouveau code a été envoyé.'
+    ),
+});

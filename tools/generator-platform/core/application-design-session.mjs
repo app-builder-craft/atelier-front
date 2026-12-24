@@ -1,3 +1,4 @@
+import { compileChallenge } from './session-challenge.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { composedSession } from './session-protocol.mjs';
 import { SESSION_DESIGN_VERSIONS } from './application-design-versions.mjs';
@@ -227,6 +228,7 @@ export function resolveApplicationSession(design, experience, contracts) {
     if (allowed.size !== experience.page_ids.length) fail();
     for (const id of allowed)
         if (!sessionRoutePath(pages.get(id)?.path)) fail();
+    compileChallenge(session, design, contracts, canonicalOperationPath);
     const connection = producerBinding(
         session.producer,
         pages,

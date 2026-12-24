@@ -67,8 +67,9 @@ au rapport. Codes de la dérivation : `CLIENT_METHOD` (`HEAD`, `OPTIONS`) ;
 `session.protected_operations` : son Bearer ne partirait pas) ;
 `CLIENT_SERVICE_ENDPOINT` (service sans point d'accès de session) ;
 `CLIENT_HEADER` (en-tête requis) ; `CLIENT_NAME` ; `CLIENT_ID_COLLISION` ;
-`CLIENT_READ_RESULT` ; `CLIENT_READ_FIELDS` ; `CLIENT_COMMAND_RESULT`. Sinon, la
-dernière ligne du refus du pipeline (par exemple
+`CLIENT_READ_RESULT` ; `CLIENT_READ_FIELDS` ; `CLIENT_COMMAND_RESULT` ;
+`CLIENT_COMMAND_OUTCOMES` (réponse à deux issues, lue à la seule connexion).
+Sinon, la dernière ligne du refus du pipeline (par exemple
 `LIST_QUERY_EXTERNAL_READ_NAME: …`), suivie de l'opération, le chemin du produit
 remplacé par `.`. Seule une `Error` SIMPLE (prototype `Error.prototype`) sans
 `code` est un refus du pipeline : c'est la forme de ses refus. Toute autre

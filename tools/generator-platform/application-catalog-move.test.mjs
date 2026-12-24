@@ -163,6 +163,18 @@ test('deux applications déplacent leurs catalogues sans partager leurs traducti
         }
         await writeFile(path, JSON.stringify(catalog));
     }
+    // Un texte que la conception demande et que le catalogue n'a pas : le plan
+    // le nomme et donne la commande, sans accuser le générateur.
+    const path = join(root, destination('beta'));
+    const complete = await readFile(path);
+    const partial = JSON.parse(complete);
+    for (const id of ['app.title', 'socle.page.retry'])
+        delete partial.messages[id];
+    await writeFile(path, JSON.stringify(partial));
+    await assert.rejects(planApplicationUpdate(options), {
+        message: `external application: TEXTS_MESSAGES_MISSING ${destination('beta')} (2) app.title, socle.page.retry ; lancer d'abord extract:messages --app beta`,
+    });
+    await writeFile(path, complete);
     const update = await planApplicationUpdate(options);
     for (const app of update.apps)
         assert.deepEqual(

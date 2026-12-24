@@ -30,6 +30,7 @@ import {
     renameJournalRoot,
     sealedProductPrefix,
 } from './application-workspace-root.mjs';
+import { RENAME_TREE } from './application-transaction.mjs';
 import { SIGNATURE, SIGNATURE_FILES } from './atelier-signature.mjs';
 import {
     assertSourceWeight,
@@ -482,10 +483,7 @@ async function renameTrees(productRoot) {
     const apps = resolve(productRoot, 'apps');
     if (!(await pathExists(apps))) return found;
     for (const name of await readdir(apps)) {
-        const match =
-            /^\.([a-z][a-z0-9-]*)\.rename-(candidate|previous)-([a-f0-9]{64})$/.exec(
-                name
-            );
+        const match = RENAME_TREE.exec(name);
         if (match)
             found.push({ app: match[1], kind: match[2], planId: match[3] });
     }

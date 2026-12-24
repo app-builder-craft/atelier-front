@@ -232,8 +232,13 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
         ).toBe(401);
         expect(socle.session.connected()).toBe(false);
         expect(sessionStorage.getItem(KEY)).toBeNull();
-        // F5 après l'expiration : toujours non connecté.
+        // L'expiration est dite une fois, puis oubliée à l'ouverture.
+        expect(socle.session.getSnapshot().notice).toBe('expired');
+        // F5 après l'expiration : toujours non connecté, sans avis gardé.
         expect(documentSession().connected()).toBe(false);
+        expect(documentSession().getSnapshot().notice).toBe('');
+        open(socle.session);
+        expect(socle.session.getSnapshot().notice).toBe('');
     });
 
     it('copie par un ouvreur : effacée au démarrage, jamais reprise', () => {

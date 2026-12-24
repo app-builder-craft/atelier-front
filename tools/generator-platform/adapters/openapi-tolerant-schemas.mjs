@@ -9,6 +9,7 @@ import {
     annotations,
     normalizeNullSchema,
 } from './openapi-null.mjs';
+import { unionKey } from './openapi-outcomes.mjs';
 import {
     describe,
     fieldWords,
@@ -269,6 +270,8 @@ export function schemaReader(document) {
 
     // Un composant ou un corps écrit en ligne : le contrat en fait un modèle.
     function model(source, place) {
+        const key = unionKey(source);
+        if (key) return outcomes(source, key, place);
         const read = readable(source, place.at);
         if (!read || Object.hasOwn(read.schema, '$ref')) return source;
         const { schema, type } = read;
@@ -278,6 +281,20 @@ export function schemaReader(document) {
             return content;
         }
         const result = simple(schema, type, place, 'model');
+        labelModel(result, place);
+        return result;
+    }
+
+    // Union de deux objets : chaque issue devient un modèle. L'import strict
+    // juge ensuite si elles se distinguent.
+    function outcomes(source, key, place) {
+        const branches = source[key].map((branch, index) =>
+            body(branch, {
+                at: [place.at, key, index].join('/'),
+                words: place.words + ' ' + (index + 1),
+            })
+        );
+        const result = { ...source, [key]: branches };
         labelModel(result, place);
         return result;
     }

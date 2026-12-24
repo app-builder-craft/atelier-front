@@ -3,6 +3,7 @@ import {
     resolveActionRequestGraphMutation,
 } from './action-request-command.mjs';
 import { validateActionGraphDefinition } from './action-request-result-graph.mjs';
+import { hasTwoOutcomes, TWO_OUTCOMES } from './response-outcomes.mjs';
 
 const V2_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -143,6 +144,10 @@ function resolveMutation(
         return undefined;
     }
     const resultModel = modelById(contract, response.body.model_id);
+    if (hasTwoOutcomes(resultModel)) {
+        errors.push(`${path}.success_response_status: ${TWO_OUTCOMES}`);
+        return undefined;
+    }
     if (resultModel?.kind !== 'object') {
         errors.push(
             `${path}.success_response_status: response body must be an object model`

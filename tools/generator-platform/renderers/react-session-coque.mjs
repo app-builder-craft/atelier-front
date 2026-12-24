@@ -1,4 +1,6 @@
 import { boundApplicationTexts } from '../core/application-texts.mjs';
+import { sessionMessages } from '../core/socle-messages.mjs';
+import { MENU_GROUP_STYLES } from './session-menu-renderer.mjs';
 // Lot 2, étape D, commit 12 : fichiers de la COQUE React d'une appli à
 // session (routes gardées, en-tête et navigation, point d'entrée qui crée le
 // socle avec la clé de l'onglet, styles). La coque porte seule la forme du
@@ -34,9 +36,10 @@ import { SessionGuard } from '${layout.coque}';
 ${localized ? `import { m } from '${layout.coque}';\nimport { RouteTitle } from './route-title';\n` : ''}
 ${pageIds}
 ${routes
-    .map(
-        (route) =>
-            `const ${componentName(route.page_id)} = lazy(() =>\n    import('${layout.pages}').then((module) => module.pages.${route.page_id}()).then((Page) => ({ default: Page }))\n);`
+    .map((route) =>
+        config.challenge && route.page_id === config.reconnect_page_id
+            ? `const ${componentName(route.page_id)} = lazy(() => import('./sign-in-${route.page_id}'));`
+            : `const ${componentName(route.page_id)} = lazy(() =>\n    import('${layout.pages}').then((module) => module.pages.${route.page_id}()).then((Page) => ({ default: Page }))\n);`
     )
     .join('\n')}
 
@@ -60,6 +63,8 @@ ${routes
 // structure et mêmes libellés que la coque Angular. Toute navigation referme
 // le menu et donne le focus au contenu ; Échap referme le menu et rend le
 // focus à son bouton.
+const sessionText = (id, localized) =>
+    localized ? `m['${id}']()` : JSON.stringify(sessionMessages[id].source);
 export function sessionApp(design, layout) {
     const localized = Boolean(boundApplicationTexts(design));
     return `import { useEffect, useRef, useState } from 'react';
@@ -68,6 +73,7 @@ import { SessionMenu, useApplicationSession, useSessionSnapshot${localized ? ', 
 ${localized ? '' : `import { SESSION_CONFIGURATION } from '${layout.coque}';\n`}import { AppRoutes } from './app.routes';
 
 const TITLE = ${localized ? "m['app.title']()" : JSON.stringify(design.design.title)};
+const NOTICES = { '': '', expired: ${sessionText('socle.session.expired', localized)}, unconfirmed: ${sessionText('socle.session.unconfirmed', localized)} };
 
 export function App() {
     const session = useApplicationSession();
@@ -111,6 +117,7 @@ export function App() {
                     </nav>
                 ) : null}
                 <main id="app-main" ref={main} tabIndex={-1}>
+                    <p className="session-notice" role="status">{NOTICES[snapshot.notice]}</p>
                     <AppRoutes />
                 </main>
             </div>
@@ -207,15 +214,13 @@ nav.is-open {
 }
 
 .session-menu a,
-.session-menu summary {
+.session-menu button {
     display: block;
     padding: 0.75rem;
     overflow-wrap: anywhere;
 }
 
-.session-menu summary {
-    cursor: pointer;
-}
+${MENU_GROUP_STYLES('.session-menu button')}
 
 .session-menu a[aria-current='page'] {
     font-weight: var(--socle-font-weight-bold);
@@ -224,6 +229,14 @@ nav.is-open {
 main {
     min-inline-size: 0;
     padding: clamp(0.75rem, 2vw, 2rem);
+}
+
+.session-notice {
+    margin: 0;
+}
+
+.session-notice:not(:empty) {
+    margin-block-end: 1rem;
 }
 
 @media (min-width: 48rem) {

@@ -1,7 +1,12 @@
+import { externalFailure } from './external-application-paths.mjs';
 import { DOCUMENT_TITLE_ID } from './socle-names.mjs';
 import { parseIcuMessage } from './icu-message.mjs';
 import { messageCatalogErrors } from './message-catalog.mjs';
-import { SOCLE_MESSAGES } from './socle-messages.mjs';
+import {
+    sessionMessages,
+    SOCLE_MESSAGES,
+    signInMessages,
+} from './socle-messages.mjs';
 
 const definition = (description, source) => ({
     description,
@@ -12,6 +17,8 @@ const definition = (description, source) => ({
 export function designMessages(design, experience) {
     const messages = {
         ...SOCLE_MESSAGES,
+        ...(experience.session ? sessionMessages : {}),
+        ...(experience.session?.challenge ? signInMessages : {}),
         [DOCUMENT_TITLE_ID]: definition(
             'Titre du document',
             design.design.title
@@ -38,6 +45,20 @@ export function designMessages(design, experience) {
                 );
     }
     return messages;
+}
+
+// Une conception qui change (un défi ajouté, une page) demande des textes que le
+// catalogue de l'appli n'a pas encore : la commande à lancer d'abord est dite.
+export function assertDeclaredMessages(design, experienceId, catalog, app) {
+    const experience = design.experiences.find(({ id }) => id === experienceId);
+    if (!experience) return;
+    const missing = Object.keys(designMessages(design, experience))
+        .filter((id) => !Object.hasOwn(catalog.messages, id))
+        .sort();
+    if (missing.length)
+        externalFailure(
+            `TEXTS_MESSAGES_MISSING ${design.texts.catalog_uri} (${missing.length}) ${missing.join(', ')} ; lancer d'abord extract:messages --app ${app}`
+        );
 }
 
 export function messagesFromArb(arb) {

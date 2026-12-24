@@ -656,6 +656,7 @@ self.addEventListener('fetch', (event) => {
         Object.assign(
             files,
             await renderAngularApplicationSession({
+                challenge: client?.challenge,
                 design,
                 experience,
                 prefix,
@@ -686,7 +687,8 @@ self.addEventListener('fetch', (event) => {
                 renderExternalSessionNavigationSpec(
                     applicationRoutePattern(
                         router.parameters ? 'page13' : 'page'
-                    ).source
+                    ).source,
+                    client?.challenge ? appName : undefined
                 );
         }
     }

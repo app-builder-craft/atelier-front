@@ -13,6 +13,7 @@ import {
 } from './backend-contract.mjs';
 import { parseContractGraph } from './backend-contract-reader.mjs';
 import { resolveDataBindingSourceModel } from './data-binding-projection.mjs';
+import { misusedOutcomes } from './response-outcomes.mjs';
 import {
     validateExperienceGraph,
     validateApplicationSessions,
@@ -616,7 +617,8 @@ export function validateApplicationDesign(design, schema, backendContracts) {
             errors.push(`${path}.entry_page_id: must belong to page_ids`);
     }
     errors.push(
-        ...validateApplicationSessions(design, schema, backendContracts)
+        ...validateApplicationSessions(design, schema, backendContracts),
+        ...misusedOutcomes(design, backendContracts)
     );
     const context = { contracts: backendContracts, sourceIds, usedSources };
     context.version = design.schema_version;
