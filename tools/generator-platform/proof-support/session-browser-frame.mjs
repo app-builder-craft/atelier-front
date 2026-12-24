@@ -213,11 +213,14 @@ export const FRAME_CASES = {
                 frame.push(path.split('/').at(-1));
         assert.equal(frame.length, 1, 'le cadre est un morceau à part');
         let cut = (name) => name === frame[0];
-        await page.route('**/*.js', (route) =>
-            cut(route.request().url().split('/').at(-1))
-                ? route.abort('connectionfailed')
-                : route.fallback()
-        );
+        let late = 0;
+        await page.route('**/*.js', async (route) => {
+            const file = route.request().url().split('/').at(-1);
+            if (cut(file)) return route.abort('connectionfailed');
+            if (file === frame[0])
+                await new Promise((done) => setTimeout(done, late));
+            return route.fallback();
+        });
         await page.reload();
         await alert.waitFor();
         assert.equal(await leave.count(), 0, 'aucune session à fermer');
@@ -225,11 +228,13 @@ export const FRAME_CASES = {
         await j.accessible('cadre absent');
         const every = cut;
         cut = () => false;
-        await retry.click();
-        await j.user.waitFor();
         // Le cadre arrive après la première navigation : le contenu prend quand
         // même le focus.
+        late = 800;
+        await retry.click();
+        await j.user.waitFor();
         assert.ok(await j.focused(j.main), 'focus au contenu, au chargement');
+        late = 0;
         await enter(j);
         // Cadre absent, session ouverte : la page protégée n'est pas montrée.
         cut = every;
