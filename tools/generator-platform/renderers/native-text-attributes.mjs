@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import ts from 'typescript';
 
 // Attributs qu'une personne LIT ou entend : liste FERMÉE par les normes.
-// HTML, § 3.2.6.1 « translatable attributes » ; ARIA 1.3, « translatable
+// HTML, « translatable attributes » ; ARIA 1.3, « translatable
 // states and properties ». Sur un élément natif, ce sont les seuls dont la
 // valeur est un texte à traduire.
 // - `summary` (tableau) et `xlink:title` : retirés de la norme, encore lus.
