@@ -224,6 +224,7 @@ async function slowLogout(j) {
     j.about('logout-wait');
     await j.waits(leave);
     await leave.click({ force: true });
+    await j.page.waitForTimeout(150);
     free();
     j.about('logout-effect');
     await j.ready();
@@ -320,6 +321,8 @@ export const FRAME_CASES = {
         j.about('current');
         const mark = attribute(j.entry(home.label), 'aria-current');
         await j.becomes(mark, 'page', 'courante, avec un paramètre');
+        // L'adresse a changé sans rechargement : le lien d'évitement la suit.
+        await skips(j);
         if (nested) {
             // Une fiche garde l'entrée de la page qui la contient.
             j.about('page', s.titleOf(nested.child));
@@ -330,8 +333,6 @@ export const FRAME_CASES = {
             j.about('current');
             await j.becomes(attribute(link, 'aria-current'), 'true', 'parente');
         }
-        // Le lien d'évitement mène au contenu, session ouverte.
-        await skips(j);
         return slowLogout(j);
     },
     async D10(j) {

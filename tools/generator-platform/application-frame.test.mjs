@@ -87,7 +87,7 @@ test('menu : la page affichée, sinon celle qui la contient ; la plus précise l
     const item = (path, ...children) => ({ path, children });
     const menu = [
         item('/'),
-        item(null, item('/regions'), item('/regions/archives')),
+        item(null, item('/regions/archives'), item('/regions')),
         item('/regions-voisines'),
     ];
     for (const [page, marked] of [

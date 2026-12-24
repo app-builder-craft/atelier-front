@@ -370,6 +370,7 @@ const CASES = {
         await j.waits(send);
         assert.ok(await j.user.isDisabled(), 'champ encore actif');
         await send.click({ force: true });
+        await page.waitForTimeout(150);
         free();
         await check(j.user, down);
         assert.equal(j.calls.length, sent + 1, 'une seule demande');
