@@ -4,7 +4,7 @@
 // ferme toujours. Les autres commandes gardent leur règle. Commandes publiées
 // dans un produit extérieur, sur les deux piles, puis exécutées.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -15,12 +15,21 @@ import ts from 'typescript';
 
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import { validateActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
-import { planExternalActionRequest } from './core/external-action-request.mjs';
+import {
+    planExternalActionRequest,
+    sessionApplication,
+} from './core/external-action-request.mjs';
+import { opensSession } from './core/published-session.mjs';
+import { composedSession } from './core/session-protocol.mjs';
 import { renderSessionProjection } from './renderers/angular-application-session-renderer.mjs';
 import { pascalCase } from './renderers/shared.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { writeExternalActionDefinitions } from './test-support/external-session-fixture.mjs';
+import {
+    CHALLENGE_APP,
+    createChallengeProduct,
+} from './test-support/session-challenge-product.mjs';
 
 // Les textes du produit ne sont pas l'objet de cette preuve.
 const TEXTS =
@@ -243,3 +252,28 @@ for (const [profile, domain] of [
             strict.decode({ ...fixture.commandResult, enTrop: 1 })
         );
     });
+
+test('avec un code, la commande de connexion garde la règle des autres commandes', async (t) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'avec-code-')));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const { fixture } = await createChallengeProduct(root, 'react-spa', {
+        shape: 'account',
+        mode: 'members',
+    });
+    const { pages, experiences } = fixture.design;
+    const { page_id, action_id } = composedSession(
+        experiences[0].session
+    ).producer;
+    const { operation_ref } = pages
+        .find(({ id }) => id === page_id)
+        .actions.find(({ id }) => id === action_id);
+    assert.equal(
+        await opensSession(await sessionApplication(root, CHALLENGE_APP), {
+            backend_contract: { id: operation_ref.contract_id },
+            actions: [
+                { transport: { operation_id: operation_ref.operation_id } },
+            ],
+        }),
+        false
+    );
+});
