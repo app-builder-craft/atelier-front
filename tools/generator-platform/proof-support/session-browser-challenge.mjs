@@ -509,7 +509,7 @@ const CASES = {
         if (open) {
             await reaches(open);
             j.about('logout');
-            await j.leave.waitFor();
+            await j.uncover(j.leave);
         }
         if (mine) {
             await reaches(mine);
@@ -542,7 +542,7 @@ const CASES = {
         // La langue se choisit encore : la session n'est pas ouverte.
         for (const { name } of s.languages.slice(1)) {
             j.about('language', name);
-            await j.named('link', name).waitFor();
+            await j.uncover(j.named('link', name));
         }
         if (open) await reaches(open);
         for (const target of [mine, served, s.landing, s.signIn].filter(

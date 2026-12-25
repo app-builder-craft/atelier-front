@@ -1,6 +1,6 @@
 // Les casses que `check:frame` refuse, écrites sur le modèle de l'atelier comme
 // un auteur les ferait. `gesture` : le geste que le refus doit nommer ; sans
-// lui, l'application reste acceptée.
+// lui, un dessin permis, que la commande accepte. `plain` : sans apparence.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -10,6 +10,41 @@ const button = (after) =>
     new RegExp(
         `<button\\s(?:(?!<button)[\\s\\S])*?${after}[\\s\\S]*?</button>`
     );
+
+// Un `<summary>` nu est trop petit pour un doigt : la commande le refuse.
+const SUMMARY = 'summary { padding: 0.75rem; }\n';
+// La déconnexion derrière un bouton du compte ; `said` : l'état qu'il annonce.
+const account = (said) => ({
+    react: [
+        [
+            FRAME,
+            "import type { ReactNode } from 'react';",
+            "import { useState, type ReactNode } from 'react';",
+        ],
+        [
+            FRAME,
+            'const frame = useFrame();',
+            'const frame = useFrame();\n    const [account, setAccount] = useState(false);',
+        ],
+        [
+            FRAME,
+            button('frame\\.signOut'),
+            `<button type="button"${said.react} onClick={() => setAccount(!account)}>Compte</button>{account && $&}`,
+        ],
+    ],
+    angular: [
+        [
+            'cadre.component.ts',
+            'export class CadreComponent {',
+            'export class CadreComponent {\n    protected account = false;',
+        ],
+        [
+            FRAME,
+            button('frame\\.signOut'),
+            `<button type="button"${said.angular} (click)="account = !account">Compte</button>@if (account) { $& }`,
+        ],
+    ],
+});
 
 export const BREAKS = Object.freeze({
     'déconnexion oubliée': {
@@ -263,8 +298,37 @@ export const BREAKS = Object.freeze({
             ],
         ],
     },
+    // Un menu de compte que rien n'annonce : au clavier, rien ne le dit fermé.
+    'déconnexion rangée sans le dire': {
+        gesture: 'logout',
+        ...account({ react: '', angular: '' }),
+    },
+    // Permis : un menu de compte montre la déconnexion quand on l'ouvre.
+    'déconnexion rangée': account({
+        react: ' aria-expanded={account}',
+        angular: ' [attr.aria-expanded]="account"',
+    }),
+    'apparence rangée': {
+        react: [
+            ['cadre.css', /^/, SUMMARY],
+            [
+                FRAME,
+                /<div className="cadre-apparence">[\s\S]*?<\/div>/,
+                '<details><summary>Réglages</summary>$&</details>',
+            ],
+        ],
+        angular: [
+            ['cadre.component.css', /^/, SUMMARY],
+            [
+                FRAME,
+                /<div class="cadre-apparence">[\s\S]*?<\/div>/,
+                '<details><summary>Réglages</summary>$&</details>',
+            ],
+        ],
+    },
     // Permis : le rapport le dit.
     'apparence retirée': {
+        plain: true,
         react: [
             [FRAME, /<div className="cadre-apparence">[\s\S]*?<\/div>/, ''],
         ],

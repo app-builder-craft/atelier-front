@@ -115,6 +115,9 @@ export const BROKEN = Object.freeze([
     // Deux fautes du code : elles n'accusent aucun de ces gestes.
     'erreur au clic',
     'ressource étrangère',
+    // Deux dessins permis : ils n'ajoutent aucun refus.
+    'déconnexion rangée',
+    'apparence rangée',
 ]);
 // Entrée d'étape « renouveler » de la fixture (mêmes champs dans les deux
 // domaines).
@@ -507,7 +510,7 @@ async function runChallenge(parent, profile, shape) {
         const { gestures } = frameReport(
             await playFrame(browser, product, { patience: 10_000 })
         );
-        const wanted = BROKEN.map((name) => BREAKS[name].gesture);
+        const wanted = BROKEN.flatMap((name) => BREAKS[name].gesture ?? []);
         return {
             ...results,
             [`${label} interface cassée`]:

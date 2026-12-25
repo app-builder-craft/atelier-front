@@ -75,14 +75,16 @@ async function languages(j) {
     await page.goto(from);
     for (const { code, name } of s.languages.slice(1)) {
         j.about('language', name);
-        await j.named('link', name).click();
+        const link = j.named('link', name);
+        await j.uncover(link);
+        await link.click();
         await page.waitForURL(from.replace(`/${s.locale}/`, `/${code}/`));
         await page.waitForFunction(
             (wanted) => document.documentElement.lang === wanted,
             code
         );
         await page.goto(from);
-        await j.named('link', name).waitFor();
+        await j.uncover(link);
     }
     if (j.exact) {
         const nav = j.named('navigation', s.text('socle.language.label'));
@@ -100,6 +102,8 @@ async function scheme(j) {
     const list = j.named('combobox', name);
     const group = j.named('group', name).or(j.named('radiogroup', name));
     j.about('scheme');
+    j.plain = false;
+    await j.uncover(list.or(group), { optional: true });
     if (await list.count()) await list.selectOption({ label: dark });
     else if (await group.count()) {
         const radio = group.getByRole('radio', { name: dark, exact: true });
@@ -216,7 +220,7 @@ async function slowLogout(j) {
     const { status, body } = service.closed();
     j.respond('close', null, body, status, hold);
     j.about('logout');
-    await leave.waitFor();
+    await j.uncover(leave);
     j.about('logout-effect');
     await leave.click();
     const asked = async () => j.calls.filter((c) => c === 'close').length;
@@ -296,6 +300,8 @@ export const FRAME_CASES = {
             await j.outlined(j.toggle, s.text('socle.navigation.open'));
         await menuOnPhone(j, home, other, menu);
         await page.setViewportSize(WIDE);
+        // Rangée avec le compte, l'apparence ne se voit qu'une fois connecté.
+        if (j.plain) await scheme(j);
         const group = menu[0].children ? menu[0].label : undefined;
         await j.reveal(j.entry(home.label), group);
         await j.shows(entries.map(({ label }) => label));
@@ -312,12 +318,14 @@ export const FRAME_CASES = {
                 group
             );
         j.about('logout');
-        await j.outlined(j.leave, s.text('app.logout'));
+        const opener = await j.outlined(j.leave, s.text('app.logout'));
+        if (opener) await j.accessible('compte ouvert', { page: false });
         // Une recherche change l'adresse : ni la saisie ni l'entrée ne bougent.
         j.about('turn');
-        await j.leave.focus();
+        const place = opener ?? j.leave;
+        await place.focus();
         await j.turn();
-        assert.ok(await j.focused(j.leave), 'focus gardé');
+        assert.ok(await j.focused(place), 'focus gardé');
         await j.reveal(j.entry(home.label), group);
         j.about('current');
         const mark = attribute(j.entry(home.label), 'aria-current');
@@ -415,7 +423,7 @@ export const FRAME_CASES = {
         await j.entry(entry.label).click();
         await alert.waitFor();
         j.about('logout');
-        await j.leave.waitFor();
+        await j.uncover(j.leave);
         j.about('shell');
         cut = () => false;
         await retry.click();

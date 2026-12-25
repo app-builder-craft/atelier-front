@@ -37,6 +37,9 @@ export function held() {
 }
 // Énoncés français des règles d'axe-core.
 const FRENCH = createRequire(import.meta.url)('axe-core/locales/fr.json');
+// Ce qui montre un élément rangé : un menu de compte, un choix de langue.
+const CLOSED =
+    'details:not([open]) > summary, button[aria-expanded="false"], button[popovertarget]';
 const pause = (delay) => new Promise((done) => setTimeout(done, delay));
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -423,9 +426,35 @@ export async function openJourney(
         now.rule = first?.id;
         assert.deepEqual(found, [], `axe-core, ${step}`);
     }
+    // Un dessin peut ranger un élément derrière un bouton qui dit s'il est
+    // ouvert. On l'ouvre au clavier, comme une personne ; ce qui ne montre pas
+    // l'élément est refermé. Rend le bouton ouvert, ou rien si l'élément se
+    // voyait déjà. Le contenu d'une page et les groupes du menu n'en sont pas.
+    async function uncover(locator, { optional = false } = {}) {
+        const soon = (timeout) =>
+            locator.waitFor({ timeout }).then(
+                () => true,
+                () => false
+            );
+        if (exact || (await soon(optional ? 300 : 1000)))
+            return void (optional || (await locator.waitFor()));
+        const [nav] = await menu.elementHandles();
+        for (const opener of await page.locator(CLOSED).elementHandles()) {
+            const apart = await opener.evaluate(
+                (element, entries) =>
+                    !element.closest('main') && !entries?.contains(element),
+                nav
+            );
+            if (!apart || !(await opener.isVisible())) continue;
+            await opener.press('Enter');
+            if (await soon(500)) return opener;
+            await opener.press('Enter');
+        }
+        return void (optional || (await locator.waitFor()));
+    }
     // Le focus du clavier se voit : l'élément ou son entour change d'aspect.
     async function outlined(locator, name) {
-        await locator.waitFor();
+        const opener = await uncover(locator);
         about('focus', name);
         const { x, y, width, height } = await locator.boundingBox();
         const clip = {
@@ -434,11 +463,15 @@ export async function openJourney(
         };
         const shot = () => page.screenshot({ clip, animations: 'disabled' });
         // Une touche d'abord : le navigateur montre alors le focus du clavier.
-        await page.keyboard.press('Tab');
-        await page.evaluate(() => document.activeElement?.blur());
+        // Un élément rangé vient d'en recevoir une, et se refermerait.
+        if (!opener) {
+            await page.keyboard.press('Tab');
+            await page.evaluate(() => document.activeElement?.blur());
+        }
         const before = await shot();
         await locator.focus();
         assert.ok(!before.equals(await shot()), `focus invisible : ${name}`);
+        return opener;
     }
     // Le nom que le navigateur donne au champ est celui de la description.
     async function nameOf(field, name) {
@@ -510,7 +543,10 @@ export async function openJourney(
         await link.waitFor();
         return opened;
     }
-    const leave = button('app.logout');
+    // Un bouton, ou l'entrée d'un menu de compte qui en porte le rôle.
+    const leave = button('app.logout').or(
+        named('menuitem', s.text('app.logout'))
+    );
     // La coque ferme la session du service, puis la sienne, quoi qu'il réponde.
     async function logout(body, status) {
         if (service.closes) {
@@ -523,6 +559,7 @@ export async function openJourney(
             );
         }
         about('logout');
+        await uncover(leave);
         await leave.click();
         about('logout-effect');
         await page.waitForURL(at(s.signIn.path));
@@ -561,7 +598,7 @@ export async function openJourney(
         ...{ respond, focused, described, said, arrives, ready, closed },
         ...{ submit, enter, ask, verify, accessible, outlined, leave, logout },
         ...{ discreet, inside, nameOf, enabled, menu, toggle, entry },
-        ...{ inContent, noLeave, broken, watch },
+        ...{ inContent, noLeave, broken, watch, uncover },
         ...{ shows, reveal, becomes, notes, turn, linkTo, waits },
         skip: (what, why) => void notes.push(`${what} : ${why}`),
         async start() {

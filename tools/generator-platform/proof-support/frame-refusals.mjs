@@ -27,7 +27,7 @@ const gestures = {
     ],
     logout: (s) => [
         `Une personne ne peut pas se déconnecter : aucun bouton ne s’appelle « ${s.text('app.logout')} ».`,
-        `poser un bouton avec ce texte (${code('app.logout')}) qui appelle ${code('frame.signOut()')}`,
+        `poser un bouton avec ce texte (${code('app.logout')}) qui appelle ${code('frame.signOut()')} ; s’il est rangé, le bouton qui le montre porte ${code('aria-expanded')}`,
         'frame',
         'app.logout',
     ],
@@ -87,7 +87,7 @@ const gestures = {
     ],
     language: (s, name) => [
         `Une personne ne peut pas choisir sa langue avant de se connecter : aucun lien ne s’appelle « ${name} ».`,
-        `écrire un lien par langue de ${code(s.react ? 'frame.languages' : 'frame.languages()')}, avec son ${code('label')} et son ${code('href')}`,
+        `écrire un lien par langue de ${code(s.react ? 'frame.languages' : 'frame.languages()')}, avec son ${code('label')} et son ${code('href')} ; s’ils sont rangés, le bouton qui les montre porte ${code('aria-expanded')}`,
         'frame',
     ],
     scheme: (s) => [
