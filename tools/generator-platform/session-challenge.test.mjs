@@ -41,7 +41,7 @@ test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        22
+        24
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });

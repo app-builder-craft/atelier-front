@@ -14,8 +14,11 @@ const header = (at) => `${at.header} {
     padding: ${step(4)};
     ${RULE}
 }
-${at.header} button {
+${at.header} button,
+${at.header} select {
     min-block-size: 44px;
+}
+${at.header} button {
     padding: ${step(2)} ${step(3)};
 }
 .cadre-apparence {

@@ -115,7 +115,10 @@ export const BROKEN = Object.freeze([
     // Deux fautes du code : elles n'accusent aucun de ces gestes.
     'erreur au clic',
     'ressource étrangère',
-    // Deux dessins permis : ils n'ajoutent aucun refus.
+]);
+// Deux dessins permis, joués seuls : une casse arrêterait leur essai avant la
+// fin, et ce qu'on leur reprocherait ensuite ne se verrait pas.
+export const ALLOWED = Object.freeze([
     'déconnexion rangée',
     'apparence rangée',
 ]);
@@ -164,7 +167,7 @@ export const expectedResults = (
                   (count, shape) =>
                       count +
                       casesOf(shape === 'plain' ? 'none' : 'code').length +
-                      (shape === 'account' ? 1 : 0),
+                      (shape === 'account' ? 2 : 0),
                   0
               )
             : 0));
@@ -505,18 +508,24 @@ async function runChallenge(parent, profile, shape) {
         const results = await playChallenge(browser, product, label);
         if (shape !== 'account') return results;
         const subject = await frameSubject(product);
-        for (const name of BROKEN) await breakFrame(subject, root, name);
-        await check(CHALLENGE_APP, 'build:production');
-        const { gestures } = frameReport(
-            await playFrame(browser, product, { patience: 10_000 })
-        );
-        const wanted = BROKEN.flatMap((name) => BREAKS[name].gesture ?? []);
+        const judged = async (names) => {
+            const restores = [];
+            for (const name of names)
+                restores.unshift(await breakFrame(subject, root, name));
+            await check(CHALLENGE_APP, 'build:production');
+            const { gestures } = frameReport(
+                await playFrame(browser, product, { patience: 10_000 })
+            );
+            for (const restore of restores) await restore();
+            const wanted = names.flatMap((name) => BREAKS[name].gesture ?? []);
+            return gestures.sort().join() === wanted.sort().join()
+                ? 'PASS'
+                : `FAIL refus : ${gestures.join(', ')}`;
+        };
         return {
             ...results,
-            [`${label} interface cassée`]:
-                gestures.sort().join() === wanted.sort().join()
-                    ? 'PASS'
-                    : `FAIL refus : ${gestures.join(', ')}`,
+            [`${label} dessins permis`]: await judged(ALLOWED),
+            [`${label} interface cassée`]: await judged(BROKEN),
         };
     });
 }
