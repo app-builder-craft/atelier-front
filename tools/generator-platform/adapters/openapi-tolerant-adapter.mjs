@@ -271,12 +271,18 @@ function judge(document, { edges, blocked, limits }, { compile, explain }) {
         return defects.get(id);
     }
     return (entry) => {
-        const { at, reached, answered, route, method } = entry;
+        const { at, reached, sent, answered, route, method } = entry;
         const ids = [...reached].sort();
+        // Deux issues se reconnaissent à leurs champs : aucun n'y est de trop.
+        const whole = ids.some((id) => unionKey(component(document, id)?.node));
+        const applies = (limit, id) =>
+            limit.sent
+                ? sent.has(id) || whole
+                : limit.always || answered.has(id);
         for (const id of ids) {
             if (blocked.has(id)) return { at: id, reason: blocked.get(id) };
             for (const limit of limits.get(id) ?? [])
-                if (limit.always || answered.has(id))
+                if (applies(limit, id))
                     return { at: limit.at, reason: limit.reason };
         }
         for (const id of ids) {
@@ -318,6 +324,7 @@ function reach(document, entry, edges) {
         .map((name) => SECURITY + name);
     return {
         ...entry,
+        sent,
         answered,
         reached: new Set([
             ...sent,

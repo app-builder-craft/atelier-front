@@ -1,58 +1,58 @@
 {
   "github-3.0": {
     "declared": 1288,
-    "compiled": 606,
+    "compiled": 800,
     "excluded": {
-      "allOf is not representable without loss": 35,
-      "anyOf is not representable without loss": 63,
+      "allOf is not representable without loss": 6,
+      "anyOf is not representable without loss": 25,
       "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
       "at least one success response is required": 8,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
-      "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 27,
-      "exactly one response media type is required": 43,
+      "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
+      "exactly one response media type is required": 63,
       "media type without a schema": 1,
       "null value inside array items": 18,
       "null value inside body": 10,
       "null value inside map values": 7,
-      "oneOf is not representable without loss": 296,
-      "oneOf is not representable without loss: the outcomes cannot be told apart": 1,
+      "oneOf is not representable without loss": 78,
       "operation-level servers are not supported": 1,
-      "response headers are not represented by the canonical contract": 153,
+      "response headers are not represented by the canonical contract": 217,
       "two outcomes are only supported in the success response of a public request with a body": 2,
-      "unsupported primitive schema type undefined": 12
+      "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "806695887352146aad477664b03b91cc181ebf6eda23cf4b5a742449268bc2af"
+    "operations_sha256": "7117c67d3eb4d533182d42c6de4eb5790b54431388e78580656913f3889bb5c2"
   },
   "github-3.1": {
     "declared": 1288,
-    "compiled": 604,
+    "compiled": 797,
     "excluded": {
-      "allOf is not representable without loss": 34,
-      "anyOf is not representable without loss": 59,
+      "allOf is not representable without loss": 6,
+      "anyOf is not representable without loss": 24,
       "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
       "at least one success response is required": 8,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
-      "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 27,
-      "exactly one response media type is required": 43,
+      "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
+      "exactly one response media type is required": 63,
       "media type without a schema": 1,
       "null value inside array items": 23,
       "null value inside body": 10,
       "null value inside map values": 7,
-      "oneOf is not representable without loss": 299,
-      "oneOf is not representable without loss: the outcomes cannot be told apart": 1,
+      "oneOf is not representable without loss": 78,
       "operation-level servers are not supported": 1,
-      "response headers are not represented by the canonical contract": 152,
+      "response headers are not represented by the canonical contract": 216,
       "two outcomes are only supported in the success response of a public request with a body": 2,
-      "unsupported primitive schema type undefined": 12
+      "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "9223be5d963372ad42b09fcf999aa4909c65e37b4f11f9599aea26298f1ceb6b"
+    "operations_sha256": "8598c7865b6b120e9e224cfce57c59d74127da0081a7f1712f07098a5438ab81"
   },
   "stripe-3.0": {
     "declared": 612,
     "compiled": 0,
     "excluded": {
-      "anyOf is not representable without loss": 612
+      "anyOf is not representable without loss": 156,
+      "operation-level servers are not supported": 1,
+      "security alternatives are not representable without loss": 455
     },
-    "operations_sha256": "03619cf9372ddf76907bbf032d400a637370287cb337660cf86649a9cfddf441"
+    "operations_sha256": "e7543a4413d67d14298a7af6ffc3da56941edd0da0a3c6a14fc5e7a2e42c356c"
   }
 }

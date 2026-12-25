@@ -21,8 +21,8 @@ const lock = readingLock();
 
 // Aucun téléchargement : la version réduite porte les mêmes schémas.
 for (const [id, declared, compiled] of [
-    ['github-3.0', 1288, 606],
-    ['github-3.1', 1288, 604],
+    ['github-3.0', 1288, 800],
+    ['github-3.1', 1288, 797],
     ['stripe-3.0', 612, 0],
 ])
     test(
