@@ -3,13 +3,21 @@
 // menu, le focus, l'expiration et la déconnexion.
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+    BrowserRouter,
+    createMemoryRouter,
+    Outlet,
+    Route,
+    RouterProvider,
+    Routes,
+} from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FrameProvider, useFrame, type Frame } from '../cadre/frame';
 import {
     createSocle,
     SESSION_CONFIGURATION,
+    SessionGuard,
     SocleProvider,
     type Socle,
 } from '../session';
@@ -37,13 +45,14 @@ function Probe({ children }: { readonly children: ReactNode }) {
         createElement('main', frame.content, children)
     );
 }
-function Shell() {
-    const children = createElement(Probe, { children: createElement(Outlet) });
-    return createElement(SocleProvider, {
+const framed = (page: ReactNode) =>
+    createElement(SocleProvider, {
         socle,
-        children: createElement(FrameProvider, { children }),
+        children: createElement(FrameProvider, {
+            children: createElement(Probe, { children: page }),
+        }),
     });
-}
+const Shell = () => framed(createElement(Outlet));
 
 // Session complète : les étapes de la fixture sont passées.
 function result(): Record<string, unknown> {
@@ -179,5 +188,40 @@ describe('moteur du cadre', () => {
         await act(() => frame.signOut());
         expect(socle.session.connected()).toBe(false);
         expect(frame.signingOut).toBe(false);
+    });
+
+    it('session fermée sur une page protégée : la garde y mène déjà, une seule navigation', async () => {
+        await open();
+        await act(async () => root.unmount());
+        window.history.replaceState(null, '', HOME);
+        const page = createElement(SessionGuard, {
+            pageId: SESSION_CONFIGURATION.landing_page_id,
+            children: createElement('p'),
+        });
+        root = createRoot(host);
+        await act(async () => {
+            root.render(
+                createElement(
+                    BrowserRouter,
+                    null,
+                    framed(
+                        createElement(
+                            Routes,
+                            null,
+                            createElement(Route, { path: HOME, element: page }),
+                            createElement(Route, { path: '*', element: null })
+                        )
+                    )
+                )
+            );
+        });
+        expect(host.querySelector('p')).not.toBeNull();
+        const replaced = vi.spyOn(window.history, 'replaceState');
+        await act(async () => {
+            socle.session.clear(socle.session.epoch(), 'expired');
+        });
+        expect(window.location.pathname).toBe(socle.session.nextPath());
+        expect(replaced).toHaveBeenCalledTimes(1);
+        replaced.mockRestore();
     });
 });

@@ -92,7 +92,7 @@ const LOCAL_SIGN_OUT = `    // Le protocole ne déclare aucune déconnexion au s
 
 function sessionFrame(content) {
     return `import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useHref, useLocation, useNavigate } from 'react-router';
 import { LOCALE, m } from '../i18n/messages';
 import { useSessionSnapshot, useSocle } from '../session/session.context';
 import { holdsPage, SessionFailure } from '../session/session.projection';
@@ -203,12 +203,15 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
         menuWasOpen.current = menuOpen;
     }, [menuOpen]);
     // Une page publique reste permise sans session : la fermeture mène quand
-    // même à la connexion, qui dit pourquoi.
+    // même à la connexion, qui dit pourquoi. La garde d'une page protégée vient
+    // d'y mener, dans le même rendu : une seule navigation.
+    const next = useHref(session.nextPath());
     const wasConnected = useRef(connected);
     useEffect(() => {
-        if (wasConnected.current && !connected) void navigate(session.nextPath(), { replace: true });
+        const closed = wasConnected.current && !connected;
         wasConnected.current = connected;
-    }, [connected, navigate, session]);
+        if (closed && document.location.pathname !== next) void navigate(session.nextPath(), { replace: true });
+    }, [connected, navigate, next, session]);
     useEffect(() => {
         if (!menuOpen) return;
         const close = (event: KeyboardEvent) => {
