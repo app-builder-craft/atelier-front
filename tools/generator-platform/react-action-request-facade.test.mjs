@@ -71,9 +71,9 @@ test('React C-7 : erreur déclarée décodée ; échec réseau → transport ; s
         );
         assertDiagnostic(
             malformed,
-            'invalid-response',
+            'unauthenticated',
             401,
-            `${domain} : corps d'erreur déclaré non conforme`
+            `${domain} : le statut décide, même sans le corps annoncé`
         );
         const network = await failureOf(
             new Source(

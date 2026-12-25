@@ -87,16 +87,34 @@ export function commandInputModel(action) {
     };
 }
 
+// Modèles que la réponse de succès atteint. Le corps d'un refus n'est pas
+// décodé : son statut décide, et seuls les membres que la présentation désigne
+// sont lus.
+function answerModels({ model_graph, transport }) {
+    const reached = new Set();
+    const visit = (type) => {
+        if (type?.kind === 'array') return visit(type.items);
+        if (type?.kind !== 'model' || reached.has(type.model_id)) return;
+        reached.add(type.model_id);
+        const model = model_graph.find(({ id }) => id === type.model_id);
+        for (const field of model.fields ?? []) visit(field.type);
+        visit(model.additional_properties ?? model.items ?? model.type);
+    };
+    if (transport.response_model_id)
+        visit({ kind: 'model', model_id: transport.response_model_id });
+    return model_graph.filter(({ id }) => reached.has(id));
+}
+
 // Modèles décodés par le rendu : ceux de la réponse ; pour une commande
 // étendue, ceux du corps et l'entrée en plus.
 const decodedModels = (action) =>
     isExtendedCommand(action)
         ? [
-              ...action.model_graph,
+              ...answerModels(action),
               ...(action.request_graph ?? []),
               commandInputModel(action),
           ]
-        : action.model_graph;
+        : answerModels(action);
 
 const usesJsonType = (type) =>
     (type?.kind === 'primitive' && type.name === 'json') ||
@@ -506,7 +524,7 @@ ${model.additional_properties ? '            ...extras,\n' : ''}${assignments.jo
     return { files, dependencies };
 }
 
-function envelopeDecoder(name, modelId, envelope, failure, open = false) {
+function envelopeDecoder(name, modelId, envelope, open = false) {
     if (!['none', 'object', 'status-object'].includes(envelope.kind)) fail();
     if (envelope.kind === 'none')
         return `function ${name}(payload: unknown, budget: Budget): ${graphName(modelId)} { return decodeModel${graphName(modelId)}(payload, budget); }`;
@@ -521,9 +539,7 @@ function envelopeDecoder(name, modelId, envelope, failure, open = false) {
     const allowed = new Set<string>(${JSON.stringify(fields)});
     if (!budget.answer && ownKeys(outer).some((key) => !allowed.has(key)) && ${envelope.kind === 'object' && !open}) invalid();
     const rejected = decodeBoolean(readOwn(outer, ${property(envelope.error_field)}), budget);
-${open ? '' : `    ${failure ? '' : 'const message = '}${message};\n`}    if (rejected !== ${failure}) {
-${failure ? '        invalid();' : `        throw new ActionRequestFailure(diagnostic('request', 200, ${open ? message : 'message'}));`}
-    }
+${open ? '' : `    const message = ${message};\n`}    if (rejected) throw new ActionRequestFailure(diagnostic('request', 200, ${open ? message : 'message'}));
     return decodeModel${graphName(modelId)}(${envelope.kind === 'object' ? `readOwn(outer, ${property(envelope.data_field)})` : 'payload'}, budget);
 }`;
 }
@@ -548,12 +564,7 @@ function primitiveDecoders(action) {
                     : model.type
             );
     }
-    if (
-        [
-            action.transport.envelope,
-            ...action.failures.http_responses.map((entry) => entry.envelope),
-        ].some((envelope) => envelope && envelope.kind !== 'none')
-    ) {
+    if ((action.transport.envelope?.kind ?? 'none') !== 'none') {
         used.add('boolean');
         used.add('string');
     }
@@ -588,17 +599,6 @@ export function renderActionGraphDecoder(published) {
             decodedModels(action).map((model) => [model.id, model])
         ).values(),
     ];
-    const errorBodies = action.failures.http_responses.filter(
-        (response) => response.body_model_id !== null
-    );
-    const bodyDecoders = errorBodies.map((response) =>
-        envelopeDecoder(
-            `decodeHttp${response.status}Body`,
-            response.body_model_id,
-            response.envelope,
-            true
-        )
-    );
     const hasFields = action.error_presentations.some(
         (entry) => entry.fields_pointer !== undefined
     );
@@ -608,7 +608,7 @@ export function renderActionGraphDecoder(published) {
             presentation.fields_pointer === undefined
                 ? ''
                 : `
-                const rawMap = at(body, ${property(presentation.fields_pointer)});
+                const rawMap = at(payload, ${property(presentation.fields_pointer)});
                 const fieldMap = rawMap === undefined || rawMap === null ? Object.freeze(Object.create(null)) : asRecord(rawMap);
                 for (const binding of INPUT_BINDINGS) {
                     const raw = readOwn(fieldMap, binding.wire);
@@ -618,7 +618,7 @@ export function renderActionGraphDecoder(published) {
                 }`;
         return `        case ${presentation.status}: {
             try {
-${presentation.status_pointer === undefined ? '' : `                if (at(body, ${property(presentation.status_pointer)}) !== status) invalid();\n`}${presentation.error_flag_pointer === undefined ? '' : `                if (at(body, ${property(presentation.error_flag_pointer)}) !== true) invalid();\n`}                const message = at(body, ${property(presentation.message_pointer)});
+${presentation.status_pointer === undefined ? '' : `                if (at(payload, ${property(presentation.status_pointer)}) !== status) invalid();\n`}${presentation.error_flag_pointer === undefined ? '' : `                if (at(payload, ${property(presentation.error_flag_pointer)}) !== true) invalid();\n`}                const message = at(payload, ${property(presentation.message_pointer)});
                 if (message !== undefined && message !== null && typeof message !== 'string') invalid();
                 const fields: Record<string, readonly string[]> = Object.create(null);${fields}
                 return diagnostic(Object.keys(fields).length ? 'fields' : ${presentation.status === 401 ? "'unauthenticated'" : presentation.status === 403 ? "'forbidden'" : "'request'"}, status, typeof message === 'string' ? message : undefined, fields);
@@ -717,13 +717,7 @@ export class ActionRequestFailure extends Error {
     const source = `export { ActionRequestFailure, diagnostic } from './response-runtime';
 ${hasFields ? `const INPUT_BINDINGS: readonly { readonly wire: string; readonly input: string }[] = ${JSON.stringify(action.request_model.fields.map((field) => ({ wire: field.name, input: field.source_field })))};` : ''}
 
-${noResult ? '' : envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, false, readBySession(action))}
-
-${bodyDecoders.join('\n\n')}
-
-const ERROR_BODY_DECODERS: Readonly<Record<number, (payload: unknown, budget: Budget) => unknown>> = Object.freeze(Object.assign(Object.create(null), {
-${errorBodies.map((entry) => `    [${entry.status}]: decodeHttp${entry.status}Body,`).join('\n')}
-}));
+${noResult ? '' : envelopeDecoder('decodeSuccessBody', action.transport.response_model_id, action.transport.envelope, readBySession(action))}
 
 ${
     noResult
@@ -746,9 +740,7 @@ ${output.join('\n')}
 }
 export function decode${pascalCase(action.id)}Failure(status: number, payload: unknown): ActionRequestDiagnostic {
     if (!Number.isInteger(status) || status < 0 || status > 599) return diagnostic('invalid-response', 0);
-    const decode = ERROR_BODY_DECODERS[status];
-${action.error_presentations.length ? '    let body: unknown;\n' : ''}    if (decode) { try { ${action.error_presentations.length ? 'body = ' : ''}decode(payload, newBudget(${answer})); } catch { return diagnostic('invalid-response', status); } }
-    switch (status) {
+${action.error_presentations.length ? '' : '    void payload;\n'}    switch (status) {
 ${decodeErrors.join('\n')}
         default: return diagnostic(status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : status === 0 ? 'transport' : 'request', status);
     }
@@ -758,7 +750,6 @@ ${decodeErrors.join('\n')}
         resultName,
         'ActionRequestDiagnostic',
         ...(noResult ? [] : [graphName(action.transport.response_model_id)]),
-        ...errorBodies.map((response) => graphName(response.body_model_id)),
     ]);
     const files = {
         'src/response-runtime.ts': runtime.replace(
