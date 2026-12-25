@@ -334,6 +334,7 @@
             "number",
             "date",
             "select",
+            "file",
             "photo",
             "geolocation",
             "toggle"

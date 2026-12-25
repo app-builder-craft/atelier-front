@@ -1,5 +1,8 @@
 // CLI extérieures fermées (X3) : options exactes, plan relu obligatoire,
 // messages sans pile ni chemin de l'atelier.
+import { fileURLToPath } from 'node:url';
+
+const ATELIER = fileURLToPath(new URL('../../../', import.meta.url));
 
 // `keys` : option → clé ; `--dry-run` et `--apply <plan_id>` sont exclusifs et
 // l'un des deux est obligatoire.
@@ -39,16 +42,23 @@ export function parseClosedArguments(arguments_, keys, label) {
     return { external: true, ...options };
 }
 
+// Un refus du pipeline (une `Error` simple) dit son motif. Une erreur du
+// système ou du programme n'en est pas un : elle peut citer autre chose que les
+// entrées.
+export function externalFailureText(error) {
+    const { message } = error;
+    if (/^(?:external |argument not allowed|--)/.test(message)) return message;
+    if (message.startsWith('another generation owns'))
+        return 'Une autre commande tient le verrou de cette application ; relancer quand elle est terminée.';
+    const refusal =
+        Object.getPrototypeOf(error) === Error.prototype && !('code' in error);
+    return refusal
+        ? `Génération extérieure refusée : ${message.replaceAll(ATELIER, '')}`
+        : 'Génération extérieure refusée ; inspecter les entrées localement.';
+}
+
 export function reportExternalFailure(error) {
-    const known =
-        error.message.startsWith('external application:') ||
-        error.message.startsWith('external ') ||
-        error.message.startsWith('argument not allowed') ||
-        error.message.startsWith('--');
-    const locked = error.message.startsWith('another generation owns');
-    console.error(
-        `❌ ${known ? error.message : locked ? 'Une autre commande tient le verrou de cette application ; relancer quand elle est terminée.' : 'Génération extérieure refusée ; inspecter les entrées localement.'}`
-    );
+    console.error(`❌ ${externalFailureText(error)}`);
     process.exitCode = 1;
 }
 

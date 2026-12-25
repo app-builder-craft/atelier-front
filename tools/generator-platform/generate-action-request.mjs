@@ -5,7 +5,10 @@ import {
     publicExternalActionRequestPlan,
     publishExternalActionRequest,
 } from './core/external-action-request.mjs';
-import { dependentPagesNotice } from './core/external-cli.mjs';
+import {
+    dependentPagesNotice,
+    reportExternalFailure,
+} from './core/external-cli.mjs';
 import { repositoryRoot } from './validate-ir.mjs';
 
 // X2 : mode extérieur, fermé. Plan relu obligatoire ; la pile (Angular, ou
@@ -128,17 +131,6 @@ if (
         await main();
     } catch (error) {
         if (!process.argv.includes('--target-root')) throw error;
-        // Mode extérieur : message fermé, sans pile ni chemin de l'atelier.
-        const known =
-            error.message.startsWith('external application:') ||
-            error.message.startsWith('external action-request') ||
-            error.message.startsWith('argument not allowed') ||
-            error.message.startsWith('--') ||
-            /^AR_GRAPH_[A-Z_]+$/.test(error.message);
-        const locked = error.message.startsWith('another generation owns');
-        console.error(
-            `❌ ${known ? error.message : locked ? 'Une autre commande tient le verrou de cette application ; relancer quand elle est terminée.' : 'Génération extérieure refusée ; inspecter les entrées localement.'}`
-        );
-        process.exitCode = 1;
+        reportExternalFailure(error);
     }
 }

@@ -6,6 +6,7 @@
 // (session pilotable, transport qui garde chaque requête en attente et note
 // son annulation) ; aucune bibliothèque de test. Mêmes cas que l'Angular ; une
 // commande rend une `Promise` au lieu d'un `Observable`.
+import { sampleSource } from './angular-page-composition-api.mjs';
 import { routeBound } from './angular-page-composition-route.mjs';
 
 // Base fictive des points d'accès des specs (domaine réservé, RFC 2606).
@@ -260,7 +261,7 @@ export function renderReactCompositionContractSpec(descriptors, hostBindings) {
     const commands = descriptors
         .map(
             ({ propertyName, sourceAlias, sampleInput, effect }) =>
-                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${JSON.stringify(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
+                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${sampleSource(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
         )
         .join('\n');
     return `${prelude(descriptors, hostBindings, { vitest: ', vi', sources })}

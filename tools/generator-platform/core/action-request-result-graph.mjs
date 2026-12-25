@@ -1,6 +1,6 @@
 import { inputBudget } from './input-budget-options.mjs';
 import { checkSize, checkDepth, InputLimitError } from './input-limits.mjs';
-import { isMultipart, multipartBodyError } from './action-request-files.mjs';
+import { isMultipart, multipartFieldsError } from './action-request-files.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
@@ -586,10 +586,10 @@ function validateCommandInputs(action) {
         sources.add(field.source_field);
     }
     if (sources.size !== fields.length) fail('AR_GRAPH_SOURCECOVERAGE');
-    // Lot 2, commit 9 (L-9-2) : un corps multipart est plat, porte un
-    // fichier, et n'a ni graphe ni champ nullable.
+    // Lot 2, commit 9 (L-9-2) : un corps multipart est plat, et n'a ni graphe
+    // ni champ nullable.
     const multipart = isMultipart(action);
-    if (multipart && multipartBodyError(action.request_model.fields))
+    if (multipart && multipartFieldsError(action.request_model.fields))
         fail('AR_GRAPH_BODY');
     for (const field of fields) {
         const parameter = parameters.some(

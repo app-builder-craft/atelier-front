@@ -2,7 +2,7 @@
 // de ses membres publiés (G-A1), et assertion de type générée (G-A5).
 // Profil extérieur seulement : le profil interne n'a ni table ni assertion.
 import { SAMPLE_EMAIL, SAMPLE_TEXT } from '../core/socle-names.mjs';
-import { camelCase } from './shared.mjs';
+import { camelCase, sourceText } from './shared.mjs';
 
 // Genres publiés. `read` reste réservé et non ajouté (X5, D-X5-3, R1) : une
 // lecture se publie avec les genres existants, `signal` et `command`.
@@ -289,6 +289,26 @@ function textSample(field, email) {
     return value;
 }
 
+// Un fichier d'exemple : ses bornes sont des octets, son contenu ne compte pas.
+function fileSample({ min_length: min = 1, max_length: max }, path) {
+    const size = Math.max(1, min);
+    if (max !== undefined && size > max)
+        unsynthesizable(path, 'has an empty size range');
+    return new Blob([new Uint8Array(size)]);
+}
+
+// L'exemple, écrit dans une spec générée : JSON, sauf un fichier.
+export function sampleSource(value) {
+    if (value instanceof Blob)
+        return `new File([new Uint8Array(${value.size})], 'exemple')`;
+    if (Array.isArray(value)) return `[${value.map(sampleSource).join(',')}]`;
+    if (value === null || typeof value !== 'object') return sourceText(value);
+    const entries = Object.entries(value).map(
+        ([key, entry]) => `${sourceText(key)}:${sampleSource(entry)}`
+    );
+    return `{${entries.join(',')}}`;
+}
+
 // Formes canoniques de syntaxe, sans contenu métier (celles de la conformité
 // des lectures, `core/list-query-conformance.mjs`).
 const CANONICAL = Object.freeze({
@@ -355,6 +375,7 @@ function sampleValue(field, type, email, graph, path) {
             );
         return value;
     }
+    if (type.name === 'binary') return fileSample(constraints, path);
     if (type.name === 'boolean') return false;
     if (type.name === 'null' || type.name === 'json') return null;
     return unsynthesizable(path, `has type ${type.name}`);
@@ -375,7 +396,7 @@ export function renderCompositionContractSpec(descriptors, hostBindings) {
     const commands = descriptors
         .map(
             ({ propertyName, sourceAlias, sampleInput, effect }) =>
-                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${JSON.stringify(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
+                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${sampleSource(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
         )
         .join('\n');
     return `import { HttpBackend, HttpErrorResponse, HttpResponse, provideHttpClient, type HttpEvent, type HttpRequest } from '@angular/common/http';

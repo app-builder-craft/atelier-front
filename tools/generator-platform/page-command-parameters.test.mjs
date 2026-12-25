@@ -1,172 +1,25 @@
-import { resolvePageReference } from './core/page-session-reference.mjs';
 // Lot 2, commit 7 (remise de l'étape C, L-7-6) : une action de page lie un
 // paramètre de chemin ou de requête de sa commande depuis un CONTRÔLE, avec
 // la même règle de type que le corps ; un en-tête reste refusé, nommé. Le
 // plan négocie les capacités des commandes étendues, et la composition rend
 // les fichiers nouveaux de la commande sous leurs rôles.
 import assert from 'node:assert/strict';
-import { readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
 import {
-    compilePageExecutionPlan,
     validatePageExecutionCapabilities,
     validatePageExecutionPlan,
 } from './core/page-execution-plan.mjs';
 import { computeAngularPageCompositionTarget } from './page-composition-targets.mjs';
 import { ANGULAR_PAGE_COMPOSITION_CAPABILITIES } from './renderers/angular-page-composition-renderer.mjs';
-import { pageContract as nativePageContract } from './renderers/angular-pwa-shell-renderer.mjs';
+import { SESSION_FIXTURE_DOMAINS } from './test-support/application-session-fixture.mjs';
 import {
-    createApplicationSessionFixture,
-    SESSION_FIXTURE_DOMAINS,
-    sessionArtifact,
-} from './test-support/application-session-fixture.mjs';
-import {
-    COMMAND_ROLES,
-    entityCommandContract,
-    entityCommandDefinitions,
-} from './test-support/session-command-fixture.mjs';
-import { bytesOf, digest } from './test-support/session-fixture-contract.mjs';
-
-const schema = async (name) =>
-    JSON.parse(
-        await readFile(
-            new URL(`./schemas/${name}.schema.json`, import.meta.url),
-            'utf8'
-        )
-    );
-const applicationDesignSchema = await schema('application-design');
-const pageExecutionPlanSchema = await schema('page-execution-plan');
-
-// Page « dashboard » de la fixture de session (aucune étape de session ne la
-// produit), dont les actions deviennent « supprimer » et « archiver »
-// l'entité désignée par un contrôle, sur le modèle de l'action de la page
-// « agree ». `edit(page, names)` change la page avant son contrat.
-async function entityPage(t, domain, edit) {
-    const data = await createApplicationSessionFixture({ domain });
-    t.after(() => rm(data.root, { recursive: true, force: true }));
-    const backend = entityCommandContract(
-        domain,
-        data.design.backend_contracts[0].snapshot_uri
-    );
-    const definitions = entityCommandDefinitions(backend, domain);
-    const artifacts = {};
-    for (const role of COMMAND_ROLES) {
-        const model = compileActionRequestV2ExecutionModel({
-            definition: definitions[role],
-            backendContractDocument: backend.document,
-            backendContractUri: backend.uri,
-        });
-        artifacts[role] = sessionArtifact(
-            `generated/${model.actions[0].id}.action.json`,
-            model
-        );
-    }
-    const design = structuredClone(data.design);
-    design.backend_contracts[0].sha256 = backend.sha256;
-    const page = structuredClone(
-        design.pages.find((entry) => entry.path === '/dashboard')
-    );
-    const [template] = design.pages.find(
-        (entry) => entry.path === '/agree'
-    ).actions;
-    const contractId = template.operation_ref.contract_id;
-    const operation = (role) =>
-        backend.contract.operations.find(
-            (entry) => entry.id === `${domain}-${role}`
-        );
-    const [pathParameter] = operation('remove').request.parameters;
-    const query = operation('archive').request.parameters[1];
-    page.controls = [
-        {
-            id: 'item',
-            kind: pathParameter.type.name === 'uuid' ? 'text' : 'number',
-            label: 'Item',
-            description: 'Fixture input.',
-            required: true,
-        },
-        ...(query
-            ? [
-                  {
-                      id: 'reason',
-                      kind: 'text',
-                      label: 'Reason',
-                      description: 'Fixture input.',
-                      required: false,
-                  },
-              ]
-            : []),
-    ];
-    page.actions = ['remove', 'archive'].map((role) => ({
-        ...structuredClone(template),
-        id: `${role}-item`,
-        operation_ref: {
-            contract_id: contractId,
-            operation_id: `${domain}-${role}`,
-        },
-        input_bindings: [
-            {
-                control_id: 'item',
-                target_kind: 'path-parameter',
-                target_name: pathParameter.name,
-            },
-            ...(role === 'archive' && query
-                ? [
-                      {
-                          control_id: 'reason',
-                          target_kind: 'query-parameter',
-                          target_name: query.name,
-                      },
-                  ]
-                : []),
-        ],
-    }));
-    page.regions[0].elements = [
-        page.regions[0].elements[0],
-        {
-            id: 'form',
-            kind: 'form',
-            accessible_name: 'Fixture controls',
-            content: 'Declared controls',
-            control_ids: page.controls.map((control) => control.id),
-            action_ids: page.actions.map((action) => action.id),
-            data_binding_ids: [],
-        },
-    ];
-    edit?.(page, { pathParameter, query, contractId, operation });
-    page.regions[0].elements[1].control_ids = page.controls.map(
-        (control) => control.id
-    );
-    design.pages[design.pages.findIndex((entry) => entry.id === page.id)] =
-        page;
-    const pageContract = sessionArtifact(
-        `pages/${page.id}.json`,
-        nativePageContract(
-            design,
-            design.experiences[0],
-            page,
-            `design/${domain}.json`,
-            digest(bytesOf(design))
-        )
-    );
-    await writeFile(join(data.root, `design/${domain}.json`), bytesOf(design));
-    const sessionResolution = await resolvePageReference(
-        pageContract.document,
-        async () => bytesOf(design)
-    );
-    const compile = () =>
-        compilePageExecutionPlan({
-            pageContract,
-            sessionResolution,
-            actionRequestModels: Object.values(artifacts),
-            listQueryModels: [],
-            applicationDesignSchema,
-            pageExecutionPlanSchema,
-        });
-    return { data, backend, artifacts, page, pageContract, compile };
-}
+    entityPage,
+    pageExecutionPlanSchema,
+} from './test-support/entity-page.mjs';
+import { entityCommandContract } from './test-support/session-command-fixture.mjs';
 
 test('L-7-6 : paramètres de chemin et de requête liés depuis des contrôles', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {

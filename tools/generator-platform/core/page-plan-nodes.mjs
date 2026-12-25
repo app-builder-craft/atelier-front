@@ -186,6 +186,8 @@ const CONTROL_TYPES = {
     date: new Set(['date', 'datetime']),
     select: new Set(['string', 'uuid']),
     toggle: new Set(['boolean']),
+    file: new Set(['binary']),
+    photo: new Set(['binary']),
 };
 
 function assertControlType(control, field, nodeId) {
