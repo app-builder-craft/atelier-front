@@ -747,6 +747,9 @@ test('a clean document gives the same operations and models as the strict readin
     const expected = strict(document);
     assert.deepEqual(contract.operations, expected.operations);
     assert.deepEqual(contract.models, expected.models);
-    assert.deepEqual(reading.rules, {});
+    // Son formulaire admet une valeur nulle, qu'il ne sait pas envoyer.
+    assert.deepEqual(reading.rules, {
+        'null-not-sent': ['#/components/schemas/CreateReport/properties/photo'],
+    });
     assert.deepEqual(reading.excluded, []);
 });

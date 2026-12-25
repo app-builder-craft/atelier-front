@@ -374,6 +374,17 @@ export function schemaReader(document) {
         return entry.ref;
     }
 
+    // Un formulaire ne sait pas porter la valeur nulle.
+    function unsentNulls(source, at) {
+        const { properties } = target(source.$ref) ?? source;
+        for (const [field, value] of Object.entries(properties ?? {}))
+            if (admitsNull(value))
+                note(
+                    'null-not-sent',
+                    (source.$ref ?? at) + '/properties/' + field
+                );
+    }
+
     // Deux médias qui portent le même schéma ne donnent qu'un modèle.
     function content(map, place) {
         const seen = [];
@@ -393,6 +404,8 @@ export function schemaReader(document) {
                     known?.schema ??
                     body(value.schema, { ...place, at: at + '/schema' });
                 seen.push({ source: value.schema, schema });
+                if (media === 'multipart/form-data')
+                    unsentNulls(value.schema, at + '/schema');
                 return [media, { ...value, schema }];
             })
         );

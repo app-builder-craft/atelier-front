@@ -61,8 +61,10 @@ au même identifiant.
 La valeur nulle est aussi une cause quand le contrat ne sait pas la dire : dans
 un élément de liste, une valeur de carte ou la réponse entière. Dans une
 requête, l'application ne l'enverra simplement pas : le plan le note sans
-exclure. En OpenAPI 3.0, un champ `writeOnly` obligatoire exclut l'opération
-dont une réponse le contient.
+exclure. Un formulaire `multipart/form-data` ne sait pas non plus la porter : un
+champ laissé vide n'est pas envoyé, et c'est au service de dire s'il garde alors
+l'ancienne valeur. En OpenAPI 3.0, un champ `writeOnly` obligatoire exclut
+l'opération dont une réponse le contient.
 
 Si aucune opération n'est lisible, la commande s'arrête et donne les raisons les
 plus fréquentes. Un défaut du document entier, par exemple aucune adresse de

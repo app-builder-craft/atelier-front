@@ -2,8 +2,8 @@
 // C, L-9-2) : ENVOI de fichiers par une commande étendue. Le corps
 // `multipart/form-data` est un objet plat : chaque champ est un primitif (ou
 // un tableau de primitifs) qu'un `FormData` sait porter ; un `binary` est un
-// `Blob` (un `File` en est un). Au moins un champ porte un fichier. Un champ
-// nullable n'a pas de forme multipart : refus NOMMÉ (`AR_GRAPH_BODY`). Les
+// `Blob` (un `File` en est un). Au moins un champ porte un fichier. La valeur
+// nulle n'a pas de forme multipart : elle ne s'envoie jamais. Les
 // bornes `min_length` et `max_length` d'un `binary` sont sa taille en
 // octets (`Blob.size`), comme `minLength` et `maxLength` d'OpenAPI sur un
 // texte binaire.
@@ -36,6 +36,12 @@ export function multipartFieldError(field) {
     if (field.nullable) return 'nullable';
     return undefined;
 }
+
+// Les champs tels que l'application les envoie : remplis ou absents.
+export const multipartFields = (fields) =>
+    fields.map((field) =>
+        field.nullable ? { ...field, nullable: false } : field
+    );
 
 // Le corps multipart entier : champs admis, au moins un fichier.
 export function multipartBodyError(fields = []) {

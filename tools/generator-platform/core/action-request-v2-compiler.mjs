@@ -1,4 +1,8 @@
-import { isMultipart } from './action-request-files.mjs';
+import {
+    isMultipart,
+    MULTIPART,
+    multipartFields,
+} from './action-request-files.mjs';
 import { createHash } from 'node:crypto';
 
 import {
@@ -206,7 +210,10 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
           );
     // En mode graphe, un champ du corps peut être typé (objet, tableau) ; la
     // résolution de la commande l'a déjà contrôlé.
-    const requestWireFields = requestWireModel.fields.map((field) =>
+    const sentFields = requestBody?.media_types.includes(MULTIPART)
+        ? multipartFields(requestWireModel.fields)
+        : requestWireModel.fields;
+    const requestWireFields = sentFields.map((field) =>
         graphMode
             ? typedWireField(field)
             : primitiveField(field, 'request wire field')

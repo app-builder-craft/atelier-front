@@ -125,6 +125,27 @@ test('un modèle commun se lit dans la réponse et se refuse dans la requête', 
     );
 });
 
+test('un formulaire annonce la valeur nulle que l’application n’enverra pas', () => {
+    const at = '#/components/schemas/Holder/properties/';
+    const document = probe({ type: ['integer', 'null'] }, { sent: true });
+    const { requestBody } = document.paths['/probe'].post;
+    const { schema: cited } = requestBody.content['application/json'];
+    const { operations, rules } = read(document).reading;
+    assert.equal(operations.compiled, 1);
+    assert.equal(rules['null-not-sent'], undefined);
+    const { properties } = document.components.schemas.Holder;
+    properties.file = { type: 'string', format: 'binary' };
+    requestBody.content = { 'multipart/form-data': { schema: cited } };
+    assert.deepEqual(read(document).reading.rules['null-not-sent'], [
+        at + 'probe',
+    ]);
+    const inline = structuredClone(document.components.schemas.Holder);
+    requestBody.content['multipart/form-data'].schema = inline;
+    assert.deepEqual(read(document).reading.rules['null-not-sent'], [
+        '#/paths//probe/post/requestBody/content/multipart/form-data/schema/properties/probe',
+    ]);
+});
+
 test('une réponse dont rien ne se lit reste exclue', () => {
     for (const document of [
         probe({}),
