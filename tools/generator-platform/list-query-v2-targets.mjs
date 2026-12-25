@@ -236,6 +236,7 @@ export function externalConformanceFixture(query, backendContract) {
     if (result.kind === 'object')
         return conformanceFixture({
             item: resolveModel(queryBindingModelId(query)),
+            page: resolveModel(result.page_model_id),
             resolveModel,
         });
     if (isPointerList(result)) {

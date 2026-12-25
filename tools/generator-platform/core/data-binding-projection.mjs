@@ -7,8 +7,10 @@ import {
 import {
     isPointerList,
     isPointerPage,
+    isPointerRecord,
     pointerTokens,
     resolveObjectResult,
+    resolvePointerRecord,
     resolvePointerRows,
 } from './list-query-entity.mjs';
 
@@ -70,12 +72,12 @@ export function resolveDataBindingSourceModel({
     return model;
 }
 
-// Chemin des lignes dans le modèle de réponse : le champ d'une page à plat,
-// ou les segments du pointeur d'une page ou d'une liste désignée (lignes sous
-// un objet).
+// Chemin des lignes ou de la fiche dans le modèle de réponse : le champ d'une
+// page à plat, ou les segments du pointeur d'une lecture désignée.
 function rowsPath(result) {
     if (isPointerPage(result) || isPointerList(result))
         return pointerTokens(result.items_pointer);
+    if (isPointerRecord(result)) return pointerTokens(result.record_pointer);
     return result.kind === 'page' ? [result.items_field] : [];
 }
 
@@ -213,19 +215,22 @@ export function designBindingError({
     return undefined;
 }
 
-// Ce qu'une lecture peut rendre pour cette liaison : les lignes au chemin
-// déclaré, la liste entière ou la fiche entière.
+// Ce qu'une lecture peut rendre pour cette liaison : la fiche ou les lignes au
+// chemin déclaré, la liste entière ou la fiche entière.
 function readRows(binding, modelId, resolveModel, fail) {
     const path = binding.source_path ?? [];
     const model = resolveModel(modelId);
-    const rows = path.length
-        ? resolvePointerRows(resolveModel, model, path)
-        : model?.kind === 'object'
-          ? resolveObjectResult(model)
+    const record = path.length
+        ? resolvePointerRecord(resolveModel, model, path)
+        : resolveObjectResult(resolveModel, model);
+    const rows = !record.error
+        ? record
+        : path.length
+          ? resolvePointerRows(resolveModel, model, path)
           : resolveListCollection(resolveModel, model);
     if (rows.error)
         fail(
-            `${binding.id} ${path.length ? `source path /${path.join('/')}` : 'response'} does not reach the rows of a list (${rows.error}); a read binds its rows, or its whole record without source_path`
+            `${binding.id} ${path.length ? `source path /${path.join('/')}` : 'response'} does not reach the rows of a list or a record (${rows.error}); a read binds its rows, or its record`
         );
     return { modelId: rows.bindingModelId, path };
 }

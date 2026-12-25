@@ -6,7 +6,8 @@
 // - Paramètres de chemin typés (O-C5-1 levé) : `string`, `uuid`, `integer`,
 //   `number`, `boolean`, chacun lié une fois, combinables avec des
 //   paramètres de requête ; aucun `pattern` dans un segment de chemin.
-// - Résultat `object` (fiche) : le corps de succès est un modèle objet.
+// - Résultat `object` (fiche) : le corps de succès est un modèle objet, ou
+//   l'objet au pointeur JSON déclaré (fiche rangée sous une enveloppe).
 // - Pagination DÉSIGNÉE : les lignes et les quatre champs de méta sont
 //   désignés par des pointeurs JSON relatifs au résultat (après l'enveloppe).
 // - Liste DÉSIGNÉE : les lignes seules, au pointeur JSON déclaré (lignes sous
@@ -39,6 +40,8 @@ export const PAGE_POINTER_FIELDS = Object.freeze([
 const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
 
 export const isObjectResult = (result) => result?.kind === 'object';
+export const isPointerRecord = (result) =>
+    isObjectResult(result) && Object.hasOwn(result, 'record_pointer');
 export const isPointerPage = (result) =>
     result?.kind === 'page' && Object.hasOwn(result ?? {}, 'items_pointer');
 export const isPointerList = (result) =>
@@ -76,13 +79,36 @@ function parentOf(resolveModel, model, tokens) {
     return { model: current };
 }
 
-// Résultat `object` : le modèle du corps de succès est l'élément lu.
-export function resolveObjectResult(responseModel) {
+// Fiche atteinte par les segments d'un pointeur, pour la lecture désignée et
+// pour une liaison de la conception.
+export function resolvePointerRecord(resolveModel, responseModel, tokens) {
+    const { model, error } = parentOf(resolveModel, responseModel, tokens);
+    return error ? { error } : { item: model, bindingModelId: model.id };
+}
+
+// Résultat `object` : le modèle du corps de succès, ou celui du pointeur, est
+// l'élément lu.
+export function resolveObjectResult(resolveModel, responseModel, result) {
     if (responseModel?.kind !== 'object')
         return {
             error: 'LIST_QUERY_EXTERNAL_OBJECT_RESULT: an object result requires an object response model',
         };
-    return { item: responseModel, bindingModelId: responseModel.id };
+    if (!isPointerRecord(result))
+        return { item: responseModel, bindingModelId: responseModel.id };
+    const pointer = result.record_pointer;
+    const record =
+        typeof pointer === 'string' && POINTER.test(pointer)
+            ? resolvePointerRecord(
+                  resolveModel,
+                  responseModel,
+                  pointerTokens(pointer)
+              )
+            : { error: 'is not a JSON pointer' };
+    return record.error
+        ? {
+              error: `LIST_QUERY_EXTERNAL_RECORD_POINTER: record pointer ${pointer}: ${record.error}`,
+          }
+        : record;
 }
 
 // Lignes atteintes par les segments d'un pointeur : la règle de la lecture
@@ -200,9 +226,17 @@ export function externalPathParameterError(parameter) {
 export function externalObjectOutputValid(query) {
     const result = query.transport?.result;
     const output = query.port?.output;
+    const plain = Object.keys(result ?? {}).length === 1;
+    const designated =
+        isPointerRecord(result) &&
+        Object.keys(result).sort().join(',') ===
+            'kind,page_model_id,record_pointer' &&
+        typeof result.page_model_id === 'string' &&
+        typeof result.record_pointer === 'string' &&
+        POINTER.test(result.record_pointer);
     return (
         result?.kind === 'object' &&
-        Object.keys(result).length === 1 &&
+        (plain || designated) &&
         output?.kind === 'object' &&
         Object.keys(output).sort().join(',') === 'item_model_id,kind'
     );

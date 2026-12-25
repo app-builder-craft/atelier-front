@@ -138,7 +138,11 @@ function resolveListResponse(
         isPointerList(result)
     ) {
         const resolved = isObjectResult(result)
-            ? resolveObjectResult(responseModel)
+            ? resolveObjectResult(
+                  contractModels(contract),
+                  responseModel,
+                  result
+              )
             : (isPointerPage(result) ? resolvePointerPage : resolvePointerList)(
                   contractModels(contract),
                   responseModel,
