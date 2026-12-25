@@ -60,6 +60,37 @@ function rejectsInput(validate, input, label) {
     );
 }
 
+// Une réponse conforme au contrat, et le résultat que la commande en rend.
+function sampleAnswer({ response_wire_model, result_model, transport }) {
+    const value = Object.fromEntries(
+        response_wire_model.fields.map((field) => [
+            field.name,
+            {
+                uuid: '00000000-0000-4000-8000-000000000000',
+                integer: 4,
+                boolean: true,
+            }[field.type.name] ?? 'abc',
+        ])
+    );
+    const { kind, error_field, message_field, data_field } = transport.envelope;
+    return {
+        payload:
+            kind === 'object'
+                ? {
+                      [error_field]: false,
+                      [message_field]: 'OK',
+                      [data_field]: value,
+                  }
+                : value,
+        expected: Object.fromEntries(
+            result_model.fields.map((field) => [
+                field.name,
+                value[field.source_field],
+            ])
+        ),
+    };
+}
+
 test('L-7-2 : adresse encodée segment par segment, requête sans facultatif absent', async (t) => {
     for (const domain of SESSION_FIXTURE_DOMAINS) {
         const models = compiled(domain);
@@ -421,39 +452,10 @@ test('L-7-4 : succès sans corps, `null` ; un corps rendu est une réponse inval
         }
         // Le succès à corps décode le résultat projeté, figé.
         const modify = await loadRendered(t, models.modify);
-        const wire = modify.action.response_wire_model.fields;
-        const value = Object.fromEntries(
-            wire.map((field) => [
-                field.name,
-                field.type.name === 'uuid'
-                    ? '00000000-0000-4000-8000-000000000000'
-                    : field.type.name === 'integer'
-                      ? 4
-                      : field.type.name === 'boolean'
-                        ? true
-                        : 'abc',
-            ])
-        );
-        const envelope = modify.action.transport.envelope;
-        const payload =
-            envelope.kind === 'object'
-                ? {
-                      [envelope.error_field]: false,
-                      [envelope.message_field]: 'OK',
-                      [envelope.data_field]: value,
-                  }
-                : value;
+        const { payload, expected } = sampleAnswer(modify.action);
         const result = modify.decoder[`decode${modify.base}Response`](payload);
         assert.ok(Object.isFrozen(result));
-        assert.deepEqual(
-            { ...result },
-            Object.fromEntries(
-                modify.action.result_model.fields.map((field) => [
-                    field.name,
-                    value[field.source_field],
-                ])
-            )
-        );
+        assert.deepEqual({ ...result }, expected);
     }
 });
 
@@ -461,6 +463,47 @@ for (const [stack, load] of [
     ['Angular', loadRenderedCommand],
     ['React', loadReactCommand],
 ]) {
+    test(`${stack} : une réponse se lit malgré un champ que le contrat ne déclare pas`, async (t) => {
+        for (const domain of SESSION_FIXTURE_DOMAINS) {
+            const { action, base, decoder } = await load(
+                t,
+                compiled(domain).modify
+            );
+            const decode = decoder[`decode${base}Response`];
+            const { payload, expected } = sampleAnswer(action);
+            assert.deepEqual({ ...decode(payload) }, expected);
+            for (const parent of [
+                (body) => body,
+                (body) => body[action.transport.envelope.data_field] ?? body,
+            ]) {
+                const body = structuredClone(payload);
+                parent(body).ajout = { autre: ['type'] };
+                assert.deepEqual({ ...decode(body) }, expected, domain);
+            }
+            // Un modèle publié avant cette règle garde la sienne.
+            const before = compiled(domain).modify;
+            before.actions[0].response_wire_model.unknown_fields = 'reject';
+            const older = (await load(t, before)).decoder;
+            assert.throws(() =>
+                older[`decode${base}Response`]({ ...payload, ajout: 1 })
+            );
+            // Un champ déclaré et faux ferme toujours.
+            const broken = structuredClone(payload);
+            const data = broken[action.transport.envelope.data_field] ?? broken;
+            for (const key of Object.keys(data)) data[key] = { faux: true };
+            assert.throws(() => decode(broken));
+            // Un refus du service garde son message.
+            const failure = decoder[`decode${base}Failure`];
+            const { message_pointer } = action.error_presentations.find(
+                ({ status }) => status === 422
+            );
+            const refusal = { [message_pointer.slice(1)]: 'Non', errors: {} };
+            const said = failure(422, refusal);
+            assert.equal(said.message, 'Non');
+            assert.deepEqual(failure(422, { ...refusal, trace: [1] }), said);
+        }
+    });
+
     test(`${stack} : un 422 conserve chaque champ et chaque message textuel`, async (t) => {
         const model = compiled('observatory', ({ models }) => {
             const body = models.find(

@@ -1,7 +1,7 @@
 // Connexion DIRECTE (première application réelle, F29) : la réponse n'est jugée
 // que sur ce que la session lit. Un champ non lu, absent, en trop ou d'un autre
 // type, ne ferme plus l'entrée et n'est pas gardé ; un champ lu et faux la
-// ferme toujours. Les autres commandes gardent leur règle. Commandes publiées
+// ferme toujours. Les autres commandes jugent chaque champ déclaré. Commandes publiées
 // dans un produit extérieur, sur les deux piles, puis exécutées.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -236,7 +236,8 @@ for (const [profile, domain] of [
                 expected
             );
         }
-        // Une autre commande du même produit garde sa règle fermée.
+        // Une autre commande du même produit juge chaque champ déclaré, et
+        // ignore ceux que le contrat ne déclare pas.
         const other = Object.keys(definitions).find(
             (id) => !id.endsWith('-enter')
         );
@@ -247,10 +248,16 @@ for (const [profile, domain] of [
                 'response_reading'
             )
         );
-        assert.ok(strict.decode(fixture.commandResult));
-        assert.throws(() =>
-            strict.decode({ ...fixture.commandResult, enTrop: 1 })
+        const { commandResult } = fixture;
+        const answered = { ...strict.decode(commandResult) };
+        assert.deepEqual(
+            { ...strict.decode({ ...commandResult, enTrop: 1 }) },
+            answered
         );
+        for (const key of Object.keys(commandResult))
+            assert.throws(() =>
+                strict.decode({ ...commandResult, [key]: { faux: true } })
+            );
     });
 
 test('avec un code, la commande de connexion garde la règle des autres commandes', async (t) => {

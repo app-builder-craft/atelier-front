@@ -337,7 +337,9 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
             ? null
             : {
                   id: responseWireModel.id,
-                  unknown_fields: 'reject',
+                  // Comme une lecture extérieure : un champ que le contrat ne
+                  // déclare pas n'annule pas une commande réussie.
+                  unknown_fields: graphMode ? 'ignore' : 'reject',
                   fields: responseWireFields,
               },
         result_model: noResult
@@ -646,7 +648,9 @@ export function validateActionRequestV2ExecutionModel(model) {
         }
         if (
             !noResult &&
-            action.response_wire_model?.unknown_fields !== 'reject'
+            !['reject', ...(graphMode ? ['ignore'] : [])].includes(
+                action.response_wire_model?.unknown_fields
+            )
         ) {
             errors.push(
                 `${path}.response_wire_model: decoder must reject unknown fields`

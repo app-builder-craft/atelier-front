@@ -85,6 +85,11 @@ Elle ne s'applique pas, et l'opération est exclue, dans ces cas :
 
 Pour afficher un tel champ, son type doit être décrit par le service.
 
+Une lecture et une commande ignorent tout champ que le contrat ne déclare pas,
+dans un succès comme dans un refus. Un champ déclaré et absent, ou d'un autre
+type, reste une réponse invalide. Une commande publiée avant cette règle refuse
+encore un champ en plus, jusqu'à sa prochaine génération.
+
 ## La réponse à deux issues
 
 Une connexion répond parfois par une session ou par une demande de code. OpenAPI
