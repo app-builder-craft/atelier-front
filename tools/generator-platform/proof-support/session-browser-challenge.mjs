@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict';
 
 import { FRAME_CASES } from './session-browser-frame.mjs';
+import { conclude } from './frame-faults.mjs';
 import { frameService, LIFETIME } from './frame-service.mjs';
 import { frameSubject } from './frame-subject.mjs';
 import {
@@ -164,7 +165,7 @@ const CASES = {
         await press('Enter');
         await j.inside();
         j.about('content');
-        assert.ok(await j.focused(j.main));
+        assert.ok(await j.inContent(), 'focus au contenu');
     },
     async D3(j) {
         const { s, service, code } = j;
@@ -257,13 +258,14 @@ const CASES = {
         await j.arrives(target);
         free();
         await page.waitForTimeout(300);
-        j.about('session');
         await j.arrives(target);
-        assert.equal(await j.leave.count(), 0, 'connexion abandonnée');
-        return assert.equal(
+        j.about('session');
+        assert.equal(
             await page.evaluate(() => sessionStorage.length),
-            0
+            0,
+            'connexion abandonnée'
         );
+        return j.noLeave();
     },
     async D5(j) {
         const { s, service, page } = j;
@@ -318,7 +320,6 @@ const CASES = {
         await j.logout();
         // Une valeur lue d'un mauvais type, elle, ferme l'entrée.
         await j.submit(service.opened({ edit: service.broken }));
-        j.about('session');
         await page.waitForLoadState('networkidle');
         await j.closed();
     },
@@ -389,12 +390,17 @@ const CASES = {
         const { s, service, page } = j;
         const open = async () => {
             await j.enter();
-            j.about('session');
-            for (const text of [expired, unconfirmed])
-                assert.equal(await page.getByText(text).count(), 0, 'oublié');
+            await forgotten();
         };
         const expired = s.text('socle.session.expired');
         const unconfirmed = s.text('socle.session.unconfirmed');
+        // Un avis se dit une fois ; le garder est un choix du dessin.
+        const forgotten = async () => {
+            for (const text of [expired, unconfirmed]) {
+                j.about('notice-stale', text);
+                assert.equal(await page.getByText(text).count(), 0, 'oublié');
+            }
+        };
         // Annoncé : la zone existait avant le texte, hors du focus.
         const mark = () =>
             page.evaluate(() => {
@@ -425,7 +431,7 @@ const CASES = {
         await open();
         if (!service.closes) {
             await j.logout();
-            assert.equal(await page.getByText(unconfirmed).count(), 0);
+            await forgotten();
             // Sans déconnexion au service, l'expiration vient d'une lecture.
             const reader = [s.landing, ...s.signedIn, ...s.served].find(
                 ({ loads }) => loads.length
@@ -454,7 +460,7 @@ const CASES = {
             if (status === 401) {
                 await page.reload();
                 await j.ready();
-                assert.equal(await page.getByText(text).count(), 0);
+                await forgotten();
             }
             await open();
         }
@@ -467,19 +473,16 @@ const CASES = {
         await j.submit(service.denied('enter', bad), bad);
         j.about('sign-in-notice', s.text('app.signin.refused'));
         await j.said(s.text('app.signin.refused'));
-        j.about('notice', unconfirmed);
-        assert.equal(await page.getByText(unconfirmed).count(), 0);
+        await forgotten();
         return j.closed();
     },
     async D8(j) {
         const { s, page } = j;
         // Adresse directe : chaque ouverture recharge l'application.
         const reaches = async (asked, end = asked) => {
-            j.about(asked === end ? 'page' : 'session', s.titleOf(asked));
             await page.goto(j.at(asked.path));
             await j.arrives(end);
         };
-        const signedIn = () => j.leave.count();
         const [open] = s.open;
         const [mine] = s.signedIn;
         const [served] = s.served;
@@ -494,7 +497,7 @@ const CASES = {
         }
         if (open) {
             await reaches(open);
-            assert.equal(await signedIn(), 0);
+            await j.noLeave();
             await j.accessible('page publique', { page: false });
         }
         for (const target of [mine, served].filter(Boolean))
@@ -526,8 +529,8 @@ const CASES = {
         await j.logout();
         await page.goBack();
         await page.waitForLoadState('networkidle');
+        await j.noLeave();
         j.about('session');
-        assert.equal(await signedIn(), 0);
         if (mine) assert.notEqual(page.url(), j.at(mine.path));
         if (mine) await reaches(mine, s.signIn);
         await page.goto(j.at(s.landing.path));
@@ -561,26 +564,34 @@ export const CHALLENGE_CASES = Object.freeze(Object.keys(FORMS));
 export const casesOf = (form) =>
     CHALLENGE_CASES.filter((name) => FORMS[name].includes(form));
 
+// Le motif d'un échec et sa ligne : ni valeur obtenue, ni corps, ni saisie.
+function causeOf(error) {
+    const line = /session-browser-\w+\.mjs:\d+/.exec(error.stack)?.[0];
+    const reason = error.generatedMessage
+        ? 'valeur inattendue'
+        : String(error.message).split('\n')[0];
+    return `${reason} (${line})`;
+}
+
 async function playCase(browser, name, options) {
     const start = performance.now();
     const journey = await openJourney(browser, options);
     const { notes, gaps } = journey;
-    const result = { name, notes, gaps };
+    let failure, broken;
     try {
         await journey.start();
         await CASES[name](journey);
         await journey.close();
-        result.plain = journey.plain;
     } catch (error) {
-        result.refusal = { ...journey.now };
-        // Le motif et sa ligne : ni corps, ni saisie.
-        const line = /session-browser-\w+\.mjs:\d+/.exec(error.stack)?.[0];
-        result.cause = `${String(error.message).split('\n')[0]} (${line})`;
-    } finally {
-        await journey.dispose();
+        failure = { ...journey.now, cause: causeOf(error) };
+        broken = await journey.broken().catch(() => undefined);
     }
-    result.ms = Math.round(performance.now() - start);
-    return result;
+    const refusals = conclude(await journey.watch.seen(), failure, broken);
+    await journey.dispose();
+    return {
+        ...{ name, notes, gaps, refusals, plain: journey.plain },
+        ms: Math.round(performance.now() - start),
+    };
 }
 
 // Joue une application construite. `exact` : le dessin est le modèle de
@@ -616,9 +627,9 @@ export async function playFrame(
 export async function playChallenge(browser, product, label) {
     const { played } = await playFrame(browser, product, { exact: true });
     return Object.fromEntries(
-        played.map(({ name, refusal, cause }) => [
+        played.map(({ name, refusals: [first] }) => [
             `${label} ${name}`,
-            refusal ? `FAIL ${refusal.gesture} : ${cause}` : 'PASS',
+            first ? `FAIL ${first.gesture} : ${first.cause}` : 'PASS',
         ])
     );
 }

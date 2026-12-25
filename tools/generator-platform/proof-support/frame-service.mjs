@@ -10,7 +10,7 @@ import { synthesizeObject } from '../core/list-query-conformance.mjs';
 export const UNKNOWN = 'ne-pas-garder';
 export const TOKEN = 'synthetic';
 export const LIFETIME = 300;
-const REFERENCE = 'temporary';
+export const REFERENCE = 'temporary';
 const PASSWORD = 'fixture-value';
 const SAID = 'Compte bloqué par le service';
 const NUMBERS = '0048291537';

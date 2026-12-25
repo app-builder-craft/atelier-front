@@ -68,9 +68,12 @@ export async function assertBuilt(productRoot, { app, build, locale }) {
     const built = await stat(join(build, locale, 'index.html')).catch(
         () => undefined
     );
-    const roots = [coqueRoot, socleRoot, interfaceRoot].map((of) =>
-        join(productRoot, of(app), 'src')
-    );
+    const roots = [
+        ...[coqueRoot, socleRoot, interfaceRoot].map((of) =>
+            join(productRoot, of(app), 'src')
+        ),
+        join(productRoot, coqueRoot(app), 'public'),
+    ];
     const written = Math.max(...(await Promise.all(roots.map(newest))));
     if (!built || built.mtimeMs < written)
         fail(

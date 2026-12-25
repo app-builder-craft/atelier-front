@@ -156,7 +156,9 @@ export async function frameSubject({ productRoot, app }) {
             ? signInContent(design, experience.session).links
             : [],
         ...pages,
+        interfaceFolder: `${root}/src/`,
         frameFolder: `${root}/${INTERFACE_FRAME_DIR}/`,
+        pagesFolder: `${root}/${INTERFACE_PAGES_DIR}/`,
         signInFolder: pages.signIn && folder(pages.signIn.id),
         build: resolve(
             productRoot,

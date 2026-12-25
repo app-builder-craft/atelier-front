@@ -178,22 +178,80 @@ const gestures = {
         `rendre le bouton et les champs inactifs tant que ${code('signIn.busy')} est vrai`,
         'signIn',
     ],
+    'sign-in-request': () => [
+        'Une personne valide sa connexion, et rien ne part, ou autre chose que ce qu’elle a écrit.',
+        'envoyer la saisie telle quelle, une seule fois, par la commande que la description lie à cette page',
+        'signIn',
+    ],
+    'logout-early': (s) => [
+        `Une personne sans session voit « ${s.text('app.logout')} ».`,
+        `ne montrer ce bouton que si ${code(s.react ? 'frame.connected' : 'frame.connected()')} est vrai`,
+        'frame',
+    ],
+    'notice-stale': (s, name) => [
+        `Une personne lit un avis périmé : « ${name} » reste affiché.`,
+        `afficher ${code(s.react ? 'frame.notice' : 'frame.notice()')} tel quel, sans en garder de copie`,
+        'frame',
+    ],
+    // Fautes du code de l'application, où qu'elles se produisent.
+    'page-error': (s, name) => [
+        `Écran ${name} : une erreur du code interrompt ce que la personne fait.`,
+        'corriger l’erreur que la console du navigateur montre sur cet écran',
+        'interface',
+    ],
+    'page-broken': (s, name) => [
+        `Une personne ne voit pas l’écran « ${name} » : une erreur du code l’arrête en s’ouvrant.`,
+        'corriger dans cette page l’erreur que la console du navigateur montre',
+        'pages',
+    ],
+    'frame-broken': (s, name) => [
+        `Une personne ne voit ni menu ni page sur l’écran « ${name} » : une erreur du code arrête le cadre.`,
+        'corriger l’erreur que la console du navigateur montre',
+        'frame',
+    ],
+    foreign: (s, name) => [
+        `Écran ${name} : une personne ne voit pas une ressource, demandée à un autre site et bloquée par la coque.`,
+        'remplacer cette adresse par une ressource de l’application',
+        'interface',
+    ],
+    undeclared: (s, name) => [
+        `Écran ${name} : une demande au service échoue, faute de contrat qui la décrive.`,
+        'passer par une lecture ou une commande du socle, sans composer d’adresse',
+        'interface',
+    ],
+    secret: (s, name) => [
+        `Écran ${name} : un secret de la personne est écrit dans la console du navigateur.`,
+        'retirer cette écriture',
+        'interface',
+    ],
+    leftover: () => [
+        'Une donnée de la personne reste dans le navigateur quand sa session est fermée.',
+        'ne rien écrire dans le stockage du navigateur ; le socle garde seul la session',
+        'interface',
+    ],
+    // Une page peut en être la cause, ou le socle : les deux sont dits.
+    arrival: (s, name) => [
+        `Une personne n’arrive pas sur l’écran « ${name} », que son lien ou sa session ouvre.`,
+        `retirer toute navigation que cette page fait d’elle-même en s’ouvrant ; s’il n’y en a pas, lancer ${code('update-app')} et signaler le cas`,
+        'pages',
+    ],
+    turn: () => [
+        'Quand une recherche change l’adresse, le clavier quitte l’endroit où la personne était.',
+        `ne pas déplacer le focus quand seul un paramètre change ; si rien ne le fait, lancer ${code('update-app')} et signaler le cas`,
+        'interface',
+    ],
     // Moteur et coque, scellés : l'auteur n'a rien à y écrire.
     shell: () => [
         'Une personne reste bloquée quand une page ne se charge pas.',
         `la coque scellée ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
     ],
     session: () => [
-        'Une personne voit une page que sa session n’ouvre pas, ou reste à la porte d’une page permise.',
+        'La session d’une personne ne s’ouvre pas, ou ne se ferme pas entièrement.',
         `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
     ],
-    turn: () => [
-        'Quand une recherche change l’adresse, une personne perd sa place dans la page.',
+    'session-request': () => [
+        'Le service reçoit une demande de session que personne n’a faite.',
         `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
-    ],
-    page: (s, name) => [
-        `Une personne ne peut pas ouvrir la page « ${name} ».`,
-        'ouvrir cette page et corriger l’erreur qu’elle lève',
     ],
 };
 
@@ -213,10 +271,13 @@ export function refusalText(subject, { gesture, name, target }) {
         subject,
         ...[name, target]
     );
+    const page = subject.pages.find((entry) => subject.titleOf(entry) === name);
     const folders = {
         frame: [subject.frameFolder],
         signIn: [subject.signInFolder],
         both: [subject.frameFolder, subject.signInFolder].filter(Boolean),
+        pages: [subject.pagesFolder + (page ? page.id + '/' : '')],
+        interface: [subject.interfaceFolder],
     }[place];
     const sentence = folders
         ? `Dans ${folders.join(' ou ')}, ${write}`

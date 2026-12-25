@@ -187,19 +187,19 @@ async function menuOnPhone(j, home, other, menu) {
     await link.click();
     await link.waitFor({ state: 'hidden' });
     j.about('content');
-    assert.ok(await j.focused(j.main), 'focus au contenu');
+    assert.ok(await j.inContent(), 'focus au contenu');
     if (!other) return;
     const next = j.entry(other.label);
     await j.reveal(next, group);
     j.about('current');
     assert.equal(await next.getAttribute('aria-current'), null);
-    j.about('page', s.titleOf(other.page));
+    j.about('menu-entries');
     await next.click();
     await j.arrives(other.page);
     j.about('menu-state');
     await j.becomes(attribute(j.toggle, 'aria-expanded'), 'false', 'fermé');
     j.about('content');
-    assert.ok(await j.focused(j.main), 'focus au contenu');
+    assert.ok(await j.inContent(), 'focus au contenu');
     // Le retour ne rouvre pas le menu tout seul.
     await page.goBack();
     await j.arrives(s.landing);
@@ -227,6 +227,7 @@ async function slowLogout(j) {
     await j.page.waitForTimeout(150);
     free();
     j.about('logout-effect');
+    await j.page.waitForURL(j.at(j.s.signIn.path));
     await j.ready();
     assert.equal(await asked(), 1);
     return j.closed();
@@ -325,7 +326,6 @@ export const FRAME_CASES = {
         await skips(j);
         if (nested) {
             // Une fiche garde l'entrée de la page qui la contient.
-            j.about('page', s.titleOf(nested.child));
             await page.goto(j.at(nested.child.path));
             await j.arrives(nested.child);
             const link = j.entry((known ?? parent).label);
@@ -337,6 +337,8 @@ export const FRAME_CASES = {
     },
     async D10(j) {
         const { s, service, page } = j;
+        // Ici les erreurs retenues par la coque sont provoquées.
+        j.watch.state.calm = true;
         const alert = page
             .getByRole('alert')
             .filter({ hasText: s.text('socle.page.failed') });
@@ -382,7 +384,7 @@ export const FRAME_CASES = {
         if (!s.session) return j.arrives(s.home);
         await j.ready();
         j.about('content');
-        assert.ok(await j.focused(j.main), 'focus au contenu, au chargement');
+        assert.ok(await j.inContent(), 'focus au contenu, au chargement');
         late = 0;
         await j.enter();
         // Cadre absent, session ouverte : la page protégée n'est pas montrée.

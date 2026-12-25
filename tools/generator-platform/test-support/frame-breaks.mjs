@@ -147,6 +147,93 @@ export const BREAKS = Object.freeze({
             ],
         ],
     },
+    'déconnexion toujours montrée': {
+        gesture: 'logout-early',
+        react: [[FRAME, /\{frame\.connected && \((\s*<>)/, '{($1']],
+        angular: [
+            [
+                FRAME,
+                /@if \(frame\.connected\(\)\)( \{\s*<button)/,
+                '@if (true)$1',
+            ],
+        ],
+    },
+    // Des fautes du code, que nul geste ne doit porter à leur place.
+    'erreur au clic': {
+        gesture: 'page-error',
+        react: [
+            [
+                FRAME,
+                'onClick={() => void frame.signOut()}',
+                "onClick={() => { void frame.signOut(); throw new TypeError('donnée'); }}",
+            ],
+        ],
+        angular: [
+            [
+                FRAME,
+                '(click)="frame.signOut()"',
+                '(click)="frame.signOut(); fault()"',
+            ],
+            [
+                'cadre.component.ts',
+                'export class CadreComponent {',
+                "export class CadreComponent {\n    protected fault(): void {\n        throw new TypeError('donnée');\n    }",
+            ],
+        ],
+    },
+    'erreur à l’ouverture de la connexion': {
+        gesture: 'page-broken',
+        react: [
+            [
+                SIGN_IN,
+                'const signIn = useSignIn();',
+                "const signIn = useSignIn();\n    if (signIn.step === 'credentials') throw new TypeError('saisie');",
+            ],
+        ],
+        angular: [
+            [
+                'page.component.ts',
+                'export class PageComponent {',
+                "export class PageComponent {\n    constructor() {\n        if (this.signIn.step() === 'credentials') throw new TypeError('saisie');\n    }",
+            ],
+        ],
+    },
+    // Écrite ainsi, la règle `adresse-vue` la refuse avant la construction ;
+    // une adresse calculée, elle, n'est vue qu'ici.
+    'ressource étrangère': {
+        gesture: 'foreign',
+        react: [
+            [
+                FRAME,
+                '<header className="cadre-entete">',
+                '<header className="cadre-entete"><img src="https://exemple.invalid/logo.svg" alt="" />',
+            ],
+        ],
+        angular: [
+            [
+                FRAME,
+                '<header>',
+                '<header><img src="https://exemple.invalid/logo.svg" alt="" />',
+            ],
+        ],
+    },
+    'donnée gardée dans l’onglet': {
+        gesture: 'leftover',
+        react: [
+            [
+                SIGN_IN,
+                'const signIn = useSignIn();',
+                "const signIn = useSignIn();\n    sessionStorage.setItem('page', 'vue');",
+            ],
+        ],
+        angular: [
+            [
+                'page.component.ts',
+                'export class PageComponent {',
+                "export class PageComponent {\n    constructor() {\n        sessionStorage.setItem('page', 'vue');\n    }",
+            ],
+        ],
+    },
     // Un autre mot, écrit dans la page seule.
     'bouton renommé': {
         gesture: 'logout',
@@ -195,6 +282,8 @@ const FILES = {
     angular: {
         [FRAME]: 'cadre/cadre.component.html',
         'cadre.component.css': 'cadre/cadre.component.css',
+        'cadre.component.ts': 'cadre/cadre.component.ts',
+        'page.component.ts': 'page.component.ts',
         [SIGN_IN]: 'page.component.html',
     },
 };

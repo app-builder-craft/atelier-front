@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { assertBuilt, parseArgs } from '../check-frame.mjs';
+import { conclude } from './proof-support/frame-faults.mjs';
 import { GESTURES, refusalText } from './proof-support/frame-refusals.mjs';
 import { frameReport } from './proof-support/frame-report.mjs';
 import {
@@ -151,7 +152,7 @@ test('une réponse que le contrat ne permet pas de fabriquer est dite, jamais co
         played: [
             {
                 name: 'D9',
-                notes: [],
+                ...{ notes: [], refusals: [] },
                 gaps: new Map([[answer.id, answer.reason]]),
             },
         ],
@@ -220,6 +221,29 @@ test('chaque refus tient en deux phrases : ce qui manque à une personne, puis q
         refusalText(subject, { gesture: 'skip' }),
         /ce mot est celui de l’atelier, la page le garde/
     );
+    // Chaque geste qu'un cas ou une faute nomme a ses phrases, et chacune sert.
+    const used = new Set();
+    for (const file of ['challenge', 'frame', 'journey'])
+        for (const [, ...found] of (
+            await readFile(
+                new URL(
+                    `./proof-support/session-browser-${file}.mjs`,
+                    import.meta.url
+                ),
+                'utf8'
+            )
+        ).matchAll(
+            /(?:about|blame)\(\s*(?:[^()']*\? )?'([\w-]+)'(?: : '([\w-]+)')?/g
+        ))
+            for (const gesture of found.filter(Boolean)) used.add(gesture);
+    for (const gesture of [
+        'page-error',
+        'secret',
+        'page-broken',
+        'frame-broken',
+    ])
+        used.add(gesture);
+    assert.deepEqual([...used].sort(), [...GESTURES].sort());
     for (const [name, { gesture }] of Object.entries(BREAKS))
         assert.ok(!gesture || GESTURES.includes(gesture), name);
 });
@@ -230,8 +254,12 @@ test('le rapport dit un geste perdu une fois, sans trace technique ni réponse d
         name,
         notes: ['code expiré : aucun statut'],
         gaps: new Map(),
-        refusal: { gesture: 'logout' },
-        cause: 'Timeout 5000ms (session-browser-journey.mjs:1)',
+        refusals: [
+            {
+                gesture: 'logout',
+                cause: 'Timeout 5000ms (session-browser-journey.mjs:1)',
+            },
+        ],
     });
     const result = { subject, played: [lost('D1'), lost('D7')] };
     const { accepted, text } = frameReport(result);
@@ -241,14 +269,64 @@ test('le rapport dit un geste perdu une fois, sans trace technique ni réponse d
     assert.match(text, /^REFUSÉ 1 point\(s\) .* : D1, D7$/m);
     assert.doesNotMatch(text, /Timeout/);
     assert.match(frameReport(result, { details: true }).text, /D7 Timeout/);
+    // Une faute du code se dit une fois, avec ses écrans, comptés au-delà de trois.
+    const crash = (name) => ({
+        ...{ name: 'D8', notes: [], gaps: new Map() },
+        refusals: [{ gesture: 'page-error', name, cause: 'TypeError' }],
+    });
+    const crashed = frameReport(
+        { subject, played: ['A', 'B', 'C', 'D', 'E'].map(crash) },
+        { details: true }
+    );
+    assert.deepEqual(crashed.gestures, ['page-error']);
+    assert.match(
+        crashed.text,
+        /^REFUS Écran « A », « B », « C » et 2 de plus : /m
+    );
+    assert.match(crashed.text, /D8 TypeError/);
     const plain = await witness(t, 'plain');
     const alone = frameReport({
         subject: plain.subject,
-        played: [{ name: 'D9', notes: [], gaps: new Map(), plain: true }],
+        played: [
+            {
+                ...{ name: 'D9', notes: [], refusals: [], plain: true },
+                gaps: new Map(),
+            },
+        ],
     });
     assert.equal(alone.accepted, true);
     assert.match(alone.text, /sans session/);
     assert.match(alone.text, /l’apparence est absent : c’est permis/);
+});
+
+test('une faute du code porte son propre geste ; le geste qui passait par là n’est pas accusé', () => {
+    const failed = (gesture) => ({ gesture, cause: 'délai' });
+    const fault = (gesture, name = 'Connexion') => ({
+        ...{ gesture, name, cause: 'TypeError' },
+    });
+    const said = (...given) =>
+        conclude(...given).map(({ gesture, cause }) => `${gesture} ${cause}`);
+    // Seul en cause, un geste se dit.
+    assert.deepEqual(said([], failed('session')), ['session délai']);
+    // Une erreur explique un écran qui ne vient pas, pas un nom absent.
+    assert.deepEqual(said([fault('page-error')], failed('sign-in')), [
+        'page-error TypeError',
+    ]);
+    assert.deepEqual(said([fault('page-error')], failed('logout')), [
+        'page-error TypeError',
+        'logout délai',
+    ]);
+    // Une requête coupée fausse toute la suite.
+    assert.deepEqual(said([fault('undeclared')], failed('logout')), [
+        'undeclared TypeError',
+    ]);
+    // Un écran arrêté se dit une fois, avec le type de son erreur.
+    const stopped = { gesture: 'page-broken', name: 'Connexion' };
+    assert.deepEqual(said([fault('page-error')], failed('sign-in'), stopped), [
+        'page-broken TypeError',
+    ]);
+    // Un cas vert jusqu'au bout ne cache pas une faute.
+    assert.deepEqual(said([fault('foreign')]), ['foreign TypeError']);
 });
 
 test('une construction absente ou plus ancienne que ses sources n’est pas jouée', async (t) => {

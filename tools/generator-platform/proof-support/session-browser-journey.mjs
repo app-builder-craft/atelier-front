@@ -12,7 +12,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { expect } from '@playwright/test';
 import axe from 'axe-core';
 
-import { TOKEN, UNKNOWN } from './frame-service.mjs';
+import { watchFaults } from './frame-faults.mjs';
+import { REFERENCE, TOKEN, UNKNOWN } from './frame-service.mjs';
 
 const ORIGIN = 'https://fixture.example';
 export const WIDE = { width: 1280, height: 800 };
@@ -56,7 +57,7 @@ export const attribute = (locator, name) => () => locator.getAttribute(name);
 // inattendue, ou que le contrat ne connaît pas, est une faute.
 async function serve(
     context,
-    { subject, service, expected, calls, faults, gaps }
+    { subject, service, expected, calls, blame, gaps }
 ) {
     const steps = Object.entries(service.steps ?? {}).filter(
         ([, step]) => step
@@ -73,7 +74,8 @@ async function serve(
         if (!called) {
             const found = service.other(request.method(), url.pathname);
             if (!found) {
-                faults.push('requête hors du contrat');
+                const [, , id] = url.pathname.split('/');
+                blame('undeclared', `${request.method()} /api/${id}/…`);
                 return route.abort();
             }
             if (found.reason) gaps.set(found.id, found.reason);
@@ -94,7 +96,10 @@ async function serve(
             bearer !== (called === 'close' ? `Bearer ${TOKEN}` : null) ||
             !isDeepStrictEqual(sent, item.sent)
         ) {
-            faults.push('requête hors du contrat');
+            // Une page qui se connecte elle-même envoie ce que la personne a
+            // écrit ; tout le reste part du socle.
+            const own = called === 'enter' && subject.form === 'direct';
+            blame(own ? 'sign-in-request' : 'session-request', called);
             return route.abort();
         }
         calls.push(called);
@@ -119,7 +124,7 @@ async function serve(
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== ORIGIN) {
-            faults.push('origine étrangère');
+            blame('foreign', `${request.resourceType()} ${url.host}`);
             return route.abort();
         }
         if (url.pathname.startsWith('/api/')) return api(route, request, url);
@@ -158,19 +163,20 @@ export async function openJourney(
         reducedMotion: 'reduce',
     });
     if (patience) context.setDefaultTimeout(patience);
-    const [calls, expected, faults] = [[], [], []];
+    const [calls, expected] = [[], []];
     const gaps = new Map();
     const notes = [];
-    const answers = await serve(context, {
-        ...{ subject: s, service, expected, calls, faults, gaps },
-    });
     const page = await context.newPage();
     await page.setViewportSize(WIDE);
     const secrets = service.secrets?.() ?? [];
-    page.on('pageerror', () => faults.push('erreur non interceptée'));
-    page.on('console', (message) => {
-        if (secrets.some((secret) => message.text().includes(secret)))
-            faults.push('secret au journal');
+    const watch = await watchFaults(page, {
+        ...{ subject: s, secrets },
+        screens: (url) =>
+            new URL(url).pathname.replace(/^\/[^/]*/, '').replace(/^$/, '/'),
+    });
+    const { blame } = watch;
+    const answers = await serve(context, {
+        ...{ subject: s, service, expected, calls, blame, gaps },
     });
     const at = (path) => `${ORIGIN}/${s.locale}${path === '/' ? '/' : path}`;
     const main = page.getByRole('main');
@@ -181,7 +187,7 @@ export async function openJourney(
     const password = page.locator('[autocomplete="current-password"]');
     const code = page.locator('[autocomplete="one-time-code"]');
     // Le geste en cours : s'il échoue, le refus porte ses deux phrases.
-    const now = { gesture: 'page', name: s.titleOf(s.home) };
+    const now = { gesture: 'arrival', name: s.titleOf(s.home) };
     const about = (gesture, name) =>
         Object.assign(now, {
             ...{ gesture, name, target: undefined, rule: undefined },
@@ -220,8 +226,26 @@ export async function openJourney(
             })
             .first()
             .waitFor();
+    // Le contenu a le focus : lui, ou un champ que la page y choisit.
+    const inContent = () =>
+        exact
+            ? focused(main)
+            : main.evaluate(
+                  (element) =>
+                      new Promise((done) => {
+                          const end = Date.now() + 5000;
+                          const held = () =>
+                              element.contains(document.activeElement);
+                          const look = () =>
+                              held() || Date.now() > end
+                                  ? done(held())
+                                  : requestAnimationFrame(look);
+                          look();
+                      })
+              );
     // La page est affichée quand la coque a posé son titre de document.
     async function arrives(target) {
+        about('arrival', s.titleOf(target));
         await page.waitForURL(
             (url) => url.origin + url.pathname === at(target.path)
         );
@@ -246,9 +270,9 @@ export async function openJourney(
     }
     // Attend la connexion : ses champs, quelle que soit la forme de session.
     async function ready() {
+        await arrives(s.signIn);
         about('sign-in');
         if (s.form === 'code') await user.waitFor();
-        else await arrives(s.signIn);
     }
     // Un champ non annoncé n'arrive nulle part.
     async function discreet() {
@@ -261,20 +285,26 @@ export async function openJourney(
     }
     // Ni session, ni référence, ni secret hors de la mémoire de la page.
     async function closed() {
-        assert.equal(page.url(), at(s.signIn.path));
-        const kept = await page.evaluate(() =>
-            JSON.stringify([
+        await arrives(s.signIn);
+        const kept = await page.evaluate(() => ({
+            tab: Object.entries(sessionStorage).join(),
+            all: JSON.stringify([
                 history.state,
                 Object.entries(sessionStorage),
                 Object.entries(localStorage),
                 document.cookie,
-            ])
-        );
-        for (const secret of secrets)
-            assert.ok(!kept.includes(secret), 'secret conservé');
-        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+            ]),
+        }));
+        // Le jeton et la référence ne passent que par le socle.
+        about('session');
+        for (const own of [TOKEN, REFERENCE])
+            assert.ok(!kept.all.includes(own), 'session conservée');
         await discreet();
-        assert.deepEqual(faults, []);
+        // Ce que la personne a écrit, ou une donnée de la page, est à la page.
+        about('leftover');
+        for (const secret of secrets)
+            assert.ok(!kept.all.includes(secret), 'secret conservé');
+        assert.equal(kept.tab, '', 'donnée laissée dans l’onglet');
     }
     // Remplit la connexion et l'envoie. Le service répond `body`.
     async function submit(body, status = 200, who = 'visitor', hold = null) {
@@ -305,8 +335,11 @@ export async function openJourney(
             }
         const name = fields ? service.submit : s.text('app.signin.login');
         about('submit', name);
+        const before = calls.length;
         await named('button', name).click();
-        about('session');
+        // Le formulaire est branché : sa demande part.
+        about(fields ? 'sign-in-request' : 'sign-in');
+        await becomes(async () => calls.length > before, true, 'envoi');
     }
     // Connexion acceptée ; `edit` change ce que le service envoie.
     async function enter(options = {}) {
@@ -316,9 +349,18 @@ export async function openJourney(
     }
     // Une page de l'application, session ouverte.
     async function inside(target = s.landing) {
-        about('session');
         await arrives(target);
-        assert.equal(await page.evaluate(() => sessionStorage.length), 1);
+        about('session');
+        assert.ok(
+            await page.evaluate(
+                (token) =>
+                    Object.values(sessionStorage).some((value) =>
+                        value.includes(token)
+                    ),
+                TOKEN
+            ),
+            'session absente de l’onglet'
+        );
         await discreet();
     }
     async function ask(who = 'visitor') {
@@ -483,10 +525,35 @@ export async function openJourney(
         about('logout');
         await leave.click();
         about('logout-effect');
-        await leave.waitFor({ state: 'detached' });
+        await page.waitForURL(at(s.signIn.path));
         await ready();
-        about('session');
+        await noLeave();
         await closed();
+    }
+    // Sans session, rien à quitter : le dessin ne montre pas la déconnexion.
+    async function noLeave() {
+        about('logout-early');
+        await becomes(() => leave.count(), 0, 'déconnexion sans session');
+    }
+    // L'écran que la coque montre à la place d'un code qui a levé une erreur.
+    async function broken() {
+        if (watch.state.calm) return undefined;
+        const failed = page
+            .getByRole('alert')
+            .filter({ hasText: s.text('socle.page.failed') });
+        if (!(await failed.count())) return undefined;
+        const frame = await failed.first().evaluate((element) => {
+            const content = element.closest('main');
+            return (
+                Boolean(element.closest('app-frame-failure')) ||
+                (content?.parentElement?.id === 'root' &&
+                    content.parentElement.children.length === 1)
+            );
+        });
+        return {
+            gesture: frame ? 'frame-broken' : 'page-broken',
+            name: watch.screen() ?? now.name ?? s.titleOf(s.home),
+        };
     }
     return {
         ...{ s, service, exact, page, context, calls, user, password, code },
@@ -494,6 +561,7 @@ export async function openJourney(
         ...{ respond, focused, described, said, arrives, ready, closed },
         ...{ submit, enter, ask, verify, accessible, outlined, leave, logout },
         ...{ discreet, inside, nameOf, enabled, menu, toggle, entry },
+        ...{ inContent, noLeave, broken, watch },
         ...{ shows, reveal, becomes, notes, turn, linkTo, waits },
         skip: (what, why) => void notes.push(`${what} : ${why}`),
         async start() {
@@ -504,7 +572,6 @@ export async function openJourney(
         },
         async close() {
             about('session');
-            assert.deepEqual(faults, []);
             assert.equal(expected.length, 0, 'réponse non consommée');
         },
         dispose: () => context.close(),

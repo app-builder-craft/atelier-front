@@ -73,6 +73,7 @@ import {
     playChallenge,
     playFrame,
 } from './proof-support/session-browser-challenge.mjs';
+import { frameReport } from './proof-support/frame-report.mjs';
 import { frameSubject } from './proof-support/frame-subject.mjs';
 import { REVOCATION_CASES } from './proof-support/session-browser-revocation.mjs';
 import { tabSessionKey } from './renderers/angular-application-session-renderer.mjs';
@@ -111,6 +112,9 @@ export const BROKEN = Object.freeze([
     'groupe sans état',
     'expiration non dite',
     'langues retirées',
+    // Deux fautes du code : elles n'accusent aucun de ces gestes.
+    'erreur au clic',
+    'ressource étrangère',
 ]);
 // Entrée d'étape « renouveler » de la fixture (mêmes champs dans les deux
 // domaines).
@@ -500,19 +504,16 @@ async function runChallenge(parent, profile, shape) {
         const subject = await frameSubject(product);
         for (const name of BROKEN) await breakFrame(subject, root, name);
         await check(CHALLENGE_APP, 'build:production');
-        const { played } = await playFrame(browser, product, {
-            patience: 10_000,
-        });
-        const seen = new Set(
-            played.flatMap(({ refusal }) => refusal?.gesture ?? [])
+        const { gestures } = frameReport(
+            await playFrame(browser, product, { patience: 10_000 })
         );
         const wanted = BROKEN.map((name) => BREAKS[name].gesture);
         return {
             ...results,
             [`${label} interface cassée`]:
-                [...seen].sort().join() === wanted.sort().join()
+                gestures.sort().join() === wanted.sort().join()
                     ? 'PASS'
-                    : `FAIL refus : ${[...seen].join(', ')}`,
+                    : `FAIL refus : ${gestures.join(', ')}`,
         };
     });
 }

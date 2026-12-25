@@ -721,7 +721,9 @@ bun run check:frame --target-root <racine> --app <app>
 Le service est simulé d’après le contrat et le protocole de l’application. Les
 noms attendus sont ceux de son catalogue, dans la langue source. Tout autre
 dessin passe les mêmes essais. Un refus dit ce qu’une personne ne peut pas faire,
-puis quoi écrire et où ; `--details` ajoute le motif technique.
+puis quoi écrire et où ; `--details` ajoute le motif technique. Une erreur du
+code, une ressource étrangère ou un secret au journal ont leur propre refus, avec
+l’écran où ils se produisent.
 
 | Session             | Joué                                                                                     | Pas joué                                         |
 | ------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
