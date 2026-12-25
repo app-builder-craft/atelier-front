@@ -5,16 +5,15 @@ import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
 
-import { validateApplicationDesign } from './core/application-design.mjs';
 import { assertQueryOutputBinding } from './core/data-binding-projection.mjs';
 import { planExternalPageComposition } from './core/external-page-composition.mjs';
 import { ownedAppFile, pagePlanPath } from './core/external-page-plan.mjs';
 import { sessionApplication } from './core/external-action-request.mjs';
-import { loadJson } from './validate-ir.mjs';
 import {
     createApplicationSessionFixture,
     SESSION_FIXTURE_DOMAINS,
 } from './test-support/application-session-fixture.mjs';
+import { designErrors } from './test-support/design-errors.mjs';
 import {
     ENVELOPED_PAGES,
     envelopedDefinition,
@@ -28,9 +27,6 @@ import {
 import { addDetailPage } from './test-support/session-detail-page.mjs';
 
 const TEXT = 'Non renseigné';
-const schema = await loadJson(
-    new URL('./schemas/application-design.schema.json', import.meta.url)
-);
 
 // La lecture compilée de la fixture, sa forme de page remplacée.
 const [paged] = await (async () => {
@@ -108,25 +104,6 @@ test('liaison d’une lecture : aucun champ choisi, et le refus dit quoi écrire
     );
 });
 
-// Erreurs de liaison d'une conception retouchée, jugée sans produit ni
-// lecture publiée.
-async function designErrors(t, domain, edit) {
-    const data = await createApplicationSessionFixture({ domain });
-    t.after(() => rm(data.root, { recursive: true, force: true }));
-    const contract = structuredClone(data.contract);
-    const design = structuredClone(data.design);
-    const own = validateApplicationDesign(
-        structuredClone(design),
-        schema,
-        new Map([[contract.contract.id, { role: 'target', contract }]])
-    );
-    edit({ contract, design });
-    return validateApplicationDesign(
-        design,
-        schema,
-        new Map([[contract.contract.id, { role: 'target', contract }]])
-    ).filter((error) => !own.includes(error));
-}
 // Le résultat de la commande de connexion, lié à sa page.
 function bindCommand(design, domain, options) {
     const page = design.pages.find((entry) =>

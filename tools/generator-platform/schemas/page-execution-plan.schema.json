@@ -245,6 +245,22 @@
         }
       ]
     },
+    "dataSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref", "field"],
+      "properties": {
+        "kind": {
+          "const": "data"
+        },
+        "ref": {
+          "$ref": "#/$defs/id"
+        },
+        "field": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
     "parameterTarget": {
       "type": "object",
       "additionalProperties": false,
@@ -302,7 +318,14 @@
           "$ref": "#/$defs/nonEmptyString"
         },
         "source": {
-          "$ref": "#/$defs/sourceBinding"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBinding"
+            },
+            {
+              "$ref": "#/$defs/dataSource"
+            }
+          ]
         },
         "target": {
           "oneOf": [

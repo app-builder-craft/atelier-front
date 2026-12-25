@@ -1,6 +1,7 @@
 // Nœuds du plan d'exécution d'une page (lecture et commande), extraits de
 // `page-execution-plan.mjs` sans changement de comportement (lot 2, étape C,
 // commit 7a : le fichier approchait du plafond de 800 lignes).
+import { plannedSource, suppliedByPage } from './action-input-source.mjs';
 import {
     actionAuthorizationCapabilities,
     compileActionAuthorization,
@@ -200,6 +201,17 @@ function assertControlType(control, field, nodeId) {
         fail(`${nodeId} required input ${field.name} needs a required control`);
 }
 
+// Provenance d'une valeur : un contrôle de type compatible, ou ce que la page
+// fournit elle-même, déjà jugé par la conception.
+function actionSource(action, binding, controls, inputField) {
+    if (suppliedByPage(binding)) return plannedSource(binding);
+    const control = controls.get(binding.control_id);
+    if (!control)
+        fail(`${action.id} references unknown control ${binding.control_id}`);
+    assertControlType(control, inputField, action.id);
+    return { kind: 'control', ref: control.id };
+}
+
 // Liaisons des paramètres d'une commande (lot 2, commit 7) : chaque paramètre
 // lié par le modèle (`transport.parameters`) et requis l'est par exactement
 // un contrôle, de type compatible ; un paramètre inconnu ou lié deux fois :
@@ -234,19 +246,13 @@ function commandParameterBindings(action, operation, bindings, controls) {
                 );
             return [];
         }
-        const control = controls.get(binding.control_id);
-        if (!control)
-            fail(
-                `${action.id} references unknown control ${binding.control_id}`
-            );
         const inputField = operation.port.input.fields.find(
             (field) => field.name === parameter.source_field
         );
-        assertControlType(control, inputField, action.id);
         return [
             {
                 input_field: inputField.name,
-                source: { kind: 'control', ref: control.id },
+                source: actionSource(action, binding, controls, inputField),
                 target: {
                     kind: 'backend-parameter',
                     in: parameter.in,
@@ -308,11 +314,6 @@ export function compileCommandNode(
                 `${action.id} is missing required body field ${requestField.name}`
             );
         if (!binding) return null;
-        const control = controls.get(binding.control_id);
-        if (!control)
-            fail(
-                `${action.id} references unknown control ${binding.control_id}`
-            );
         const inputField = operation.port.input.fields.find(
             (field) => field.name === requestField.source_field
         );
@@ -320,10 +321,9 @@ export function compileCommandNode(
             fail(
                 `${action.id} cannot resolve primitive input ${requestField.source_field}`
             );
-        assertControlType(control, inputField, action.id);
         return {
             input_field: inputField.name,
-            source: { kind: 'control', ref: control.id },
+            source: actionSource(action, binding, controls, inputField),
             target: { kind: 'body-field', name: requestField.name },
             type: structuredClone(inputField.type),
         };
