@@ -179,6 +179,13 @@ export async function runFormActionChecks(
     { violations, violationsName, servedHeader, routed }
 ) {
     await check('form-action-none', async () => {
+        // Une vérification 10 rouge s'arrête avant l'affichage : l'application
+        // peut encore se rendre à sa connexion, et ce changement d'adresse
+        // passerait pour une soumission.
+        await page
+            .locator(routed)
+            .first()
+            .waitFor({ timeout: READY_TIMEOUT_MS });
         const href = page.url();
         const before = (await violations()).length;
         const meta = await page
