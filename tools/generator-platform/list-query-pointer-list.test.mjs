@@ -212,6 +212,23 @@ test('client : la liste que la conception désigne est lue, le reste nommé, deu
             bound.source,
             new RegExp(`'\\$\\.${outer}\\.${inner}', 'array'`)
         );
+        // Le chemin d'un objet désigne une fiche, sous la même enveloppe.
+        const record = await client(
+            t,
+            domain,
+            envelopedPage(domain, 'Non renseigné', (binding) => {
+                binding.source_path = [outer];
+                binding.model_id = `${domain}-sheet`;
+            }),
+            profile
+        );
+        assert.equal(record.entry.status, 'rendered', record.entry.reason);
+        assert.deepEqual(record.entry.unread_fields, [
+            '/refused',
+            '/comment',
+            inner,
+        ]);
+        assert.match(record.source, new RegExp(`decodeWireRecord\\(asRecord`));
         // Sans liaison, rien n'est deviné : une fiche, et le champ nommé.
         const unbound = await client(
             t,

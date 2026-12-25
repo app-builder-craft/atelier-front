@@ -46,6 +46,7 @@ import {
     EXTERNAL_READ_PRIMITIVES,
     jsonPointer,
     resolvePointerList,
+    resolvePointerRecord,
 } from './list-query-entity.mjs';
 import { EXTERNAL_LIST_QUERY_EXECUTION } from './list-query-external-profile.mjs';
 import { SOCLE_CLIENT_DIR, socleRoot } from './socle-names.mjs';
@@ -142,7 +143,7 @@ function besideRows(resolveModel, model, tokens) {
 }
 
 // GET : lecture 2.0.0 au profil extérieur. Corps binaire → fichier ; objet →
-// fiche, ou liste si la conception dit où sont ses lignes (`rows`) ; tableau
+// fiche, ou ce que la conception désigne (`rows` : lignes ou fiche) ; tableau
 // d'objets → liste. Champs lisibles lus, les autres nommés.
 function readDefinition(operation, contract, reference, id, rows) {
     const success = operation.responses.find(
@@ -158,10 +159,15 @@ function readDefinition(operation, contract, reference, id, rows) {
     if (model?.kind === 'scalar' && model.type?.name === 'binary')
         result = { kind: 'file' };
     else if (model?.kind === 'object' && rows) {
-        result = { kind: 'list', items_pointer: jsonPointer(rows) };
-        const list = resolvePointerList(resolveModel, model, result);
-        if (list.error) refuse('CLIENT_READ_RESULT', operation, list.error);
-        item = list.item;
+        const record = resolvePointerRecord(resolveModel, model, rows);
+        result = record.error
+            ? { kind: 'list', items_pointer: jsonPointer(rows) }
+            : { kind: 'object', record_pointer: jsonPointer(rows) };
+        const found = record.error
+            ? resolvePointerList(resolveModel, model, result)
+            : record;
+        if (found.error) refuse('CLIENT_READ_RESULT', operation, found.error);
+        item = found.item;
         beside = besideRows(resolveModel, model, rows);
     } else if (model?.kind === 'object') {
         result = { kind: 'object' };

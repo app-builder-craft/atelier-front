@@ -467,7 +467,7 @@ ${constraints(field)}
         ? `        const extras: Record<string, ${typeOf(model.additional_properties)}> = Object.create(null);
         const extraKeys = keys.filter((key) => !known.has(key));
         for (const key of extraKeys) Object.defineProperty(extras, key, { value: ${decodeType(model.additional_properties, 'readOwn(record, key)')}, enumerable: true });`
-        : `        if (keys.some((key) => !known.has(key))) invalid();`;
+        : `        if (!budget.answer && keys.some((key) => !known.has(key))) invalid();`;
     const closed = model.open
         ? ''
         : `        const keys = ownKeys(record);
@@ -519,7 +519,7 @@ function envelopeDecoder(name, modelId, envelope, failure, open = false) {
     return `function ${name}(payload: unknown, budget: Budget): ${graphName(modelId)} {
     const outer = asRecord(payload);
     const allowed = new Set<string>(${JSON.stringify(fields)});
-    if (ownKeys(outer).some((key) => !allowed.has(key)) && ${envelope.kind === 'object' && !open}) invalid();
+    if (!budget.answer && ownKeys(outer).some((key) => !allowed.has(key)) && ${envelope.kind === 'object' && !open}) invalid();
     const rejected = decodeBoolean(readOwn(outer, ${property(envelope.error_field)}), budget);
 ${open ? '' : `    ${failure ? '' : 'const message = '}${message};\n`}    if (rejected !== ${failure}) {
 ${failure ? '        invalid();' : `        throw new ActionRequestFailure(diagnostic('request', 200, ${open ? message : 'message'}));`}
@@ -578,6 +578,9 @@ export function renderActionGraphDecoder(published) {
     const action = sessionReading(published);
     const resultName = resultTypeName(action);
     const noResult = action.port.output.kind === 'none';
+    // Dans une réponse, un champ que le contrat ne déclare pas est ignoré. Une
+    // entrée reste fermée. Un modèle publié avant cette règle garde la sienne.
+    const answer = action.response_wire_model?.unknown_fields !== 'reject';
     // Une fois par identifiant (un modèle partagé par le corps et la réponse
     // a la même projection).
     const models = [
@@ -629,8 +632,8 @@ ${presentation.status_pointer === undefined ? '' : `                if (at(body,
     );
     const runtime = `import type { ActionRequestDiagnostic${usesJson(models) ? ', JsonValue' : ''} } from './models';
 
-export interface Budget { depth: number; }
-export const newBudget = (): Budget => ({ depth: 0 });
+export interface Budget { depth: number; readonly answer: boolean; }
+export const newBudget = (answer = false): Budget => ({ depth: 0, answer });
 function invalid(): never { throw new ActionRequestFailure(diagnostic('invalid-response', 0)); }
 function take(budget: Budget): void { if (budget.depth > ${RESPONSE_DEPTH_LIMIT}) invalid(); }
 function container<T>(budget: Budget, decode: () => T): T {
@@ -731,7 +734,7 @@ export function decode${pascalCase(action.id)}Response(payload: unknown): ${resu
 }`
         : `export function decode${pascalCase(action.id)}Response(payload: unknown): ${resultName} {
     try {
-    const wire = decodeSuccessBody(payload, newBudget());
+    const wire = decodeSuccessBody(payload, newBudget(${answer}));
     return freezeRecord({
 ${output.join('\n')}
     });
@@ -744,7 +747,7 @@ ${output.join('\n')}
 export function decode${pascalCase(action.id)}Failure(status: number, payload: unknown): ActionRequestDiagnostic {
     if (!Number.isInteger(status) || status < 0 || status > 599) return diagnostic('invalid-response', 0);
     const decode = ERROR_BODY_DECODERS[status];
-${action.error_presentations.length ? '    let body: unknown;\n' : ''}    if (decode) { try { ${action.error_presentations.length ? 'body = ' : ''}decode(payload, newBudget()); } catch { return diagnostic('invalid-response', status); } }
+${action.error_presentations.length ? '    let body: unknown;\n' : ''}    if (decode) { try { ${action.error_presentations.length ? 'body = ' : ''}decode(payload, newBudget(${answer})); } catch { return diagnostic('invalid-response', status); } }
     switch (status) {
 ${decodeErrors.join('\n')}
         default: return diagnostic(status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : status === 0 ? 'transport' : 'request', status);

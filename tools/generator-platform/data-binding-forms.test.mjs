@@ -199,16 +199,14 @@ test('conception : la liaison que le plan refuserait est refusée tout de suite'
         ],
         'champ choisi'
     );
-    // Un objet traversé n'est ni une liste de lignes ni la fiche entière.
+    // Un objet sous l'enveloppe est une fiche : une lecture peut la rendre.
     assert.deepEqual(
         await refused((rows) => {
             rows.source_path = ['content'];
             rows.model_id = `${domain}-sheet`;
         }),
-        [
-            '@: catalogue-rows source path /content does not reach the rows of a list (items field must resolve to an array model); a read binds its rows, or its whole record without source_path',
-        ],
-        'objet traversé'
+        [],
+        'fiche sous enveloppe'
     );
     // Le corps d'un refus du serveur n'est jamais ce que la lecture rend.
     assert.deepEqual(
@@ -228,7 +226,7 @@ test('conception : la liaison que le plan refuserait est refusée tout de suite'
             .fields.find((field) => field.name === 'content').nullable = true;
     });
     assert.deepEqual(at(optional), [
-        '@: catalogue-rows source path /content/rows does not reach the rows of a list (crosses content, not a required object field); a read binds its rows, or its whole record without source_path',
+        '@: catalogue-rows source path /content/rows does not reach the rows of a list or a record (crosses content, not a required object field); a read binds its rows, or its record',
     ]);
 });
 

@@ -44,15 +44,16 @@ export function renderListQueryConformanceSpec(query, fixture) {
     // (lignes posées au pointeur), enveloppe `none`, champs `json` non
     // éprouvés par un mauvais type.
     const result = query.transport.result;
-    const designated = result.items_pointer !== undefined;
-    const collection =
-        result.kind === 'object'
-            ? 'item'
-            : designated
-              ? `atPointer(PAGE, ${JSON.stringify(result.items_pointer)}, [item])`
-              : isPage
-                ? `{ ...PAGE, ${JSON.stringify(result.items_field)}: [item] }`
-                : '[item]';
+    const pointer = result.record_pointer ?? result.items_pointer;
+    const designated = pointer !== undefined;
+    const placed = result.kind === 'object' ? 'item' : '[item]';
+    const collection = designated
+        ? `atPointer(PAGE, ${JSON.stringify(pointer)}, ${placed})`
+        : result.kind === 'object'
+          ? 'item'
+          : isPage
+            ? `{ ...PAGE, ${JSON.stringify(result.items_field)}: [item] }`
+            : '[item]';
     const first = result.kind === 'object' ? '' : isPage ? '.items[0]' : '[0]';
     const checked = read.filter(([, source]) => {
         const field = query.wire_model.fields.find(

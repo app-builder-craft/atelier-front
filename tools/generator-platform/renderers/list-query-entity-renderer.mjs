@@ -10,6 +10,7 @@ import {
     isObjectResult,
     isPointerList,
     isPointerPage,
+    isPointerRecord,
 } from '../core/list-query-entity.mjs';
 import { VALUE_PREDICATE_SOURCES } from './primitive-value-predicates.mjs';
 import { sourceText } from './shared.mjs';
@@ -215,12 +216,16 @@ export function renderEntityDecoderBody(query, pieces) {
     const { decoderName, outputName, collectionExpression, resultPath } =
         pieces;
     const result = query.transport.result;
-    if (isObjectResult(result))
+    if (isObjectResult(result)) {
+        const record = isPointerRecord(result)
+            ? pointerExpression(tokensOf(result.record_pointer), resultPath)
+            : { expression: 'result', path: resultPath };
         return `export function ${decoderName}(payload: unknown): ${outputName} {
 ${collectionExpression}
-    return mapReadModel(decodeWireRecord(result, ${sourceText(resultPath)}));
+    return mapReadModel(decodeWireRecord(${record.expression}, ${sourceText(record.path)}));
 }
 `;
+    }
     const items = pointerExpression(tokensOf(result.items_pointer), resultPath);
     const rows = `Object.freeze(collection.map((item, index) => mapReadModel(decodeWireRecord(item, ${sourceText(items.path)} + \`[\${index}]\`))))`;
     if (isPointerList(result))

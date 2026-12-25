@@ -37,6 +37,9 @@ compile avec l'import habituel, puis complète le contrat.
 - **Référence simple vers un modèle qui admet la valeur nulle.** Le champ
   devient nullable. L'import habituel l'oublie et reste plus strict que la
   source.
+- **Champ de réponse dont le type ne se représente pas.** Il est laissé de côté
+  et le plan donne sa place, sous `unread-field`. Voir
+  [plus bas](#un-champ-de-réponse-illisible).
 - **Version qui n'est pas de la forme `1.2.3`.** Le contrat porte `0.0.0`.
 
 ## Ce qui n'est pas représenté
@@ -46,23 +49,48 @@ perte qui le **restreint** exclut l'opération : l'application refuserait une
 réponse valide.
 
 Une opération exclue est nommée avec sa place et la raison du premier défaut
-trouvé. Les autres opérations restent. Les causes sont notamment : une union,
-sauf la réponse à deux issues d'une connexion, `allOf`, un élément sans type,
-des en-têtes ou des liens de réponse, un statut non exact comme `default`,
-aucune réponse de succès, plusieurs types de média pour une réponse, un corps
-multipart qui n'est pas plat, un nom que le contrat n'admet pas, un accès à
-plusieurs choix, une adresse propre à l'opération ou au chemin, une méthode
-comme `TRACE`, deux noms qui se réduisent au même identifiant.
+trouvé. Les autres opérations restent. Les causes sont notamment : une réponse
+ou une donnée envoyée écrite en union, sauf la réponse à deux issues d'une
+connexion, en `allOf` ou sans type, des en-têtes ou des liens de réponse, un
+statut non exact comme `default`, aucune réponse de succès, plusieurs types de
+média pour une réponse, un corps multipart qui n'est pas plat, un nom que le
+contrat n'admet pas, un accès à plusieurs choix, une adresse propre à
+l'opération ou au chemin, une méthode comme `TRACE`, deux noms qui se réduisent
+au même identifiant.
 
 La valeur nulle est aussi une cause quand le contrat ne sait pas la dire : dans
 un élément de liste, une valeur de carte ou la réponse entière. Dans une
 requête, l'application ne l'enverra simplement pas : le plan le note sans
-exclure. En OpenAPI 3.0, un champ `writeOnly` obligatoire exclut l'opération
-dont une réponse le contient.
+exclure. Un formulaire `multipart/form-data` ne sait pas non plus la porter : un
+champ laissé vide n'est pas envoyé, et c'est au service de dire s'il garde alors
+l'ancienne valeur. En OpenAPI 3.0, un champ `writeOnly` obligatoire exclut
+l'opération dont une réponse le contient.
 
 Si aucune opération n'est lisible, la commande s'arrête et donne les raisons les
 plus fréquentes. Un défaut du document entier, par exemple aucune adresse de
 serveur, reste un refus.
+
+## Un champ de réponse illisible
+
+Un champ sans type, à deux types, en union ou en `allOf` ne se représente pas au
+contrat. L'opération reste lisible sans lui : l'application ignore ce champ
+quand le service l'envoie, et aucune page ne peut l'afficher. La règle vaut
+aussi pour une liste, une carte ou un modèle cité qui ne contient rien de
+lisible.
+
+Elle ne s'applique pas, et l'opération est exclue, dans ces cas :
+
+- l'application **envoie** ce champ : une requête incomplète serait trompeuse ;
+- il ne reste aucun champ lisible dans la réponse ;
+- le champ est à côté d'une carte typée : il passerait pour une de ses valeurs ;
+- la réponse a deux issues : ses champs servent à les reconnaître.
+
+Pour afficher un tel champ, son type doit être décrit par le service.
+
+Une lecture et une commande ignorent tout champ que le contrat ne déclare pas,
+dans un succès comme dans un refus. Un champ déclaré et absent, ou d'un autre
+type, reste une réponse invalide. Une commande publiée avant cette règle refuse
+encore un champ en plus, jusqu'à sa prochaine génération.
 
 ## La réponse à deux issues
 
@@ -104,10 +132,10 @@ rappelle les nombres.
 | `access`           | Opérations dont l'accès n'est pas décrit. `undescribed_with_401` : la source annonce pourtant un refus. |
 
 Les règles sont `missing-description`, `inline-model`, `name-collision`,
-`typed-map`, `derived-operation-id`, `null-through-reference`, `null-not-sent`,
-`null-wider` (le contrat admet la valeur nulle et la source la refuse),
-`unusable-version` et `webhook` (appel entrant, absent du contrat). Elles et les
-mots-clés ignorés ne citent que ce que le contrat atteint.
+`typed-map`, `unread-field`, `derived-operation-id`, `null-through-reference`,
+`null-not-sent`, `null-wider` (le contrat admet la valeur nulle et la source la
+refuse), `unusable-version` et `webhook` (appel entrant, absent du contrat).
+Elles et les mots-clés ignorés ne citent que ce que le contrat atteint.
 
 Une opération dont l'accès n'est pas décrit est projetée **publique**. Le plan
 le dit, il ne le corrige pas.

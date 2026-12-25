@@ -20,6 +20,7 @@ import {
     isObjectResult,
     isPointerList,
     isPointerPage,
+    isPointerRecord,
     pointerPageTransport,
     resolveObjectResult,
     resolvePointerList,
@@ -298,7 +299,11 @@ function compileQuery(definitionOperation, backendContract, profile) {
     const collection = file
         ? { bindingModelId: responseModel.id }
         : isObjectResult(designated)
-          ? resolveObjectResult(responseModel)
+          ? resolveObjectResult(
+                contractModels(backendContract),
+                responseModel,
+                designated
+            )
           : isPointerPage(designated) || isPointerList(designated)
             ? (isPointerPage(designated)
                   ? resolvePointerPage
@@ -319,6 +324,12 @@ function compileQuery(definitionOperation, backendContract, profile) {
                 );
     if (collection.error) fail(`${definitionOperation.id} ${collection.error}`);
     if (file) result = { kind: 'file' };
+    else if (isPointerRecord(designated))
+        result = {
+            kind: 'object',
+            page_model_id: responseModel.id,
+            record_pointer: designated.record_pointer,
+        };
     else if (isObjectResult(designated)) result = { kind: 'object' };
     else if (isPointerPage(designated))
         result = pointerPageTransport(responseModel, designated);

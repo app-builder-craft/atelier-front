@@ -357,12 +357,6 @@ test('L-9-2 : liaisons et formes refusées, nommées', () => {
         );
         for (const [label, edit] of [
             [
-                'champ nullable',
-                (contract) => {
-                    uploadModel(contract, domain).fields[0].nullable = true;
-                },
-            ],
-            [
                 'champ json',
                 (contract) => {
                     const fields = uploadModel(contract, domain).fields;
@@ -389,6 +383,21 @@ test('L-9-2 : liaisons et formes refusées, nommées', () => {
                 refusedBy('AR_GRAPH_BODY'),
                 `${domain} ${label}`
             );
+    }
+});
+
+test('un champ qui admet la valeur nulle s’envoie rempli ou pas du tout', () => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { actions } = compileUpload(backendOf(domain), domain);
+        const admitting = compileUpload(
+            backendOf(domain, (contract) => {
+                for (const field of uploadModel(contract, domain).fields)
+                    field.nullable = true;
+            }),
+            domain
+        );
+        assert.deepEqual(validateActionRequestV2ExecutionModel(admitting), []);
+        assert.deepEqual(admitting.actions, actions, domain);
     }
 });
 

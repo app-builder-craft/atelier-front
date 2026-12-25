@@ -1545,8 +1545,10 @@ lecture prend les lignes entières, jamais des champs choisis :
 - `source_path` est le chemin des lignes dans la réponse. Il est absent pour une
   liste ou une fiche, `["rows"]` pour une page à plat, `["content", "rows"]`
   pour des lignes rangées sous un objet (lecture publiée avec
-  `items_pointer: "/content/rows"`). Chaque étage traversé est requis et non nul
-  ;
+  `items_pointer: "/content/rows"`), `["data"]` pour une fiche rangée sous une
+  enveloppe (lecture publiée avec
+  `result: { "kind": "object", "record_pointer": "/data" }`). Chaque étage
+  traversé est requis et non nul ;
 - `absent_text` dès qu’un champ lu peut manquer.
 
 `compile:application-design` juge ces liaisons avec les règles du plan de page :

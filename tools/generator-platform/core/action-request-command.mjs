@@ -12,7 +12,11 @@
 // `AR_GRAPH_BODY`.
 import { isDeepStrictEqual } from 'node:util';
 
-import { MULTIPART, multipartBodyError } from './action-request-files.mjs';
+import {
+    MULTIPART,
+    multipartBodyError,
+    multipartFields,
+} from './action-request-files.mjs';
 
 import {
     PARAMETER_PRIMITIVES,
@@ -156,7 +160,8 @@ function requestBodyShape(contract, inputModel) {
 // Lot 2, commit 9 (L-9-2) : corps multipart, plat, sans graphe ; chaque
 // champ garde la forme d'un champ du graphe (contraintes, valeurs admises).
 function multipartBodyShape(inputModel) {
-    if (multipartBodyError(inputModel.fields)) fail('AR_GRAPH_BODY');
+    if (multipartBodyError(multipartFields(inputModel.fields)))
+        fail('AR_GRAPH_BODY');
     try {
         for (const field of inputModel.fields) projectActionGraphField(field);
     } catch (error) {

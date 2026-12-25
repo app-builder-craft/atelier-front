@@ -1,7 +1,9 @@
 // Lecture tolérante, premier temps : écrire chaque schéma sous une forme que
 // l'import strict sait lire. Rien n'est perdu sans trace. Une perte qui élargit
 // ce que l'application accepte est notée. Une perte qui la restreint devient
-// une limite, qui exclut l'opération dont une réponse l'atteint.
+// une limite, qui exclut l'opération dont une réponse l'atteint. Un champ dont le
+// type ne se représente pas est laissé de côté dans une réponse, jamais dans une
+// requête.
 import { isDeepStrictEqual } from 'node:util';
 import { selectedOpenApiPrimitives as api } from './openapi-adapter.mjs';
 import {
@@ -71,6 +73,11 @@ export function schemaReader(document) {
             owner,
             rule: 'null-not-sent',
         });
+    // Une réponse se lit sans ce champ. Une requête ne se compose pas sans lui.
+    const leave = ({ at, reason }, place) => {
+        limits.push({ reason, at, owner, sent: true });
+        note('unread-field', place);
+    };
     const ignore = (node, projected, at) => {
         for (const key of Object.keys(node))
             if (!neutral(key) && !projected.includes(key))
@@ -109,6 +116,60 @@ export function schemaReader(document) {
             return undefined;
         }
     };
+
+    // Où et pourquoi le type d'un champ ne se représente pas, ou rien. Une
+    // référence se juge sur son modèle, une liste sur ses éléments, un objet sur
+    // ce qu'il lui reste à lire. Chaque schéma se juge une fois ; celui qui se
+    // cite lui-même se lit.
+    const judged = new Map();
+    function unreadable(source, at) {
+        if (!record(source)) return undefined;
+        if (!judged.has(source)) {
+            judged.set(source, undefined);
+            judged.set(source, typeDefect(source, at));
+        }
+        return judged.get(source);
+    }
+    function typeDefect(source, at) {
+        try {
+            const schema = normalizeNullSchema(source, at);
+            if (Object.hasOwn(schema, '$ref'))
+                return unreadable(target(schema.$ref), schema.$ref);
+            const { type } = api.schemaBaseType(schema, at);
+            if (type === 'array' && schema.items)
+                return unreadable(schema.items, at + '/items');
+            if (type === 'object' && filled(schema.properties)) {
+                const defects = Object.entries(schema.properties).map(
+                    ([field, value]) =>
+                        unreadable(value, at + '/properties/' + field)
+                );
+                return defects.every(Boolean) ? defects[0] : undefined;
+            }
+            if (type === 'object' && typedMap(schema))
+                return unreadable(
+                    schema.additionalProperties,
+                    at + '/additionalProperties'
+                );
+            api.typeRef(schema, new Map(), at);
+            return undefined;
+        } catch (error) {
+            return { at, reason: error.message.replace(/^OpenAPI .*?: /s, '') };
+        }
+    }
+
+    // Les champs que le contrat portera. À côté d'une carte typée, un champ
+    // laissé de côté serait lu comme une valeur de la carte ; sans aucun champ
+    // lisible, il n'y a plus de réponse. L'import strict refuse alors.
+    function readFields(model, at) {
+        const fields = Object.entries(model.properties ?? {});
+        if (typedMap(model) || unreadable(model, at)) return fields;
+        return fields.filter(([field, source]) => {
+            const place = at + '/properties/' + field;
+            const reason = unreadable(source, place);
+            if (reason) leave(reason, place);
+            return !reason;
+        });
+    }
 
     // Le contrat admet la valeur nulle. Le schéma aussi ?
     function widerNull(source, schema) {
@@ -164,8 +225,7 @@ export function schemaReader(document) {
         const { at, words } = place;
         model.type = 'object';
         labelModel(model, place);
-        const properties = Object.entries(model.properties ?? {});
-        const declared = new Set(properties.map(([field]) => field));
+        const declared = new Set(Object.keys(model.properties ?? {}));
         const required = Array.isArray(model.required) ? model.required : [];
         if (
             model.required !== undefined &&
@@ -175,7 +235,7 @@ export function schemaReader(document) {
             ignored.push({ rule: 'required', at, owner });
         model.required = required.filter((field) => declared.has(field));
         model.properties = Object.fromEntries(
-            properties.map(([field, source]) => {
+            readFields(model, at).map(([field, source]) => {
                 const place = {
                     at: at + '/properties/' + field,
                     words: fieldWords(words, field),
@@ -314,6 +374,17 @@ export function schemaReader(document) {
         return entry.ref;
     }
 
+    // Un formulaire ne sait pas porter la valeur nulle.
+    function unsentNulls(source, at) {
+        const { properties } = target(source.$ref) ?? source;
+        for (const [field, value] of Object.entries(properties ?? {}))
+            if (admitsNull(value))
+                note(
+                    'null-not-sent',
+                    (source.$ref ?? at) + '/properties/' + field
+                );
+    }
+
     // Deux médias qui portent le même schéma ne donnent qu'un modèle.
     function content(map, place) {
         const seen = [];
@@ -333,6 +404,8 @@ export function schemaReader(document) {
                     known?.schema ??
                     body(value.schema, { ...place, at: at + '/schema' });
                 seen.push({ source: value.schema, schema });
+                if (media === 'multipart/form-data')
+                    unsentNulls(value.schema, at + '/schema');
                 return [media, { ...value, schema }];
             })
         );

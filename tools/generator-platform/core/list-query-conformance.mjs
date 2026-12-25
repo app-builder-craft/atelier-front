@@ -201,7 +201,9 @@ export function sampleResponse(query) {
     // Lot 2, commit 8 : fiche, page désignée, enveloppe `none`.
     if (result.kind === 'object' || result.items_pointer !== undefined) {
         const data =
-            result.kind === 'object' ? item : designatedPage(result, item);
+            result.kind === 'object' && result.record_pointer === undefined
+                ? item
+                : designatedPage(result, item);
         return envelope.kind === 'object'
             ? {
                   [envelope.error_field]: false,
@@ -231,8 +233,8 @@ export function sampleResponse(query) {
     };
 }
 
-// Page désignée minimale : la ligne au pointeur des lignes, 1 à chaque
-// pointeur de méta.
+// Réponse désignée minimale : la fiche à son pointeur, ou la ligne au pointeur
+// des lignes et 1 à chaque pointeur de méta.
 function designatedPage(result, item) {
     const page = {};
     const place = (pointer, value) => {
@@ -244,7 +246,9 @@ function designatedPage(result, item) {
         for (const token of tokens.slice(0, -1)) target = target[token] ??= {};
         target[tokens.at(-1)] = value;
     };
-    place(result.items_pointer, [item]);
+    if (result.record_pointer === undefined)
+        place(result.items_pointer, [item]);
+    else place(result.record_pointer, item);
     for (const field of Object.values(result.page_pointers ?? {}))
         place(field.pointer, 1);
     return page;
