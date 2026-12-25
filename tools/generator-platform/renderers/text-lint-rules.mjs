@@ -152,14 +152,20 @@ export function angularTypeScriptSyntax(layer, imports, code) {
     );
 }
 
-export function angularTextLintGroups(layer, imports = '', code = '') {
+// `views` : règles de gabarit propres à l'application, hors de son espace.
+export function angularTextLintGroups(
+    layer,
+    imports = '',
+    code = '',
+    views = []
+) {
     return `
     {
         files: ['**/*.html'],
         ${layer === 'coque' ? "ignores: ['**/src/index.html']," : ''}
         rules: {
             '@angular-eslint/template/i18n': ['error', TEXT_RULES.angularTemplate],
-            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml${code ? `, ...${code}.html` : ''}],${code ? `\n            '@angular-eslint/template/no-any': 'error',\n            '@angular-eslint/template/no-outerhtml': 'error',\n            '@angular-eslint/template/no-inline-styles': 'error',` : ''}
+            'no-restricted-syntax': ['error', ...TEXT_RULES.angularHtml${code ? `, ...${code}.html, ...${JSON.stringify(views)}` : ''}],${code ? `\n            '@angular-eslint/template/no-any': 'error',\n            '@angular-eslint/template/no-outerhtml': 'error',\n            '@angular-eslint/template/no-inline-styles': 'error',` : ''}
         },
     },
     {

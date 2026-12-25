@@ -37,6 +37,7 @@ import {
 } from './generator-platform/core/message-merge.mjs';
 import { bindSessionProtocols } from './generator-platform/core/session-protocol.mjs';
 import { SIGN_IN_TEXTS } from './generator-platform/core/sign-in-content.mjs';
+import { coqueRoot } from './generator-platform/core/socle-names.mjs';
 
 export function parseExtractArguments(args) {
     const fields = {
@@ -107,12 +108,21 @@ async function nativeMessages(root, toolsRoot, app) {
     }
 }
 
-// La coque rend la connexion par code depuis la conception : le code en place
-// peut dater d'avant elle, et update-app le réécrit. Il ne la contredit pas.
-export const interfaceMessages = (messages) =>
-    Object.fromEntries(
-        Object.entries(messages).filter(([id]) => !id.startsWith(SIGN_IN_TEXTS))
-    );
+// Avant l'interface libre (ADR 0118), la coque rendait la connexion par code
+// depuis la conception : dans un tel produit, le code en place peut dater
+// d'avant elle, et update-app le réécrit. Il ne la contredit pas. Ensuite, la
+// page appartient à l'application : un texte qui diffère de la conception est
+// refusé, comme dans toute autre page.
+export const interfaceMessages = (messages, { generated_files, app_name }) =>
+    generated_files.some(({ path }) =>
+        path.startsWith(`${coqueRoot(app_name)}/src/app/sign-in-`)
+    )
+        ? Object.fromEntries(
+              Object.entries(messages).filter(
+                  ([id]) => !id.startsWith(SIGN_IN_TEXTS)
+              )
+          )
+        : messages;
 
 async function plan(options) {
     const { productRoot: root, toolsRoot } = await readOwnedWorkspace({
@@ -194,7 +204,8 @@ async function plan(options) {
         if (app.profile === 'angular-pwa' && installed.has(app.app_name))
             sets.push(
                 interfaceMessages(
-                    await nativeMessages(root, toolsRoot, app.app_name)
+                    await nativeMessages(root, toolsRoot, app.app_name),
+                    owner
                 )
             );
 

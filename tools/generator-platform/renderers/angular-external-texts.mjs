@@ -1,5 +1,5 @@
 import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
-import { sessionMessages, SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
 
 const html = (text) =>
     [...text]
@@ -72,42 +72,6 @@ export function adaptAngularExternalTexts(files, project, texts, pages) {
         pages.length
     );
     project.i18n = { ...project.i18n, sourceLocale: language };
-}
-
-export function markAngularSessionApp(source, title, logout) {
-    const entries = [
-        ['Aller au contenu', 'socle.navigation.skip'],
-        ['Navigation', 'socle.navigation.open'],
-    ];
-    for (const [text, id] of entries)
-        source = replaceExactly(
-            source,
-            '>' + text + '</',
-            ` i18n="${SOCLE_MESSAGES[id].description}@@${id}">${text}</`
-        );
-    return replaceSequence(source, [
-        [/^import \{ SESSION_CONFIGURATION \} from .+;\n/m, ''],
-        [
-            'aria-label="Navigation principale"',
-            'i18n-aria-label="Nom de la navigation@@socle.navigation.label" aria-label="Navigation principale"',
-        ],
-        [
-            'readonly title = ' + JSON.stringify(title),
-            'readonly title = ' +
-                templateMessage('app.title', 'Nom visible du produit', title),
-        ],
-        [
-            'readonly logoutLabel = SESSION_CONFIGURATION.logout_label',
-            'readonly logoutLabel = ' +
-                templateMessage('app.logout', 'Bouton de déconnexion', logout),
-        ],
-        ...Object.entries(sessionMessages).map(
-            ([id, { description, source: text }]) => [
-                JSON.stringify(text),
-                templateMessage(id, description, text),
-            ]
-        ),
-    ]);
 }
 
 export function externalAngularSeed(source) {

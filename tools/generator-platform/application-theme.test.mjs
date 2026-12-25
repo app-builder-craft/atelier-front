@@ -170,7 +170,10 @@ function checkLayout(app, render) {
     for (const path of Object.keys(seeds)) {
         assert.ok(isInterfaceFreePath(app, path), path);
         assert.ok(
-            pages.some(({ id }) => path.startsWith(src + 'pages/' + id + '/')),
+            path.startsWith(src + 'cadre/') ||
+                pages.some(({ id }) =>
+                    path.startsWith(src + 'pages/' + id + '/')
+                ),
             path
         );
         assert.doesNotMatch(path, /(?:^|[./])config\.[^/]+$/i, path);
@@ -208,8 +211,9 @@ test('coques extérieures Angular et React : sources scellées, API de lecture e
     );
     assert.equal(react.files[base + 'theme/theme.css.d.ts'], 'export {};\n');
     for (const shell of [angular, react]) {
-        assert.doesNotMatch(shell.files[base + 'index.ts'], /setPreference/);
-        assert.match(shell.files[base + 'coque.ts'], /setPreference/);
+        // La préférence ne se change que par le moteur du cadre (ADR 0118).
+        for (const entry of ['index.ts', 'coque.ts'])
+            assert.doesNotMatch(shell.files[base + entry], /setPreference/);
         assert.equal(
             shell.inputs.filter((input) => input.genre === 'theme').length,
             4

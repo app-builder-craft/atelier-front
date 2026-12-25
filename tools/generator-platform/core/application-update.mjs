@@ -18,7 +18,9 @@ import { inputBudget } from './input-budget-options.mjs';
 //    page composé : gardé, C-B3) ; vouloir le réécrire, ou garder une
 //    publication d'une page retirée, est `UPDATE_PATH_OWNED_BY_PUBLICATION` ;
 // 5. amorces des pages NOUVELLES, chemins et octets dans le plan, à des
-//    chemins absents (`UPDATE_SEED_PATH_TAKEN` sinon).
+//    chemins absents (`UPDATE_SEED_PATH_TAKEN` sinon) ; modèle du cadre et
+//    de la connexion d'une appli qui ne l'a pas encore
+//    (`application-update-frame.mjs`).
 // Ce module ne fait que planifier ; la transaction est dans
 // `application-update-transaction.mjs`.
 import { resolve } from 'node:path';
@@ -40,6 +42,7 @@ import {
 } from './application-workspace.mjs';
 import { sourceToolchain } from './application-workspace-toolchain.mjs';
 import { filesUnder } from './application-transaction.mjs';
+import { planFrameSeeds } from './application-update-frame.mjs';
 import { escapeRegExp, SIGNATURE_FILES } from './atelier-signature.mjs';
 import { canonicalizeGeneratedFiles } from './canonicalize-generated.mjs';
 import {
@@ -52,6 +55,7 @@ import {
 import { sha256, stableStringify } from './generation-manifest.mjs';
 import {
     coqueRoot,
+    INTERFACE_FRAME_DIR,
     INTERFACE_PAGES_DIR,
     interfaceRoot,
     socleRoot,
@@ -259,6 +263,14 @@ async function planApp(workspace, name, rendered) {
                 externalFailure(`UPDATE_SEED_PATH_TAKEN ${path}`);
             seeds[path] = content;
         }
+    const frame = await planFrameSeeds({
+        productRoot,
+        appName: name,
+        inventory,
+        seeds: rendered.seeds,
+        pending: rendered.pending,
+    });
+    Object.assign(seeds, frame.seeds);
     const renderedManifest = JSON.parse(renderedManifestText);
     await assertRetainedOperations(
         { manifest: renderedManifest, productRoot },
@@ -285,12 +297,19 @@ async function planApp(workspace, name, rendered) {
         rendered: files,
         changes,
         seeds,
+        // Amorces d'attente que le modèle de la connexion remplace.
+        replacedSeeds: frame.replaced,
         // Amorces de TOUTES les pages : le programme témoin (v3 V3.5 a).
         allSeeds: rendered.seeds,
         fields,
         sources_before: sourcesBefore,
         sources_after: sourcesAfter,
-        status: changes.length > 0 || sourcesChanged ? 'updated' : 'current',
+        status:
+            changes.length > 0 ||
+            sourcesChanged ||
+            Object.keys(seeds).length > 0
+                ? 'updated'
+                : 'current',
         reason: sourcesChanged ? 'sources' : 'generator',
         pages: { added: addedPages, removed: removedPages },
     };
@@ -315,6 +334,7 @@ export function updateBinding({ workspace, installation, apps }) {
             sources_after: app.sources_after,
             changes: app.changes,
             seeds: fileArtifacts(app.seeds),
+            replaced_seeds: app.replacedSeeds,
         })),
     };
 }
@@ -420,6 +440,10 @@ export async function planApplicationUpdate(
             sources_before: app.sources_before,
             sources_after: app.sources_after,
             files: app.changes,
+            // Rien d'autre à dire : les amorces reposées, et elles seules.
+            ...(app.changes.length === 0 && app.reason !== 'sources'
+                ? { seeds: fileArtifacts(app.seeds) }
+                : {}),
         };
         const next = updatedManifest(
             app.manifest,
@@ -447,6 +471,21 @@ export async function planApplicationUpdate(
     };
 }
 
+// Modèle du cadre posé dans l'interface (ADR 0118), au plan et au rapport.
+const frameSeeded = (app) =>
+    Object.keys(app.seeds).some((path) =>
+        path.startsWith(
+            `${interfaceRoot(app.app_name)}/${INTERFACE_FRAME_DIR}/`
+        )
+    );
+export const frameLines = (apps) =>
+    apps
+        .filter(frameSeeded)
+        .map(
+            ({ app_name }) =>
+                `CADRE: MODÈLE POSÉ ${interfaceRoot(app_name)}/${INTERFACE_FRAME_DIR} ; il appartient maintenant à l’application`
+        );
+
 // Ce que le `--dry-run` montre (v2 R2.1.2) : rien de local, chemins relatifs
 // au produit.
 export function publicApplicationUpdatePlan(plan) {
@@ -470,6 +509,10 @@ export function publicApplicationUpdatePlan(plan) {
                           change,
                       })),
                       interface_seeds: Object.keys(app.seeds).sort(),
+                      interface_seeds_replaced: app.replacedSeeds.map(
+                          ({ path }) => path
+                      ),
+                      interface_frame: frameSeeded(app) ? 'added' : 'kept',
                       interface_orphans: app.pages.removed.map(
                           (page) =>
                               `${interfaceRoot(app.app_name)}/${INTERFACE_PAGES_DIR}/${page}`

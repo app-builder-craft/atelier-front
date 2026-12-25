@@ -10,14 +10,8 @@ import {
 } from './response-limits-renderer.mjs';
 import { boundApplicationTexts } from '../core/application-texts.mjs';
 import { sessionMessages } from '../core/socle-messages.mjs';
-import {
-    angularSocleMessage,
-    markAngularSessionApp,
-} from './angular-external-texts.mjs';
-import {
-    sessionStoreConfiguration,
-    wireAngularRevocation,
-} from './session-revocation-renderer.mjs';
+import { angularSocleMessage } from './angular-external-texts.mjs';
+import { sessionStoreConfiguration } from './session-revocation-renderer.mjs';
 import {
     angularRouterProvider,
     compareRoutes,
@@ -27,7 +21,6 @@ import { sessionRenderConfiguration } from '../core/application-design-session.m
 import { PATH_TEMPLATE_MATCH_SOURCE } from '../core/path-parameter-value.mjs';
 import { configurationDigest } from '../core/page-session-reference.mjs';
 import { productForms } from '../core/product-identity.mjs';
-import { signInContent } from '../core/sign-in-content.mjs';
 import { renderTabSessionProjection } from './angular-session-tab-renderer.mjs';
 import { menuRoute, ownPages } from './session-own-pages-renderer.mjs';
 
@@ -511,23 +504,6 @@ ${[...services]
 `;
 }
 
-// Spécifieurs des modules de session vus de la coque. Mode interne : le
-// dossier de session de l'appli. Lot 2, mode extérieur (`layout`) : l'API
-// publique du socle et l'entrée réservée à la coque (V3.7.10).
-function sessionImports(layout) {
-    return layout
-        ? {
-              store: `import { ApplicationSession } from '${layout.coque}';\nimport { SESSION_CONFIGURATION } from '${layout.coque}';`,
-              menu: `import { ApplicationSessionMenu } from '${layout.coque}';`,
-              guard: `import { applicationSessionGuard } from '${layout.coque}';`,
-          }
-        : {
-              store: "import { ApplicationSession, SESSION_CONFIGURATION } from './session/session.store';",
-              menu: "import { ApplicationSessionMenu } from './session/session-menu';",
-              guard: "import { applicationSessionGuard } from './session/session.guard';",
-          };
-}
-
 // Chargement paresseux d'une page : son module dans l'appli (mode interne),
 // ou la carte des pages de l'interface (lot 2, V5.1 règle 6).
 export const angularPageLoader = (pageId, layout) =>
@@ -535,20 +511,21 @@ export const angularPageLoader = (pageId, layout) =>
         ? `() => import('${layout.pages}').then((module) => module.pages.${pageId}())`
         : `() => import('./pages/${pageId}/page.component').then((module) => module.PageComponent)`;
 
-function sessionApp(design, layout) {
-    const imports = sessionImports(layout);
+// Mode interne seulement : une appli extérieure dessine elle-même son cadre
+// (`frame-shell.mjs`).
+function sessionApp(design) {
     return `import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Injector, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
-${imports.store}
-${imports.menu}
+import { ApplicationSession, SESSION_CONFIGURATION } from './session/session.store';
+import { ApplicationSessionMenu } from './session/session-menu';
 
 @Component({
     selector: 'app-root', changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [RouterOutlet, ApplicationSessionMenu],
-    template: \`<a class="skip" href="#app-main">Aller au contenu</a>
+    template: \`<a class="skip" [href]="content()">Aller au contenu</a>
         <header><span>{{ title }}</span>
             @if (session.connected()) {
                 <button id="navigation-toggle" type="button" aria-controls="application-navigation" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">Navigation</button>
@@ -584,6 +561,8 @@ ${imports.menu}
 export class App {
     readonly session = inject(ApplicationSession);
     readonly menuOpen = signal(false);
+    // Adresse complète : un fragment seul partirait de \`<base>\`.
+    readonly content = signal('');
     readonly title = ${JSON.stringify(design.design.title)};
     readonly logoutLabel = SESSION_CONFIGURATION.logout_label;
     readonly notices = { '': '', expired: ${JSON.stringify(sessionMessages['socle.session.expired'].source)}, unconfirmed: ${JSON.stringify(sessionMessages['socle.session.unconfirmed'].source)} };
@@ -593,6 +572,7 @@ export class App {
     constructor() {
         this.router.events.pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
             this.menuOpen.set(false);
+            this.content.set(new URL('#app-main', this.document.location.href).href);
             afterNextRender(() => this.document.getElementById('app-main')?.focus(), { injector: this.injector });
         });
     }
@@ -613,10 +593,10 @@ function sessionRoutes(config, layout) {
         compareRoutes(left.path, right.path)
     );
     return `import type { Routes } from '@angular/router';
-${sessionImports(layout).guard}
+import { applicationSessionGuard } from '${layout ? layout.coque : './session/session.guard'}';
 
 export const appRoutes: Routes = [
-${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${config.challenge && route.page_id === config.reconnect_page_id ? "() => import('./sign-in-" + route.page_id + "').then((module) => module.SignIn)" : angularPageLoader(route.page_id, layout)} },`).join('\n')}
+${routes.map((route) => `    { path: ${JSON.stringify(route.path === '/' ? '' : route.path.slice(1))}, data: { page_id: ${JSON.stringify(route.page_id)} }, canActivate: [applicationSessionGuard], loadComponent: ${angularPageLoader(route.page_id, layout)} },`).join('\n')}
     { path: '**', redirectTo: ${JSON.stringify(config.routes.find((route) => route.page_id === config.reconnect_page_id).path)} },
 ];
 `;
@@ -699,6 +679,8 @@ export async function renderAngularApplicationSession({
     if (typeof appName !== 'string' || !appName)
         throw new Error('APP_SESSION_APP_NAME');
     const config = sessionRenderConfiguration(design, experience);
+    if (config.logout_operation_ref && !layout)
+        throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const router = angularRouterProvider(config.routes.map(({ path }) => path));
     const key = JSON.stringify(tabSessionKey(prefix, appName));
     const support = await renderSessionHostSupport();
@@ -725,23 +707,15 @@ export async function renderAngularApplicationSession({
         'src/app/session/session.interceptor.ts': sessionHttp(),
         'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
-        'src/app/session/session-menu.ts': angularSessionMenu(),
+        ...(layout
+            ? {}
+            : {
+                  'src/app/session/session-menu.ts': angularSessionMenu(),
+                  'src/app/app.ts': sessionApp(design),
+              }),
         'src/app/session/service-endpoints.ts':
             renderSessionEndpointTokens(config),
-        ...challengeFiles(config, challenge, layout, true, () =>
-            signInContent(design, experience.session)
-        ),
-        'src/app/app.ts': wireAngularRevocation(
-            boundApplicationTexts(design)
-                ? markAngularSessionApp(
-                      sessionApp(design, layout),
-                      design.design.title,
-                      config.logout_label
-                  )
-                : sessionApp(design, layout),
-            config.logout_operation_ref,
-            layout
-        ),
+        ...challengeFiles(config, challenge, layout, true),
         'src/app/app.routes.ts': sessionRoutes(config, layout),
         'src/app/app.config.ts': layout
             ? `import { provideBrowserGlobalErrorListeners, type ApplicationConfig } from '@angular/core';

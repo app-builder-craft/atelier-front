@@ -276,8 +276,11 @@ const validSources = (sources) =>
 
 // Enregistrement `update-app` (v2 R2.1.3) : clés exactes, liaison d'avant et
 // d'après complètes, fichiers `added`, `replaced` (avec `before`) ou
-// `removed` (avec `before`), triés ; vide seulement si la liaison change.
+// `removed` (avec `before`), triés ; vide seulement si la liaison change, ou si
+// la mise à jour n'a fait que poser des amorces absentes (`seeds` : elles
+// appartiennent à l'application, l'enregistrement en garde la trace).
 function validUpdateRecord(record) {
+    const posed = Object.hasOwn(record, 'seeds');
     if (
         !exactKeys(record, [
             'plan_id',
@@ -285,6 +288,7 @@ function validUpdateRecord(record) {
             'sources_before',
             'sources_after',
             'files',
+            ...(posed ? ['seeds'] : []),
         ]) ||
         !HEX.test(record.plan_id ?? '') ||
         !validSources(record.sources_before) ||
@@ -316,11 +320,21 @@ function validUpdateRecord(record) {
     const paths = record.files.map((file) => file.path);
     if (paths.some((path, index) => index > 0 && paths[index - 1] >= path))
         externalFailure('update record is invalid');
-    if (
+    const empty =
         record.files.length === 0 &&
         stableStringify(record.sources_before) ===
-            stableStringify(record.sources_after)
-    )
+            stableStringify(record.sources_after);
+    const seeds =
+        posed &&
+        Array.isArray(record.seeds) &&
+        record.seeds.length > 0 &&
+        record.seeds.every(
+            (entry) =>
+                exactKeys(entry, ['path', 'sha256', 'bytes']) &&
+                typeof entry.path === 'string' &&
+                digest({ sha256: entry.sha256, bytes: entry.bytes })
+        );
+    if (empty !== posed || (posed && !seeds))
         externalFailure('update record is invalid');
 }
 

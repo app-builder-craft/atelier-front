@@ -86,14 +86,16 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             const { component, session, router } = configure();
             await router.navigateByUrl('/catalogue');
             expect(router.url).toBe('/enter');
+            // Le cadre de l'application arrive à la demande (ADR 0118).
+            await component.whenStable();
+            component.detectChanges();
             expect(
                 component.nativeElement.querySelector('main#app-main')
             ).not.toBeNull();
+            // L'adresse affichée, jamais un fragment seul : il partirait de `<base>`.
             expect(
-                component.nativeElement
-                    .querySelector('a.skip')
-                    .getAttribute('href')
-            ).toBe('#app-main');
+                component.nativeElement.querySelector('a').getAttribute('href')
+            ).toBe(new URL('#app-main', document.location.href).href);
             session.establish(
                 runtime.SESSION_CONFIGURATION.producer,
                 runtime.fixture.sessionResult,
@@ -138,33 +140,32 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             await component.whenStable();
             const root = component.nativeElement as HTMLElement;
             expect(
-                [...root.querySelectorAll('nav a')].map((link) =>
-                    link.getAttribute('href')
+                [...root.querySelectorAll('#application-navigation a')].map(
+                    (link) => link.getAttribute('href')
                 )
             ).toEqual(['/catalogue']);
             expect(root.textContent).not.toContain('Restricted');
-            const toggle =
-                root.querySelector<HTMLButtonElement>('#navigation-toggle');
+            const toggle = root.querySelector<HTMLButtonElement>(
+                'button[aria-controls="application-navigation"]'
+            );
             expect(toggle).not.toBeNull();
             if (!toggle) throw new Error('Missing navigation toggle');
             toggle.click();
             component.detectChanges();
             await component.whenStable();
             expect(toggle.getAttribute('aria-expanded')).toBe('true');
-            const navigation = root.querySelector<HTMLElement>('nav');
+            const navigation = root.querySelector<HTMLElement>(
+                '#application-navigation'
+            );
             expect(navigation).not.toBeNull();
             if (!navigation) throw new Error('Missing navigation');
             expect(navigation.isConnected).toBe(true);
-            expect(navigation.getAttribute('tabindex')).toBe('-1');
-            expect(navigation.tabIndex).toBe(-1);
             const view = navigation.ownerDocument.defaultView;
             expect(view).not.toBeNull();
             if (!view) throw new Error('Missing document view');
             const style = view.getComputedStyle(navigation);
             expect(style.display).not.toBe('none');
             expect(style.visibility).not.toBe('hidden');
-            navigation.focus();
-            expect(document.activeElement).toBe(navigation);
             const catalogueLink = navigation.querySelector<HTMLAnchorElement>(
                 'a[href="/catalogue"]'
             );
@@ -204,7 +205,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             component.detectChanges();
             expect(session.connected()).toBe(false);
             expect(router.url).toBe('/enter');
-            expect(root.querySelector('nav')).toBeNull();
+            expect(root.querySelector('#application-navigation')).toBeNull();
         });
         it('Bearer borné, 403 conservé, 401 courant effacé une fois et réponses anciennes ignorées', async () => {
             const { session, http, client } = configure();

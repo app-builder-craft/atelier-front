@@ -1,671 +1,635 @@
-// Le défi avant session dans un navigateur réel. Le produit construit est
-// servi par l'interception de Playwright, sans relais ni Docker : ce parcours
-// ne prouve que la page de connexion. Le faux service ne répond qu'à
-// l'opération attendue, sans jeton, avec les valeurs exactes du témoin.
-// D1 saisie et rechargement ; D2 clavier, titre, focus et erreur ; D3 renvoi
-// et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
+// Le cadre et la connexion d'une application construite, dans un navigateur
+// réel, sans relais ni Docker. Les cas prennent leurs données du produit
+// (`frame-subject.mjs`, `frame-service.mjs`) : le même jeu juge un témoin de
+// l'atelier et l'application d'un auteur, quel que soit son dessin.
+// D1 saisie et rechargement ; D2 clavier, noms, titre, focus et erreur ; D3
+// renvoi et durées ; D4 abandon et changement de compte ; D5 réponse valide qui
 // s'écarte du contrat là où la session ne lit rien, menu à groupes ; D6 cause
 // d'un échec : refus, panne, coupure, réponse illisible, trop de tentatives ;
 // D7 session expirée et déconnexion que le service ne confirme pas ; D8 pages
-// que l'application possède seule, que le service ne connaît pas.
+// que l'application possède seule, que le service ne connaît pas ; D9 cadre :
+// clavier, écran étroit, langue, apparence, déconnexion lente ; D10 cadre
+// absent, page absente, page fautive : la personne n'est jamais coincée.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { extname, resolve, sep } from 'node:path';
 
-import axe from 'axe-core';
-
+import { FRAME_CASES } from './session-browser-frame.mjs';
+import { conclude } from './frame-faults.mjs';
+import { frameService, LIFETIME } from './frame-service.mjs';
+import { frameSubject } from './frame-subject.mjs';
 import {
-    FREE_KEY,
-    UNKNOWN,
-} from '../test-support/session-challenge-fixture.mjs';
+    CUT,
+    held,
+    openJourney,
+    UNREADABLE,
+} from './session-browser-journey.mjs';
 
-export const CHALLENGE_CASES = Object.freeze([
-    'D1',
-    'D2',
-    'D3',
-    'D4',
-    'D5',
-    'D6',
-    'D7',
-    'D8',
-]);
+const EVERY = ['code', 'direct', 'none'];
+const SESSION = ['code', 'direct'];
 
-const ORIGIN = 'https://fixture.example';
-const PASSWORD = 'fixture-value';
-// Le réseau coupe, ou un intermédiaire répond à la place du service.
-const CUT = Symbol('coupure');
-const UNREADABLE = Symbol('illisible');
-const TYPES = {
-    '.css': 'text/css',
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.json': 'application/json',
-    '.svg': 'image/svg+xml',
-    '.webmanifest': 'application/manifest+json',
-    '.woff2': 'font/woff2',
-};
-const at = (path) => `${ORIGIN}/fr/${path}`;
-
-async function openJourney(browser, { fixture: f, build }) {
-    const root = resolve(build, 'fr');
-    const context = await browser.newContext({
-        locale: 'fr',
-        serviceWorkers: 'block',
-    });
-    const calls = [];
-    const expected = [];
-    const faults = [];
-    const api = `/api/${f.contract.services[0].id}`;
-    const pathOf = (name) =>
-        api + f.contract.operations.find((o) => o.id === f.id(name)).path;
-    await context.route('**/*', async (route) => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== ORIGIN) {
-            faults.push('origine étrangère');
-            return route.abort();
-        }
-        if (url.pathname.startsWith('/api/')) {
-            const item = expected.shift();
-            const sent = request.postDataJSON();
-            if (
-                !item ||
-                url.pathname !== pathOf(item.name) ||
-                url.search ||
-                request.method() !== 'POST' ||
-                (request.headers().authorization ?? null) !==
-                    (item.name === 'close' ? 'Bearer synthetic' : null) ||
-                JSON.stringify(sent) !== JSON.stringify(item.sent)
-            ) {
-                faults.push('requête hors du contrat');
-                return route.abort();
-            }
-            calls.push(item.name);
-            if (item.body === CUT) return route.abort('internetdisconnected');
-            if (item.body === UNREADABLE)
-                return route.fulfill({
-                    status: item.status,
-                    contentType: 'text/html',
-                    body: '<h1>Panne</h1>',
-                });
-            return route.fulfill({ status: item.status, json: item.body });
-        }
-        const file = resolve(
-            root,
-            request.resourceType() === 'document'
-                ? 'index.html'
-                : url.pathname.replace(/^\/(?:fr\/)?/, '')
-        );
-        if (!file.startsWith(root + sep)) return route.abort();
-        return readFile(file).then(
-            (body) =>
-                route.fulfill({
-                    body,
-                    contentType:
-                        TYPES[extname(file)] ?? 'application/octet-stream',
-                }),
-            () => route.abort()
-        );
-    });
-    const page = await context.newPage();
-    const secrets = ['temporary', 'synthetic', f.code, PASSWORD];
-    page.on('pageerror', () => faults.push('erreur non interceptée'));
-    page.on('console', (message) => {
-        if (secrets.some((secret) => message.text().includes(secret)))
-            faults.push('secret au journal');
-    });
-    const user = page.locator('[autocomplete="username"]');
-    const password = page.locator('[autocomplete="current-password"]');
-    const code = page.locator('[autocomplete="one-time-code"]');
-    const title = page.locator('main h1');
-    const button = (name) => page.getByRole('button', { name, exact: true });
-    const respond = (name, sent, body, status = 200) =>
-        expected.push({ name, sent, body, status });
-    const entry = (who) => ({
-        [f.username]: f.account(who),
-        [f.password]: PASSWORD,
-    });
-    const proof = (who) => ({
-        [f.ticket]: f.reference(who),
-        [f.input]: f.code,
-    });
-    const focused = (locator) =>
-        locator.evaluate(
-            (element) =>
-                new Promise((done) => {
-                    const end = Date.now() + 5000;
-                    const look = () =>
-                        document.activeElement === element || Date.now() > end
-                            ? done(document.activeElement === element)
-                            : requestAnimationFrame(look);
-                    look();
-                })
-        );
-    const described = (locator) =>
-        locator.evaluate((element) =>
-            (element.getAttribute('aria-describedby') ?? '')
-                .split(' ')
-                .map((id) => document.getElementById(id)?.textContent ?? '∅')
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim()
-        );
-    // Un champ non annoncé et la clé d'une table n'arrivent nulle part.
-    async function discreet() {
-        const shown = await page.evaluate(
-            () =>
-                document.body.innerText +
-                JSON.stringify([history.state, { ...sessionStorage }])
-        );
-        for (const name of [UNKNOWN, FREE_KEY])
-            assert.ok(!shown.includes(name), 'donnée inconnue gardée');
-        return shown;
-    }
-    // Ni session, ni référence, ni secret hors de la mémoire de la page.
-    async function closed() {
-        assert.equal(page.url(), at('enter'));
-        const kept = await page.evaluate(() =>
-            JSON.stringify([
-                history.state,
-                Object.entries(sessionStorage),
-                Object.entries(localStorage),
-                document.cookie,
-            ])
-        );
-        for (const secret of secrets)
-            assert.ok(!kept.includes(secret), 'secret conservé');
-        assert.equal(await page.evaluate(() => sessionStorage.length), 0);
-        await discreet();
-        assert.deepEqual(faults, []);
-    }
-    async function ask(who = 'visitor') {
-        respond(
-            'enter',
-            entry(who),
-            f.challenge,
-            f.protocol.challenge.challenge_status
-        );
-        await user.fill(f.account(who));
-        await password.fill(PASSWORD);
-        await button('Se connecter').click();
-        await code.waitFor();
-        await closed();
-    }
-    // axe-core sur l'écran affiché : règles WCAG A et AA, sans exception.
-    async function accessible(step) {
-        await page.evaluate(axe.source);
-        const found = await page.evaluate(async () => {
-            const { passes, violations } = await globalThis.axe.run(document, {
-                runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'],
-            });
-            return passes.length
-                ? violations.map(({ id }) => id)
-                : ['aucune règle jouée'];
-        });
-        assert.equal(found.join(' '), '', `axe-core, ${step}`);
-    }
-    // La coque ferme la session du service, puis la sienne, quoi qu'il réponde.
-    async function logout(body = f.closed, status = 200) {
-        if (f.closes) respond('close', null, body, status);
-        await button('Se déconnecter').click();
-        await user.waitFor();
-        await closed();
-    }
-    async function dashboard() {
-        await page.waitForURL(at('dashboard'));
-        assert.equal(await page.evaluate(() => sessionStorage.length), 1);
-        assert.equal((await discreet()).includes('Accueil'), f.loose);
-    }
-    await page.goto(at('dashboard'));
-    await user.waitFor();
-    await closed();
-    return {
-        ...{ f, page, context, calls, user, password, code, title, button },
-        ...{ respond, entry, proof, focused, described, closed, ask },
-        ...{ accessible, dashboard, discreet, logout },
-        notice: page.locator('.session-notice'),
-        async close() {
-            assert.deepEqual(faults, []);
-            assert.equal(expected.length, 0, 'réponse non consommée');
-            await context.close();
-        },
-    };
-}
-
-const cases = {
+const CASES = {
     async D1(j) {
-        const { f, page, code } = j;
+        const { s, service, page, code } = j;
         assert.equal(
             await j.user.getAttribute('type'),
-            f.email ? 'email' : 'text'
+            service.email ? 'email' : 'text'
         );
         await j.ask();
+        j.about('sign-in');
+        const { numeric } = s.session.challenge.verification;
+        const text = service.code();
         assert.equal(await code.getAttribute('type'), 'text');
         assert.equal(
             await code.getAttribute('inputmode'),
-            f.numeric ? 'numeric' : null
+            numeric ? 'numeric' : null
         );
         assert.equal(await code.evaluate((e) => e.form.method), 'post');
-        await code.fill(f.code.slice(1));
-        assert.equal(
-            await code.evaluate((e) => e.validity.patternMismatch),
-            true
-        );
+        if (text.length > 1) {
+            await code.fill(text.slice(1));
+            assert.equal(
+                await code.evaluate((e) => e.validity.patternMismatch),
+                true
+            );
+        }
         await page.reload();
-        await j.user.waitFor();
+        await j.ready();
         await j.closed();
         await j.ask();
         // Un collage du presse-papiers, espaces compris, garde le zéro initial.
         await j.context.grantPermissions(['clipboard-write'], {
-            origin: ORIGIN,
+            origin: new URL(page.url()).origin,
         });
         await page.evaluate(
-            (text) => navigator.clipboard.writeText(text),
-            ` ${f.code.slice(0, 3)} ${f.code.slice(3)} `
+            (pasted) => navigator.clipboard.writeText(pasted),
+            ` ${text.slice(0, 3)} ${text.slice(3)} `
         );
         await code.focus();
         await page.keyboard.press('ControlOrMeta+v');
         await j.closed();
-        j.respond('check', j.proof('visitor'), f.accepted);
-        await j.button('Valider le code').click();
-        await j.dashboard();
+        j.respond('check', service.proof('visitor'), service.opened());
+        j.about('submit', s.text('app.signin.verify'));
+        await j.button('app.signin.verify').click();
+        await j.inside();
         await page.reload();
-        await page.locator('main h1').waitFor();
-        assert.equal(page.url(), at('dashboard'));
+        await j.inside();
         const other = await j.context.newPage();
-        await other.goto(at('dashboard'));
-        await other.locator('[autocomplete="username"]').waitFor();
+        await other.goto(j.at(s.landing.path));
+        await other.waitForURL(j.at(s.signIn.path));
         await other.close();
         await j.logout();
-        assert.equal(await j.notice.innerText(), '');
         // La connexion directe reste une seule étape.
-        j.respond('enter', j.entry('visitor'), f.accepted);
-        await j.user.fill(f.account('visitor'));
-        await j.password.fill(PASSWORD);
-        await j.button('Se connecter').click();
-        await j.dashboard();
+        await j.enter();
         assert.deepEqual(j.calls, [
             ...['enter', 'enter', 'check'],
-            ...(f.closes ? ['close'] : []),
+            ...(service.closes ? ['close'] : []),
             'enter',
         ]);
     },
     async D2(j) {
-        const { f, page, code, title } = j;
+        const { s, service, page, code, title } = j;
         const press = (key) => page.keyboard.press(key);
-        assert.equal(await title.innerText(), 'Connexion');
+        for (const [id, field] of [
+            ['app.signin.username', j.user],
+            ['app.signin.password', j.password],
+        ])
+            await j.nameOf(field, s.text(id));
+        for (const { id } of s.links) {
+            j.about('link', s.text(id));
+            await j.linkTo(id).waitFor();
+        }
+        j.about('step');
+        const first = await title.innerText();
+        if (j.exact) assert.equal(first, s.text('app.signin.title'));
         await j.accessible('connexion');
-        await j.user.focus();
-        await page.keyboard.type(f.account('visitor'));
-        await press('Tab');
-        assert.ok(await j.focused(j.password));
-        await page.keyboard.type(PASSWORD);
-        j.respond('enter', j.entry('visitor'), f.denied, f.bad);
-        await press('Enter');
-        assert.ok(await j.focused(j.user), 'champ rendu après un refus');
-        assert.equal(await j.user.getAttribute('aria-invalid'), 'true');
-        assert.match(await j.described(j.user), /^Connexion refusée\./);
-        assert.equal(await j.user.inputValue(), f.account('visitor'));
-        assert.equal(await j.password.inputValue(), '', 'secret retiré');
-        await j.accessible('connexion refusée');
+        const refused = s.text('app.signin.refused');
+        const { enter: bad, check: badCode } = service.refused;
+        if (bad) {
+            await j.user.focus();
+            await page.keyboard.type(service.account('visitor'));
+            await j.password.focus();
+            await page.keyboard.type(service.secret());
+            const body = service.denied('enter', bad);
+            j.respond('enter', service.credentials('visitor'), body, bad);
+            await press('Enter');
+            j.about('sign-in-notice', refused);
+            await j.said(refused);
+            assert.ok(await j.focused(j.user), 'champ rendu après un refus');
+            assert.equal(await j.user.getAttribute('aria-invalid'), 'true');
+            assert.equal(await j.described(j.user), refused);
+            assert.equal(await j.user.inputValue(), service.account('visitor'));
+            assert.equal(await j.password.inputValue(), '', 'secret retiré');
+            await j.accessible('connexion refusée');
+        } else
+            j.skip('refus de la connexion', 'aucun statut de refus au contrat');
+        await j.user.fill(service.account('visitor'));
+        await j.password.fill(service.secret());
         j.respond(
             'enter',
-            j.entry('visitor'),
-            f.challenge,
-            f.protocol.challenge.challenge_status
+            service.credentials('visitor'),
+            service.pending(),
+            service.challengeStatus
         );
-        await press('Tab');
-        await page.keyboard.type(PASSWORD);
         await press('Enter');
+        j.about('step');
         await code.waitFor();
         assert.ok(await j.focused(title), "titre de l'étape annoncé");
-        assert.equal(await title.innerText(), 'Saisie du code');
-        await press('Tab');
-        assert.ok(await j.focused(code));
+        const second = await title.innerText();
+        assert.notEqual(second, first, 'étape dite par le titre');
+        if (j.exact) assert.equal(second, s.text('app.signin.step'));
+        await j.nameOf(code, s.text('app.signin.code'));
+        j.about('sign-in');
         assert.equal(await code.getAttribute('aria-invalid'), null);
-        assert.match(
-            await j.described(code),
-            new RegExp(`^Validité du code en secondes : ${f.lifetime}$`)
-        );
-        j.respond('check', j.proof('visitor'), f.denied, f.bad);
-        await page.keyboard.type(f.code);
+        if (s.session.challenge.lifetime_seconds_pointer) {
+            j.about('lifetime');
+            const lifetime = `${s.text('app.signin.lifetime')} ${LIFETIME}`;
+            assert.equal(await j.described(code), lifetime);
+            await page.getByText(lifetime).first().waitFor();
+        }
+        await code.focus();
+        if (badCode) {
+            const body = service.denied('check', badCode);
+            j.respond('check', service.proof('visitor'), body, badCode);
+            await page.keyboard.type(service.code());
+            await press('Enter');
+            j.about('sign-in-notice', refused);
+            await j.said(refused);
+            assert.ok(await j.focused(code), 'code rendu après un refus');
+            assert.equal(await code.getAttribute('aria-invalid'), 'true');
+            assert.ok((await j.described(code)).endsWith(refused));
+            await j.accessible('code refusé');
+            await j.closed();
+        } else j.skip('refus du code', 'aucun statut de refus au contrat');
+        j.respond('check', service.proof('visitor'), service.opened());
+        await code.fill('');
+        await code.focus();
+        await page.keyboard.type(service.code());
         await press('Enter');
-        await page.getByText('Connexion refusée.').waitFor();
-        assert.ok(await j.focused(code), 'code rendu après un refus');
-        assert.equal(await code.getAttribute('aria-invalid'), 'true');
-        assert.match(await j.described(code), /Connexion refusée\./);
-        await j.accessible('code refusé');
-        await j.closed();
-        j.respond('check', j.proof('visitor'), f.accepted);
-        await page.keyboard.type(f.code);
-        await press('Enter');
-        await j.dashboard();
-        assert.ok(await j.focused(page.locator('#app-main')));
+        await j.inside();
+        j.about('content');
+        assert.ok(await j.inContent(), 'focus au contenu');
     },
     async D3(j) {
-        const { f, page, code } = j;
+        const { s, service, code } = j;
         await j.ask();
-        const again = j.button('Renvoyer le code');
-        if (!f.resend) return assert.equal(await again.count(), 0);
-        const { [f.input]: _code, ...reference } = j.proof('visitor');
-        if (f.delayed) {
-            j.respond('repeat', reference, f.limited(2), 429);
+        const again = j.button('app.signin.resend');
+        const said = async (text) => {
+            j.about('sign-in-notice', text);
+            await j.said(text);
+        };
+        if (!service.steps.repeat) assert.equal(await again.count(), 0);
+        else {
+            j.about('resend');
+            await again.waitFor();
+            const reference = service.again('visitor');
+            if (service.delayed) {
+                j.respond('repeat', reference, service.limited(2), 429);
+                await again.click();
+                await said(
+                    `${s.text('app.signin.wait')} ${s.text('app.signin.delay')} 2`
+                );
+                j.about('resend');
+                assert.ok(await again.isDisabled());
+                assert.ok(await j.focused(code));
+                const count = j.calls.length;
+                // Le délai passé, le bouton revient seul ; rien n'est envoyé.
+                await j.enabled(again);
+                assert.equal(j.calls.length, count, 'aucun envoi automatique');
+            }
+            j.respond('repeat', reference, service.limited(), 429);
             await again.click();
-            await page
-                .getByText(/^Patientez .* Attente en secondes : 2$/)
-                .waitFor();
-            assert.ok(await again.isDisabled());
+            await said(s.text('app.signin.limited'));
+            j.about('resend');
+            assert.ok(await again.isEnabled());
+            j.respond('repeat', reference, service.sent());
+            await again.click();
+            await said(s.text('app.signin.sent'));
             assert.ok(await j.focused(code));
-            const count = j.calls.length;
-            // Le délai passé, le bouton revient seul ; rien n'est envoyé.
-            await page
-                .locator('button:enabled', { hasText: 'Renvoyer le code' })
-                .waitFor();
-            assert.equal(j.calls.length, count, 'aucun envoi automatique');
+            await j.closed();
         }
-        j.respond('repeat', reference, f.limited(undefined), 429);
-        await again.click();
-        await page
-            .getByText('Trop de tentatives. Réessayez plus tard.')
-            .waitFor();
-        assert.ok(await again.isEnabled());
-        j.respond('repeat', reference, f.sent);
-        await again.click();
-        await page.getByText('Un nouveau code a été envoyé.').waitFor();
-        assert.ok(await j.focused(code));
-        await j.closed();
-        j.respond('check', j.proof('visitor'), f.denied, f.expired);
-        await code.fill(f.code);
-        await j.button('Valider le code').click();
-        await page.getByText('Le code a expiré. Reconnectez-vous.').waitFor();
+        if (service.expired)
+            await j.verify(
+                service.denied('check', service.expired),
+                service.expired
+            );
+        else if (s.session.challenge.lifetime_seconds_pointer) {
+            // Le code expire de lui-même, à la durée que le service a donnée.
+            await j.page.reload();
+            await j.ready();
+            await j.submit(service.pending(1), service.challengeStatus);
+        } else
+            return j.skip(
+                'code expiré',
+                'le protocole ne donne ni durée ni statut'
+            );
+        await said(s.text('app.signin.expired'));
+        j.about('step');
         assert.ok(await j.focused(j.title));
-        await j.closed();
+        return j.closed();
     },
     async D4(j) {
-        const { f, page, code } = j;
+        const { s, service, page } = j;
         await j.ask();
-        await j.button('Annuler').click();
+        j.about('cancel');
+        await j.button('app.signin.cancel').click();
         await j.user.waitFor();
+        j.about('step');
         assert.ok(await j.focused(j.title));
         await j.closed();
-        await page.goto(at('dashboard'));
-        await j.user.waitFor();
+        await page.goto(j.at(s.landing.path));
+        await j.ready();
         await j.closed();
         // Le faux service exige la référence de ce compte, pas du précédent.
         await j.ask('another');
-        j.respond('check', j.proof('another'), f.accepted);
-        await code.fill(f.code);
-        await j.button('Valider le code').click();
-        await j.dashboard();
+        await j.verify(service.opened(), undefined, 'another');
+        await j.inside();
+        await j.logout();
+        // Partie pendant une réponse lente, la personne reste où elle est.
+        const [link] = s.links;
+        if (!link)
+            return j.skip(
+                'connexion quittée pendant l’attente',
+                'elle ne mène à aucune page publique'
+            );
+        const { hold, free } = held();
+        const { response_status: opens } = s.session.producer;
+        await j.submit(service.opened(), opens, 'visitor', hold);
+        j.about('link', s.text(link.id));
+        await j.linkTo(link.id).click();
+        const target = s.pages.find(({ path }) => path === link.path);
+        await j.arrives(target);
+        free();
+        await page.waitForTimeout(300);
+        await j.arrives(target);
+        j.about('session');
+        assert.equal(
+            await page.evaluate(() => sessionStorage.length),
+            0,
+            'connexion abandonnée'
+        );
+        return j.noLeave();
     },
     async D5(j) {
-        const { f, page } = j;
-        const { menu, label, path, children } = f.names;
-        const enter = async (edit) => {
-            const body = structuredClone(f.accepted);
-            edit((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
-            j.respond('enter', j.entry('visitor'), body);
-            await j.user.fill(f.account('visitor'));
-            await j.password.fill(PASSWORD);
-            await j.button('Se connecter').click();
-        };
-        // Un champ non lu absent, en trop ou d'un autre type ; un groupe sans
-        // chemin, dont l'enfant ne porte que ce que la session lit.
-        await enter((person) => {
-            delete person.cle;
-            person.name = { [UNKNOWN]: 12 };
-            person[UNKNOWN] = null;
-            person[menu] = [
-                {
-                    [label]: 'Espace',
-                    [children]: [{ [label]: 'Accueil', [path]: '/dashboard' }],
-                },
-                { [label]: 'Vide' },
-            ];
-        });
-        await page.waitForURL(at('dashboard'));
-        const nav = page.locator('#application-navigation');
-        const group = nav.getByRole('button', { name: 'Espace' });
-        const link = nav.getByRole('link', { name: 'Accueil' });
-        assert.equal(await nav.getByText('Vide').count(), 0);
-        assert.equal(await nav.locator('a').count(), 1);
+        const { s, service, page } = j;
+        const entry = { label: 'Entrée une', path: s.landing.path };
+        const grouped = Boolean(s.session.menu.children_pointer);
+        const menu = grouped
+            ? [{ label: 'Rubrique', children: [entry] }, { label: 'Vide' }]
+            : [entry, { label: 'Vide' }];
+        await j.enter({ menu, edit: service.deviant });
         await page.reload();
-        // Le groupe de la page courante est ouvert, et il l'annonce.
-        await link.waitFor();
-        assert.equal(await group.getAttribute('aria-expanded'), 'true');
-        const panel = await group.getAttribute('aria-controls');
-        assert.equal(await page.locator(`#${panel}`).count(), 1);
-        await j.accessible('menu ouvert');
-        const arrow = () =>
-            group.evaluate((e) => getComputedStyle(e, '::after').transform);
-        const opened = await arrow();
-        await group.focus();
-        await page.keyboard.press('Enter');
-        await link.waitFor({ state: 'hidden' });
-        assert.equal(await group.getAttribute('aria-expanded'), 'false');
-        assert.notEqual(await arrow(), opened, "état visible à l'écran");
-        await page.keyboard.press('Space');
-        await link.waitFor();
+        await j.inside();
+        const link = j.entry(entry.label);
+        await j.reveal(link, grouped ? 'Rubrique' : undefined);
+        j.about('menu-entries');
+        assert.equal(await j.menu.getByText('Vide').count(), 0);
+        await j.shows([entry.label]);
+        const group = j.menu.getByRole('button', {
+            ...{ name: 'Rubrique', exact: true },
+        });
+        if (grouped) {
+            j.about('group');
+            await group.waitFor();
+        }
+        await j.accessible('menu ouvert', { page: false });
+        if (grouped) {
+            const state = () => group.getAttribute('aria-expanded');
+            j.about('group-state');
+            assert.equal(await state(), 'true');
+            const panel = await group.getAttribute('aria-controls');
+            if (j.exact)
+                assert.equal(await page.locator(`#${panel}`).count(), 1);
+            for (const [key, open] of [
+                ['Enter', false],
+                ['Space', true],
+            ]) {
+                j.about('group');
+                await group.focus();
+                await page.keyboard.press(key);
+                await link.waitFor({ state: open ? 'visible' : 'hidden' });
+                j.about('group-state');
+                await j.becomes(state, String(open));
+            }
+        }
+        if (grouped && j.exact) {
+            // Le choix de la personne vaut jusqu'à la navigation suivante.
+            await group.click();
+            await link.waitFor({ state: 'hidden' });
+            await j.turn();
+            await link.waitFor();
+        }
         await j.discreet();
         await j.logout();
         // Une valeur lue d'un mauvais type, elle, ferme l'entrée.
-        await enter((person) => (person[f.names.paths] = '/dashboard'));
-        await j.focused(j.user);
+        await j.submit(service.opened({ edit: service.broken }));
+        await page.waitForLoadState('networkidle');
         await j.closed();
     },
     async D6(j) {
-        const { f, page, code } = j;
-        const blocked = structuredClone(f.denied);
-        blocked[Object.keys(blocked)[0]] = 'Compte bloqué par le service';
-        const down =
-            /Le service est indisponible\. Réessayez dans un instant\.$/;
-        const causes = [
-            [blocked, f.bad, /Connexion refusée\. Vérifiez votre saisie\.$/],
-            [f.denied, 500, down],
+        const { s, service, page, code } = j;
+        const down = s.text('app.signin.unavailable');
+        const refused = s.text('app.signin.refused');
+        const causes = (step) => [
+            ...(service.refused[step]
+                ? [
+                      [
+                          service.denied(step, service.refused[step]),
+                          service.refused[step],
+                          refused,
+                      ],
+                  ]
+                : []),
+            [service.denied(step, 500), 500, down],
             [CUT, 200, down],
             [UNREADABLE, 200, down],
             [UNREADABLE, 502, down],
-            [f.denied, 429, /Trop de tentatives\. Réessayez plus tard\.$/],
+            [service.denied(step, 429), 429, s.text('app.signin.limited')],
         ];
-        const check = async (field, said) => {
+        const check = async (field, text) => {
+            j.about('sign-in-notice', text);
+            await j.said(text);
             assert.ok(await j.focused(field));
-            const shown = await j.described(field);
-            assert.match(shown, said);
+            assert.ok((await j.described(field)).endsWith(text));
             assert.equal(
                 await field.getAttribute('aria-invalid'),
-                shown.includes('refusée') ? 'true' : null
+                text === refused ? 'true' : null
             );
-            const text = await page.evaluate(() => document.body.innerText);
-            assert.doesNotMatch(text, /bloqué|Panne/, 'texte du service');
+            const shown = await page.evaluate(() => document.body.innerText);
+            for (const word of [service.said, 'Panne'])
+                assert.ok(!shown.includes(word), 'texte du service');
             await j.closed();
         };
-        for (const [body, status, said] of causes) {
-            j.respond('enter', j.entry('visitor'), body, status);
-            await j.user.fill(f.account('visitor'));
-            await j.password.fill(PASSWORD);
-            await j.button('Se connecter').click();
-            await page.getByText(said).waitFor();
-            await check(j.user, said);
+        for (const [body, status, text] of causes('enter')) {
+            await j.submit(body, status);
+            await check(j.user, text);
         }
         await j.accessible('service indisponible');
+        // Service lent : une seule demande, et l'attente se voit.
+        const { hold, free } = held();
+        const sent = j.calls.length;
+        await j.submit(service.denied('enter', 500), 500, 'visitor', hold);
+        j.about('sign-in-wait');
+        const send = j.button('app.signin.login');
+        await j.waits(send);
+        assert.ok(await j.user.isDisabled(), 'champ encore actif');
+        await send.click({ force: true });
+        await page.waitForTimeout(150);
+        free();
+        await check(j.user, down);
+        assert.equal(j.calls.length, sent + 1, 'une seule demande');
         await j.ask();
         // La demande de code reste valable : la personne peut réessayer.
-        for (const [body, status, said] of causes.slice(1)) {
-            j.respond('check', j.proof('visitor'), body, status);
-            await code.fill(f.code);
-            await j.button('Valider le code').click();
-            await page.getByText(said).waitFor();
-            await check(code, said);
+        for (const [body, status, text] of causes('check').filter(
+            ([, , said]) => said !== refused
+        )) {
+            await j.verify(body, status);
+            await check(code, text);
         }
-        j.respond('check', j.proof('visitor'), f.accepted);
-        await code.fill(f.code);
-        await j.button('Valider le code').click();
-        await j.dashboard();
+        await j.verify(service.opened());
+        await j.inside();
     },
     async D7(j) {
-        const { f, page, notice } = j;
+        const { s, service, page } = j;
         const open = async () => {
-            j.respond('enter', j.entry('visitor'), f.accepted);
-            await j.user.fill(f.account('visitor'));
-            await j.password.fill(PASSWORD);
-            await j.button('Se connecter').click();
-            await j.dashboard();
-            assert.equal(await notice.innerText(), '', 'avis oublié');
+            await j.enter();
+            await forgotten();
         };
-        await open();
-        if (!f.closes) {
-            await j.logout();
-            assert.equal(await notice.innerText(), '');
-            return;
-        }
-        const said = async (text) => {
-            await page.getByText(text, { exact: true }).waitFor();
-            // Annoncé : la zone existait avant le texte, hors du focus.
-            assert.equal(await notice.getAttribute('role'), 'status');
-            assert.equal(await notice.innerText(), text);
-            await j.accessible(text);
-            await j.closed();
+        const expired = s.text('socle.session.expired');
+        const unconfirmed = s.text('socle.session.unconfirmed');
+        // Un avis se dit une fois ; le garder est un choix du dessin.
+        const forgotten = async () => {
+            for (const text of [expired, unconfirmed]) {
+                j.about('notice-stale', text);
+                assert.equal(await page.getByText(text).count(), 0, 'oublié');
+            }
         };
-        const unconfirmed =
-            'Votre session est fermée ici, mais le service n’a pas confirmé la déconnexion.';
-        for (const [body, status, text] of [
-            [f.closed, 401, 'Votre session a expiré. Reconnectez-vous.'],
-            [f.closed, 400, unconfirmed],
-            [CUT, 200, unconfirmed],
-        ]) {
-            await page.evaluate(() => {
-                const region = document.querySelector('.session-notice');
-                globalThis.region = region;
+        // Annoncé : la zone existait avant le texte, hors du focus.
+        const mark = () =>
+            page.evaluate(() => {
+                globalThis.zones = [
+                    ...document.querySelectorAll('[role="status"]'),
+                ];
             });
-            await j.logout(body, status);
-            await said(text);
+        const said = async (text) => {
+            j.about('notice', text);
+            await j.said(text);
             assert.ok(
                 await page.evaluate(
-                    () =>
-                        globalThis.region ===
-                        document.querySelector('.session-notice')
+                    (words) =>
+                        [...document.querySelectorAll('[role="alert"]')]
+                            .concat(globalThis.zones)
+                            .some(
+                                (zone) =>
+                                    zone.isConnected &&
+                                    zone.textContent.includes(words)
+                            ),
+                    text
                 ),
                 'même zone, déjà présente'
             );
+            await j.accessible(text);
+            await j.closed();
+        };
+        await open();
+        if (!service.closes) {
+            await j.logout();
+            await forgotten();
+            // Sans déconnexion au service, l'expiration vient d'une lecture.
+            const reader = [s.landing, ...s.signedIn, ...s.served].find(
+                ({ loads }) => loads.length
+            );
+            const silent = 'aucune page ne lit de donnée protégée';
+            if (!reader) return j.skip('session expirée', silent);
+            await j.enter({ paths: [reader.path] });
+            await page.goto(j.at(reader.path));
+            await j.arrives(reader);
+            j.answers.expired = true;
+            await page.reload();
+            await page.waitForLoadState('networkidle');
+            if (!j.answers.refused) return j.skip('session expirée', silent);
+            j.about('notice', expired);
+            return j.said(expired);
+        }
+        for (const [body, status, text] of [
+            [{}, 401, expired],
+            [{}, 400, unconfirmed],
+            [CUT, 200, unconfirmed],
+        ]) {
+            await mark();
+            await j.logout(body, status);
+            await said(text);
             // Une seule fois : un rechargement ne le redit pas.
             if (status === 401) {
                 await page.reload();
-                await j.user.waitFor();
-                assert.equal(await notice.innerText(), '');
+                await j.ready();
+                await forgotten();
             }
             await open();
         }
+        if (s.form !== 'code' || !service.refused.enter) return undefined;
         // Une nouvelle tentative, même refusée, retire l'avis.
-        await j.logout(CUT);
+        await mark();
+        await j.logout(CUT, 200);
         await said(unconfirmed);
-        j.respond('enter', j.entry('visitor'), f.denied, f.bad);
-        await j.user.fill(f.account('visitor'));
-        await j.password.fill(PASSWORD);
-        await j.button('Se connecter').click();
-        await page.getByText('Connexion refusée.').waitFor();
-        assert.equal(await notice.innerText(), '');
-        await j.closed();
+        const bad = service.refused.enter;
+        await j.submit(service.denied('enter', bad), bad);
+        j.about('sign-in-notice', s.text('app.signin.refused'));
+        await j.said(s.text('app.signin.refused'));
+        await forgotten();
+        return j.closed();
     },
     async D8(j) {
-        const { f, page } = j;
-        const links = page.locator('main').getByRole('link');
-        if (!f.own) return assert.equal(await links.count(), 0);
+        const { s, page } = j;
         // Adresse directe : chaque ouverture recharge l'application.
-        const reaches = async (path, end, title) => {
-            await page.goto(at(path));
-            await page.waitForURL(at(end));
-            if (title)
-                await page.getByRole('heading', { name: title }).waitFor();
-            else await page.locator('main h1').waitFor();
-            assert.equal(page.url(), at(end), `${path} mène à ${end}`);
+        const reaches = async (asked, end = asked) => {
+            await page.goto(j.at(asked.path));
+            await j.arrives(end);
         };
-        const enter = async (edit) => {
-            const body = structuredClone(f.accepted);
-            edit?.((f.wrapper ? body[f.wrapper] : body)[f.access][f.owner]);
-            j.respond('enter', j.entry('visitor'), body);
-            await j.user.fill(f.account('visitor'));
-            await j.password.fill(PASSWORD);
-            await j.button('Se connecter').click();
-        };
-        const signedIn = () => j.button('Se déconnecter').count();
-        // Sans session : l'aide s'ouvre par son lien et par son adresse.
-        await links.filter({ hasText: 'Aide' }).click();
-        await page.waitForURL(at('aide'));
-        await page.getByRole('heading', { name: 'Aide' }).waitFor();
-        await j.accessible('page publique');
-        await page.goBack();
-        await j.user.waitFor();
-        await reaches('aide', 'aide', 'Aide');
-        assert.equal(await signedIn(), 0);
-        await reaches('compte', 'enter');
-        await reaches('bilan', 'enter');
+        const [open] = s.open;
+        const [mine] = s.signedIn;
+        const [served] = s.served;
+        const [link] = s.links;
+        if (link) {
+            // Sans session : une page publique s'ouvre par son lien.
+            j.about('link', s.text(link.id));
+            await j.linkTo(link.id).click();
+            await j.arrives(s.pages.find(({ path }) => path === link.path));
+            await page.goBack();
+            await j.ready();
+        }
+        if (open) {
+            await reaches(open);
+            await j.noLeave();
+            await j.accessible('page publique', { page: false });
+        }
+        for (const target of [mine, served].filter(Boolean))
+            await reaches(target, s.signIn);
+        await j.ready();
         await j.closed();
         // Connecté, le service n'envoie que l'accueil.
-        await enter();
-        await j.dashboard();
-        await reaches('aide', 'aide', 'Aide');
-        assert.equal(await signedIn(), 1);
-        await reaches('compte', 'compte', 'Mon compte');
-        await j.accessible('page ouverte à toute personne connectée');
-        await page.reload();
-        await page.getByRole('heading', { name: 'Mon compte' }).waitFor();
-        await reaches('bilan', 'dashboard');
-        await reaches('enter', 'dashboard');
-        const menu = page.locator('#application-navigation');
-        assert.doesNotMatch(await menu.innerText(), /Aide|compte|Bilan/i);
+        await j.enter();
+        if (open) {
+            await reaches(open);
+            j.about('logout');
+            await j.uncover(j.leave);
+        }
+        if (mine) {
+            await reaches(mine);
+            await j.accessible('page ouverte à toute personne connectée', {
+                page: false,
+            });
+            await page.reload();
+            await j.arrives(mine);
+        }
+        if (served) await reaches(served, s.landing);
+        await reaches(s.signIn, s.landing);
+        await j.shows([]);
         // Fermée depuis une page publique, la session mène à la connexion ; le
         // retour arrière ne rouvre aucune page réservée.
-        await reaches('compte', 'compte', 'Mon compte');
-        await reaches('aide', 'aide', 'Aide');
+        if (mine) await reaches(mine);
+        if (open) await reaches(open);
         await j.logout();
         await page.goBack();
-        await page.locator('main h1').waitFor();
-        assert.equal(await page.getByText('Mon compte').count(), 0);
-        assert.equal(await signedIn(), 0);
-        await reaches('compte', 'enter');
-        // Session expirée, depuis la page ouverte à toute personne connectée.
-        await enter();
-        await j.dashboard();
-        await reaches('compte', 'compte', 'Mon compte');
-        await j.logout(f.closed, 401);
-        await page.getByText('Votre session a expiré.').waitFor();
+        await page.waitForLoadState('networkidle');
+        await j.noLeave();
+        j.about('session');
+        if (mine) assert.notEqual(page.url(), j.at(mine.path));
+        if (mine) await reaches(mine, s.signIn);
+        await page.goto(j.at(s.landing.path));
+        await j.ready();
         // Étape obligatoire en attente : l'aide s'ouvre, le reste attend.
-        const stage = f.protocol.stages.find(
-            ({ predicate }) => predicate.operator === 'is-true'
-        );
-        const { page_id } = f.design.experiences[0].session.stages.find(
-            ({ id }) => id === stage.id
-        );
-        const step = f.design.pages
-            .find(({ id }) => id === page_id)
-            .path.slice(1);
-        const leaf = stage.predicate.pointer.split('/').at(-1);
-        await enter((person) => (person[leaf] = true));
-        await page.waitForURL(at(step));
-        await reaches('aide', 'aide', 'Aide');
-        for (const path of ['compte', 'bilan', 'dashboard', 'enter'])
-            await reaches(path, step);
-        await j.logout();
+        const [due] = s.stages;
+        if (!due) return j.skip('étape obligatoire', 'aucune n’est décrite');
+        await j.enter({ due: due.id });
+        // La langue se choisit encore : la session n'est pas ouverte.
+        for (const { name } of s.languages.slice(1)) {
+            j.about('language', name);
+            await j.uncover(j.named('link', name));
+        }
+        if (open) await reaches(open);
+        for (const target of [mine, served, s.landing, s.signIn].filter(
+            Boolean
+        ))
+            await reaches(target, due.page);
+        return j.logout();
     },
+    ...FRAME_CASES,
 };
 
-// Joue chaque cas dans son contexte ; rend { libellé: issue }.
-export async function playChallenge(browser, product, label) {
-    const results = {};
-    for (const name of CHALLENGE_CASES) {
-        try {
-            const journey = await openJourney(browser, product);
-            await cases[name](journey);
-            await journey.close();
-            results[`${label} ${name}`] = 'PASS';
-        } catch (error) {
-            // Le motif et sa ligne : ni corps, ni saisie.
-            const line = /session-browser-challenge\.mjs:(\d+)/.exec(
-                error.stack
-            )?.[1];
-            results[`${label} ${name}`] =
-                `FAIL ${String(error.message).split('\n')[0]} (ligne ${line})`;
-        }
+// Chaque cas, avec les formes de session où il se joue.
+const FORMS = {
+    ...{ D1: ['code'], D2: ['code'], D3: ['code'], D4: ['code'] },
+    ...{ D5: SESSION, D6: ['code'], D7: SESSION, D8: SESSION },
+    ...{ D9: EVERY, D10: EVERY },
+};
+export const CHALLENGE_CASES = Object.freeze(Object.keys(FORMS));
+export const casesOf = (form) =>
+    CHALLENGE_CASES.filter((name) => FORMS[name].includes(form));
+
+// Le motif d'un échec et sa ligne : ni valeur obtenue, ni corps, ni saisie.
+function causeOf(error) {
+    const line = /session-browser-\w+\.mjs:\d+/.exec(error.stack)?.[0];
+    const reason = error.generatedMessage
+        ? 'valeur inattendue'
+        : String(error.message).split('\n')[0];
+    return `${reason} (${line})`;
+}
+
+async function playCase(browser, name, options) {
+    const start = performance.now();
+    const journey = await openJourney(browser, options);
+    const { notes, gaps } = journey;
+    let failure, broken;
+    try {
+        await journey.start();
+        await CASES[name](journey);
+        await journey.close();
+    } catch (error) {
+        failure = { ...journey.now, cause: causeOf(error) };
+        broken = await journey.broken().catch(() => undefined);
     }
-    return results;
+    const refusals = conclude(await journey.watch.seen(), failure, broken);
+    await journey.dispose();
+    return {
+        ...{ name, notes, gaps, refusals, plain: journey.plain },
+        ms: Math.round(performance.now() - start),
+    };
+}
+
+// Joue une application construite. `exact` : le dessin est le modèle de
+// l'atelier, jugé aussi sur ce qu'un autre dessin a le droit de changer ;
+// `lanes` : cas joués en même temps, chacun dans son contexte.
+export async function playFrame(
+    browser,
+    product,
+    { lanes = 1, ...options } = {}
+) {
+    const subject = await frameSubject(product);
+    const service = frameService(subject);
+    service.assertPlayable();
+    const names = casesOf(subject.form);
+    const played = new Map();
+    const next = names.values();
+    await Promise.all(
+        Array.from({ length: lanes }, async () => {
+            for (const name of next)
+                played.set(
+                    name,
+                    await playCase(browser, name, {
+                        ...{ subject, service },
+                        ...options,
+                    })
+                );
+        })
+    );
+    return { subject, played: names.map((name) => played.get(name)) };
+}
+
+// Même jeu sur un témoin de l'atelier ; rend { libellé: issue }.
+export async function playChallenge(browser, product, label) {
+    const { played } = await playFrame(browser, product, { exact: true });
+    return Object.fromEntries(
+        played.map(({ name, refusals: [first] }) => [
+            `${label} ${name}`,
+            first ? `FAIL ${first.gesture} : ${first.cause}` : 'PASS',
+        ])
+    );
 }

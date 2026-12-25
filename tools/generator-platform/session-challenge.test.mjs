@@ -23,6 +23,7 @@ import {
 import { importedWitness } from './test-support/session-challenge-openapi.mjs';
 import { openRuntime } from './test-support/session-challenge-runtime.mjs';
 import { unread } from './test-support/session-challenge-unread.mjs';
+import { renderFrameFiles } from './test-support/frame-files.mjs';
 import {
     legacyDigest,
     renderSessionFiles,
@@ -36,11 +37,11 @@ const designSchema = json('./schemas/application-design.schema.json');
 test('la preuve en navigateur joue chaque témoin, sur chaque pile', () => {
     assert.deepEqual(
         [...WITNESSES].sort(),
-        [...new Set(variants.map(({ shape }) => shape))].sort()
+        [...new Set(variants.map(({ shape }) => shape)), 'plain'].sort()
     );
     assert.equal(
         expectedResults(STACKS, ['chromium'], ['challenge'], ['account']),
-        16
+        24
     );
     assert.equal(expectedResults(STACKS, ['firefox'], ['challenge']), 0);
 });
@@ -338,33 +339,31 @@ async function execute(t, stack, options) {
     const files = await renderSessionFiles(stack, f.design, descriptor);
     const ext = stack === 'angular' ? 'ts' : 'tsx';
     const route = files['src/app/app.routes.' + ext];
-    assert.ok(route.includes('sign-in-' + session.producer.page_id));
-    const form =
-        files['src/app/sign-in-' + session.producer.page_id + '.' + ext];
-    assert.match(form, /autocomplete="username"/i);
-    assert.match(form, /autocomplete="current-password"/i);
-    assert.match(form, /type="text" autocomplete="one-time-code"/i);
-    if (stack === 'angular') {
-        assert.equal(form.split('[method]="formMethod"').length, 3);
-        assert.match(form, /formMethod='post'/);
-        assert.equal(form.includes('[attr.inputmode]="keyboard"'), f.numeric);
-    } else {
-        assert.ok(form.includes('method={formMethod}'));
-        assert.ok(form.includes("const formMethod='post'"));
-        assert.equal(form.includes('inputMode={keyboard}'), f.numeric);
-        assert.equal(form.includes("const keyboard='numeric'"), f.numeric);
-    }
-    // Une adresse a la validation native du champ, un autre compte non.
-    assert.equal(
-        form.includes(
-            `type="email" ${stack === 'angular' ? 'autocomplete' : 'autoComplete'}="username"`
-        ),
-        f.email
+    // La route charge la page de l'interface ; le moteur porte ses règles.
+    assert.ok(route.includes(`module.pages.${session.producer.page_id}()`));
+    const { engine, model } = renderFrameFiles(stack, f.design, descriptor);
+    const form = engine['sign-in.ts'];
+    assert.match(
+        form,
+        /autocomplete: 'username'|'email', 'username'|'text', 'username'/i
     );
+    assert.match(form, /'current-password'/);
+    assert.match(form, /'one-time-code'/);
+    assert.match(form, /method: 'post'/);
+    assert.equal(
+        /input-?mode: 'numeric' \}|inputmode: 'numeric',|inputMode: 'numeric',/i.test(
+            form
+        ),
+        f.numeric
+    );
+    // Une adresse a la validation native du champ, un autre compte non.
+    const type =
+        stack === 'angular'
+            ? /field\('username', '(\w+)'/
+            : /type: '(\w+)', autoComplete: 'username'/;
+    assert.equal(type.exec(form)[1], f.email ? 'email' : 'text');
     const shape = new RegExp(
-        '^(?:' +
-            /shape='([^']+)'/.exec(form)[1].replaceAll('\\\\', '\\') +
-            ')$',
+        '^(?:' + JSON.parse(/pattern: ("[^"]+")/.exec(form)[1]) + ')$',
         'v'
     );
     assert.match(f.code, shape);
@@ -372,9 +371,12 @@ async function execute(t, stack, options) {
     assert.doesNotMatch(f.code.slice(1), shape);
     assert.doesNotMatch(f.code + '0', shape);
     assert.equal(shape.test('A'.repeat(f.code.length)), !f.numeric);
-    assert.doesNotMatch(form, /maxlength/i, 'un code collé reste entier');
-    assert.equal(form.includes('flow.resend()'), f.resend);
-    assert.doesNotMatch(form, /console\.|localStorage|sessionStorage/);
+    const page = Object.values(model.signIn).join('\n');
+    assert.equal(/signIn\.resend/.test(page), f.resend);
+    for (const text of [form, page]) {
+        assert.doesNotMatch(text, /maxlength/i, 'un code collé reste entier');
+        assert.doesNotMatch(text, /console\.|localStorage|sessionStorage/);
+    }
     const r = await openRuntime(
         t,
         files,

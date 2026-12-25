@@ -29,6 +29,7 @@ import {
     shellFixture,
 } from './external-application-fixture.mjs';
 import { FIXTURE_PREFIX } from './application-design-fixture.mjs';
+import { boundExternalDesign } from './bound-external-design.mjs';
 import { lot2SourcesDelta, nx24ShellDelta } from './nx24-shell-delta.mjs';
 import { wireShellTheme } from '../renderers/shell-theme-wiring.mjs';
 import { SIGNATURE_FILES, SIGNATURE } from '../core/atelier-signature.mjs';
@@ -441,8 +442,13 @@ test(
             githubRepository: 'fixture-laboratory/native-shells',
             reviewOwner: 'fixture-reviewer',
         });
+        const { design } = await boundExternalDesign(
+            input.design,
+            'observatory',
+            appName
+        );
         const shell = await renderReactSpaShell({
-            design: input.design,
+            design,
             experienceId: input.experienceId,
             appName,
             designPath: input.designPath,
@@ -558,7 +564,7 @@ test(
         };
         const before = await build('before');
         assert.equal(before.status, 0, before.stdout + before.stderr);
-        const index = join(root, 'dist/apps', appName, 'index.html');
+        const index = join(root, 'dist/apps', appName, 'fr/index.html');
         assert.match(await readFile(index, 'utf8'), /<html/);
         const config = join(root, 'apps', appName, 'vite.config.mts');
         const original = await readFile(config);

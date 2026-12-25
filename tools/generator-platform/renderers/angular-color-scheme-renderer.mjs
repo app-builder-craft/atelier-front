@@ -4,7 +4,7 @@ export function renderAngularColorScheme() {
     return `import { computed, DestroyRef, effect, inject, Injectable, provideAppInitializer, signal } from '@angular/core';
 import { applyColorScheme, themeColor, type ResolvedColorScheme } from './theme';
 
-type Preference = 'system' | ResolvedColorScheme;
+export type Preference = 'system' | ResolvedColorScheme;
 const preferenceKey = '${SOCLE_COLOR_SCHEME_KEY}';
 
 function readPreference(): Preference {

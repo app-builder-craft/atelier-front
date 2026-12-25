@@ -338,19 +338,21 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                         messages.some(([, , text]) => META.test(text)),
                         `${path} : invariant import.meta\n${JSON.stringify(messages)}`
                     );
-            // L'arête implicite des deux piles et les pages traduites React
-            // produisent un cycle. Isoler ensuite la contrainte de couche.
+            // L'arête implicite et les fichiers de l'interface qui importent le
+            // socle (cadre, pages) produisent un cycle. Isoler ensuite la
+            // contrainte de couche.
             const config = 'libs/app-interface/project.json';
             const project = JSON.parse(files[config]);
             assert.deepEqual(project.implicitDependencies, ['app-socle']);
             const probe = 'libs/app-socle/src/probe-interface.ts';
             const reverse = "export * from '@interface/app';\n";
-            const pages = Object.keys(files).filter(
+            const linked = Object.keys(files).filter(
                 (path) =>
-                    path.startsWith(ui + '/pages/') &&
-                    path.endsWith('/page.tsx')
+                    path.startsWith(ui + '/') &&
+                    /\.tsx?$/.test(path) &&
+                    files[path].includes("from '@socle/app'")
             );
-            if (profile === 'react-spa') assert.ok(pages.length > 0);
+            assert.ok(linked.length > 0);
             {
                 const cycle = await refused(
                     root,
@@ -373,8 +375,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                     join(root, config),
                     JSON.stringify({ ...project, implicitDependencies: [] })
                 );
-                for (const page of pages)
-                    await writeFile(join(root, page), 'export {};\n');
+                for (const path of linked)
+                    await writeFile(join(root, path), 'export {};\n');
                 // Le socle ne dépend ni de l'interface, ni d'un autre socle.
                 const socleCited = await refused(
                     root,
@@ -398,8 +400,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 );
             } finally {
                 await writeFile(join(root, config), files[config]);
-                for (const page of pages)
-                    await writeFile(join(root, page), files[page]);
+                for (const path of linked)
+                    await writeFile(join(root, path), files[path]);
             }
             // La coque : ni le socle d'une autre appli, ni un chemin relatif.
             const coqueCited = await refused(

@@ -292,6 +292,9 @@ const addresses = String.raw`^(?:src|srcset|ngSrc|ngSrcset|action|formaction|pos
 const absolute = String.raw`^(?:(?:https?|wss?):)?\x2f\x2f`;
 const relay = '^' + RELAY_API_PREFIX.replace('/', '\\x2f') + '(?:\\x2f|$)';
 const script = String.raw`^\s*javascript:`;
+// Le document porte `<base>` : un fragment seul désigne l'accueil. Une image
+// SVG, elle, désigne son propre document (`<use href="#a">`).
+const fragment = String.raw`^\s*#`;
 // Un littéral lié ou le début d'une interpolation fixe la même adresse que
 // l'attribut statique.
 function attributes(filter, pattern, parent = '') {
@@ -386,6 +389,34 @@ const jsx = [
     ),
     ...restrict('focus-zone', ...focusView),
 ];
+// Rendue dans la configuration de l'application, jamais dans l'espace du produit
+// (`codeRules`) : `update-app` ne change pas l'espace, et une règle qui y entre
+// ne rejoindrait aucune application existante.
+export const anchorRules = (profile) =>
+    profile === 'angular-pwa'
+        ? [
+              ...restrict(
+                  'fragment-seul',
+                  ...attributes(
+                      '[name=/^href$/i]',
+                      fragment,
+                      'Element[name=/^(?:a|area)$/i] > '
+                  )
+              ),
+          ]
+        : [
+              ...restrict(
+                  'fragment-seul',
+                  ...[
+                      `[value.value=/${fragment}/]`,
+                      ` > JSXExpressionContainer Literal[value=/${fragment}/]`,
+                      ` > JSXExpressionContainer TemplateElement:first-child[value.raw=/${fragment}/]`,
+                  ].map(
+                      (value) =>
+                          `JSXOpeningElement[name.name=/^(?:a|area)$/] > JSXAttribute[name.name="href"]${value}`
+                  )
+              ),
+          ];
 export function codeRules(profile) {
     const angular = profile === 'angular-pwa';
     return {

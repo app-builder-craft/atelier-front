@@ -36,6 +36,8 @@ export const INTERFACE_ENTRY = 'src/index.ts';
 // Disposition du socle (conception v5, V5.1) : la session, puis TOUT le code
 // publié, chacun sous son dossier fixe, relatif à la racine du socle.
 export const SOCLE_SESSION_DIR = 'src/session';
+// Interface libre (ADR 0118) : moteur du cadre et de la connexion, sans rendu.
+export const SOCLE_FRAME_DIR = 'src/cadre';
 export const SOCLE_ACTIONS_DIR = 'src/actions';
 export const SOCLE_QUERIES_DIR = 'src/queries';
 export const SOCLE_PAGES_DIR = 'src/pages';
@@ -52,6 +54,8 @@ export const EMPTY_PAGE_MODULE = 'export {};\n';
 // les amorces de page y sont rendues, jamais possédées.
 export const INTERFACE_FREE_DIR = 'src';
 export const INTERFACE_PAGES_DIR = `${INTERFACE_FREE_DIR}/pages`;
+// Cadre de l'application : son modèle y est posé une fois, puis lui appartient.
+export const INTERFACE_FRAME_DIR = `${INTERFACE_FREE_DIR}/cadre`;
 
 // Valeurs d'exemple FIXES et neutres des specs de contrat des compositions
 // (V5.3) : la composition ne dépend plus du préfixe. Le domaine `.test` est
@@ -165,6 +169,7 @@ export const FIXED_NAMES = Object.freeze([
     SOCLE_CLIENT_SCOPE,
     APPS_ROOT,
     SOCLE_SESSION_DIR,
+    SOCLE_FRAME_DIR,
     SOCLE_THEME_DIR,
     SOCLE_COLOR_SCHEME_KEY,
     THEME_CSS_PREFIX,
@@ -179,6 +184,7 @@ export const FIXED_NAMES = Object.freeze([
     PAGE_MODULE,
     INTERFACE_FREE_DIR,
     INTERFACE_PAGES_DIR,
+    INTERFACE_FRAME_DIR,
     SAMPLE_EMAIL,
     SAMPLE_TEXT,
     COQUE_TAG,

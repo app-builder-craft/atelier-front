@@ -129,7 +129,8 @@ test('les cibles Angular et les préférences de session restent liées au bundl
         if (id === 'aria') code = '<button aria-controls="panel"></button>';
         if (id === 'limite') code = '<p>{{ caption }}</p>';
         if (id === 'hreflang') {
-            const source = files['apps/app/src/app/app.ts'];
+            const source =
+                files['libs/app-interface/src/cadre/cadre.component.html'];
             const attr = source.match(
                 /(?:\[attr\.hreflang\]|hreflang)="[^"]*"/
             )?.[0];

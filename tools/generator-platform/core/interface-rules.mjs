@@ -497,6 +497,7 @@ const available = {
         'liaison-hôte',
         'relais',
         'relais-lien',
+        'fragment-seul',
     ],
 };
 // Repères admis du cadrage 15, 22, 26, 27 et 39, des décisions L2/L4,
@@ -517,6 +518,7 @@ const references = new Set([
     '15.8.E',
     '27.Q4',
     '27.Q4=A',
+    'ADR-0118',
     'D1',
     'D11',
     'D12',

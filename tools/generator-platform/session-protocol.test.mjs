@@ -5,10 +5,10 @@ import test from 'node:test';
 
 import {
     sessionStoreConfiguration,
-    wireAngularRevocation,
     lazyRevocation,
-    wireReactRevocation,
 } from './renderers/session-revocation-renderer.mjs';
+import { angularFrameEngine } from './renderers/frame-engine-angular.mjs';
+import { reactFrameEngine } from './renderers/frame-engine-react.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 import {
     bindSessionProtocols,
@@ -147,17 +147,7 @@ test('un protocole refusé nomme chaque champ fautif', async (t) => {
 });
 
 test('la révocation est absente sans déclaration et appelle une seule source sous finally dans chaque pile', () => {
-    const layout = { socle: '@socle/app', coque: '@socle-coque/app' };
     const operation = { contract_id: 'example', operation_id: 'close-session' };
-    const angular = `import { filter } from 'rxjs';
-    imports: [RouterOutlet]
-    logout(): void { this.session.clear(); void this.router.navigateByUrl(this.session.nextPath(), { replaceUrl: true }); }`;
-    const react = `    const session = useApplicationSession();
-    onClick={() => session.clear()}`;
-    assert.equal(wireAngularRevocation(angular, undefined, layout), angular);
-    assert.equal(wireReactRevocation(react, undefined, layout), react);
-    const ng = wireAngularRevocation(angular, operation, layout);
-    const rx = wireReactRevocation(react, operation, layout);
     const entry = {
         ...operation,
         status: 'rendered',
@@ -170,9 +160,10 @@ test('la révocation est absente sans déclaration et appelle une seule source s
         'session/close-session.ts': '',
     };
     for (const profile of ['angular-pwa', 'react-spa']) {
+        assert.equal(lazyRevocation(profile, undefined, files), '');
         const load = lazyRevocation(profile, operation, files);
         assert.ok(
-            load.includes('await import("./client/session/close-session")')
+            load.includes('await import("../client/session/close-session")')
         );
         assert.ok(load.includes('if(active())'));
         assert.equal(load.split('new CloseSessionSource(').length, 2);
@@ -186,15 +177,26 @@ test('la révocation est absente sans déclaration et appelle une seule source s
             /SESSION_PROTOCOL_LOGOUT_CLIENT/
         );
     }
-    for (const text of [ng, rx]) {
-        assert.equal(text.split('await revoke(').length, 2);
-        assert.doesNotMatch(text, /import \{ client \}/);
-    }
-    for (const text of [ng, rx])
-        assert.match(
-            text,
-            /finally \{\s+if \(.*identity\(\) === identity[^\n]*clear\([^\n]*confirmed \? '' : 'unconfirmed'\)/
+    for (const engine of [angularFrameEngine, reactFrameEngine]) {
+        const [local, revoked] = [false, true].map((revoke) =>
+            Object.values(
+                engine({
+                    title: 'Exemple',
+                    languages: ['fr'],
+                    session: true,
+                    logout: true,
+                    revoke,
+                })
+            ).join('\n')
         );
+        assert.doesNotMatch(local, /revoke/);
+        assert.equal(revoked.split('await revoke(').length, 2);
+        assert.doesNotMatch(revoked, /import \{ client \}/);
+        assert.match(
+            revoked,
+            /finally \{[^}]*if \(.*identity\(\) === identity[^\n]*clear\([^\n]*confirmed \? '' : 'unconfirmed'\)/
+        );
+    }
 });
 
 test('la révocation refuse un client dont le nom ne peut pas être celui d’une classe', () => {

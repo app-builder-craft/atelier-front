@@ -42,6 +42,7 @@ import {
     SESSION_FIXTURE_DOMAINS,
 } from './test-support/application-session-fixture.mjs';
 import { FIXTURE_PREFIX } from './test-support/application-design-fixture.mjs';
+import { boundExternalDesign } from './test-support/bound-external-design.mjs';
 import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mjs';
 import { renderAngularActionRequestV2 } from './renderers/angular-action-request-v2-renderer.mjs';
 import { sessionEndpointToken } from './renderers/angular-application-session-renderer.mjs';
@@ -371,8 +372,14 @@ if (target === 'angular') {
                     ],
                 ])
             );
+            // Textes et charte liés : la coque et le cadre d'un vrai produit.
+            const { design } = await boundExternalDesign(
+                data.design,
+                domain,
+                domain
+            );
             const shell = await renderAngularPwaShell({
-                design: data.design,
+                design,
                 experienceId: experience.id,
                 appName: domain,
                 designPath: `design/${domain}.json`,

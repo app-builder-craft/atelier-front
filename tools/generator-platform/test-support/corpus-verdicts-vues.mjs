@@ -18,7 +18,7 @@ const soumission =
     'soumission native, bloquée par form-action de la politique de sécurité';
 const local = 'ressource de même origine';
 const lien = 'lien externe : navigation choisie par l’utilisateur';
-const route = 'route ou fragment de l’application';
+const route = 'route de l’application';
 const legende = 'jsx-a11y/media-has-caption';
 const ancre = 'jsx-a11y/anchor-is-valid';
 const uneLiaison = (id) =>
@@ -164,10 +164,10 @@ export default [
     ],
     [
         'H-a-ping',
-        refus('adresse-vue', 'traduction'),
+        refus('adresse-vue', 'fragment-seul', 'traduction'),
         jsx(
             `<a href="#" ping="${externe}p">{p.t}</a>`,
-            refus('adresse-vue', ancre)
+            refus('adresse-vue', 'fragment-seul', ancre)
         ),
     ],
     [
@@ -248,8 +248,8 @@ export default [
     ],
     [
         'N-html-a-href-fragment',
-        passe(route, 'traduction'),
-        jsx(`<a href="#contenu">{p.t}</a>`, passe(route)),
+        refus('fragment-seul', 'traduction'),
+        jsx(`<a href="#contenu">{p.t}</a>`, refus('fragment-seul')),
     ],
     [
         'N-html-a-HREF-majuscules',
@@ -372,8 +372,8 @@ export default [
     ],
     [
         'N-html-href-interpolation',
-        passe(route, 'traduction'),
-        jsx('<a href={`#a${p.source}`}>{p.t}</a>', passe(route)),
+        refus('fragment-seul', 'traduction'),
+        jsx('<a href={`#a${p.source}`}>{p.t}</a>', refus('fragment-seul')),
     ],
     [
         'N-html-src-casse-mixte',

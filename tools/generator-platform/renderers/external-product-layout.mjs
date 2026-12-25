@@ -23,9 +23,13 @@ import { renderAdvice } from './product-interface-advice.mjs';
 import { projectEslint } from './product-interface-eslint.mjs';
 import { lazyRevocation } from './session-revocation-renderer.mjs';
 import { wireBootScreen } from './boot-screen-renderer.mjs';
-import { wireAngularHeader } from './angular-shell-header.mjs';
-import { wireReactHeader } from './react-shell-header.mjs';
-import { wirePageLoadFailure } from './page-load-failure.mjs';
+import { PAGE_FAILURE_STYLES } from './page-load-failure.mjs';
+import { frameContent } from './frame-content.mjs';
+import { angularFrameEngine } from './frame-engine-angular.mjs';
+import { reactFrameEngine } from './frame-engine-react.mjs';
+import { angularFrameModel } from './frame-model-angular.mjs';
+import { reactFrameModel } from './frame-model-react.mjs';
+import { frameShell } from './frame-shell.mjs';
 import { adaptReactLocales } from './react-locale-build.mjs';
 import { angularExternalI18n } from './angular-external-i18n.mjs';
 import {
@@ -61,6 +65,7 @@ import {
     coqueRoot,
     EMPTY_PAGE_MODULE,
     INTERFACE_ENTRY,
+    INTERFACE_FRAME_DIR,
     INTERFACE_FREE_DIR,
     INTERFACE_PAGES_DIR,
     interfaceAlias,
@@ -68,6 +73,7 @@ import {
     PAGE_MODULE,
     SOCLE_COQUE_ENTRY,
     SOCLE_ENTRY,
+    SOCLE_FRAME_DIR,
     SOCLE_JOURNAL,
     SOCLE_CLIENT_DIR,
     SOCLE_PAGES_DIR,
@@ -228,18 +234,53 @@ export function libraryTsconfigs({ profile, specs, root, layer }) {
 const PUBLIC_SESSION = Object.freeze({
     'angular-pwa': [
         `export { ApplicationSession } from './session/session.store';`,
-        `export { ApplicationSessionMenu } from './session/session-menu';`,
-        `export type { SessionMenuItem } from './session/session.types';`,
     ],
     'react-spa': [
         `export { useApplicationSession, useSessionSnapshot } from './session/session.context';`,
-        `export { SessionMenu } from './session/session-menu';`,
-        `export type { SessionMenuItem } from './session/session.types';`,
     ],
 });
-function socleIndex(profile, pages, session) {
+// Interface libre (ADR 0118) : le moteur du cadre et de la connexion, pour
+// l'interface qui les dessine ; la coque n'en reçoit que ce qui les monte.
+const FRAME = './cadre/frame';
+const SIGN_IN = './cadre/sign-in';
+const PUBLIC_FRAME = Object.freeze({
+    'angular-pwa': (session, signIn) => [
+        `export { ApplicationFrame${session ? ', FrameContent, FrameMenuButton' : ''} } from '${FRAME}';`,
+        `export type { FrameLanguage${session ? ', FrameMenuItem' : ''} } from '${FRAME}';`,
+        ...(signIn
+            ? [
+                  `export { injectSignIn, SignInForm, SignInInput, SignInTitle } from '${SIGN_IN}';`,
+                  `export type { SignIn, SignInField } from '${SIGN_IN}';`,
+              ]
+            : []),
+    ],
+    'react-spa': (session, signIn) => [
+        `export { useFrame } from '${FRAME}';`,
+        `export type { Frame, FrameLanguage${session ? ', FrameMenuItem' : ''} } from '${FRAME}';`,
+        ...(signIn
+            ? [
+                  `export { useSignIn } from '${SIGN_IN}';`,
+                  `export type { SignIn, SignInField } from '${SIGN_IN}';`,
+              ]
+            : []),
+    ],
+});
+const COQUE_FRAME = Object.freeze({
+    'angular-pwa': (session) =>
+        `export { ApplicationFrame${session ? ', FrameContent' : ''} } from '${FRAME}';\n`,
+    'react-spa': (session) =>
+        `export { FrameProvider${session ? ', useFrame' : ''} } from '${FRAME}';\n`,
+});
+function socleIndex(profile, pages, session, frame) {
     const lines = ["export { debug, info, warn } from './journal';"];
     if (session) lines.push(...PUBLIC_SESSION[profile]);
+    if (frame)
+        lines.push(
+            ...PUBLIC_FRAME[profile](
+                Boolean(session),
+                Object.hasOwn(frame, 'sign-in.ts')
+            )
+        );
     for (const page of pages)
         lines.push(
             `export * as ${page.id} from './${posix.relative('src', `${SOCLE_PAGES_DIR}/${page.id}/${posix.dirname(PAGE_MODULE)}`)}';`
@@ -263,16 +304,10 @@ const reactSocleCoque = (
 export { SessionGuard } from './session/session.guard';
 export { SESSION_CONFIGURATION } from './session/session.store';
 ${relay ? `export { relayEndpoints } from './session/${RELAY_MODULE}';\n` : ''}`;
-function socleCoque(profile, session, revocation) {
+function socleCoque(profile, session) {
     if (!session) return 'export {};\n';
     const relay = Object.hasOwn(session, `${RELAY_MODULE}.ts`);
-    if (profile === 'react-spa')
-        return (
-            reactSocleCoque(relay) +
-            (revocation || Object.hasOwn(session, 'session.challenge.ts')
-                ? "export { useSocle } from './session/session.context';\n"
-                : '')
-        );
+    if (profile === 'react-spa') return reactSocleCoque(relay);
     return `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import type { EnvironmentProviders, Provider } from '@angular/core';
 
@@ -296,14 +331,21 @@ export function provideSocle(options:{responseBytesLimit?:number}={}): (Provider
 }
 
 // Carte des pages de l'interface (V5.1 règle 6) : un chargeur paresseux par
-// page, vers son amorce (ou la page que l'IA a écrite au même module).
+// page, vers son amorce (ou la page que l'IA a écrite au même module), et le
+// cadre de l'application.
+const FRAME_ENTRY = Object.freeze({
+    'angular-pwa':
+        "export { CadreComponent } from './cadre/cadre.component';\n",
+    'react-spa':
+        "export const cadre = () => import('./cadre/cadre').then((m) => m.Cadre);\n",
+});
 export function interfaceIndex(profile, pages) {
     const loaders = pages.map((page) =>
         profile === 'angular-pwa'
             ? `    ${page.id}: () => import('./pages/${page.id}/page.component').then((m) => m.PageComponent),`
             : `    ${page.id}: () => import('./pages/${page.id}/page').then((m) => m.Page),`
     );
-    return `export const pages = {\n${loaders.join('\n')}\n};\n`;
+    return `${FRAME_ENTRY[profile]}export const pages = {\n${loaders.join('\n')}\n};\n`;
 }
 
 // Chemins relatifs à la racine de chaque bibliothèque → chemins du produit.
@@ -331,17 +373,27 @@ export function layoutExternalProduct({
     theme,
     texts,
     seeds,
+    frame,
 }) {
     const socle = socleRoot(appName);
     const ui = interfaceRoot(appName);
     const socleSources = {
         [SOCLE_JOURNAL]: socleJournal(profile),
-        [SOCLE_ENTRY]: socleIndex(profile, pages, Boolean(session)),
+        [SOCLE_ENTRY]: socleIndex(
+            profile,
+            pages,
+            Boolean(session),
+            frame?.engine
+        ),
         [SOCLE_COQUE_ENTRY]:
             (session ? PUBLIC_SESSION[profile].join('\n') + '\n' : '') +
-            socleCoque(profile, session, revocation) +
-            lazyRevocation(profile, revocation, client),
+            (frame ? COQUE_FRAME[profile](Boolean(session)) : '') +
+            socleCoque(profile, session),
     };
+    const closing = lazyRevocation(profile, revocation, client);
+    if (closing) socleSources[`${SOCLE_SESSION_DIR}/revocation.ts`] = closing;
+    for (const [path, content] of Object.entries(frame?.engine ?? {}))
+        socleSources[`${SOCLE_FRAME_DIR}/${path}`] = content;
     Object.assign(socleSources, externalProductTexts(profile, texts));
     if (texts && profile === 'react-spa')
         for (const entry of [SOCLE_ENTRY, SOCLE_COQUE_ENTRY])
@@ -391,7 +443,10 @@ export function layoutExternalProduct({
             socle,
             socleLibraryName(appName)
         );
-    const interfaceSeeds = under(`${ui}/${INTERFACE_PAGES_DIR}`, seeds);
+    const interfaceSeeds = {
+        ...under(`${ui}/${INTERFACE_FRAME_DIR}`, frame?.model ?? {}),
+        ...under(`${ui}/${INTERFACE_PAGES_DIR}`, seeds),
+    };
     checkInterfaceFiles(
         profile,
         `${ui}/${INTERFACE_FREE_DIR}/`,
@@ -440,6 +495,29 @@ export function layoutExternalProduct({
 
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 
+// Interface libre (ADR 0118) : le moteur, au socle ; le modèle du cadre et de
+// la page de connexion par code, amorces de l'interface ; la coque qui monte le
+// cadre.
+function applicationFrame(profile, coque, aliases, application) {
+    const content = frameContent(application);
+    const angular = profile === 'angular-pwa';
+    const model = (angular ? angularFrameModel : reactFrameModel)(
+        content,
+        aliases
+    );
+    return {
+        engine: (angular ? angularFrameEngine : reactFrameEngine)(content),
+        model: model.frame,
+        signIn: Object.fromEntries(
+            Object.entries(model.signIn).map(([path, text]) => [
+                `${content.signIn.pageId}/${path}`,
+                text,
+            ])
+        ),
+        shell: frameShell(profile, content, coque, aliases),
+    };
+}
+
 const SESSION_SOURCES = 'src/app/session/';
 const PAGE_SOURCE = /^src\/app\/pages\/(page_[a-f0-9]{16})\/(.+)$/;
 
@@ -480,6 +558,8 @@ export async function externalShellProduct({
     theme,
     texts,
     client,
+    design,
+    challenge,
 }) {
     const { coque, session, seeds } = partitionShellFiles(files);
     const project = JSON.parse(coque['project.json']);
@@ -536,13 +616,21 @@ export async function externalShellProduct({
     }
     let bootColors = {};
     if (texts && theme) {
-        const wireHeader =
-            profile === 'angular-pwa' ? wireAngularHeader : wireReactHeader;
-        wireHeader(coque, appName, texts.catalog, hasSession);
         const root = coqueRoot(appName);
         bootColors = wireBootScreen(coque, profile, project, root);
     }
-    if (texts) wirePageLoadFailure(coque, appName, profile);
+    const frame = applicationFrame(profile, coque, coqueSpecifiers(appName), {
+        design,
+        experience,
+        challenge,
+    });
+    Object.assign(coque, frame.shell);
+    coque['src/styles.scss'] += PAGE_FAILURE_STYLES;
+    const pending = {};
+    for (const [path, content] of Object.entries(frame.signIn)) {
+        if (Object.hasOwn(seeds, path)) pending[path] = seeds[path];
+        seeds[path] = content;
+    }
     coque['project.json'] = json(project);
     coque['tsconfig.json'] = json(tsconfig);
     const { owned, seeds: interfaceSeeds } = layoutExternalProduct({
@@ -556,6 +644,7 @@ export async function externalShellProduct({
         texts,
         client,
         seeds,
+        frame,
     });
     // Lot 2, commit 11 : les fichiers du client arrivent canoniques, mis en
     // forme une fois à leur chemin du produit (`core/application-client.mjs`).
@@ -607,11 +696,23 @@ export async function externalShellProduct({
                 .join('\0')
         ),
     };
+    // Amorce d'attente que le modèle de la connexion remplace : `update-app` la
+    // reconnaît dans un produit créé avant lui.
+    const pendingFiles = await canonicalizeGeneratedFiles(
+        under(`${interfaceRoot(appName)}/${INTERFACE_PAGES_DIR}`, pending)
+    );
     const manifestPath = appManifestPath(appName);
     product[manifestPath] = (
         await canonicalizeGeneratedFiles({ [manifestPath]: json(manifest) })
     )[manifestPath];
-    return { files: product, seeds: seedFiles, manifest, experience, pages };
+    return {
+        files: product,
+        seeds: seedFiles,
+        pending: pendingFiles,
+        manifest,
+        experience,
+        pages,
+    };
 }
 
 // Manifeste d'une appli extérieure, relatif au produit.

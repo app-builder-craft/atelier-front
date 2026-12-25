@@ -659,6 +659,96 @@ exige une permission, sur une page d’étape et sans session. Une page publique
 n’appelle que des opérations publiques. Le menu vient toujours du service : ces
 pages s’atteignent par un lien, donc par une action `navigate` d’une autre page.
 
+### Cadre et connexion : le dessin est à l’application
+
+L’en-tête, le menu, la déconnexion et la page de connexion par code sont des
+fichiers de l’interface ([ADR 0118](../adr/0118-interface-libre.md)). La
+création en pose un modèle correct ; l’application le redessine, et l’atelier ne
+le réécrit jamais.
+
+| Où                                                | À qui       | Quoi                                                             |
+| ------------------------------------------------- | ----------- | ---------------------------------------------------------------- |
+| `libs/<app>-socle/src/cadre/`                     | atelier     | moteur, sans aucun rendu                                         |
+| `libs/<app>-interface/src/cadre/`                 | application | en-tête, menu, déconnexion, avis, contenu                        |
+| `libs/<app>-interface/src/pages/<page connexion>` | application | formulaire, quand le protocole demande un code                   |
+| `apps/<app>/src/app/`                             | atelier     | montage du cadre, écran de démarrage, écran « page non chargée » |
+
+React lit `useFrame()` et `useSignIn()`, et étale les attributs rendus :
+`<main {...frame.content}>`, `<button {...frame.menuButton}>`,
+`<form {...signIn.form}>`, `<input {...signIn.fields.username} />`. Angular
+injecte `ApplicationFrame`, appelle `injectSignIn()`, et pose les directives
+`appFrameContent`, `appFrameMenuButton`, `appSignInTitle`, `appSignInForm` et
+`appSignInField`. Le moteur garde alors le focus, Échap, les règles de chaque
+champ et l’envoi. La page n’a ni saisie à lire, ni secret à effacer.
+
+Un lien vers un endroit de la page affichée s’écrit avec `anchor`, dans les deux
+piles : `href={frame.anchor('section')}`, `[href]="frame.anchor('section')"`. Le
+document porte `<base href="/fr/">` : un fragment seul (`href="#section"`)
+désigne donc l’accueil, recharge toute l’application et perd la saisie en cours.
+
+Dans le menu, `item.current` se pose tel quel dans `aria-current` : `page` pour
+la page affichée, `true` pour la page qui la contient. Une fiche garde ainsi
+l’entrée de sa liste.
+
+**Libre** : la place, l’ordre, les couleurs de la charte, le nombre de fichiers,
+un groupe ouvert ou fermé au départ, et tout texte que l’application ajoute. La
+déconnexion, l’apparence et les langues se rangent aussi dans un menu de compte
+: un `<details>`, ou un bouton qui porte `aria-expanded`.
+
+**Les noms essentiels viennent de la description** : la déconnexion, le bouton
+et la navigation du menu, les champs et les boutons de la connexion, le lien
+d’évitement. Pour un autre mot, le changer dans la conception (`logout_label`,
+libellé du contrôle), puis lancer `extract:messages` et `update-app`. Un autre
+mot écrit dans la page seule est refusé.
+
+**Interdit** :
+
+- ajouter une entrée au menu : il vient du service ; une page de l’application
+  s’atteint par un lien de page ;
+- retirer la déconnexion, l’avis de session (`notice`) ou l’accès au contenu
+  (lien d’évitement et cible du contenu) ;
+- dire une attente ou un refus par la couleur seule. `signingOut` est vrai tant
+  que le service n’a pas répondu à la déconnexion : le montrer.
+
+Un cadre qui ne se charge pas, ou qui lève une erreur, laisse la place à l’écran
+scellé : réessayer, se déconnecter. Une page en erreur garde le cadre.
+
+**Contrôler** : une fois l’application construite, la commande joue le cadre et
+la connexion dans un navigateur, sans service réel.
+
+```sh
+bun run check:frame --target-root <racine> --app <app>
+```
+
+Le service est simulé d’après le contrat et le protocole de l’application. Les
+noms attendus sont ceux de son catalogue, dans la langue source. Tout autre
+dessin passe les mêmes essais. Un refus dit ce qu’une personne ne peut pas
+faire, puis quoi écrire et où ; `--details` ajoute le motif technique. Une
+erreur du code, une ressource étrangère ou un secret au journal ont leur propre
+refus, avec l’écran où ils se produisent.
+
+| Session            | Joué                                                                                  | Pas joué                                         |
+| ------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Connexion par code | cadre, menu, connexion, code, refus, pannes, attente, langue, téléphone, page absente | rien                                             |
+| Connexion directe  | cadre, menu, déconnexion, session expirée, langue, téléphone, page absente            | refus et panne de la connexion, dits par la page |
+| Sans session       | langue, apparence, téléphone, page absente                                            | menu, déconnexion et connexion                   |
+
+L’exigence se déduit : plusieurs langues déclarées demandent leur choix, un
+service qui renvoie un code demande « Renvoyer », une durée donnée doit être
+dite. L’apparence est facultative : absente, le rapport le dit ; présente, elle
+marche. Ce que la description ne permet pas de jouer est nommé, jamais compté
+vert.
+
+La commande ne voit ni un avis masqué à l’œil, ni un ordre visuel différent de
+l’ordre du document : les regarder.
+
+**Application créée avant le cadre** : `update-app` pose le modèle, dans la même
+transaction, et écrit `CADRE: MODÈLE POSÉ`. L’ancien dessin est remplacé une
+fois ; un cadre présent n’est ensuite jamais touché, un cadre disparu est
+reposé. Si un fichier occupe déjà la place, la commande refuse sans rien écrire
+: `UPDATE_SEED_PATH_TAKEN` pour le cadre, `UPDATE_SIGN_IN_PAGE_TAKEN` pour la
+page de connexion par code. Déplacer ces fichiers, puis refaire le plan.
+
 ### Défi avant ouverture de session
 
 Pour une application extérieure, garder la conception 1.4.0 et choisir
@@ -669,7 +759,8 @@ conserve le producteur de la page publique. Sur cette même page, déclarer dans
 `session.challenge` les identifiants des actions de vérification
 (`verification_action_id`) et de renvoi éventuel (`resend_action_id`). Chaque
 action doit correspondre à l’opération du producteur déclaré dans le protocole.
-La coque charge le formulaire de connexion sur la route de cette page. Les
+La route de cette page charge le modèle de connexion, posé dans l’interface de
+l’application (voir « Cadre et connexion : le dessin est à l’application »). Les
 autres routes conservent leurs gardes.
 
 Dans `challenge` du protocole, fournir les noms des deux champs de connexion et
@@ -729,8 +820,8 @@ renvoi ne crée jamais de session.
 Les libellés des trois champs sont ceux des contrôles que la conception lie à
 ces champs. Leur description accompagne le texte au catalogue. Une action
 `navigate` de cette page vers une page publique de l’application y devient un
-lien. Après un changement de libellé, relancer `extract:messages`, traduire,
-puis `update-app`.
+lien du modèle. Après un changement de libellé, l’écrire aussi dans la page de
+connexion Angular, relancer `extract:messages`, traduire, puis `update-app`.
 
 Le formulaire montre une étape à la fois. Au passage d’une étape à l’autre, le
 titre prend le focus. Après une réponse, le champ de l’étape le reprend. Le

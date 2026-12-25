@@ -5,7 +5,8 @@ import {
 } from '../core/boot-screen.mjs';
 import { THEME_LOGO_LIGHT, THEME_LOGO_DARK } from '../core/socle-names.mjs';
 
-function markup(files) {
+// Le même bloc dans le document et dans la coque, jusqu'à l'arrivée du cadre.
+export function bootMarkup(files) {
     const graphic = files[THEME_LOGO_LIGHT]
         ? `<picture class="${names.logo}">${files[THEME_LOGO_DARK] ? `<source media="(prefers-color-scheme: dark)" srcset="${THEME_LOGO_DARK.slice(7)}" />` : ''}<img alt="" src="${THEME_LOGO_LIGHT.slice(7)}" /></picture>`
         : `<span class="${names.indicator}"></span>`;
@@ -47,7 +48,7 @@ export function wireBootScreen(files, profile, project, root) {
     const index = angular ? 'src/index.html' : 'index.html';
     const shell = angular ? '<app-root></app-root>' : '<div id="root"></div>';
     const css = `src/${names.stylesheet}`;
-    const block = markup(files);
+    const block = bootMarkup(files);
     if (!files[index].includes(shell))
         throw new Error('BOOT_SCREEN_ROOT ' + index);
     files[index] = replaceExactly(

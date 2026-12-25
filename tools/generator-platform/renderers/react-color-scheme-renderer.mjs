@@ -4,7 +4,7 @@ export function renderReactColorScheme() {
     return `import { useSyncExternalStore } from 'react';
 import { applyColorScheme, themeColor, type ResolvedColorScheme } from './theme';
 
-type Preference = 'system' | ResolvedColorScheme;
+export type Preference = 'system' | ResolvedColorScheme;
 const preferenceKey = '${SOCLE_COLOR_SCHEME_KEY}';
 const listeners = new Set<() => void>();
 let preference: Preference = 'system';
@@ -45,13 +45,13 @@ export function setPreference(value: Preference): void {
     sync();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribePreference(listener: () => void): () => void {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
 }
 
 export function useColorScheme(): ResolvedColorScheme {
-    return useSyncExternalStore(subscribe, () => scheme, () => 'light');
+    return useSyncExternalStore(subscribePreference, () => scheme, () => 'light');
 }
 `;
 }

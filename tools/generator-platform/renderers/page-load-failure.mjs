@@ -7,10 +7,6 @@
 // Le bouton recharge le document, car React et certains navigateurs gardent en
 // mémoire l'échec du module. Un lien ne suffirait pas : vers l'adresse courante
 // avec un fragment (`#bas`), le navigateur ne recharge rien.
-import { replaceExactly, replaceSequence } from './replace-exactly.mjs';
-import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
-import { socleCoqueAlias } from '../core/socle-names.mjs';
-
 const FAILED = 'socle.page.failed';
 const RETRY = 'socle.page.retry';
 
@@ -18,11 +14,7 @@ const RETRY = 'socle.page.retry';
 // message vient au-dessus. Sans page affichée, il porte le titre de l'écran
 // (axe-core, page-has-heading-one). Angular remet aussi l'adresse précédente :
 // le bouton rétablit celle de la page demandée avant de recharger.
-function wireAngular(files) {
-    const marked = (id) =>
-        `i18n="${SOCLE_MESSAGES[id].description}@@${id}">${SOCLE_MESSAGES[id].source}`;
-    files['src/app/page-failure.ts'] =
-        `import { DOCUMENT, Location } from '@angular/common';
+const ANGULAR_FAILURE = `import { DOCUMENT, Location } from '@angular/common';
 import { inject, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationError, NavigationStart, Router } from '@angular/router';
@@ -53,29 +45,12 @@ export function pageFailure(): PageFailure {
     };
 }
 `;
-    const path = 'src/app/app.ts';
-    files[path] =
-        "import { pageFailure } from './page-failure';\n" +
-        replaceSequence(files[path], [
-            [
-                '<router-outlet />',
-                '@if (failure.url(); as url) { <div class="page-failure" role="alert">' +
-                    `@if (outlet.isActivated) { <p ${marked(FAILED)}</p> } @else { <h1 ${marked(FAILED)}</h1> }` +
-                    `<button type="button" (click)="failure.reload(url)" ${marked(RETRY)}</button></div> }<router-outlet #outlet="outlet" />`,
-            ],
-            [
-                'export class App {',
-                'export class App {\n    readonly failure = pageFailure();\n',
-            ],
-        ]);
-}
 
 // React garde l'adresse de la page demandée : recharger suffit.
-function wireReact(files, app) {
-    files['src/app/page-failure.tsx'] =
-        `import { Component, type ReactNode } from 'react';
+const reactFailure = (coque) =>
+    `import { Component, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { m } from '${socleCoqueAlias(app)}';
+import { m } from '${coque}';
 
 interface BoundaryProps {
     readonly navigation: string;
@@ -106,20 +81,12 @@ export function PageFailure({ children }: { children: ReactNode }) {
     return <Boundary navigation={useLocation().key}>{children}</Boundary>;
 }
 `;
-    const path = 'src/app/app.tsx';
-    files[path] =
-        "import { PageFailure } from './page-failure';\n" +
-        replaceExactly(
-            files[path],
-            '<AppRoutes />',
-            '<PageFailure><AppRoutes /></PageFailure>'
-        );
-}
 
-// Même taille que les boutons de l'en-tête, avec ou sans session.
-export function wirePageLoadFailure(files, app, profile) {
-    if (profile === 'angular-pwa') wireAngular(files);
-    else wireReact(files, app);
-    files['src/styles.scss'] +=
-        '\n.page-failure button { min-block-size: 44px; padding: 0.5rem 0.75rem; }\n';
-}
+export const pageFailureFiles = (profile, coque) =>
+    profile === 'angular-pwa'
+        ? { 'src/app/page-failure.ts': ANGULAR_FAILURE }
+        : { 'src/app/page-failure.tsx': reactFailure(coque) };
+
+// Mise en page des écrans d'échec, les seuls que la coque dessine.
+export const PAGE_FAILURE_STYLES =
+    '\n.page-failure button { min-block-size: 44px; padding: 0.5rem 0.75rem; }\n';

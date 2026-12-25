@@ -4,6 +4,7 @@
 export const HELP = 'page_aaaaaaaaaaaaaaaa';
 export const ACCOUNT = 'page_bbbbbbbbbbbbbbbb';
 export const REPORT = 'page_cccccccccccccccc';
+export const DETAIL = 'page_dddddddddddddddd';
 export const OWN_PAGES = [
     [HELP, '/aide', 'Aide', { mode: 'public', permissions: [] }],
     [
@@ -17,6 +18,18 @@ export const OWN_PAGES = [
         },
     ],
     [REPORT, '/bilan', 'Bilan', { mode: 'authenticated', permissions: [] }],
+];
+
+// Une fiche sous sa liste : le menu garde l'entrée de la page qui la contient.
+export const NESTED_PAGES = [
+    ...OWN_PAGES,
+    [
+        DETAIL,
+        '/bilan/:numero',
+        'Fiche',
+        { mode: 'authenticated', permissions: [] },
+        [{ name: 'numero', type: 'integer' }],
+    ],
 ];
 
 // Lien déclaré : une action de navigation, posée dans la première zone.
@@ -46,11 +59,12 @@ export function addOwnPages(design, pages = OWN_PAGES) {
     const page = (id) => design.pages.find((entry) => entry.id === id);
     const signIn = page(experience.session.reconnect_page_id);
     const landing = page(experience.session.landing_page_id);
-    for (const [id, path, title, access] of pages) {
+    for (const [id, path, title, access, parameters] of pages) {
         const region = structuredClone(signIn.regions[0]);
         design.pages.push({
             ...structuredClone(signIn),
             ...structuredClone({ id, path, title, access }),
+            ...(parameters ? { parameters: structuredClone(parameters) } : {}),
             controls: [],
             actions: [],
             loads: [],
