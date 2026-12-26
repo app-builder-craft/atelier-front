@@ -11,6 +11,7 @@ import {
 import { externalQueryErrors } from '../core/list-query-external-profile.mjs';
 import { externalFileOutputValid } from '../core/list-query-file.mjs';
 import {
+    fieldLookup,
     JSON_VALUE_TYPE,
     isExtendedResult,
     readAllowedValueValid,
@@ -199,14 +200,21 @@ function renderConstraintChecks(field) {
 function renderFieldDecoder(field, index, renderer, frozen = false) {
     const name = `decodeField${index}`;
     const returnType = fieldType(field, renderer);
-    const special = renderSpecialFieldDecoder(field, name, returnType);
+    const lookup = fieldLookup(field);
+    const leaf = field.steps?.at(-1) ?? field;
+    const special = renderSpecialFieldDecoder(
+        { ...field, required: leaf.required },
+        name,
+        returnType,
+        lookup
+    );
     if (special) return special;
     const expectedType =
         field.type.kind === 'array' ? 'array' : field.type.name;
-    const absent = field.required
+    const absent = leaf.required
         ? `invalid(path, '${expectedType}');`
         : 'return undefined;';
-    const nullable = field.nullable
+    const nullable = leaf.nullable
         ? 'return null;'
         : `invalid(path, '${expectedType}');`;
     const constraints = renderConstraintChecks(field);
@@ -216,8 +224,7 @@ function renderFieldDecoder(field, index, renderer, frozen = false) {
             ? `\n        if (!${JSON.stringify(field.allowed_values)}.some((allowed) => Object.is(allowed, item))) invalid(\`\${path}[\${itemIndex}]\`, 'declared value');`
             : '';
         return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
-    const path = \`\${basePath}.${field.name}\`;
-    const value = record[${property(field.name)}];
+${lookup}
     if (value === undefined) ${absent}
     if (value === null) ${nullable}
     if (!Array.isArray(value)) invalid(path, 'array');
@@ -229,8 +236,7 @@ ${constraints}
 }`;
     }
     return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
-    const path = \`\${basePath}.${field.name}\`;
-    const value = record[${property(field.name)}];
+${lookup}
     if (value === undefined) ${absent}
     if (value === null) ${nullable}
     if (!(${primitiveCheck(field, 'value')})) invalid(path, '${field.type.name}');

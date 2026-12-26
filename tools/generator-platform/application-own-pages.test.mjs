@@ -16,6 +16,8 @@ import {
 } from './core/session-protocol.mjs';
 import {
     ACCOUNT,
+    DETAIL,
+    NESTED_PAGES,
     addOwnPages,
     HELP,
     REPORT,
@@ -30,13 +32,13 @@ const schema = JSON.parse(
     )
 );
 
-async function bound(options, edit = undefined) {
+async function bound(options, edit = undefined, pages) {
     const f = challengeFixture({
         shape: 'account',
         mode: 'members',
         ...options,
     });
-    addOwnPages(f.design);
+    addOwnPages(f.design, pages);
     edit?.(f);
     const contracts = new Map([
         [
@@ -164,7 +166,8 @@ test('conception : une opération à permission ferme la déclaration ; une page
 
 for (const stack of ['angular', 'react'])
     test(`${stack} : ouvertures, étape en attente, session fermée et menu`, async (t) => {
-        const f = await bound({});
+        const f = await bound({}, undefined, NESTED_PAGES);
+        assert.deepEqual(f.errors, []);
         const session = composedSession(f.design.experiences[0].session);
         const files = await renderSessionFiles(
             stack,
@@ -242,6 +245,11 @@ for (const stack of ['angular', 'react'])
             }));
         });
         assert.equal(store.destination(REPORT), null);
+        assert.equal(
+            store.destination(DETAIL),
+            landing,
+            'sans déclaration, le chemin de la liste seul ne donne aucun droit sur sa fiche'
+        );
         assert.deepEqual(
             store.menu().map(({ path }) => path),
             ['/aide', '/bilan'],

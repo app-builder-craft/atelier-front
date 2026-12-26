@@ -72,8 +72,9 @@ async function contract() {
     return data;
 }
 
-async function external(data) {
+async function external(data, extraFields = []) {
     const definition = await fixture('users-list.v2.definition.json');
+    definition.operations[0].read_model.fields.push(...extraFields);
     definition.operations[0].execution = structuredClone(
         EXTERNAL_LIST_QUERY_EXECUTION
     );
@@ -564,4 +565,27 @@ test('C5 (limite de E) : câblage de la cible, la fixture d’une LISTE couvre a
         item.fields.map((entry) => entry.name).sort()
     );
     assert.deepEqual(Object.keys(published.unread_owner), ['reference']);
+});
+
+test('la conformité éprouve la feuille désignée et ne supprime pas son parent', async () => {
+    const data = await contract();
+    const compiled = await external(data, [
+        { name: 'creator', source_pointer: '/created_by/label' },
+    ]);
+    const rendered = generated(compiled, data);
+    typecheckGenerated(
+        typedTree(compiled, rendered)(rendered.spec),
+        'nested-conformance',
+        repositoryRoot
+    );
+    const results = await runSpec(rendered);
+    assert.deepEqual(
+        results.map(([, verdict]) => verdict),
+        ['pass', 'pass', 'pass']
+    );
+    const lax = rendered.decoder.replace(
+        /if \(!\(typeof value === 'string'\)\) invalid\(path, 'string'\);/g,
+        "if (path.endsWith('.label')) return value; if (!(typeof value === 'string')) invalid(path, 'string');"
+    );
+    assert.match((await runSpec({ ...rendered, decoder: lax }))[2][1], /^fail/);
 });

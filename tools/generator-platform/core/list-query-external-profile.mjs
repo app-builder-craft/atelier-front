@@ -13,6 +13,10 @@
 // Le profil se décrit lui-même dans le modèle : `ignore` n'est valide
 // qu'avec TOUTE cette politique. Le profil interne garde `reject`.
 
+import {
+    resolveFieldPointer,
+    validFieldProjection,
+} from './list-query-field-pointer.mjs';
 import { isPrototypeName } from './prototype-names.mjs';
 import { canonicalOperationPath } from './application-design-session.mjs';
 import { externalReadTypeError } from './list-query-entity.mjs';
@@ -72,11 +76,19 @@ export function externalReadFieldError(readModel) {
 // Champs du fil à décoder : ceux que lit le modèle de lecture, dans l'ordre du
 // contrat. Appliqué AVANT la vérification de type, pour qu'un champ non lu
 // (imbriqué, booléen…) ne bloque pas la page.
-export function projectReadFields(wireFields, readModel) {
+export function projectReadFields(item, readModel, resolveModel) {
     const read = new Set(
         (readModel?.fields ?? []).map((field) => field.source_field)
     );
-    return wireFields.filter((field) => read.has(field.name));
+    const projected = item.fields.filter((field) => read.has(field.name));
+    const pointers = new Set(
+        (readModel?.fields ?? [])
+            .map((field) => field.source_pointer)
+            .filter(Boolean)
+    );
+    for (const pointer of pointers)
+        projected.push(resolveFieldPointer(item, resolveModel, pointer).field);
+    return projected;
 }
 
 // Invariants d'un modèle compilé qui déclare `unknown_fields: 'ignore'`.
@@ -110,6 +122,10 @@ export function externalQueryErrors(query, path) {
             `${path}.transport.path: LIST_QUERY_EXTERNAL_PATH_NOT_CANONICAL: an external read path is literal segments [A-Za-z0-9_.-]+ and declared {name} segments, without . or ..`
         );
     for (const field of query.wire_model?.fields ?? []) {
+        if (!validFieldProjection(field, query.read_model?.fields ?? []))
+            errors.push(
+                `${path}.wire_model: LIST_QUERY_EXTERNAL_FIELD_POINTER: inconsistent projection ${field.name}`
+            );
         const error = externalReadTypeError(field);
         if (error) errors.push(`${path}.wire_model: ${error}`);
     }

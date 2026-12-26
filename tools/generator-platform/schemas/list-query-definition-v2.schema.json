@@ -107,10 +107,17 @@
     "readField": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source_field"],
+      "required": ["name"],
+      "oneOf": [
+        { "required": ["source_field"] },
+        { "required": ["source_pointer"] }
+      ],
       "properties": {
         "name": {
           "$ref": "#/$defs/fieldName"
+        },
+        "source_pointer": {
+          "$ref": "#/$defs/jsonPointer"
         },
         "source_field": {
           "$ref": "#/$defs/wireName"
