@@ -88,3 +88,23 @@ export function addOwnPages(design, pages = OWN_PAGES) {
     }
     return design;
 }
+
+// Fiche fictive sans action de navigation ni préfixe commun avec sa liste.
+export function addChildPage(design, sourcePath = '/restricted') {
+    const source = design.pages.find(({ path }) => path === sourcePath);
+    const child = structuredClone(
+        design.pages.find(({ path }) => path === '/restricted')
+    );
+    child.id = DETAIL;
+    child.path = '/fiche/:numero';
+    child.title = 'Fiche';
+    child.parameters = [{ name: 'numero', type: 'integer' }];
+    child.access = {
+        mode: 'authorized',
+        permissions: ['fiche.lire'],
+        path_from_page_id: source.id,
+    };
+    design.pages.push(child);
+    design.experiences[0].page_ids.push(child.id);
+    return child;
+}

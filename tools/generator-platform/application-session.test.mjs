@@ -415,3 +415,33 @@ test('chemins canoniques : aucun protocole, encodage, fragment ou traversée', (
     ])
         assert.equal(canonicalSessionPath(path), null);
 });
+
+test('le plan de la page conserve la source explicite du chemin', async (t) => {
+    const fixture = await createApplicationSessionFixture({
+        editDesign(design) {
+            const list = design.pages.find(
+                (page) => page.path === '/restricted'
+            );
+            const child = design.pages.find(
+                (page) => page.path === '/catalogue'
+            );
+            child.access.path_from_page_id = list.id;
+        },
+    });
+    t.after(() => rm(fixture.root, { recursive: true, force: true }));
+    const { design, schemas, contracts, pages } = fixture;
+    assert.deepEqual(
+        validateApplicationDesign(
+            design,
+            schemas['application-design'],
+            contracts
+        ),
+        []
+    );
+    const list = design.pages.find((page) => page.path === '/restricted');
+    const child = design.pages.find((page) => page.path === '/catalogue');
+    assert.equal(
+        pages.get(child.id).plan.page.access.path_from_page_id,
+        list.id
+    );
+});

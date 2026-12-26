@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addChildPage } from './test-support/own-pages.mjs';
 import { wideCommandFixture } from './test-support/wide-command-fixture.mjs';
 import { createHash } from 'node:crypto';
 import {
@@ -350,6 +351,7 @@ if (target === 'angular') {
         try {
             const fixtureDir = resolve(runtime, domain);
             const experience = data.design.experiences[0];
+            addChildPage(data.design);
             // Commit 7c (décision T-C2) : la session du banc COUVRE les
             // commandes de l'entité (gabarits à paramètres) ; la conception
             // ainsi complétée est résolue contre le contrat étendu, comme

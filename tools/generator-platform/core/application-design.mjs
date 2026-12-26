@@ -488,7 +488,7 @@ function validatePage(page, index, context, errors) {
     errors.push(
         ...evidenceErrors(page, path, context.sourceIds, context.usedSources)
     );
-    errors.push(...pageAccessErrors(page, path, context.experiences));
+    errors.push(...pageAccessErrors(page, path, context));
     for (const key of [
         'states',
         'controls',
@@ -622,6 +622,7 @@ export function validateApplicationDesign(design, schema, backendContracts) {
         ...misusedOutcomes(design, backendContracts)
     );
     const context = { contracts: backendContracts, sourceIds, usedSources };
+    context.pages = pages;
     context.version = design.schema_version;
     context.experiences = design.experiences ?? [];
     for (const [index, page] of (design.pages ?? []).entries()) {

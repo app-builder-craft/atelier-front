@@ -9,6 +9,7 @@ import { CLIENT_REPORT } from '../core/application-client.mjs';
 // unique, ajoute au socle de chacune le module de la fixture et les specs de
 // pile (`stack-tests/react/`), et lance la cible `test` NATIVE du socle (liste
 // unique des contrôles, C-B2).
+import { addChildPage } from './own-pages.mjs';
 import { wideCommandFixture } from './wide-command-fixture.mjs';
 import {
     cp,
@@ -187,7 +188,8 @@ export async function createReactStackProduct(
     domain,
     profile = 'react-spa',
     messages,
-    revoke = false
+    revoke = false,
+    editDesign
 ) {
     const root = join(parent, domain);
     const workspace = workspaceOptions(root, [profile]);
@@ -199,7 +201,10 @@ export async function createReactStackProduct(
     const input = await writeExternalSessionDesign(
         root,
         domain,
-        (context) => addAllOperations(context, domain),
+        (context) => {
+            addAllOperations(context, domain);
+            editDesign?.(context.design);
+        },
         { logos: true }
     );
     if (messages) {
@@ -322,7 +327,14 @@ export async function prepareReactStackView({
     const apps = [];
     try {
         for (const domain of domains) {
-            const product = await createReactStackProduct(parent, domain);
+            const product = await createReactStackProduct(
+                parent,
+                domain,
+                'react-spa',
+                undefined,
+                false,
+                addChildPage
+            );
             for (const root of applicationProjectRoots(product.appName))
                 await cp(join(product.root, root), join(view, root), {
                     recursive: true,
