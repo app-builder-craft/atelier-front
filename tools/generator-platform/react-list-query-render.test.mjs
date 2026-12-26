@@ -597,3 +597,26 @@ test('R-LQ-8 : démontage : l’appel en cours est annulé, la façade reste uti
         );
     }
 });
+
+test('R-LQ-9 : une relecture demandée pendant un chargement repart, avec la même demande', async (t) => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { query, Facade } = await renderedRead(
+            t,
+            entityReads(domain).inspect
+        );
+        const { socle, calls } = fakeSocle();
+        const facade = new Facade(socle);
+        // Rien n'a été lu : rien à relire.
+        facade.reload();
+        assert.equal(calls.length, 0, `${domain} : aucune requête`);
+        facade.load(validInput(query));
+        // La réponse en route date d'avant l'écriture qui demande à relire.
+        facade.reload();
+        assert.equal(calls.length, 2, `${domain} : la lecture repart`);
+        assert.equal(calls[0].aborted, true, `${domain} : première annulée`);
+        assert.equal(calls[1].aborted, false, `${domain} : seconde en cours`);
+        calls[1].resolve(json(sampleResponse(query)));
+        await settle();
+        assert.equal(facade.getSnapshot().state, 'success', domain);
+    }
+});

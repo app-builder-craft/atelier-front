@@ -428,10 +428,10 @@ test('L-9-2 : le modèle compilé garde ses invariants (validateur)', () => {
         action.port.input.fields = action.port.input.fields.filter(
             (field) => !files.some((file) => file.source_field === field.name)
         );
-        assert.ok(
-            validateActionRequestV2ExecutionModel(fileless).includes(
-                'AR_GRAPH_BODY'
-            ),
+        // Un fichier facultatif peut être laissé de côté par la définition.
+        assert.deepEqual(
+            validateActionRequestV2ExecutionModel(fileless),
+            [],
             `${domain} sans fichier`
         );
         const other = structuredClone(model);

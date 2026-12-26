@@ -178,6 +178,29 @@ for (const runtime of [observatory, equipment]) {
             expect(facade.items()).toEqual([row]);
         });
 
+        it('une relecture demandée pendant un chargement repart, avec les mêmes paramètres', async () => {
+            const { facade, http } = configure();
+            // Rien n'a été lu : rien à relire.
+            facade.reload();
+            await settle();
+            http.expectNone(url);
+            load(facade);
+            await settle();
+            // La réponse en route date d'avant l'écriture qui demande à relire.
+            const before = http.expectOne(url);
+            facade.reload();
+            await settle();
+            expect(before.cancelled).toBe(true);
+            const after = http.expectOne(url);
+            expect(after.request.urlWithParams).toBe(
+                before.request.urlWithParams
+            );
+            flushResponse(after, envelope([]));
+            await settle();
+            expect(facade.items()).toEqual([]);
+            expect(facade.state()).toBe('empty');
+        });
+
         it('hors ligne : statut 0, état d’erreur, aucune ligne', async () => {
             const { facade, http } = configure();
             load(facade);

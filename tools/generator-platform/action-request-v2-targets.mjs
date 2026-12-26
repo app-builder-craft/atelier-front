@@ -272,7 +272,10 @@ async function computeExternalActionRequestTarget(
             {
                 typecheck: false,
                 localized,
-                renderOptions: { deferServiceAddress: true },
+                renderOptions: {
+                    allowCallerDeclaredInvalidation: true,
+                    deferServiceAddress: true,
+                },
                 ...target,
             }
         )),

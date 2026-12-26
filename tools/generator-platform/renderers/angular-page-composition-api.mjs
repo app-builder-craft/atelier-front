@@ -2,7 +2,9 @@
 // de ses membres publiés (G-A1), et assertion de type générée (G-A5).
 // Profil extérieur seulement : le profil interne n'a ni table ni assertion.
 import { SAMPLE_EMAIL, SAMPLE_TEXT } from '../core/socle-names.mjs';
-import { camelCase } from './shared.mjs';
+import { routeBound } from './angular-page-composition-route.mjs';
+import { rereadSpec } from './page-rereads.mjs';
+import { camelCase, sourceText } from './shared.mjs';
 
 // Genres publiés. `read` reste réservé et non ajouté (X5, D-X5-3, R1) : une
 // lecture se publie avec les genres existants, `signal` et `command`.
@@ -151,6 +153,35 @@ export function nodeMembers(api, name) {
         }));
 }
 
+// Une Donnée : ni fonction, ni objet du navigateur, à toute profondeur. Un
+// fichier n'en est une que dans l'entrée d'une commande (`Extra`). Un type
+// qui se cite lui-même s'arrête sur le MÊME type, jamais sur un type qui le
+// prolonge : ses membres en plus restent jugés. Partagé par les deux piles.
+export const pageDataType = (
+    json
+) => `type PageDataPrimitive = null | undefined | void | boolean | number | string;${
+    json
+        ? `
+type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
+        : ''
+}
+type Same<T> = (value: T) => T;
+type IsData<T, Extra = never, Seen = never> = [T] extends [PageDataPrimitive | Extra]
+    ? true
+    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[Same<T>] extends [Seen]
+      ? true
+      : T extends PageDataPrimitive | Extra
+        ? true
+        : T extends (...args: never[]) => unknown
+          ? false
+          : T extends readonly (infer Item)[]
+            ? IsData<Item, Extra, Seen | Same<T>>
+            : T extends object
+              ? false extends { [Key in keyof T]-?: Key extends string ? IsData<T[Key], Extra, Seen | Same<T>> : false }[keyof T]
+                  ? false
+                  : true
+              : false;`;
+
 // G-A5 : la composition satisfait exactement la table, genre par genre. Le
 // typage vérifie ici un générateur, pas un adversaire : il est compilé en mode
 // strict par l'oracle du produit.
@@ -194,27 +225,7 @@ import type { PageComposition } from './page-composition';
 
 export const PAGE_COMPOSITION_API = ${JSON.stringify(api)} as const;
 
-type PageDataPrimitive = null | undefined | void | boolean | number | string;${
-        json
-            ? `
-type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
-            : ''
-    }
-type IsData<T, Seen = never> = [T] extends [PageDataPrimitive]
-    ? true
-    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[T] extends [Seen]
-      ? true
-      : T extends PageDataPrimitive
-        ? true
-        : T extends (...args: never[]) => unknown
-          ? false
-          : T extends readonly (infer Item)[]
-            ? IsData<Item, Seen | T>
-            : T extends object
-              ? false extends { [Key in keyof T]-?: Key extends string ? IsData<T[Key], Seen | T> : false }[keyof T]
-                  ? false
-                  : true
-              : false;
+${pageDataType(json)}
 type IsDataSignal<T> = T extends Signal<infer Value>
     ? 'set' extends keyof T
         ? false
@@ -225,7 +236,7 @@ type IsDataSignal<T> = T extends Signal<infer Value>
 type IsCommand<T> = T extends (input: infer Input) => Observable<infer Output>
     ? 'subscribe' extends keyof T
         ? false
-        : [IsData<Input>, IsData<Output>] extends [true, true]
+        : [IsData<Input, Blob>, IsData<Output>] extends [true, true]
           ? true
           : false
     : false;
@@ -287,6 +298,26 @@ function textSample(field, email) {
             ? `${value.slice(0, Math.max(1, max - domain.length))}${domain}`
             : value.slice(0, Math.max(1, max));
     return value;
+}
+
+// Un fichier d'exemple : ses bornes sont des octets, son contenu ne compte pas.
+function fileSample({ min_length: min = 1, max_length: max }, path) {
+    const size = Math.max(1, min);
+    if (max !== undefined && size > max)
+        unsynthesizable(path, 'has an empty size range');
+    return new Blob([new Uint8Array(size)]);
+}
+
+// L'exemple, écrit dans une spec générée : JSON, sauf un fichier.
+export function sampleSource(value) {
+    if (value instanceof Blob)
+        return `new File([new Uint8Array(${value.size})], 'exemple')`;
+    if (Array.isArray(value)) return `[${value.map(sampleSource).join(',')}]`;
+    if (value === null || typeof value !== 'object') return sourceText(value);
+    const entries = Object.entries(value).map(
+        ([key, entry]) => `${sourceText(key)}:${sampleSource(entry)}`
+    );
+    return `{${entries.join(',')}}`;
 }
 
 // Formes canoniques de syntaxe, sans contenu métier (celles de la conformité
@@ -355,6 +386,7 @@ function sampleValue(field, type, email, graph, path) {
             );
         return value;
     }
+    if (type.name === 'binary') return fileSample(constraints, path);
     if (type.name === 'boolean') return false;
     if (type.name === 'null' || type.name === 'json') return null;
     return unsynthesizable(path, `has type ${type.name}`);
@@ -362,7 +394,25 @@ function sampleValue(field, type, email, graph, path) {
 
 // P-A3 : spec de contrat générée et scellée, exécutée par `<app>:test`. Le
 // serveur et la session sont simulés ; le routeur est espionné.
-export function renderCompositionContractSpec(descriptors, hostBindings) {
+export function renderCompositionContractSpec(
+    descriptors,
+    hostBindings,
+    nodes = descriptors
+) {
+    const rereads = rereadSpec(descriptors, nodes, {
+        failure: (
+            command
+        ) => `            const refused = submit(setup({ command: ${command}, execute: () => throwError(() => new Error('refus')) }), ${command});
+            expectFailure(refused.outcome);
+            TestBed.resetTestingModule();`,
+        success: (
+            command
+        ) => `            const accepted = submit(setup({ command: ${command}, execute: () => of(RESULT) }), ${command});
+            expect(accepted.outcome.failure).toBeUndefined();`,
+    });
+    // Une page ouverte par son adresse l'injecte. Muette ici : ces preuves
+    // jugent les écritures, pas la lecture initiale.
+    const route = nodes.some(({ node }) => routeBound(node));
     const tokens = [
         ...new Set(descriptors.map((descriptor) => descriptor.serviceToken)),
     ].sort();
@@ -375,19 +425,19 @@ export function renderCompositionContractSpec(descriptors, hostBindings) {
     const commands = descriptors
         .map(
             ({ propertyName, sourceAlias, sampleInput, effect }) =>
-                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${JSON.stringify(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
+                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${sampleSource(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
         )
         .join('\n');
     return `import { HttpBackend, HttpErrorResponse, HttpResponse, provideHttpClient, type HttpEvent, type HttpRequest } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { NEVER, Subject, config, defer, of, type Observable } from 'rxjs';
+import { ${route ? 'ActivatedRoute, ' : ''}Router } from '@angular/router';
+import { NEVER, Subject, config, defer, of, ${rereads.tests && 'throwError, '}type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ${['APPLICATION_SESSION', 'SESSION_CONFIGURATION', ...tokens].join(', ')} } from '${hostBindings.session.module}';
 ${sources}
-import { PageComposition } from './page-composition';
+${rereads.imports}import { PageComposition } from './page-composition';
 import { PAGE_COMPOSITION_API } from './page-composition.api';
 import { PAGE_COMPOSITION_PROVIDERS } from './page-composition.providers';
 
@@ -451,7 +501,7 @@ function setup(options: { readonly address?: boolean; readonly command?: Command
             { provide: HttpBackend, useValue: backend },
             { provide: APPLICATION_SESSION, useValue: session },
             { provide: Router, useValue: { navigateByUrl } },
-            ...TOKENS.map((token) => ({
+${route ? '            { provide: ActivatedRoute, useValue: { paramMap: NEVER } },\n' : ''}            ...TOKENS.map((token) => ({
                 provide: token,
                 useFactory: (): string => {
                     if (options.address === false) throw new Error('SESSION_ENDPOINT');
@@ -599,6 +649,6 @@ describe('PageComposition : contrat de capacité (O-A)', () => {
             expectContract(context, values);
         });
     }
-});
+${rereads.tests}});
 `;
 }

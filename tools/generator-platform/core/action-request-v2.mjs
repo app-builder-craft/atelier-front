@@ -263,11 +263,12 @@ function validateInput(action, wireModel, path, errors) {
             }
         }
     }
+    // Un champ facultatif que la définition ne lie pas n'est jamais envoyé.
     for (const wireField of wireFields.values()) {
-        if (
-            fields.filter((field) => field.body_field === wireField.name)
-                .length !== 1
-        ) {
+        const bound = fields.filter(
+            (field) => field.body_field === wireField.name
+        ).length;
+        if (bound > 1 || (bound === 0 && wireField.required)) {
             errors.push(
                 `${path}.input.fields: backend body field ${wireField.name} requires exactly one binding`
             );
@@ -376,14 +377,15 @@ export function validateActionRequestV2Definition(
         if (resolved.resultModel)
             validateResult(action, resolved.resultModel, path, errors);
     }
-    // Les refus d'une commande sur une entité existante restent NOMMÉS.
+    // Les refus d'une commande sur une entité existante restent NOMMÉS, avec
+    // leur motif quand il n'a pas de nom propre.
     return graphMode && errors.length
         ? [
               errors.find(
                   (code) =>
                       /^AR_GRAPH_[A-Z]+$/.test(code) ||
                       NAMED_COMMAND_REFUSALS.has(code)
-              ) ?? 'AR_GRAPH_DEFINITION',
+              ) ?? `AR_GRAPH_DEFINITION: ${errors[0]}`,
           ]
         : errors;
 }

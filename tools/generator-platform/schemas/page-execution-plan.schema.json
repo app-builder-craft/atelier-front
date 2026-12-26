@@ -201,12 +201,14 @@
         },
         "name": {
           "enum": [
+            "binary",
             "boolean",
             "date",
             "datetime",
             "decimal",
             "integer",
             "json",
+            "number",
             "string",
             "uuid"
           ]
@@ -242,6 +244,22 @@
           }
         }
       ]
+    },
+    "dataSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref", "field"],
+      "properties": {
+        "kind": {
+          "const": "data"
+        },
+        "ref": {
+          "$ref": "#/$defs/id"
+        },
+        "field": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
     },
     "parameterTarget": {
       "type": "object",
@@ -300,7 +318,14 @@
           "$ref": "#/$defs/nonEmptyString"
         },
         "source": {
-          "$ref": "#/$defs/sourceBinding"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sourceBinding"
+            },
+            {
+              "$ref": "#/$defs/dataSource"
+            }
+          ]
         },
         "target": {
           "oneOf": [

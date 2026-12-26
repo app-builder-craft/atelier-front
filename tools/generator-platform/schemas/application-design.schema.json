@@ -334,6 +334,7 @@
             "number",
             "date",
             "select",
+            "file",
             "photo",
             "geolocation",
             "toggle"
@@ -364,6 +365,76 @@
       }
     },
     "inputBinding": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/controlInputBinding"
+        },
+        {
+          "$ref": "#/$defs/routeInputBinding"
+        },
+        {
+          "$ref": "#/$defs/dataInputBinding"
+        }
+      ]
+    },
+    "routeInputBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_kind", "source_ref", "target_kind", "target_name"],
+      "properties": {
+        "source_kind": {
+          "const": "route"
+        },
+        "source_ref": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "target_kind": {
+          "enum": [
+            "body-field",
+            "path-parameter",
+            "query-parameter",
+            "header-parameter"
+          ]
+        },
+        "target_name": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "dataInputBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_kind",
+        "source_ref",
+        "source_field",
+        "target_kind",
+        "target_name"
+      ],
+      "properties": {
+        "source_kind": {
+          "const": "data"
+        },
+        "source_ref": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "source_field": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "target_kind": {
+          "enum": [
+            "body-field",
+            "path-parameter",
+            "query-parameter",
+            "header-parameter"
+          ]
+        },
+        "target_name": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "controlInputBinding": {
       "type": "object",
       "additionalProperties": false,
       "required": ["control_id", "target_kind", "target_name"],

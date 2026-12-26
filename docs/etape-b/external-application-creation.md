@@ -1526,6 +1526,30 @@ qu’aucune valeur d’exemple fournie par le propriétaire du produit
 (`conformance_sample`) n’existe. Ce champ n’est pas encore au schéma : il sera
 ajouté, avec son propre circuit, quand un contrat réel en aura besoin.
 
+### Page à écriture : d’où viennent les valeurs envoyées
+
+Chaque valeur qu’une action envoie est déclarée dans `input_bindings`, avec sa
+provenance :
+
+- `control_id` : la personne la saisit. Un fichier se lie à un contrôle `file`
+  ou `photo` ;
+- `source_kind: "data"`, `source_ref`, `source_field` : la page la prend dans la
+  donnée affichée, par exemple l’identifiant de la ligne choisie ;
+- `source_kind: "route"`, `source_ref` : la page la prend dans son adresse.
+
+La conception vérifie que la valeur existe, qu’elle ne peut pas manquer si le
+service l’exige, et que son type convient ; toute valeur simple s’écrit en
+texte. Un champ facultatif sans liaison n’est jamais envoyé.
+
+Une action nomme dans `invalidates_load_ids` les lectures de la page qu’elle
+rend périmées, et sa commande déclare
+`execution.invalidation: { "mode": "caller-declared" }`. Après un succès, le
+moteur les relit avec leurs mêmes paramètres ; la page n’a rien à appeler. Un
+refus ne relit rien.
+
+Quand le service refuse une écriture, le statut décide. Son corps ne fait que
+l’expliquer : un membre annoncé et absent ne fait pas perdre le message.
+
 ### Page à lecture : plan et composition
 
 Une page qui lit des données se planifie avec

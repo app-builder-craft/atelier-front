@@ -87,9 +87,11 @@ async function verifiedInputs(root, inputs) {
 
 // Un préfixe couvert (X2) est republié en entier : aucun fichier ancien sous
 // ce préfixe ne peut rester sans être expliqué par la nouvelle sortie. Lot 2 :
-// un préfixe couvert est un dossier des sources du SOCLE de l'appli.
-function assertCoveredPrefix(prefix, files, current, appName) {
-    if (prefix === undefined) return null;
+// un préfixe couvert est un dossier des sources du SOCLE de l'appli. Rend les
+// anciens fichiers à retirer : ceux que la génération précédente déclare et que
+// la nouvelle ne produit plus.
+function retiredUnder(prefix, files, app, appName) {
+    if (prefix === undefined) return [];
     if (
         typeof prefix !== 'string' ||
         !new RegExp(
@@ -99,10 +101,19 @@ function assertCoveredPrefix(prefix, files, current, appName) {
         externalFailure('publication covered prefix is invalid');
     if (Object.keys(files).some((path) => !path.startsWith(prefix)))
         externalFailure('publication outside its covered prefix');
-    for (const path of current.keys())
-        if (path.startsWith(prefix) && !Object.hasOwn(files, path))
-            externalFailure('publication would leave an unexplained file');
-    return prefix;
+    const retired = app.manifest.generated_files.filter(
+        ({ path }) => path.startsWith(prefix) && !Object.hasOwn(files, path)
+    );
+    if (retired.length === 0) return retired;
+    const manifest = app.files[`${prefix}generation-manifest.json`];
+    const declared = new Set(
+        (manifest ? JSON.parse(manifest).files : []).map(
+            ({ path }) => prefix + path
+        )
+    );
+    if (retired.some(({ path }) => !declared.has(path)))
+        externalFailure('publication would leave an unexplained file');
+    return retired;
 }
 
 // Application courante : ses fichiers possédés et son manifeste, chemins
@@ -179,10 +190,11 @@ export async function planApplicationPublication(options, internal = {}) {
     const current = new Map(
         app.manifest.generated_files.map((entry) => [entry.path, entry])
     );
-    const coveredPrefix = assertCoveredPrefix(
+    const coveredPrefix = options.coveredPrefix ?? null;
+    const retired = retiredUnder(
         options.coveredPrefix,
         options.files,
-        current,
+        app,
         options.appName
     );
     const inputs = await verifiedInputs(
@@ -207,6 +219,13 @@ export async function planApplicationPublication(options, internal = {}) {
                 change.before = { sha256: before.sha256, bytes: before.bytes };
             return change;
         })
+        .concat(
+            retired.map(({ path, sha256: hash, bytes }) => ({
+                path,
+                change: 'removed',
+                before: { sha256: hash, bytes },
+            }))
+        )
         .sort((left, right) => (left.path < right.path ? -1 : 1));
     if (
         changes.length === 0 ||
@@ -232,6 +251,7 @@ export async function planApplicationPublication(options, internal = {}) {
         })
     )[app.manifestPath];
     const files = { ...app.files, ...options.files };
+    for (const { path } of retired) delete files[path];
     files[app.manifestPath] = manifestText;
     // Deux racines : la coque (manifeste) et le socle (sorties) ; chacune avec
     // ses listes d'artéfacts d'avant et d'après.

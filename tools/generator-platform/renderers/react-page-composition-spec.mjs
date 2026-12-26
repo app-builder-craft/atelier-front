@@ -6,6 +6,8 @@
 // (session pilotable, transport qui garde chaque requête en attente et note
 // son annulation) ; aucune bibliothèque de test. Mêmes cas que l'Angular ; une
 // commande rend une `Promise` au lieu d'un `Observable`.
+import { sampleSource } from './angular-page-composition-api.mjs';
+import { rereadSpec } from './page-rereads.mjs';
 import { routeBound } from './angular-page-composition-route.mjs';
 
 // Base fictive des points d'accès des specs (domaine réservé, RFC 2606).
@@ -250,7 +252,25 @@ function expectContract(context: Context): void {
 // espion sur la méthode `submit` de la SOURCE de la commande (le serveur, lui,
 // ne rend jamais un résultat valide sans échantillon) ; les échecs passent par
 // le transport factice.
-export function renderReactCompositionContractSpec(descriptors, hostBindings) {
+export function renderReactCompositionContractSpec(
+    descriptors,
+    hostBindings,
+    nodes = descriptors
+) {
+    const rereads = rereadSpec(descriptors, nodes, {
+        async: true,
+        failure: (
+            command
+        ) => `            const source = sourceSubmit(${command}).mockRejectedValue(new Error('refus'));
+            const context = setup();
+            const refused = submit(context, ${command});
+            await settle();
+            expectFailure(refused);`,
+        success: (command) => `            source.mockResolvedValue(RESULT);
+            const accepted = submit(context, ${command});
+            await settle();
+            expect(accepted.failure).toBeUndefined();`,
+    });
     const sources = descriptors
         .map(
             ({ sourceName, sourceAlias, node, module }) =>
@@ -260,10 +280,10 @@ export function renderReactCompositionContractSpec(descriptors, hostBindings) {
     const commands = descriptors
         .map(
             ({ propertyName, sourceAlias, sampleInput, effect }) =>
-                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${JSON.stringify(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
+                `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${sampleSource(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
         )
         .join('\n');
-    return `${prelude(descriptors, hostBindings, { vitest: ', vi', sources })}
+    return `${prelude(descriptors, hostBindings, { vitest: ', vi', sources: sources + rereads.imports })}
 const COMMANDS = [
 ${commands}
 ] as const;
@@ -297,6 +317,16 @@ function submit(context: Context, command: Command) {
         }
     );
     return outcome;
+}
+
+// Envoi suivi jusqu'à SA requête : une page qui lit à l'entrée en a déjà émis.
+async function sent(context: Context, command: Command) {
+    await settle();
+    const before = context.transport.requests.length;
+    const outcome = submit(context, command);
+    await settle();
+    expect(context.transport.requests.length).toBe(before + 1);
+    return { outcome, request: context.transport.requests[before] };
 }
 
 function expectFailure(outcome: { failure?: unknown; settled: boolean }): void {
@@ -335,10 +365,8 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
         ] as const) {
             it(command.name + ' : ' + label + ', erreur sans navigation', async () => {
                 const context = setup();
-                const outcome = submit(context, command);
-                await settle();
-                expect(context.transport.requests.length).toBe(1);
-                context.transport.respond(context.transport.requests[0], status, body);
+                const { outcome, request } = await sent(context, command);
+                context.transport.respond(request, status, body);
                 await settle();
                 expectFailure(outcome);
                 expectNavigations(context, 0);
@@ -348,10 +376,8 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
 
         it(command.name + ' : serveur injoignable, erreur sans navigation', async () => {
             const context = setup();
-            const outcome = submit(context, command);
-            await settle();
-            expect(context.transport.requests.length).toBe(1);
-            context.transport.unreachable(context.transport.requests[0]);
+            const { outcome, request } = await sent(context, command);
+            context.transport.unreachable(request);
             await settle();
             expectFailure(outcome);
             expectNavigations(context, 0);
@@ -394,7 +420,7 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
             expectContract(context);
         });
     }
-});
+${rereads.tests}});
 `;
 }
 

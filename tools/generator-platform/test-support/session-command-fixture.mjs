@@ -383,7 +383,8 @@ export function addEntityCommands(contract, domain) {
 // lectures de l'entité au commit 8, fichiers au commit 9), et ses octets.
 export function entityCommandContract(
     domain,
-    uri = `contracts/${domain}.backend.json`
+    uri = `contracts/${domain}.backend.json`,
+    edit = () => undefined
 ) {
     const declared = declaration(domain);
     const { names: _names, ...source } = declared;
@@ -399,6 +400,7 @@ export function entityCommandContract(
         ),
         domain
     );
+    edit(contract);
     const document = bytesOf(contract);
     return { contract, document, uri, sha256: sha256(document) };
 }

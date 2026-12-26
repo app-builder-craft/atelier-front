@@ -91,8 +91,8 @@ test('X2 : commande de connexion publiée sous plan sur deux produits fictifs', 
         );
         assert.ok(plan.changes.every(({ change }) => change === 'added'));
         // M-1 : le modèle d'exécution est publié avec la commande, canonisé et
-        // identique à celui que lie le manifeste de génération (56 fichiers).
-        assert.equal(plan.changes.length, 56);
+        // identique à celui que lie le manifeste de génération (23 fichiers).
+        assert.equal(plan.changes.length, 23);
         const modelPath = `${base}/execution-model.json`;
         assert.ok(plan.changes.some(({ path }) => path === modelPath));
         const model = JSON.parse(plan.files[modelPath]);

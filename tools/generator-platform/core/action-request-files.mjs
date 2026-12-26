@@ -43,11 +43,19 @@ export const multipartFields = (fields) =>
         field.nullable ? { ...field, nullable: false } : field
     );
 
-// Le corps multipart entier : champs admis, au moins un fichier.
-export function multipartBodyError(fields = []) {
+// Les champs qu'un formulaire envoie. Un champ facultatif peut être laissé de
+// côté, fichier compris : c'est le contrat qui en déclare un.
+export function multipartFieldsError(fields = []) {
     const refused = fields.find((field) => multipartFieldError(field));
-    if (refused) return `${refused.name}: ${multipartFieldError(refused)}`;
-    return fields.some(holdsFile) ? undefined : 'no-file';
+    return refused && `${refused.name}: ${multipartFieldError(refused)}`;
+}
+
+// Le corps multipart entier du contrat : champs admis, au moins un fichier.
+export function multipartBodyError(fields = []) {
+    return (
+        multipartFieldsError(fields) ??
+        (fields.some(holdsFile) ? undefined : 'no-file')
+    );
 }
 
 export const isMultipart = (action) =>

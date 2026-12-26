@@ -501,6 +501,16 @@ for (const [stack, load] of [
             const said = failure(422, refusal);
             assert.equal(said.message, 'Non');
             assert.deepEqual(failure(422, { ...refusal, trace: [1] }), said);
+            // Le statut décide, le corps ne fait que l'expliquer : un membre
+            // absent ou nul ne fait pas perdre la raison donnée.
+            for (const errors of [undefined, null])
+                assert.deepEqual(failure(422, { ...refusal, errors }), said);
+            for (const body of [undefined, null, 'panne', [], {}]) {
+                const silent = failure(422, body);
+                assert.equal(silent.kind, 'request', String(body));
+                assert.notEqual(silent.message, '');
+                assert.equal(failure(401, body).kind, 'unauthenticated');
+            }
         }
     });
 

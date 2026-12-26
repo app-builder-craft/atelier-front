@@ -1,0 +1,244 @@
+// Preuve NATIVE de deux pages qui lisent et qui écrivent : une liste, dont une
+// action prend l'identifiant de la ligne et fait relire la liste ; une fiche
+// ouverte par son adresse, dont une action envoie un fichier et relit la fiche.
+// Deux produits fictifs ; tout passe par les commandes de publication, puis par
+// les cibles scellées du socle, qui compilent la page et jouent ses specs.
+import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+
+import {
+    planExternalActionRequest,
+    publishExternalActionRequest,
+} from './core/external-action-request.mjs';
+import {
+    planExternalListQuery,
+    publishExternalListQuery,
+} from './core/external-list-query.mjs';
+import {
+    planExternalPageComposition,
+    publishExternalPageComposition,
+} from './core/external-page-composition.mjs';
+import {
+    planExternalPagePlan,
+    publishExternalPagePlan,
+} from './core/external-page-plan.mjs';
+import { sha256 } from './core/generation-manifest.mjs';
+import { sessionApp } from './test-support/external-publication-fixture.mjs';
+import { nullableLabel } from './test-support/external-query-page.mjs';
+import {
+    addDetailPage,
+    detailPageId,
+} from './test-support/session-detail-page.mjs';
+import { entityReadDefinitions } from './test-support/session-entity-read-fixture.mjs';
+import { writeExternalQueryDefinition } from './test-support/external-session-fixture.mjs';
+import { linkDependencies, nxTarget } from './test-support/native-product.mjs';
+import { declareEntityGroup } from './test-support/session-client-fixture.mjs';
+import {
+    addEntityCommands,
+    entityCommandDefinitions,
+} from './test-support/session-command-fixture.mjs';
+import {
+    addEntityFiles,
+    entityFileDefinitions,
+} from './test-support/session-file-fixture.mjs';
+
+const CONTROLS = {
+    string: 'text',
+    uuid: 'text',
+    integer: 'number',
+    number: 'number',
+    binary: 'file',
+};
+
+// Une écriture ajoutée à une page, et l'élément qui la montre. Elle fait relire
+// la lecture de la page.
+function addWrite(page, contract, domain, role, input_bindings) {
+    const [load] = page.loads;
+    const id = `ecrire-${role}`;
+    page.actions.push({
+        id,
+        kind: 'backend',
+        label: id,
+        description: 'Écriture fictive.',
+        authorization: { mode: 'none' },
+        available_in_state_ids: [load.success_state_id],
+        operation_ref: {
+            contract_id: contract.contract.id,
+            operation_id: `${domain}-${role}`,
+        },
+        success_state_id: load.success_state_id,
+        error_state_id: load.error_state_id,
+        input_bindings,
+        invalidates_load_ids: [load.id],
+    });
+    page.regions
+        .find(({ role: place }) => place === 'main')
+        .elements.push({
+            id: `zone-${role}`,
+            kind: 'form',
+            accessible_name: 'Écriture',
+            content: 'Écriture',
+            control_ids: page.controls.map((control) => control.id),
+            action_ids: [id],
+            data_binding_ids: [],
+        });
+}
+
+const withWrites = (domain) => (input) => {
+    const { contract, design } = input;
+    addDetailPage(input, domain);
+    addEntityCommands(contract, domain);
+    addEntityFiles(contract, domain);
+    declareEntityGroup(input, domain, ['remove', 'attach']);
+    nullableLabel(domain, 'Non renseigné')(input);
+    const operation = (role) =>
+        contract.operations.find(({ id }) => id === `${domain}-${role}`);
+    const model = (id) => contract.models.find((entry) => entry.id === id);
+
+    // Sur la liste : la ligne porte l'identifiant que l'action attend.
+    const [target] = operation('remove').request.parameters;
+    const key = model(`${domain}-item`).fields.find(
+        ({ nullable }) => !nullable
+    );
+    key.type = structuredClone(target.type);
+    delete key.constraints;
+    const list = design.pages.find(({ loads }) => loads.length > 0);
+    addWrite(list, contract, domain, 'remove', [
+        {
+            source_kind: 'data',
+            source_ref: 'catalogue-rows',
+            source_field: key.name,
+            target_kind: 'path-parameter',
+            target_name: target.name,
+        },
+    ]);
+
+    // Sur la fiche : l'adresse donne l'identifiant, la personne saisit le reste.
+    const detail = design.pages.find(({ id }) => id === detailPageId(domain));
+    const { request } = operation('attach');
+    const typed = model(request.body.model_id)
+        .fields.filter(({ required }) => required)
+        .map(({ name, type }) => {
+            const id = `saisie-${name.replaceAll('_', '-')}`;
+            detail.controls.push({
+                id,
+                kind: CONTROLS[type.name],
+                label: id,
+                description: 'Saisie fictive.',
+                required: true,
+            });
+            return {
+                control_id: id,
+                target_kind: 'body-field',
+                target_name: name,
+            };
+        });
+    addWrite(detail, contract, domain, 'attach', [
+        ...request.parameters.map(({ name }) => ({
+            source_kind: 'route',
+            source_ref: detail.parameters[0].name,
+            target_kind: 'path-parameter',
+            target_name: name,
+        })),
+        ...typed,
+    ]);
+};
+
+const native = { run: () => undefined };
+async function published(plan, publish, options) {
+    const { plan_id } = await plan(options);
+    await publish({ ...options, expectedPlanId: plan_id }, native);
+}
+
+for (const [profile, domain] of [
+    ['angular-pwa', 'observatory'],
+    ['react-spa', 'equipment-hire'],
+])
+    test(
+        `pages qui lisent et qui écrivent : cibles natives du socle (${profile})`,
+        { timeout: 900_000 },
+        async (t) => {
+            const product = await sessionApp(
+                t,
+                domain,
+                withWrites(domain),
+                profile
+            );
+            await published(planExternalListQuery, publishExternalListQuery, {
+                ...product.base,
+                definitionPath: await writeExternalQueryDefinition(
+                    product.root,
+                    domain
+                ),
+            });
+            const uri = `descriptions/session-${domain}/backend.json`;
+            const document = await readFile(join(product.root, uri));
+            const backend = {
+                contract: JSON.parse(document),
+                uri,
+                sha256: sha256(document),
+            };
+            const publishFrom = async (name, definition, plan, publish) => {
+                const definitionPath = `descriptions/session-${domain}/${name}.json`;
+                const path = join(product.root, definitionPath);
+                await mkdir(dirname(path), { recursive: true });
+                await writeFile(path, JSON.stringify(definition));
+                await published(plan, publish, {
+                    ...product.base,
+                    definitionPath,
+                });
+            };
+            await publishFrom(
+                'queries/inspect',
+                entityReadDefinitions(backend, domain).inspect,
+                planExternalListQuery,
+                publishExternalListQuery
+            );
+            const { remove } = entityCommandDefinitions(backend, domain);
+            const { attach } = entityFileDefinitions(backend, domain);
+            for (const [role, definition] of Object.entries({
+                remove,
+                attach,
+            })) {
+                definition.operations[0].execution.invalidation = {
+                    mode: 'caller-declared',
+                };
+                await publishFrom(
+                    `actions/${role}`,
+                    definition,
+                    planExternalActionRequest,
+                    publishExternalActionRequest
+                );
+            }
+            for (const { id: pageId } of product.input.design.pages.filter(
+                ({ loads }) => loads.length > 0
+            )) {
+                const options = { ...product.base, pageId };
+                await published(
+                    planExternalPagePlan,
+                    publishExternalPagePlan,
+                    options
+                );
+                await published(
+                    planExternalPageComposition,
+                    publishExternalPageComposition,
+                    options
+                );
+            }
+            await linkDependencies(product.root);
+            for (const target of ['typecheck', 'lint', 'test']) {
+                const run = await nxTarget(
+                    product.root,
+                    `${product.shell.appName}-socle`,
+                    target
+                );
+                assert.equal(
+                    run.code,
+                    0,
+                    `${target}\n${run.output.slice(-6000)}`
+                );
+            }
+        }
+    );

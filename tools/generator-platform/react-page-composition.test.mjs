@@ -30,6 +30,7 @@ import {
     createApplicationSessionFixture,
     SESSION_FIXTURE_DOMAINS,
 } from './test-support/application-session-fixture.mjs';
+import { compositionNodes } from './test-support/composition-nodes.mjs';
 import { DETAIL_PAGES } from './test-support/session-detail-page.mjs';
 
 const SESSION = '../../../../session';
@@ -44,53 +45,11 @@ const COMPOSITION = 'src/page-composition.ts';
 const API = 'src/page-composition.api.ts';
 const UUID = '00000000-0000-4000-8000-000000000000';
 
-// Cibles minimales des primitives et nœuds extérieurs (chemins du socle).
-function nodes(plan, sampleInput = {}) {
-    const all = [
-        ...plan.query_nodes.map((node) => ['query', node]),
-        ...plan.command_nodes.map((node) => ['command', node]),
-    ];
-    const folder = (kind) => (kind === 'query' ? 'queries' : 'actions');
-    return {
-        rendered: all.map(([kind, node]) => ({
-            kind,
-            nodeId: node.id,
-            target: {
-                [kind === 'query' ? 'queryId' : 'actionId']:
-                    node.primitive_ref.operation_id,
-                files: { 'src/index.ts': 'export {};\n' },
-                artifacts: [
-                    { path: 'src/index.ts', artifact_id: 'public-api' },
-                ],
-            },
-        })),
-        externalNodes: Object.fromEntries(
-            all.map(([kind, node]) => [
-                node.id,
-                {
-                    root: `${folder(kind)}/${node.primitive_ref.operation_id}/src`,
-                    module: `../../../../${folder(kind)}/${node.primitive_ref.operation_id}/src`,
-                    sampleInput:
-                        kind === 'query'
-                            ? sampleInput
-                            : { field: 'contrat-exemple' },
-                    serviceToken: 'FIXTURE_SERVICE_API_URL',
-                    serviceContract: {
-                        contract_id: node.operation_ref.contract_id,
-                        service_id: 'fixture-service',
-                    },
-                    queryInput:
-                        kind === 'query' && node.input_bindings.length > 0,
-                    protectedRead: kind === 'query',
-                    responseSample: { data: [] },
-                },
-            ])
-        ),
-    };
-}
-
 function rendered(plan, host = HOST, sampleInput = {}) {
-    const { rendered: targets, externalNodes } = nodes(plan, sampleInput);
+    const { rendered: targets, externalNodes } = compositionNodes(
+        plan,
+        sampleInput
+    );
     return renderReactPageComposition(plan, targets, host, { externalNodes });
 }
 const render = (plan, host, sampleInput) =>
@@ -410,7 +369,7 @@ test('imports fermés : chaque forme hors liste est refusée par la garde', asyn
     const { plan } = pages.find(({ plan }) => plan.session.effects.length > 0);
     const files = render(plan);
     const source = files[COMPOSITION];
-    const { rendered, externalNodes } = nodes(plan);
+    const { rendered, externalNodes } = compositionNodes(plan);
     const descriptors = rendered.map(({ kind, nodeId, target }) => {
         const node = [...plan.query_nodes, ...plan.command_nodes].find(
             (entry) => entry.id === nodeId

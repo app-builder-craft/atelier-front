@@ -1,3 +1,4 @@
+import { actionSourceError, suppliedByPage } from './action-input-source.mjs';
 import { readInputBytes } from './input-limits.mjs';
 import { ROUTE_PARAMETER_DESIGN_VERSIONS } from './application-design-versions.mjs';
 import { createHash } from 'node:crypto';
@@ -203,9 +204,18 @@ function validateAction(page, action, index, context, errors) {
         action.input_bindings ?? []
     ).entries()) {
         const bindingPath = `${path}.input_bindings[${bindingIndex}]`;
+        const supplied = suppliedByPage(binding);
         const control = controls.get(binding.control_id);
-        if (!control)
+        if (!control && !supplied)
             errors.push(`${bindingPath}.control_id: unresolved control`);
+        const judgeSource = (target) => {
+            const error =
+                supplied &&
+                actionSourceError(binding, page, target, (modelId) =>
+                    dataModel(page, binding.source_ref, modelId, context)
+                );
+            if (error) errors.push(`${bindingPath}.${error}`);
+        };
         const target = `${binding.target_kind}:${binding.target_name}`;
         if (targets.has(target))
             errors.push(`${bindingPath}: duplicate target ${target}`);
@@ -227,6 +237,7 @@ function validateAction(page, action, index, context, errors) {
                 errors.push(
                     `${bindingPath}: required backend field needs a required control`
                 );
+            else judgeSource(field);
         } else {
             const location = binding.target_kind.replace('-parameter', '');
             const parameter = operation.request?.parameters.find(
@@ -242,6 +253,7 @@ function validateAction(page, action, index, context, errors) {
                 errors.push(
                     `${bindingPath}: required parameter needs a required control`
                 );
+            else judgeSource(parameter);
         }
     }
     const bodyModel = modelFor(
@@ -264,6 +276,16 @@ function validateAction(page, action, index, context, errors) {
             );
     }
 }
+
+// Modèle d'une donnée affichée, lu au contrat de l'opération qui la rend.
+const dataModel = (page, dataId, modelId, { contracts }) =>
+    modelFor(
+        contracts.get(
+            page.data_bindings.find(({ id }) => id === dataId).operation_ref
+                .contract_id
+        ),
+        modelId
+    );
 
 function validateLoad(page, load, index, context, errors) {
     const path = `${context.path}.loads[${index}]`;

@@ -185,12 +185,12 @@ export function assertPublicationZone(
     if (change === 'added') {
         if (inventory.has(path))
             externalFailure('publication adds an owned file');
-    } else if (change === 'replaced') {
+    } else if (change === 'replaced' || change === 'removed') {
         if (!inventory.has(path))
             externalFailure('publication replaces an unowned file');
         if (
             !PUBLICATION_TOOLS.includes(writers.get(path) ?? 'shell') &&
-            !zone.pageModule
+            (change === 'removed' || !zone.pageModule)
         )
             externalFailure('publication outside declared zones');
     } else externalFailure('publication change is invalid');
@@ -354,13 +354,16 @@ function validRecord(record, appName) {
         externalFailure('publication record is invalid');
     for (const file of record.files) {
         const keys = ['path', 'change', 'sha256', 'bytes'];
-        const shape =
-            file?.change === 'replaced'
-                ? exactKeys(file, [...keys, 'before']) && digest(file.before)
-                : exactKeys(file, keys);
+        const removed = file?.change === 'removed';
+        const shape = removed
+            ? exactKeys(file, ['path', 'change', 'before']) &&
+              digest(file.before)
+            : file?.change === 'replaced'
+              ? exactKeys(file, [...keys, 'before']) && digest(file.before)
+              : exactKeys(file, keys);
         if (
             !shape ||
-            !digest({ sha256: file.sha256, bytes: file.bytes }) ||
+            (!removed && !digest({ sha256: file.sha256, bytes: file.bytes })) ||
             (file.change === 'replaced' && file.before.sha256 === file.sha256)
         )
             externalFailure('publication record is invalid');
@@ -467,6 +470,12 @@ function applyUpdate(inventory, record, writers, appName) {
     return { inventory: next, writers: nextWriters };
 }
 
+function followPublished(published, files) {
+    for (const { path, change } of files)
+        if (change === 'added') published.add(path);
+        else if (change === 'removed') published.delete(path);
+}
+
 // Applique un enregistrement (publication ou renommage) à l'inventaire de
 // l'appli `appName`, en contrôlant ses zones. `writers` : dernier écrivain de
 // chaque chemin (`shell` par défaut).
@@ -496,7 +505,7 @@ export function applyPublication(
             writers,
             appName
         );
-        if (file.change === 'replaced') {
+        if (file.change !== 'added') {
             const current = inventory.get(file.path);
             if (
                 current.sha256 !== file.before.sha256 ||
@@ -504,12 +513,16 @@ export function applyPublication(
             )
                 externalFailure('publication replaces a changed file');
         }
+        if (file.change === 'removed') {
+            next.delete(file.path);
+            nextWriters.delete(file.path);
+            continue;
+        }
         next.set(file.path, { sha256: file.sha256, bytes: file.bytes });
         nextWriters.set(file.path, record.tool);
     }
     const nextPublished = new Set(published);
-    for (const file of record.files)
-        if (file.change === 'added') nextPublished.add(file.path);
+    followPublished(nextPublished, record.files);
     return { inventory: next, published: nextPublished, writers: nextWriters };
 }
 
@@ -537,8 +550,7 @@ function publishedPaths(publications) {
     const published = new Set();
     for (const record of publications)
         if (!DERIVED_WRITERS.has(record.tool))
-            for (const file of record.files)
-                if (file.change === 'added') published.add(file.path);
+            followPublished(published, record.files);
     return published;
 }
 

@@ -27,6 +27,7 @@ import {
     nodeMembers,
     queryMemberKinds,
 } from './angular-page-composition-api.mjs';
+import { rereadBy } from './page-rereads.mjs';
 import {
     PERMISSION_CONTRACT,
     reactAbsentTextRoot,
@@ -232,7 +233,7 @@ function commandMember(descriptor, effect, member, kind) {
 // Méthode d'envoi de l'état : l'époque de la session est relue après la
 // réponse ; une commande productrice décode les champs canoniques de son
 // résultat, puis établit ou complète la session, qui rend la destination.
-function submitMethod(descriptor, effect) {
+function submitMethod(descriptor, effect, rereads) {
     const name = descriptor.propertyName;
     const method = `submit${pascalCase(name)}`;
     const required = descriptor.node.authorization.mode === 'required';
@@ -245,7 +246,7 @@ function submitMethod(descriptor, effect) {
 ${permission.replace(/^ {12}/, '        ')}        const epoch = this.socle.session.epoch();
         const result = await this.facades.${name}.submit(input);
         if (this.socle.session.epoch() !== epoch) throw new Error('PAGE_SESSION_CHANGED');
-        return result;
+${rereads.map(({ propertyName }) => `        this.facades.${propertyName}.reload();\n`).join('')}        return result;
     }`;
     const canonical = effect.canonical_fields
         .map(
@@ -588,7 +589,7 @@ ${initialReads.join('\n')}${initialReads.length ? '\n' : ''}        return () =>
 ${descriptors.map(({ propertyName }) => `            this.facades.${propertyName}.dispose();`).join('\n')}
         };
     }
-${routeMethods.length ? `\n${routeMethods.join('\n\n')}\n` : ''}${commands.length ? `\n${commands.map((descriptor) => submitMethod(descriptor, effects.get(descriptor.node.id))).join('\n\n')}\n` : ''}}
+${routeMethods.length ? `\n${routeMethods.join('\n\n')}\n` : ''}${commands.length ? `\n${commands.map((descriptor) => submitMethod(descriptor, effects.get(descriptor.node.id), rereadBy(descriptor.node, descriptors))).join('\n\n')}\n` : ''}}
 
 // Composition de la page : exactement la table \`api\` (\`page-composition.api.ts\`),
 // des Données lisibles et des commandes qui rendent une \`Promise\`.
@@ -719,7 +720,8 @@ export function renderReactPageComposition(
                     ...descriptor,
                     effect: effects.has(descriptor.node.id),
                 })),
-                hostBindings
+                hostBindings,
+                descriptors
             );
         bindings['src/page-composition.contract.spec.ts'] =
             'execution-controller';
