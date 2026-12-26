@@ -1041,6 +1041,17 @@ Limites :
 - les contenus publiés par la preuve X1 sont fictifs. Le premier générateur
   branché sur cette primitive est `generate:action-request` (X2).
 
+## Avant de publier une lecture ou une action
+
+`generate:list-query` et `generate:action-request` vérifient aussi les pages
+déjà écrites dans l’application. Un texte ajouté sur une autre page Angular
+peut donc arrêter la publication avec `MESSAGE_CODE_MISSING`.
+
+En Angular, lancer `extract:messages`, vérifier le catalogue et traduire.
+En React, déclarer les textes dans le catalogue. Dans les deux cas, appliquer
+`update-app` après relecture du plan, puis refaire le plan de la lecture ou
+de l’action avant de la publier. Voir les [commandes du guide des langues](./langues-du-produit.md).
+
 ## Commande extérieure sous plan — X2
 
 `generate:action-request --target-root` génère une commande `action-request` 2.1

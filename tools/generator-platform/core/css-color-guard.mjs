@@ -7,6 +7,7 @@ import {
     walk,
 } from 'css-tree';
 import ts from 'typescript';
+import { FRAME_CONTENT_ID } from './socle-names.mjs';
 import { materialThemeErrors } from './css-color-guard-material.mjs';
 import { tailwindThemeErrors } from '../renderers/theme-tailwind-renderer.mjs';
 
@@ -55,17 +56,21 @@ const decode = (name) => ident.decode(name).toLowerCase();
 const canonical = (value) =>
     generate(parse(value, { context: 'value' })).toLowerCase();
 
-const focusRule = generate(
-    parse(
-        ':focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }',
-        { context: 'rule' }
-    )
-);
-function allowedFocusRule(css, label) {
-    if (label.split('/').at(-1) !== 'theme.css') return;
-    return css.children
-        .toArray()
-        .find((rule) => rule.type === 'Rule' && generate(rule) === focusRule);
+const focusRules = [
+    ':focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }',
+    '[data-socle-focus="inverse"]:focus-visible { outline-color: var(--socle-color-inverse-primary); }',
+    `main#${FRAME_CONTENT_ID}[tabindex="-1"]:focus-visible { outline: none; }`,
+].map((rule) => generate(parse(rule, { context: 'rule' })));
+
+function allowedFocusRules(css, label) {
+    const allowed = new Set();
+    if (label.split('/').at(-1) !== 'theme.css') return allowed;
+    // Une seule occurrence de chaque règle exacte, à la racine du thème.
+    const remaining = new Set(focusRules);
+    for (const rule of css.children)
+        if (rule.type === 'Rule' && remaining.delete(generate(rule)))
+            allowed.add(rule);
+    return allowed;
 }
 
 function scanCss(source, label, allow, used, errors, context) {
@@ -81,7 +86,7 @@ function scanCss(source, label, allow, used, errors, context) {
             parseCustomProperty: true,
             onParseError: (error) => issue('THEME_CSS_PARSE', error.message),
         });
-        const focus = allowedFocusRule(css, label);
+        const focus = allowedFocusRules(css, label);
         walk(css, {
             enter(node) {
                 if (node.type === 'Raw') issue('THEME_CSS_RAW', node.value);
@@ -122,7 +127,7 @@ function scanCss(source, label, allow, used, errors, context) {
                     if (
                         (property === 'outline' ||
                             property.startsWith('outline-')) &&
-                        (!focus || this.rule !== focus)
+                        !focus.has(this.rule)
                     )
                         issue('THEME_CSS_FOCUS', generate(node));
                 }

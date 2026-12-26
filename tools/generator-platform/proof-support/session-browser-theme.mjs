@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { FRAME_CONTENT_ID } from '../core/socle-names.mjs';
 
 const describe = (value) =>
     Buffer.isBuffer(value)
@@ -92,6 +93,17 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
             const page = await context.newPage();
             await page.goto(origin, { waitUntil: 'domcontentloaded' });
             await page.locator('section h1').first().waitFor();
+            // Vérifier l'arrivée avant tout clic ou changement de focus.
+            const content = page.locator(
+                `main#${FRAME_CONTENT_ID}[tabindex="-1"]:focus`
+            );
+            check(
+                'contenu focalisé sans contour',
+                await content.evaluate(
+                    (element) => getComputedStyle(element).outlineStyle
+                ),
+                'none'
+            );
             const scheme = preference === 'dark' ? 'dark' : 'light dark';
             await page.waitForFunction(
                 (value) =>
@@ -135,7 +147,7 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
             // la page de connexion. Aucun style ajouté au produit par la sonde.
             await page.mouse.click(1, 1);
             await page.keyboard.press('Tab');
-            const result = await page.evaluate(() => {
+            const result = await page.evaluate((contentId) => {
                 const resolveColor = (value) => {
                     const probe = document.createElement('span');
                     probe.style.color = value;
@@ -146,6 +158,11 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                 };
                 const target = document.activeElement;
                 const style = getComputedStyle(target);
+                const ordinary = style.outlineColor;
+                // Même cible clavier, seul le rôle de fond change.
+                target.setAttribute('data-socle-focus', 'inverse');
+                const inverse = getComputedStyle(target).outlineColor;
+                target.removeAttribute('data-socle-focus');
                 return {
                     evidence: window.__themeProof,
                     background: getComputedStyle(document.body).backgroundColor,
@@ -160,7 +177,7 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                     target: target.tagName + ' ' + target.textContent.trim(),
                     // La surface habille le lien, quelle que soit la cible de Tab.
                     skip: getComputedStyle(
-                        document.querySelector('a[href$="#app-main"]')
+                        document.querySelector(`a[href$="#${contentId}"]`)
                     ).backgroundColor,
                     border: getComputedStyle(document.querySelector('header'))
                         .borderBottomColor,
@@ -168,13 +185,17 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                         'var(--socle-color-outline-variant)'
                     ),
                     focused: target.matches(':focus-visible'),
-                    outline: style.outlineColor,
+                    outline: ordinary,
+                    inverse,
+                    expectedInverse: resolveColor(
+                        'var(--socle-color-inverse-primary)'
+                    ),
                     outlineStyle: style.outlineStyle,
                     width: style.outlineWidth,
                     offset: style.outlineOffset,
                     focusColor: resolveColor('var(--socle-color-focus)'),
                 };
-            });
+            }, FRAME_CONTENT_ID);
             check(
                 'espacement au premier cadre',
                 result.evidence.spacing,
@@ -228,6 +249,7 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
             );
             check('outline-style clavier', result.outlineStyle, 'solid');
             check('outline-color clavier', result.outline, result.focusColor);
+            check('contour inverse', result.inverse, result.expectedInverse);
             assert.ok(
                 parseFloat(result.width) >= 3,
                 `${profile} ${preference} outline-width clavier attendu=au moins 3px reçu=${result.width}`

@@ -74,6 +74,24 @@ const EXTERNAL_CSP_HEADER = externalCspHeader(FIXTURE_PREFIX, 'angular-pwa');
 const typescript = (plan) =>
     Object.entries(plan.files).filter(([path]) => path.endsWith('.ts'));
 
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`create-app indique les dépendances absentes sans les installer (${profile})`, async (t) => {
+        const { root } = await prepareFixture(t);
+        const input = await writeExternalSessionDesign(root, 'observatory');
+        const result = runDocumentCli('create-app', [
+            ...createAppArguments(sessionShellOptions(input, profile)),
+            '--dry-run',
+        ]);
+        assert.equal(result.status, 1);
+        assert.match(
+            result.stderr,
+            /Installez d’abord les dépendances du produit/
+        );
+        assert.ok(!result.stderr.includes(root));
+        assert.equal(await pathExists(join(root, 'node_modules')), false);
+    });
+}
+
 test('X0 : deux produits fictifs planifient une coque Angular avec session, sans import de la portée de l’atelier ni URL de service', async (t) => {
     const plans = [];
     for (const domain of SESSION_FIXTURE_DOMAINS) {

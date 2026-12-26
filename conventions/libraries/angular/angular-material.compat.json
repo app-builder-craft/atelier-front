@@ -21,10 +21,10 @@
       "reason": "Piste Angular Material 22 ; vérification complète requise pour chaque nouvelle combinaison framework/Material.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "672df0aeeec96cd1cbbc870364f4a4824c47eef8",
+        "commit": "98df0f3fb477eee0ad298d42ce52e3d0aa4a7cbe",
         "source_context_sha256": "cfa584d99ab2deff262ce4ed1ad89c14efc2542738b2f80f58a304d151428c3b",
         "app": "library-qualification-angular-tailwind",
-        "plan_id": "library-plan:08c3bc1e67f089295098672c7a25d9fcf29aea13a79c636273d51cb36cfa5124",
+        "plan_id": "library-plan:b8cd805ae5b5ad92c2295698612c2d1c5bafee50d2aa40d358865c1ee078f97c",
         "change_set_id": "changes:749bbd137e4193ff126aacd0fb7e8e9f0a8dce858b4a6641833163933326efe2",
         "app_tree_sha256": "46e91d5c9723aad1d8bfa92f8b710b9bb3f03dd17597b12ba3fcf5c40f1c0f7e",
         "track_sha256": "129244a3d7d3d20f733a9318d65d67988f873b6e69306ea9ca63ce94f73d9be1",
@@ -56,13 +56,13 @@
             "conventions/presentation/reference-theme/base.tokens.json": "703073375c43bf60b97f627d9ce5064ff50f5815e621057ad8c145c2097c5ffe",
             "conventions/presentation/reference-theme/dark.tokens.json": "5ab51571791b186ad99ecb8dda9491493ec73ea3e160e01d8e2cc278788a60bd",
             "conventions/presentation/reference-theme/light.tokens.json": "ba6c83e350137bf868f437df4b6ede84013989e41c353b8cdf88697472737077",
-            "conventions/presentation/reference-theme/theme.css": "a97ab67e672424834a216539dca14952c8cf86a1b58c19c6fe89c27cc5d41926",
+            "conventions/presentation/reference-theme/theme.css": "2a56752586d4fef0fb3d1d86738e822327db97c75233e6a694d6f6335b511b34",
             "conventions/presentation/reference-theme/theme.material.scss": "5dafc766ac5c3213ebcb0aa83e2854a6db20a2614e8c660b2e225965a02336ff",
             "conventions/presentation/reference-theme/theme.resolver.json": "71c5045947a42406650e5a20bbc5e6f756bd29046726b6d2f479e0ca567c2b9d",
             "conventions/presentation/reference-theme/theme.tailwind.css": "39e0740794caef13e11bec0c1cebfe89410e5b8806f9cf42d8c2880143f8eddc",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae"
           },
-          "digest_sha256": "2fd3638427aaeac965dda0da759a51e69d1aa11f968c9aef10de97c73af9ada2",
+          "digest_sha256": "d631c8ce7c4b72249d6281d6470647d3b564555099978e8450868f611452cb95",
           "change_set_id": "changes:fd3928dd4144885848a7dc409fa853f3301c5a8f53ba0aac7ccf77ce11746c0f"
         },
         "inputs_sha256": {
@@ -111,7 +111,7 @@
             "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6"
           }
         },
-        "evidence_sha256": "15ed3832442b8721d77395b8b19b2da6abc511cc428940cc1e590650e6780439"
+        "evidence_sha256": "ae9c44f0f5faa31d0df06155eda81ab053dd86808f4b71f6cd0ba2b1e39b59bd"
       }
     }
   ]
