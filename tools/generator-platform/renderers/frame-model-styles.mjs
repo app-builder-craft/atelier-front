@@ -49,7 +49,6 @@ ${at.header} button {
 .cadre-panneau {
     position: absolute;
     inset-inline-end: 0;
-    inset-block-start: 100%;
     z-index: 1;
     box-sizing: border-box;
     inline-size: max-content;
