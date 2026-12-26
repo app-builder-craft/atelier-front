@@ -486,6 +486,11 @@ const CASES = {
         const [open] = s.open;
         const [mine] = s.signedIn;
         const [served] = s.served;
+        // Page fille : elle suit le chemin de sa source, reçu ou non.
+        const follows = (source) => (page) =>
+            (page.access.path_from_page_id === s.landing.id) === source;
+        const child = s.children.find(follows(true));
+        const orphan = s.children.find(follows(false));
         const [link] = s.links;
         if (link) {
             // Sans session : une page publique s'ouvre par son lien.
@@ -500,7 +505,7 @@ const CASES = {
             await j.noLeave();
             await j.accessible('page publique', { page: false });
         }
-        for (const target of [mine, served].filter(Boolean))
+        for (const target of [mine, served, child, orphan].filter(Boolean))
             await reaches(target, s.signIn);
         await j.ready();
         await j.closed();
@@ -520,6 +525,8 @@ const CASES = {
             await j.arrives(mine);
         }
         if (served) await reaches(served, s.landing);
+        if (child) await reaches(child);
+        if (orphan) await reaches(orphan, s.landing);
         await reaches(s.signIn, s.landing);
         await j.shows([]);
         // Fermée depuis une page publique, la session mène à la connexion ; le
@@ -545,9 +552,10 @@ const CASES = {
             await j.uncover(j.named('link', name));
         }
         if (open) await reaches(open);
-        for (const target of [mine, served, s.landing, s.signIn].filter(
-            Boolean
-        ))
+        for (const target of [
+            ...[mine, served, child, orphan],
+            ...[s.landing, s.signIn],
+        ].filter(Boolean))
             await reaches(target, due.page);
         return j.logout();
     },

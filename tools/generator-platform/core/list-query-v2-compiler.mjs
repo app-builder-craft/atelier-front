@@ -89,6 +89,7 @@ function decoderField(field) {
     return {
         name: field.name,
         type: decoderType(field.type, field.name),
+        ...(field.steps ? { steps: field.steps } : {}),
         required: field.required,
         nullable: field.nullable,
         ...(field.allowed_values
@@ -262,6 +263,15 @@ function compileQuery(definitionOperation, backendContract, profile) {
         'backend operation'
     );
     const external = profile === 'external';
+    if (
+        !external &&
+        definitionOperation.read_model?.fields?.some(
+            (field) => field.source_pointer
+        )
+    )
+        fail(
+            `${definitionOperation.id} requires the external profile for a field pointer`
+        );
     const { portInput, parameterBindings } = compileInput(
         definitionOperation,
         operation,
@@ -365,23 +375,26 @@ function compileQuery(definitionOperation, backendContract, profile) {
         ? []
         : (external
               ? projectReadFields(
-                    wireItem.fields,
-                    definitionOperation.read_model
+                    wireItem,
+                    definitionOperation.read_model,
+                    contractModels(backendContract)
                 )
               : wireItem.fields
           ).map(decoderField);
     const wireByName = new Map(wireFields.map((field) => [field.name, field]));
     const readFields = (definitionOperation.read_model?.fields ?? []).map(
         (field) => {
-            const source = wireByName.get(field.source_field);
+            const source = wireByName.get(
+                field.source_pointer ?? field.source_field
+            );
             if (!source) {
                 fail(
-                    `${definitionOperation.id}.${field.name} has unresolved source ${field.source_field}`
+                    `${definitionOperation.id}.${field.name} has unresolved source ${field.source_pointer ?? field.source_field}`
                 );
             }
             return {
                 name: field.name,
-                source_field: field.source_field,
+                source_field: source.name,
                 type: structuredClone(source.type),
                 required: source.required,
                 nullable: source.nullable,

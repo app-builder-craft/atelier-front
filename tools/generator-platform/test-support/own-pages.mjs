@@ -32,6 +32,23 @@ export const NESTED_PAGES = [
     ],
 ];
 
+// Deux saisies hors du menu : l'une suit l'accueil, que le service envoie
+// toujours, l'autre le bilan.
+export const childPages = (landing) =>
+    [
+        ['page_eeeeeeeeeeeeeeee', '/saisir', 'Saisir', landing],
+        ['page_ffffffffffffffff', '/saisir-bilan', 'Saisir un bilan', REPORT],
+    ].map(([id, path, title, source]) => [
+        id,
+        path,
+        title,
+        {
+            mode: 'authenticated',
+            permissions: [],
+            path_from_page_id: source,
+        },
+    ]);
+
 // Lien déclaré : une action de navigation, posée dans la première zone.
 function link(page, id, title) {
     const [region] = page.regions;
@@ -87,4 +104,24 @@ export function addOwnPages(design, pages = OWN_PAGES) {
         if (access.mode === 'public') link(signIn, id, title);
     }
     return design;
+}
+
+// Fiche fictive sans action de navigation ni préfixe commun avec sa liste.
+export function addChildPage(design, sourcePath = '/restricted') {
+    const source = design.pages.find(({ path }) => path === sourcePath);
+    const child = structuredClone(
+        design.pages.find(({ path }) => path === '/restricted')
+    );
+    child.id = DETAIL;
+    child.path = '/fiche/:numero';
+    child.title = 'Fiche';
+    child.parameters = [{ name: 'numero', type: 'integer' }];
+    child.access = {
+        mode: 'authorized',
+        permissions: ['fiche.lire'],
+        path_from_page_id: source.id,
+    };
+    design.pages.push(child);
+    design.experiences[0].page_ids.push(child.id);
+    return child;
 }

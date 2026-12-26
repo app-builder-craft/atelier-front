@@ -84,7 +84,11 @@ function pagesOf(design, experience, session) {
     const landing = find(session.landing_page_id);
     const own = [signIn, landing, ...stages.map(({ page }) => page)];
     const kept = pages.filter((page) => !own.includes(page));
-    const others = kept.filter((page) => !pageHasParameters(page));
+    // Une page fille n'est jamais envoyée par le service : elle suit sa source.
+    const isChild = ({ access }) => access.path_from_page_id !== undefined;
+    const others = kept.filter(
+        (page) => !pageHasParameters(page) && !isChild(page)
+    );
     const open = others.filter(({ access }) => access.mode === 'public');
     const signedIn = others.filter(({ access }) => access.any_signed_in_user);
     return {
@@ -92,6 +96,7 @@ function pagesOf(design, experience, session) {
         served: others.filter(
             (page) => !open.includes(page) && !signedIn.includes(page)
         ),
+        children: kept.filter(isChild).map(sheet),
         sheets: kept
             .filter(
                 (page) =>

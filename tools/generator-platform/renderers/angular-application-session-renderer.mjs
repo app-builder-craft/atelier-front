@@ -364,7 +364,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         if (stage) return pageId === stage.page_id ? null : this.path(stage.page_id);
         if (pageId === SESSION_CONFIGURATION.landing_page_id${own.opened}) return null;
         const state = this.state();
-        return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
+        ${own.check}return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
     }
     authorize<T>(request: HttpRequest<T>): HttpRequest<T> | null {
         // Frontière du Bearer (décision T-C2, ADR 0108) : URL absolue dont le

@@ -16,7 +16,7 @@ import {
     writeExternalTexts,
 } from './message-catalog-fixture.mjs';
 import { linkDependencies } from './native-product.mjs';
-import { addOwnPages, NESTED_PAGES, REPORT } from './own-pages.mjs';
+import { addOwnPages, childPages, NESTED_PAGES, REPORT } from './own-pages.mjs';
 import { challengeFixture } from './session-challenge-fixture.mjs';
 import { importedWitness } from './session-challenge-openapi.mjs';
 import { bytesOf } from './session-fixture-contract.mjs';
@@ -144,7 +144,10 @@ export async function createChallengeProduct(root, profile, options) {
     const { design, contract, source, protocol } = fixture;
     // Un témoin porte aussi des pages que l'application possède seule.
     const own = options.shape === 'account';
-    if (own) addOwnPages(design, NESTED_PAGES);
+    if (own) {
+        const { landing_page_id } = design.experiences[0].session;
+        addOwnPages(design, [...NESTED_PAGES, ...childPages(landing_page_id)]);
+    }
     const domain = design.backend_contracts[0].id.replace(/-api$/, '');
     const write = writer(root);
     await writeWorkspace(write, profile);

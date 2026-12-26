@@ -247,6 +247,9 @@
             "$ref": "#/$defs/nonEmptyString"
           }
         },
+        "path_from_page_id": {
+          "$ref": "#/$defs/pageId"
+        },
         "any_signed_in_user": {
           "const": true
         }

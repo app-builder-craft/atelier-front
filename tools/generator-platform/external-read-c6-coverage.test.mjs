@@ -34,7 +34,9 @@ const IDLE_CASE = `        if (query.protected)
                     TestBed.tick();
                     accept(context, query.name + '.load', query.input);
                     await settle();
-                    expect(context.backend.pending.length).toBe(0);
+                    expect(context.backend.pending.length).toBe(
+                        opened((other) => !other.protected)
+                    );
                     expect(context.read(query.name + '.state')).toBe('idle');
                     const items = shown(context, query);
                     expect(items).toEqual(none(query));

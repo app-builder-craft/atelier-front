@@ -1,3 +1,4 @@
+import { resolveFieldPointer } from './list-query-field-pointer.mjs';
 import {
     contractModels,
     resolveListCollection,
@@ -344,7 +345,17 @@ export function validateListQueryV2Definition(
         for (const [fieldIndex, field] of (
             query.read_model?.fields ?? []
         ).entries()) {
-            if (!sourceFields.has(field.source_field)) {
+            if (Object.hasOwn(field, 'source_pointer')) {
+                const { error } = resolveFieldPointer(
+                    resolved.item,
+                    contractModels(backendContract),
+                    field.source_pointer
+                );
+                if (error || Object.hasOwn(field, 'source_field'))
+                    errors.push(
+                        `${path}.read_model.fields[${fieldIndex}].source_pointer: LIST_QUERY_EXTERNAL_FIELD_POINTER: ${error ?? 'choose exactly one source'}`
+                    );
+            } else if (!sourceFields.has(field.source_field)) {
                 errors.push(
                     `${path}.read_model.fields[${fieldIndex}].source_field: unresolved wire field ${field.source_field}`
                 );

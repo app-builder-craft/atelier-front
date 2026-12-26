@@ -1,3 +1,4 @@
+import { pointerTokens } from './list-query-entity.mjs';
 // X5 C3b : fixture du test de conformité de contrat généré dans le produit
 // (D-X5-2, mécanisme 1 ; option (a) du pilote). Une valeur COMPLÈTE et typée
 // est SYNTHÉTISÉE depuis les types du contrat, pour chaque champ, lu ou non.
@@ -197,6 +198,14 @@ export function sampleResponse(query) {
         { fields: query.wire_model.fields },
         () => undefined
     ).value;
+    for (const { name, steps } of query.wire_model.fields) {
+        if (!steps) continue;
+        const keys = pointerTokens(name);
+        let target = item;
+        for (const key of keys.slice(0, -1)) target = target[key] ??= {};
+        target[keys.at(-1)] = item[name];
+        delete item[name];
+    }
     const { envelope, result } = query.transport;
     // Lot 2, commit 8 : fiche, page désignée, enveloppe `none`.
     if (result.kind === 'object' || result.items_pointer !== undefined) {

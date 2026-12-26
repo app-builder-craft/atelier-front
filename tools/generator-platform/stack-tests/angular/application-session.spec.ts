@@ -82,6 +82,38 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             TestBed.inject(HttpTestingController).verify();
             TestBed.resetTestingModule();
         });
+        it('fiche saisie directement et droits vérifiés à la navigation', async () => {
+            const { component, session, router } = configure();
+            const result: Record<string, unknown> = structuredClone(
+                runtime.fixture.sessionResult
+            );
+            const n = runtime.fixture.names;
+            const subject = result[n.subject] as Record<string, unknown>;
+            (subject[n.privacy] as Record<string, unknown>)[n.accepted] =
+                'done';
+            subject[n.rotate] = false;
+            subject[n.permissions] = ['override', 'fiche.lire'];
+            const establish = () =>
+                session.establish(
+                    runtime.SESSION_CONFIGURATION.producer,
+                    result,
+                    session.epoch()
+                );
+            await router.navigateByUrl('/fiche/42?ignored=1#section');
+            expect(router.url).toBe('/enter');
+            const target = establish();
+            expect(target).toBe('/dashboard');
+            await router.navigateByUrl(target);
+            await router.navigateByUrl('/fiche/42');
+            expect(router.url).toBe('/fiche/42');
+            subject[n.permissions] = ['fiche.lire'];
+            establish();
+            component.detectChanges();
+            await component.whenStable();
+            expect(router.url).toBe('/fiche/42');
+            await router.navigateByUrl('/fiche/43');
+            expect(router.url).toBe('/dashboard');
+        });
         it('les vraies gardes redirigent sans session et respectent les étapes ordonnées', async () => {
             const { component, session, router } = configure();
             await router.navigateByUrl('/catalogue');
