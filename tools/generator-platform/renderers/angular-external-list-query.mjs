@@ -29,6 +29,14 @@ function fail(message) {
     throw new Error(`angular external list-query renderer: ${message}`);
 }
 
+// La ressource Angular ignore une relecture pendant un chargement : sa réponse
+// peut dater d'avant l'écriture qui demande à relire. On repart alors d'une
+// nouvelle demande, qui annule la première. Sans lecture chargée, rien ne part.
+const RELOAD = `    reload(): void {
+        if (this.resource.reload()) return;
+        this.params.update((asked) => asked && { ...asked, request: ++this.requests });
+    }`;
+
 // Lot 2, commit 8 : façade d'une FICHE (résultat objet). Même époque de
 // session et même effacement en échec que la liste ; l'état est `success`
 // avec un enregistrement, `empty` sans.
@@ -90,7 +98,7 @@ export class ${base}Facade {
     load(${input ? 'input: ' + base + 'Input' : ''}): void {
         this.params.set({ request: ++this.requests${input ? ', input' : ''} });
     }
-    reload(): void { this.resource.reload(); }
+${RELOAD}
 }
 `;
 }
@@ -173,7 +181,7 @@ export class ${base}Facade {
     load(${input ? 'input: ' + base + 'Input' : ''}): void {
         this.params.set({ request: ++this.requests${input ? ', input' : ''} });
     }
-    reload(): void { this.resource.reload(); }
+${RELOAD}
 }
 `;
 }
