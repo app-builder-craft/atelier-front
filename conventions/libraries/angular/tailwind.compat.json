@@ -21,15 +21,15 @@
       "reason": "Piste Tailwind 4 ; vérification complète requise pour chaque nouvelle version effective du framework.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "3c68a048ba50be514964e75d920726b3b443c167",
+        "commit": "ef6d404b56f883b2b11e931019cd6b31ecfc3808",
         "source_context_sha256": "aca22775c45bedfef276c985577b85b915af36e6816ee579725f56fb54322f59",
         "app": "library-qualification-angular",
-        "plan_id": "library-plan:d784a8f6560baa053a56635b8f2a45c58d5e8caa5fc62b61acebbe5e4b83da44",
+        "plan_id": "library-plan:8f9c75f73e30a87b7e5d296cebb0111a99f84f863cb71534ccd254956be49036",
         "change_set_id": "changes:1178ca447ade190d8bd8f16ff331e32532d4a1d44d8ed319700e2f88b12ee853",
         "app_tree_sha256": "8ea8bc5acdf87daac9ca6b1aeb5cba098d66f4d0fb272982c9e8e97b3bd7651b",
         "track_sha256": "46686f41e71e7325fb681e686ab8264ea6f20813631eb2453d629a425d1f1acc",
         "tested_versions": {
-          "node": "26.13.1",
+          "node": "26.15.1",
           "bun": "1.4.4",
           "nx": "24.0.7",
           "framework": "22.2.4",
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "142f0872cb7c7a8410c1f26f34bda7090db331d707a68ff6b7e0f3f661cc0060",
-          "final": "9d9845a2f69ce1417011b59452d3695dad0e05da4bf0af488ae5721124e79563"
+          "final": "247d16a6fa7faa6b210ce208abb7320cab19afac7d8319bf938a20905e90227a"
         },
         "proofs": [
           "material-tailwind-cascade-order",
@@ -111,7 +111,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "8b04609c75e54f09bf1bdf237e5900847c0b14bc1a604b72ad759eb632544d9b"
+        "evidence_sha256": "90e70e9f0f3f2b5459319aa421eb1a2fd7d81f5d713630921a9861fda27b57dd"
       }
     }
   ]

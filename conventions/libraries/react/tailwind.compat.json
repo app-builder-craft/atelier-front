@@ -21,15 +21,15 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "cf9c6fd813d36c81b442e10c9e2de2956f0ab16b",
+        "commit": "2de8c194dfb9bdf661989ec5971f27b551316a98",
         "source_context_sha256": "90d844989c981887ae22d67214db6ed38aae97b192b8b99dadb1e70689c48f27",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:bd86f15fb941e7d2e3c17731ac3a9de09a58dbe139a82bcbf24a02e43510c26e",
+        "plan_id": "library-plan:9d0a1e5d60b9fa25ede2f7abb70f4fa0f50fcd0325d0263b036e80d79bda612a",
         "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
         "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
         "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
         "tested_versions": {
-          "node": "26.13.1",
+          "node": "26.15.1",
           "bun": "1.4.4",
           "nx": "24.0.7",
           "framework": "19.3.1",
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "a827a6148d4fa2d31cbd05497ecc28bc3aa7964f7b5ffe0d9585d94dbebc9175",
-          "final": "d0dcda433ed45d121e2a8758a0faac2bebebf1f521b53c1a23be9027af44511b"
+          "final": "50c7dd3448c0c63e5fee79ebe305db0b0b36437e47840d12281915276f994f95"
         },
         "proofs": [
           "offline-production-build",
@@ -105,7 +105,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "aecf69154c688d31e5355dd2cbffc4748e76bdc37a61318b1fa587c8e4ba2bbd"
+        "evidence_sha256": "168ecf36999e8628d58414374c1ef93b6fc1f159adcaddf3bf31e2e38a1ceac0"
       }
     }
   ]
