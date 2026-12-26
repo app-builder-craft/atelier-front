@@ -319,6 +319,16 @@ function submit(context: Context, command: Command) {
     return outcome;
 }
 
+// Envoi suivi jusqu'à SA requête : une page qui lit à l'entrée en a déjà émis.
+async function sent(context: Context, command: Command) {
+    await settle();
+    const before = context.transport.requests.length;
+    const outcome = submit(context, command);
+    await settle();
+    expect(context.transport.requests.length).toBe(before + 1);
+    return { outcome, request: context.transport.requests[before] };
+}
+
 function expectFailure(outcome: { failure?: unknown; settled: boolean }): void {
     expect(outcome.settled).toBe(true);
     expect(outcome.failure).toBeInstanceOf(Error);
@@ -355,10 +365,8 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
         ] as const) {
             it(command.name + ' : ' + label + ', erreur sans navigation', async () => {
                 const context = setup();
-                const outcome = submit(context, command);
-                await settle();
-                expect(context.transport.requests.length).toBe(1);
-                context.transport.respond(context.transport.requests[0], status, body);
+                const { outcome, request } = await sent(context, command);
+                context.transport.respond(request, status, body);
                 await settle();
                 expectFailure(outcome);
                 expectNavigations(context, 0);
@@ -368,10 +376,8 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
 
         it(command.name + ' : serveur injoignable, erreur sans navigation', async () => {
             const context = setup();
-            const outcome = submit(context, command);
-            await settle();
-            expect(context.transport.requests.length).toBe(1);
-            context.transport.unreachable(context.transport.requests[0]);
+            const { outcome, request } = await sent(context, command);
+            context.transport.unreachable(request);
             await settle();
             expectFailure(outcome);
             expectNavigations(context, 0);
