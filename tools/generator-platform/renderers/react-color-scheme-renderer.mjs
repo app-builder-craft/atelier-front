@@ -1,12 +1,16 @@
 import { SOCLE_COLOR_SCHEME_KEY } from '../core/socle-names.mjs';
+import { savePreference, spacingSource } from './spacing.mjs';
 
 export function renderReactColorScheme() {
     return `import { useSyncExternalStore } from 'react';
 import { applyColorScheme, themeColor, type ResolvedColorScheme } from './theme';
 
+${spacingSource}
+
 export type Preference = 'system' | ResolvedColorScheme;
 const preferenceKey = '${SOCLE_COLOR_SCHEME_KEY}';
 const listeners = new Set<() => void>();
+let spacing: Spacing = 'comfortable';
 let preference: Preference = 'system';
 let scheme: ResolvedColorScheme = 'light';
 let media: MediaQueryList | undefined;
@@ -21,6 +25,8 @@ function sync(): void {
 
 export function initializeColorScheme(): void {
     if (media) return;
+    spacing = readSpacing();
+    applySpacing(spacing);
     try {
         const value = localStorage.getItem(preferenceKey);
         if (value === 'system' || value === 'light' || value === 'dark') preference = value;
@@ -33,15 +39,22 @@ export function initializeColorScheme(): void {
     sync();
 }
 
+${savePreference}
+
+export const getSpacing = () => spacing;
+
+export function setSpacing(value: Spacing): void {
+    spacing = value;
+    applySpacing(value);
+    save(spacingKey, value);
+    for (const listener of listeners) listener();
+}
+
 export const getPreference = () => preference;
 
 export function setPreference(value: Preference): void {
     preference = value;
-    try {
-        localStorage.setItem(preferenceKey, preference);
-    } catch {
-        // La préférence reste active dans cet onglet.
-    }
+    save(preferenceKey, value);
     sync();
 }
 

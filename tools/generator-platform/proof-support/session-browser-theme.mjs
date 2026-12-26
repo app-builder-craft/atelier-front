@@ -53,6 +53,18 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                             evidence.violations.push(event.violatedDirective);
                         }
                     );
+                    const firstFrame = new MutationObserver(() => {
+                        if (!document.querySelector('header')) return;
+                        evidence.spacing =
+                            document.documentElement.getAttribute(
+                                'data-socle-spacing'
+                            );
+                        firstFrame.disconnect();
+                    });
+                    firstFrame.observe(document, {
+                        childList: true,
+                        subtree: true,
+                    });
                     document.addEventListener('DOMContentLoaded', () => {
                         evidence.first =
                             document.documentElement.style.colorScheme;
@@ -67,7 +79,13 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                                 );
                             },
                         });
-                    } else localStorage.setItem(name, preference);
+                    } else {
+                        localStorage.setItem(name, preference);
+                        localStorage.setItem(
+                            'socle-space-v1',
+                            preference === 'dark' ? 'compact' : preference
+                        );
+                    }
                 },
                 { name: key, preference }
             );
@@ -85,6 +103,13 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                 scheme
             );
             if (preference === 'inconnue') {
+                check(
+                    'espacement inconnu',
+                    await page.evaluate(() =>
+                        localStorage.getItem('socle-space-v1')
+                    ),
+                    null
+                );
                 check(
                     'localStorage',
                     await page.evaluate(
@@ -150,6 +175,11 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                     focusColor: resolveColor('var(--socle-color-focus)'),
                 };
             });
+            check(
+                'espacement au premier cadre',
+                result.evidence.spacing,
+                preference === 'dark' ? 'compact' : 'comfortable'
+            );
             // Un clic sur le bouton déjà focalisé au clavier peut conserver
             // son anneau. Vérifier une prise de focus distincte à la souris.
             const button = page.getByRole('button', {

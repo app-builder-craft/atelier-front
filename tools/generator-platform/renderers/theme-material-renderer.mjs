@@ -1,3 +1,4 @@
+import { compactMedia, compactSelector } from './spacing.mjs';
 import {
     THEME_BASE_TYPES,
     THEME_COLOR_ROLES,
@@ -81,6 +82,12 @@ ${entries(overrides)}
 ${entries(elevations)}
     ));
     @include mat.strong-focus-indicators((border-color: ${variable('color-' + focus.SURFACES)}));
+}
+
+@media ${compactMedia} {
+    ${compactSelector} {
+        @include mat.all-component-densities(mat.define-density((scale: -2)));
+    }
 }
 
 ${Object.values(MATERIAL_INVERSE_CONTAINERS)

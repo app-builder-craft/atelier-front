@@ -97,13 +97,14 @@ async function languages(j) {
 // L'apparence est facultative ; présente, elle marche.
 async function scheme(j) {
     const { s, page } = j;
+    j.plain = false;
+    if (j.exact) return display(j);
     const name = s.text('socle.color-scheme.label');
     const dark = s.text('socle.color-scheme.dark');
     const list = j.named('combobox', name);
     const group = j.named('group', name).or(j.named('radiogroup', name));
     j.about('scheme');
-    j.plain = false;
-    await j.uncover(list.or(group), { optional: true });
+    const opener = await j.uncover(list.or(group), { optional: true });
     if (await list.count()) await list.selectOption({ label: dark });
     else if (await group.count()) {
         const radio = group.getByRole('radio', { name: dark, exact: true });
@@ -116,7 +117,80 @@ async function scheme(j) {
     await page.waitForFunction(
         () => getComputedStyle(document.documentElement).colorScheme === 'dark'
     );
+    if (opener) await opener.press('Enter');
     return undefined;
+}
+
+async function display(j) {
+    const { page, s } = j;
+    j.about('scheme');
+    const button = page.getByRole('banner').getByRole('button', {
+        name: s.text('socle.display.label'),
+        exact: true,
+    });
+    const colors = j.named('group', s.text('socle.color-scheme.label'));
+    const spacing = j.named('group', s.text('socle.spacing.label'));
+    const radio = (group, id) =>
+        group.getByRole('radio', { name: s.text(id), exact: true });
+    const height = () =>
+        button.evaluate((node) => getComputedStyle(node).minBlockSize);
+    const gap = () =>
+        button.evaluate((node) =>
+            parseFloat(getComputedStyle(node.closest('header')).columnGap)
+        );
+    await button.hover();
+    assert.equal(await button.getAttribute('aria-expanded'), 'false');
+    assert.equal(await colors.count(), 0);
+    await button.press('Enter');
+    await colors.waitFor();
+    assert.equal(await button.getAttribute('aria-expanded'), 'true');
+    assert.equal(await colors.getByRole('radio').count(), 3);
+    await page.keyboard.press('Tab');
+    assert.ok(
+        await j.focused(radio(colors, 'socle.color-scheme.system')),
+        'Tab atteint le choix actif'
+    );
+    await radio(colors, 'socle.color-scheme.dark').check();
+    await page.waitForFunction(
+        () => getComputedStyle(document.documentElement).colorScheme === 'dark'
+    );
+    await radio(colors, 'socle.color-scheme.light').check();
+    await page.waitForFunction(
+        () => getComputedStyle(document.documentElement).colorScheme === 'light'
+    );
+    await radio(colors, 'socle.color-scheme.system').check();
+    await page.waitForFunction(
+        () => document.documentElement.style.colorScheme === 'light dark'
+    );
+    const normal = await gap();
+    assert.equal(await height(), '44px');
+    assert.equal(await spacing.getByRole('radio').count(), 2);
+    const compact = radio(spacing, 'socle.spacing.compact');
+    await compact.check();
+    await j.becomes(height, '34px', 'commandes compactes');
+    assert.ok((await gap()) < normal);
+    await page.setViewportSize({ width: 320, height: 740 });
+    assert.equal(await spacing.count(), 0);
+    assert.ok(await colors.isVisible());
+    assert.equal(await height(), '44px');
+    assert.equal(await gap(), normal);
+    await narrow(j);
+    const box = await colors.boundingBox();
+    assert.ok(
+        box && box.x >= 0 && box.x + box.width <= 320,
+        'panneau dans l’écran'
+    );
+    await page.setViewportSize(WIDE);
+    assert.ok(await compact.isChecked());
+    await radio(spacing, 'socle.spacing.comfortable').check();
+    await j.becomes(height, '44px', 'commandes confortables');
+    await page.keyboard.press('Escape');
+    await colors.waitFor({ state: 'hidden' });
+    assert.ok(await j.focused(button), 'focus rendu par Échap');
+    await button.click();
+    await colors.waitFor();
+    await page.mouse.click(1, 1);
+    await colors.waitFor({ state: 'hidden' });
 }
 
 // Un écran étroit : tout tient, avant puis après la connexion.

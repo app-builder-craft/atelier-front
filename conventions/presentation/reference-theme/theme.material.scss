@@ -169,6 +169,12 @@ html {
     @include mat.strong-focus-indicators((border-color: var(--socle-color-focus)));
 }
 
+@media (min-width: 48rem) and (pointer: fine) {
+    html[data-socle-spacing="compact"] {
+        @include mat.all-component-densities(mat.define-density((scale: -2)));
+    }
+}
+
 .mat-mdc-snack-bar-container {
     --mat-focus-indicator-border-color: var(--socle-color-inverse-primary);
 }

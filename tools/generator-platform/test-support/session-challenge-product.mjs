@@ -66,12 +66,10 @@ const FAULTS = {
         'cadre/cadre.component.ts': [
             ['{ NgTemplateOutlet }', '{ Location, NgTemplateOutlet }'],
             [
-                'export class CadreComponent {',
-                `export class CadreComponent {
-    constructor() {
+                'constructor() {',
+                `constructor() {
         if (inject(Location).path(true).endsWith('#cadre'))
-            throw new Error('faute');
-    }`,
+            throw new Error('faute');`,
             ],
         ],
     },

@@ -11,16 +11,11 @@ const button = (after) =>
         `<button\\s(?:(?!<button)[\\s\\S])*?${after}[\\s\\S]*?</button>`
     );
 
-// Un `<summary>` nu est trop petit pour un doigt : la commande le refuse.
+// Agrandir la cible du résumé pour le dessin permis.
 const SUMMARY = 'summary { padding: 0.75rem; }\n';
 // La déconnexion derrière un bouton du compte ; `said` : l'état qu'il annonce.
 const account = (said) => ({
     react: [
-        [
-            FRAME,
-            "import type { ReactNode } from 'react';",
-            "import { useState, type ReactNode } from 'react';",
-        ],
         [
             FRAME,
             'const frame = useFrame();',
@@ -45,6 +40,10 @@ const account = (said) => ({
         ],
     ],
 });
+
+const panel =
+    /<div class(?:Name)?="cadre-apparence">[\s\S]*?(<fieldset>[\s\S]*?<\/fieldset>\s*<fieldset[\s\S]*?<\/fieldset>)\s*<\/div>\s*<\/div>/;
+const details = '<details><summary>Réglages</summary>$1</details>';
 
 export const BREAKS = Object.freeze({
     'déconnexion oubliée': {
@@ -79,7 +78,7 @@ export const BREAKS = Object.freeze({
         angular: [
             [
                 FRAME,
-                /<button\s+type="button"(\s+\[attr\.aria-expanded\][\s\S]*?)<\/button>/,
+                /<button(\s+type="button"\s+\[attr\.aria-expanded\]="item\.open"[^>]*>[\s\S]*?)<\/button>/,
                 '<span$1</span>',
             ],
         ],
@@ -311,28 +310,18 @@ export const BREAKS = Object.freeze({
     'apparence rangée': {
         react: [
             ['cadre.css', /^/, SUMMARY],
-            [
-                FRAME,
-                /<div className="cadre-apparence">[\s\S]*?<\/div>/,
-                '<details><summary>Réglages</summary>$&</details>',
-            ],
+            [FRAME, panel, details],
         ],
         angular: [
             ['cadre.component.css', /^/, SUMMARY],
-            [
-                FRAME,
-                /<div class="cadre-apparence">[\s\S]*?<\/div>/,
-                '<details><summary>Réglages</summary>$&</details>',
-            ],
+            [FRAME, panel, details],
         ],
     },
     // Permis : le rapport le dit.
     'apparence retirée': {
         plain: true,
-        react: [
-            [FRAME, /<div className="cadre-apparence">[\s\S]*?<\/div>/, ''],
-        ],
-        angular: [[FRAME, /<div class="cadre-apparence">[\s\S]*?<\/div>/, '']],
+        react: [[FRAME, panel, '']],
+        angular: [[FRAME, panel, '']],
     },
 });
 

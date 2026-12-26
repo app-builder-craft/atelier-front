@@ -1,6 +1,7 @@
 // Modèle du cadre et de la page de connexion, pile React : posé une fois dans
 // l'interface, il appartient ensuite à l'application, qui le redessine. Aucun
 // texte n'est écrit ici : tous viennent du catalogue.
+import { colors, spacing, dismissDisplay } from './frame-display.mjs';
 import {
     frameStyles,
     plainFrameStyles,
@@ -8,16 +9,34 @@ import {
 } from './frame-model-styles.mjs';
 
 const text = (id) => `{m['${id}']()}`;
-const SCHEME = `<div className="cadre-apparence">
-                    <label htmlFor="cadre-apparence">${text('socle.color-scheme.label')}</label>
-                <select id="cadre-apparence" value={frame.scheme} onChange={({ target: { value } }) => {
-                    if (value === 'system' || value === 'light' || value === 'dark') frame.setScheme(value);
-                }}>
-                    <option value="system">${text('socle.color-scheme.system')}</option>
-                    <option value="light">${text('socle.color-scheme.light')}</option>
-                    <option value="dark">${text('socle.color-scheme.dark')}</option>
-                </select>
+const radios = (items, name, setter) =>
+    items
+        .map(
+            ([value, id]) =>
+                `<label><input type="radio" name="cadre-${name}" value="${value}" checked={frame.${name} === '${value}'} onChange={() => frame.${setter}('${value}')} /><span>${text(id)}</span></label>`
+        )
+        .join('\n                            ');
+const DISPLAY = `<div className="cadre-apparence">
+                    <button type="button" ref={displayButton} aria-label=${text('socle.display.label')} aria-expanded={displayOpen} aria-controls="cadre-affichage" onClick={() => setDisplayOpen(!displayOpen)}>
+                        <span aria-hidden="true" className="cadre-icone" />
+                    </button>
+                    <div id="cadre-affichage" className="cadre-panneau" hidden={!displayOpen}>
+                        <fieldset>
+                            <legend>${text('socle.color-scheme.label')}</legend>
+                            ${radios(colors, 'scheme', 'setScheme')}
+                        </fieldset>
+                        <fieldset className="cadre-espacement">
+                            <legend>${text('socle.spacing.label')}</legend>
+                            ${radios(spacing, 'spacing', 'setSpacing')}
+                        </fieldset>
+                    </div>
                 </div>`;
+const controls = `const [displayOpen, setDisplayOpen] = useState(false);
+    const displayButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (displayOpen && displayButton.current) return dismissDisplay(displayButton.current, () => setDisplayOpen(false));
+        return undefined;
+    }, [displayOpen]);`;
 
 // Avant la connexion ; toujours, dans une application sans session.
 const LANGUAGES = `{frame.languages.length > 1 && (
@@ -28,17 +47,22 @@ const LANGUAGES = `{frame.languages.length > 1 && (
                     </nav>
                 )}`;
 
-const plainFrame = (socle) => `import type { ReactNode } from 'react';
+const plainFrame = (
+    socle
+) => `import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { m, useFrame } from '${socle}';
 import './cadre.css';
 
+${dismissDisplay}
+
 export function Cadre({ children }: { readonly children: ReactNode }) {
     const frame = useFrame();
+    ${controls}
     return (
         <>
             <header className="cadre-entete">
-                ${SCHEME}
                 ${LANGUAGES}
+                ${DISPLAY}
             </header>
             {children}
         </>
@@ -46,13 +70,18 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
 }
 `;
 
-const sessionFrame = (socle) => `import type { ReactNode } from 'react';
+const sessionFrame = (
+    socle
+) => `import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { m, useFrame } from '${socle}';
 import { Menu } from './menu';
 import './cadre.css';
 
+${dismissDisplay}
+
 export function Cadre({ children }: { readonly children: ReactNode }) {
     const frame = useFrame();
+    ${controls}
     return (
         <>
             <a className="cadre-evitement" href={frame.anchor(frame.content.id)}>${text('socle.navigation.skip')}</a>
@@ -64,8 +93,8 @@ export function Cadre({ children }: { readonly children: ReactNode }) {
                         <button type="button" aria-disabled={frame.signingOut} onClick={() => void frame.signOut()}>${text('app.logout')}</button>
                     </>
                 )}
-                ${SCHEME}
                 ${LANGUAGES}
+                ${DISPLAY}
             </header>
             <div className="cadre-corps" data-connecte={frame.connected}>
                 {frame.connected && (

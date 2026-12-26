@@ -103,6 +103,79 @@ test('menu : la page affichée, sinon celle qui la contient ; la plus précise l
 });
 
 for (const stack of ['angular', 'react']) {
+    test(
+        stack +
+            ' : le bouton d’affichage et les deux groupes suivent le moteur, avec ou sans session',
+        async () => {
+            for (const { model, engine, messages } of [
+                await withChallenge(stack),
+                plain(stack),
+            ]) {
+                const view = joined(model.frame);
+                const header = /<header[^>]*>([\s\S]+?)<\/header>/.exec(
+                    view
+                )[1];
+                assert.doesNotMatch(
+                    header,
+                    /<select|mouseover|mouseenter|pointerenter/i
+                );
+                assert.equal(
+                    header.match(/aria-controls="cadre-affichage"/g)?.length,
+                    1
+                );
+                assert.equal(header.match(/<fieldset/g)?.length, 2);
+                assert.equal(header.match(/<legend/g)?.length, 2);
+                for (const [name, values] of [
+                    ['scheme', ['system', 'light', 'dark']],
+                    ['spacing', ['comfortable', 'compact']],
+                ]) {
+                    const setter =
+                        name === 'scheme' ? 'setScheme' : 'setSpacing';
+                    const read =
+                        stack === 'angular'
+                            ? `frame.${name}()`
+                            : `frame.${name}`;
+                    assert.ok(joined(engine).includes(setter));
+                    for (const value of values) {
+                        assert.ok(
+                            header.includes(
+                                `type="radio" name="cadre-${name}" value="${value}"`
+                            )
+                        );
+                        assert.ok(header.includes(`${read} === '${value}'`));
+                        assert.ok(
+                            header.includes(`frame.${setter}('${value}')`)
+                        );
+                    }
+                }
+                for (const [id, source] of Object.entries({
+                    'display.label': 'Affichage',
+                    'color-scheme.label': 'Couleurs',
+                    'color-scheme.system': 'Automatique',
+                    'color-scheme.light': 'Clair',
+                    'color-scheme.dark': 'Sombre',
+                    'spacing.label': 'Espacement',
+                    'spacing.comfortable': 'Confortable',
+                    'spacing.compact': 'Compact',
+                })) {
+                    assert.ok(header.includes('socle.' + id));
+                    assert.equal(messages['socle.' + id].source, source);
+                }
+                assert.match(view, /\.cadre-espacement \{\s+display: none;/);
+                assert.match(
+                    view,
+                    /@media \(min-width: 48rem\) and \(pointer: fine\) \{\s+\.cadre-panneau \.cadre-espacement \{\s+display: block;/
+                );
+                assert.doesNotMatch(view, /:hover|44px/);
+                assert.match(
+                    view,
+                    /min-block-size: var\(--socle-control-height\)/
+                );
+                assert.doesNotMatch(joined(model.signIn), /44px/);
+            }
+        }
+    );
+
     test(`${stack} : le moteur ne rend rien`, async () => {
         for (const { engine } of [await withChallenge(stack), plain(stack)])
             for (const [path, text] of Object.entries(engine)) {

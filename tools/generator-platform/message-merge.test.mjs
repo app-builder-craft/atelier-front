@@ -150,3 +150,19 @@ test('un défi ajouté à la session demande ses textes au catalogue de l’appl
         'app'
     );
 });
+
+test('un réglage absent du catalogue indique comment extraire ses textes', () => {
+    const experience = { id: 'app', page_ids: [] };
+    const design = {
+        design: { title: 'Produit' },
+        experiences: [experience],
+        pages: [],
+        texts: { catalog_uri: 'messages.json' },
+    };
+    const messages = designMessages(design, experience);
+    delete messages['socle.display.label'];
+    assert.throws(
+        () => assertDeclaredMessages(design, 'app', { messages }, 'app'),
+        /TEXTS_MESSAGES_MISSING.*socle\.display\.label.*extract:messages --app app/
+    );
+});

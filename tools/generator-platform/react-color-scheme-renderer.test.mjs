@@ -7,9 +7,12 @@ test('React : le magasin écoute les changements et n’écrit que sur demande',
     const source = renderReactColorScheme();
     const updates = [];
     let listener;
-    const prefs = new Map([['socle-color-scheme-v1', 'inconnu']]);
+    const prefs = new Map([
+        ['socle-color-scheme-v1', 'inconnu'],
+        ['socle-space-v1', 'dense'],
+    ]);
     const document = {
-        documentElement: { style: {} },
+        documentElement: { style: {}, dataset: {} },
         querySelector: (selector) => {
             assert.equal(selector, 'meta[name="theme-color"]');
             return {
@@ -65,6 +68,8 @@ test('React : le magasin écoute les changements et n’écrit que sur demande',
     );
     exports.initializeColorScheme();
     assert.equal(prefs.size, 0);
+    assert.equal(exports.getSpacing(), 'comfortable');
+    assert.equal(document.documentElement.dataset.socleSpacing, 'comfortable');
     listener();
     assert.equal(writes, 0);
     assert.equal(updates.length, 2);
@@ -72,4 +77,32 @@ test('React : le magasin écoute les changements et n’écrit que sur demande',
     assert.equal(writes, 1);
     assert.equal(exports.useColorScheme(), 'dark');
     assert.equal(document.documentElement.style.colorScheme, 'dark');
+    const changed = [];
+    const stop = exports.subscribePreference(() =>
+        changed.push(exports.getSpacing())
+    );
+    exports.setSpacing('compact');
+    stop();
+    assert.equal(document.documentElement.dataset.socleSpacing, 'compact');
+    assert.equal(prefs.get('socle-space-v1'), 'compact');
+    assert.equal(prefs.get('socle-color-scheme-v1'), 'dark');
+    const reload = {};
+    evaluate(
+        window,
+        document,
+        localStorage,
+        reload,
+        useSyncExternalStore,
+        () => undefined,
+        themeColor
+    );
+    reload.initializeColorScheme();
+    assert.equal(reload.getSpacing(), 'compact');
+    assert.equal(writes, 2);
+    localStorage.setItem = () => {
+        throw new Error('Stockage indisponible');
+    };
+    exports.setSpacing('comfortable');
+    assert.equal(document.documentElement.dataset.socleSpacing, 'comfortable');
+    assert.deepEqual(changed, ['compact']);
 });
