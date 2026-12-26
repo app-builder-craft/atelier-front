@@ -3,6 +3,7 @@
 // l'application (`frame-model-angular.mjs` n'en pose que le premier). Chaque
 // élément à désigner (contenu, bouton du menu, formulaire, champ) reçoit une
 // directive sans gabarit, l'équivalent natif des attributs que React étale.
+import { FRAME_CONTENT_ID } from '../core/socle-names.mjs';
 import {
     ANCHOR,
     anchorOf,
@@ -125,7 +126,7 @@ export interface FrameMenuItem {
     readonly children: readonly FrameMenuItem[];
 }
 ${LANGUAGE_TYPE}
-const CONTENT_ID = 'app-main';
+const CONTENT_ID = '${FRAME_CONTENT_ID}';
 const MENU_ID = 'application-navigation';
 ${languages(content)}
 ${CURRENT_ENTRY}

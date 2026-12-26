@@ -7,6 +7,7 @@ import {
     walk,
 } from 'css-tree';
 import ts from 'typescript';
+import { FRAME_CONTENT_ID } from './socle-names.mjs';
 import { materialThemeErrors } from './css-color-guard-material.mjs';
 import { tailwindThemeErrors } from '../renderers/theme-tailwind-renderer.mjs';
 
@@ -58,7 +59,7 @@ const canonical = (value) =>
 const focusRules = [
     ':focus-visible { outline: 3px solid var(--socle-color-focus); outline-offset: 2px; }',
     '[data-socle-focus="inverse"]:focus-visible { outline-color: var(--socle-color-inverse-primary); }',
-    'main#app-main[tabindex="-1"]:focus-visible { outline: none; }',
+    `main#${FRAME_CONTENT_ID}[tabindex="-1"]:focus-visible { outline: none; }`,
 ].map((rule) => generate(parse(rule, { context: 'rule' })));
 
 function allowedFocusRules(css, label) {

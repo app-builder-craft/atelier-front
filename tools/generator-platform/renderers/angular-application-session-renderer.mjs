@@ -1,3 +1,4 @@
+import { FRAME_CONTENT_ID } from '../core/socle-names.mjs';
 import {
     challengeFiles,
     challengeStore,
@@ -538,7 +539,7 @@ import { ApplicationSessionMenu } from './session/session-menu';
                     <app-session-menu [items]="session.menu()" />
                 </nav>
             }
-            <main id="app-main" tabindex="-1"><p class="session-notice" role="status">{{ notices[session.notice()] }}</p><router-outlet /></main>
+            <main id="${FRAME_CONTENT_ID}" tabindex="-1"><p class="session-notice" role="status">{{ notices[session.notice()] }}</p><router-outlet /></main>
         </div>\`,
     styles: \`:host { display: block; min-inline-size: 0; }
         .skip { position: absolute; inset-inline-start: .5rem; inset-block-start: -5rem; z-index: 2; background: var(--socle-color-surface); padding: .75rem; }
@@ -572,8 +573,8 @@ export class App {
     constructor() {
         this.router.events.pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
             this.menuOpen.set(false);
-            this.content.set(new URL('#app-main', this.document.location.href).href);
-            afterNextRender(() => this.document.getElementById('app-main')?.focus(), { injector: this.injector });
+            this.content.set(new URL('#${FRAME_CONTENT_ID}', this.document.location.href).href);
+            afterNextRender(() => this.document.getElementById('${FRAME_CONTENT_ID}')?.focus(), { injector: this.injector });
         });
     }
     closeMenu(): void {
