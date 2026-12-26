@@ -58,6 +58,12 @@ export function externalFailureText(error) {
 }
 
 export function reportExternalFailure(error) {
+    // Rejouer une publication à jour n'est pas un échec : une suite de
+    // commandes se relance telle quelle.
+    if (error.message === 'external application: publication without change') {
+        console.log(JSON.stringify({ status: 'unchanged' }, null, 2));
+        return;
+    }
     console.error(`❌ ${externalFailureText(error)}`);
     process.exitCode = 1;
 }
