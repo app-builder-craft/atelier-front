@@ -7,6 +7,7 @@ import {
     ABSENT_TEXT_ROOT,
     absentTextBindings,
     nodeMembers,
+    pageDataType,
 } from './angular-page-composition-api.mjs';
 import { camelCase } from './shared.mjs';
 
@@ -98,29 +99,9 @@ export function renderReactCompositionApiAssertion(api, json = false) {
 
 export const PAGE_COMPOSITION_API = ${JSON.stringify(api)} as const;
 
-type PageDataPrimitive = null | undefined | void | boolean | number | string;${
-        json
-            ? `
-type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
-            : ''
-    }
-type IsData<T, Seen = never> = [T] extends [PageDataPrimitive]
-    ? true
-    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[T] extends [Seen]
-      ? true
-      : T extends PageDataPrimitive
-        ? true
-        : T extends (...args: never[]) => unknown
-          ? false
-          : T extends readonly (infer Item)[]
-            ? IsData<Item, Seen | T>
-            : T extends object
-              ? false extends { [Key in keyof T]-?: Key extends string ? IsData<T[Key], Seen | T> : false }[keyof T]
-                  ? false
-                  : true
-              : false;
+${pageDataType(json)}
 type IsCommand<T> = T extends (input: infer Input) => Promise<infer Output>
-    ? [IsData<Input>, IsData<Output>] extends [true, true]
+    ? [IsData<Input, Blob>, IsData<Output>] extends [true, true]
         ? true
         : false
     : false;

@@ -152,6 +152,35 @@ export function nodeMembers(api, name) {
         }));
 }
 
+// Une Donnée : ni fonction, ni objet du navigateur, à toute profondeur. Un
+// fichier n'en est une que dans l'entrée d'une commande (`Extra`). Un type
+// qui se cite lui-même s'arrête sur le MÊME type, jamais sur un type qui le
+// prolonge : ses membres en plus restent jugés. Partagé par les deux piles.
+export const pageDataType = (
+    json
+) => `type PageDataPrimitive = null | undefined | void | boolean | number | string;${
+    json
+        ? `
+type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
+        : ''
+}
+type Same<T> = (value: T) => T;
+type IsData<T, Extra = never, Seen = never> = [T] extends [PageDataPrimitive | Extra]
+    ? true
+    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[Same<T>] extends [Seen]
+      ? true
+      : T extends PageDataPrimitive | Extra
+        ? true
+        : T extends (...args: never[]) => unknown
+          ? false
+          : T extends readonly (infer Item)[]
+            ? IsData<Item, Extra, Seen | Same<T>>
+            : T extends object
+              ? false extends { [Key in keyof T]-?: Key extends string ? IsData<T[Key], Extra, Seen | Same<T>> : false }[keyof T]
+                  ? false
+                  : true
+              : false;`;
+
 // G-A5 : la composition satisfait exactement la table, genre par genre. Le
 // typage vérifie ici un générateur, pas un adversaire : il est compilé en mode
 // strict par l'oracle du produit.
@@ -195,27 +224,7 @@ import type { PageComposition } from './page-composition';
 
 export const PAGE_COMPOSITION_API = ${JSON.stringify(api)} as const;
 
-type PageDataPrimitive = null | undefined | void | boolean | number | string;${
-        json
-            ? `
-type PageJsonData = null | boolean | number | string | readonly PageJsonData[] | { readonly [key: string]: PageJsonData };`
-            : ''
-    }
-type IsData<T, Seen = never> = [T] extends [PageDataPrimitive]
-    ? true
-    : ${json ? '[T] extends [PageJsonData | undefined]\n      ? true\n      : ' : ''}[T] extends [Seen]
-      ? true
-      : T extends PageDataPrimitive
-        ? true
-        : T extends (...args: never[]) => unknown
-          ? false
-          : T extends readonly (infer Item)[]
-            ? IsData<Item, Seen | T>
-            : T extends object
-              ? false extends { [Key in keyof T]-?: Key extends string ? IsData<T[Key], Seen | T> : false }[keyof T]
-                  ? false
-                  : true
-              : false;
+${pageDataType(json)}
 type IsDataSignal<T> = T extends Signal<infer Value>
     ? 'set' extends keyof T
         ? false
@@ -226,7 +235,7 @@ type IsDataSignal<T> = T extends Signal<infer Value>
 type IsCommand<T> = T extends (input: infer Input) => Observable<infer Output>
     ? 'subscribe' extends keyof T
         ? false
-        : [IsData<Input>, IsData<Output>] extends [true, true]
+        : [IsData<Input, Blob>, IsData<Output>] extends [true, true]
           ? true
           : false
     : false;
