@@ -2,6 +2,7 @@
 // de ses membres publiés (G-A1), et assertion de type générée (G-A5).
 // Profil extérieur seulement : le profil interne n'a ni table ni assertion.
 import { SAMPLE_EMAIL, SAMPLE_TEXT } from '../core/socle-names.mjs';
+import { routeBound } from './angular-page-composition-route.mjs';
 import { rereadSpec } from './page-rereads.mjs';
 import { camelCase, sourceText } from './shared.mjs';
 
@@ -409,6 +410,9 @@ export function renderCompositionContractSpec(
         ) => `            const accepted = submit(setup({ command: ${command}, execute: () => of(RESULT) }), ${command});
             expect(accepted.outcome.failure).toBeUndefined();`,
     });
+    // Une page ouverte par son adresse l'injecte. Muette ici : ces preuves
+    // jugent les écritures, pas la lecture initiale.
+    const route = nodes.some(({ node }) => routeBound(node));
     const tokens = [
         ...new Set(descriptors.map((descriptor) => descriptor.serviceToken)),
     ].sort();
@@ -427,7 +431,7 @@ export function renderCompositionContractSpec(
     return `import { HttpBackend, HttpErrorResponse, HttpResponse, provideHttpClient, type HttpEvent, type HttpRequest } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ${route ? 'ActivatedRoute, ' : ''}Router } from '@angular/router';
 import { NEVER, Subject, config, defer, of, ${rereads.tests && 'throwError, '}type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -497,7 +501,7 @@ function setup(options: { readonly address?: boolean; readonly command?: Command
             { provide: HttpBackend, useValue: backend },
             { provide: APPLICATION_SESSION, useValue: session },
             { provide: Router, useValue: { navigateByUrl } },
-            ...TOKENS.map((token) => ({
+${route ? '            { provide: ActivatedRoute, useValue: { paramMap: NEVER } },\n' : ''}            ...TOKENS.map((token) => ({
                 provide: token,
                 useFactory: (): string => {
                     if (options.address === false) throw new Error('SESSION_ENDPOINT');
