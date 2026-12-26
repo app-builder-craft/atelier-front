@@ -568,6 +568,10 @@ export async function qualifyProductInstallation(workspace) {
             stableStringify(workspace.manifest.dependency_deviations)
     )
         externalFailure('product dependency snapshot differs');
+    if (!(await pathExists(resolve(root, 'node_modules'))))
+        externalFailure(
+            'Installez d’abord les dépendances du produit avec bun install --frozen-lockfile --ignore-scripts dans sa racine.'
+        );
     const installed = {};
     const metadata = {};
     for (const [name, qualifiedPackage] of Object.entries(expected)) {
