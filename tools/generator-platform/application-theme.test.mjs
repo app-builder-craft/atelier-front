@@ -213,7 +213,10 @@ test('coques extérieures Angular et React : sources scellées, API de lecture e
     for (const shell of [angular, react]) {
         // La préférence ne se change que par le moteur du cadre (ADR 0118).
         for (const entry of ['index.ts', 'coque.ts'])
-            assert.doesNotMatch(shell.files[base + entry], /setPreference/);
+            assert.doesNotMatch(
+                shell.files[base + entry],
+                /setPreference|setSpacing/
+            );
         assert.equal(
             shell.inputs.filter((input) => input.genre === 'theme').length,
             4
@@ -334,6 +337,19 @@ test('le mode atelier charge la charte de référence en premier', async (t) => 
             .styles[0],
         reference
     );
+    assert.match(
+        react.files['src/main.tsx'],
+        /initializeColorScheme\(\);\s*createRoot\(container\)/
+    );
+    assert.match(
+        angular.files['src/app/app.config.ts'],
+        /providers:\s*\[\s*provideColorScheme\(\)/
+    );
+    for (const html of [
+        react.files['index.html'],
+        angular.files['src/index.html'],
+    ])
+        assert.doesNotMatch(html, /<script\b(?![^>]*\bsrc=)[^>]*>/i);
     assert.doesNotMatch(react.files['src/main.tsx'], /theme\.css/);
     assert.equal(react.files['index.html'].split('theme.css').length, 2);
     assert.ok(react.files['index.html'].includes(`href="../../${reference}"`));

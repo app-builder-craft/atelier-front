@@ -47,10 +47,17 @@ const shared = {
     ),
     'socle.page.retry': definition('Bouton de rechargement', 'Réessayer'),
     'socle.language.label': definition('Choix de la langue', 'Langue'),
-    'socle.color-scheme.label': definition('Choix du schéma', 'Apparence'),
-    'socle.color-scheme.system': definition('Schéma du système', 'Système'),
+    'socle.color-scheme.label': definition('Choix du schéma', 'Couleurs'),
+    'socle.color-scheme.system': definition('Schéma du système', 'Automatique'),
     'socle.color-scheme.light': definition('Schéma clair', 'Clair'),
     'socle.color-scheme.dark': definition('Schéma sombre', 'Sombre'),
+    'socle.display.label': definition('Bouton des réglages', 'Affichage'),
+    'socle.spacing.label': definition('Choix de l’espacement', 'Espacement'),
+    'socle.spacing.comfortable': definition(
+        'Espacement courant',
+        'Confortable'
+    ),
+    'socle.spacing.compact': definition('Espacement réduit', 'Compact'),
     'socle.navigation.skip': definition('Lien d’évitement', 'Aller au contenu'),
     'socle.navigation.open': definition(
         'Bouton du menu de navigation',

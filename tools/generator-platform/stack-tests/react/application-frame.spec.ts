@@ -109,6 +109,24 @@ afterEach(async () => {
 });
 
 describe('moteur du cadre', () => {
+    it('le cadre réagit à l’espacement sans changer les couleurs', async () => {
+        const key = 'socle-space-v1';
+        const { scheme } = frame;
+        expect(frame.spacing).toBe('comfortable');
+        try {
+            await act(async () => frame.setSpacing('compact'));
+            expect(frame.spacing).toBe('compact');
+            expect(document.documentElement.dataset['socleSpacing']).toBe(
+                'compact'
+            );
+            expect(localStorage.getItem(key)).toBe('compact');
+            expect(frame.scheme).toBe(scheme);
+        } finally {
+            await act(async () => frame.setSpacing('comfortable'));
+            localStorage.removeItem(key);
+        }
+    });
+
     it('la cible du contenu prend le focus dès qu’elle existe, puis à chaque autre page', async () => {
         const main = host.querySelector('main');
         expect(document.activeElement).toBe(main);

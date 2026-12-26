@@ -30,7 +30,7 @@ function plainFrame(content) {
     return `import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { LOCALE, m } from '../i18n/messages';
-import { getPreference, setPreference, subscribePreference, type Preference } from '../theme/color-scheme';
+import { getSpacing, setSpacing, type Spacing, getPreference, setPreference, subscribePreference, type Preference } from '../theme/color-scheme';
 
 // Moteur du cadre : ce qui se passe autour des pages, sans rien dessiner.
 ${LANGUAGE_TYPE}export interface Frame {
@@ -39,6 +39,8 @@ ${LANGUAGE_TYPE}export interface Frame {
     readonly anchor: (id: string) => string;
     readonly scheme: Preference;
     readonly setScheme: (value: Preference) => void;
+    readonly spacing: Spacing;
+    readonly setSpacing: (value: Spacing) => void;
     readonly languages: readonly FrameLanguage[];
 }
 
@@ -46,12 +48,15 @@ ${languages(content)}const FrameContext = createContext<Frame | null>(null);
 
 export function FrameProvider({ children }: { readonly children: ReactNode }) {
     const { pathname, search, hash } = useLocation();
+    const spacing = useSyncExternalStore(subscribePreference, getSpacing, getSpacing);
     const scheme = useSyncExternalStore(subscribePreference, getPreference, getPreference);
     const frame: Frame = {
         title: m['app.title'](),
         anchor: (id) => ${anchorOf('document.location.href')},
         scheme,
         setScheme: setPreference,
+        spacing,
+        setSpacing,
         languages: LANGUAGES.map(({ code, label }) => ({ code, label, href: '/' + code + pathname + search + hash, current: code === LOCALE })),
     };
     return <FrameContext value={frame}>{children}</FrameContext>;
@@ -97,7 +102,7 @@ import { LOCALE, m } from '../i18n/messages';
 import { useSessionSnapshot, useSocle } from '../session/session.context';
 import { holdsPage, SessionFailure } from '../session/session.projection';
 import type { SessionMenuItem } from '../session/session.types';
-${content.revoke ? "import { revoke } from '../session/revocation';\n" : ''}import { getPreference, setPreference, subscribePreference, type Preference } from '../theme/color-scheme';
+${content.revoke ? "import { revoke } from '../session/revocation';\n" : ''}import { getSpacing, setSpacing, type Spacing, getPreference, setPreference, subscribePreference, type Preference } from '../theme/color-scheme';
 
 // Moteur du cadre : ce qui se passe autour des pages, sans rien dessiner. La
 // coque le monte AU-DESSUS du cadre : l'expiration, la déconnexion et le focus
@@ -135,6 +140,8 @@ ${LANGUAGE_TYPE}export interface Frame {
     readonly toggleGroup: (id: string) => void;
     readonly scheme: Preference;
     readonly setScheme: (value: Preference) => void;
+    readonly spacing: Spacing;
+    readonly setSpacing: (value: Spacing) => void;
     // Vide quand la langue ne se choisit plus (session ouverte).
     readonly languages: readonly FrameLanguage[];
     // Déconnexion demandée au service, sans réponse encore : à montrer.
@@ -176,6 +183,7 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
     const connected = snapshot.session !== null;
     const { pathname, search, hash, key } = useLocation();
     const navigate = useNavigate();
+    const spacing = useSyncExternalStore(subscribePreference, getSpacing, getSpacing);
     const scheme = useSyncExternalStore(subscribePreference, getPreference, getPreference);
     const contentElement = useRef<HTMLElement | null>(null);
     const buttonElement = useRef<HTMLButtonElement | null>(null);
@@ -250,6 +258,8 @@ ${content.revoke ? REVOKED_SIGN_OUT : LOCAL_SIGN_OUT}
         },
         scheme,
         setScheme: setPreference,
+        spacing,
+        setSpacing,
         languages:
             !connected || session.stage() !== null
                 ? LANGUAGES.map(({ code, label }) => ({ code, label, href: '/' + code + pathname + search + hash, current: code === LOCALE }))

@@ -21,10 +21,10 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "2de8c194dfb9bdf661989ec5971f27b551316a98",
+        "commit": "d91ec143fcc5cc0326de40d9b2b808df67e6269f",
         "source_context_sha256": "90d844989c981887ae22d67214db6ed38aae97b192b8b99dadb1e70689c48f27",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:9d0a1e5d60b9fa25ede2f7abb70f4fa0f50fcd0325d0263b036e80d79bda612a",
+        "plan_id": "library-plan:68acbba38a32249329191a9e0e3205cbefd3ecde00e7bb9c5827bd3a007511f0",
         "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
         "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
         "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
@@ -54,14 +54,14 @@
             "conventions/presentation/reference-theme/base.tokens.json": "703073375c43bf60b97f627d9ce5064ff50f5815e621057ad8c145c2097c5ffe",
             "conventions/presentation/reference-theme/dark.tokens.json": "5ab51571791b186ad99ecb8dda9491493ec73ea3e160e01d8e2cc278788a60bd",
             "conventions/presentation/reference-theme/light.tokens.json": "ba6c83e350137bf868f437df4b6ede84013989e41c353b8cdf88697472737077",
-            "conventions/presentation/reference-theme/theme.css": "ded20dcba08bcd1df0ebbd23217f252f679fd5c3d9909b7aa99a511a312f1465",
-            "conventions/presentation/reference-theme/theme.material.scss": "7c817106dd9750e7e4affe27fbcfe1b1ddea579fc66eef118d64788aa57d6612",
+            "conventions/presentation/reference-theme/theme.css": "a97ab67e672424834a216539dca14952c8cf86a1b58c19c6fe89c27cc5d41926",
+            "conventions/presentation/reference-theme/theme.material.scss": "5dafc766ac5c3213ebcb0aa83e2854a6db20a2614e8c660b2e225965a02336ff",
             "conventions/presentation/reference-theme/theme.resolver.json": "71c5045947a42406650e5a20bbc5e6f756bd29046726b6d2f479e0ca567c2b9d",
             "conventions/presentation/reference-theme/theme.tailwind.css": "39e0740794caef13e11bec0c1cebfe89410e5b8806f9cf42d8c2880143f8eddc",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae",
             "tools/scaffold-tailwind-core.mjs": "4f20c0129c8161bce38903ca28c38ff9892b7711d405e736a0f4e76763f3c9ca"
           },
-          "digest_sha256": "acf97885ea555687535688a2fd0121cb69633e5610a5539b6b50f5e856a72c53",
+          "digest_sha256": "6c868b6c747191b54fabe20c541a089d633ed4073af44cd6616063fbaf6fcee0",
           "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291"
         },
         "inputs_sha256": {
@@ -105,7 +105,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "168ecf36999e8628d58414374c1ef93b6fc1f159adcaddf3bf31e2e38a1ceac0"
+        "evidence_sha256": "5630325e150ba03992981cb4e39960665c05d4c002833fbc7000645ee322d3f1"
       }
     }
   ]

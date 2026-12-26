@@ -638,8 +638,12 @@ export function sessionCases({
                     assert.ok(
                         seen.local.every(
                             ([name, value]) =>
-                                name === 'socle-color-scheme-v1' &&
-                                ['system', 'light', 'dark'].includes(value)
+                                (name === 'socle-color-scheme-v1' &&
+                                    ['system', 'light', 'dark'].includes(
+                                        value
+                                    )) ||
+                                (name === 'socle-space-v1' &&
+                                    ['comfortable', 'compact'].includes(value))
                         ),
                         `${when} : localStorage`
                     );

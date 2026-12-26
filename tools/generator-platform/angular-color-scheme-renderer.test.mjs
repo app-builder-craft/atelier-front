@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderAngularColorScheme } from './renderers/angular-color-scheme-renderer.mjs';
 
-test('Angular initialise les signaux et réserve l’écriture à setPreference', () => {
+test('Angular initialise les signaux et n’écrit que sur demande', () => {
     const source = renderAngularColorScheme();
     for (const signal of [
         /providedIn: 'root'/,
+        /readonly spacing = signal<Spacing>\(readSpacing\(\)\)/,
+        /constructor\(\) \{\s+applySpacing\(this.spacing\(\)\)/,
+        /save\(spacingKey, value\)/,
+        /save\(preferenceKey, preference\)/,
         /provideAppInitializer/,
         /computed<ResolvedColorScheme>/,
         /effect\(/,

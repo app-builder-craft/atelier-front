@@ -1,3 +1,4 @@
+import { compactMedia, compactSelector } from './spacing.mjs';
 import { THEME_COLOR_ROLES, THEME_FOCUS_ROLES } from '../core/theme-model.mjs';
 import { THEME_CSS_PREFIX } from '../core/socle-names.mjs';
 
@@ -73,8 +74,16 @@ export function renderThemeCss(theme) {
             properties.push([variable(key), css]);
         }
     }
+    properties.push([variable('control-height'), '44px']);
     const css = `:root {
 ${properties.map(([key, value]) => `    ${key}: ${value};`).join('\n')}
+}
+
+@media ${compactMedia} {
+    ${compactSelector} {
+        ${variable('spacing.base')}: calc(${dim(theme.base['spacing.base'])} * 0.75);
+        ${variable('control-height')}: 34px;
+    }
 }
 
 body {

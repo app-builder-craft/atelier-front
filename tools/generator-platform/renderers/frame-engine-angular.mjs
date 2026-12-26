@@ -52,7 +52,7 @@ import { computed, inject, LOCALE_ID, Service, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { getPreference, setPreference, type Preference } from '../theme/color-scheme';
+import { getSpacing, setSpacing, type Spacing, getPreference, setPreference, type Preference } from '../theme/color-scheme';
 
 // Moteur du cadre : ce qui se passe autour des pages, sans rien dessiner.
 ${LANGUAGE_TYPE}
@@ -65,10 +65,12 @@ export class ApplicationFrame {
     ${ADDRESS_SIGNAL}
     readonly title = ${title(content)};
     readonly scheme = computed(() => getPreference());
+    readonly spacing = computed(() => getSpacing());
     readonly languages = computed<readonly FrameLanguage[]>(() => ${languageItems});
     constructor() { ${FOLLOW_ADDRESS} }
     ${ANCHOR_METHOD}
     setScheme(value: Preference): void { setPreference(value); }
+    setSpacing(value: Spacing): void { setSpacing(value); }
 }
 `;
 }
@@ -108,7 +110,7 @@ import { filter, map } from 'rxjs';
 ${content.revoke ? "import { revoke } from '../session/revocation';\n" : ''}import { holdsPage } from '../session/session.projection';
 import { ApplicationSession } from '../session/session.store';
 import type { SessionMenuItem } from '../session/session.types';
-import { getPreference, setPreference, type Preference } from '../theme/color-scheme';
+import { getSpacing, setSpacing, type Spacing, getPreference, setPreference, type Preference } from '../theme/color-scheme';
 
 // Moteur du cadre : ce qui se passe autour des pages, sans rien dessiner. Il
 // naît avec la coque, AU-DESSUS du cadre : l'expiration, la déconnexion et le
@@ -179,6 +181,7 @@ export class ApplicationFrame {
     readonly menuId = MENU_ID;
     readonly menuOpen = computed(() => this.connected() && this.opened());
     readonly scheme = computed(() => getPreference());
+    readonly spacing = computed(() => getSpacing());
     // Vide quand la langue ne se choisit plus (session ouverte).
     readonly languages = computed<readonly FrameLanguage[]>(() =>
         !this.connected() || this.session.stage() !== null ? ${languageItems} : []
@@ -213,6 +216,7 @@ export class ApplicationFrame {
         if (group) this.chosen.update((chosen) => ({ ...chosen, [id]: !group.open }));
     }
     setScheme(value: Preference): void { setPreference(value); }
+    setSpacing(value: Spacing): void { setSpacing(value); }
 ${content.revoke ? REVOKED_SIGN_OUT : LOCAL_SIGN_OUT}
     // Le cadre arrive après la première navigation : la cible prend le focus dès
     // qu'elle existe.

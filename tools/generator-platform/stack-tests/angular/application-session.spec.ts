@@ -51,6 +51,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             TestBed.configureTestingModule({
                 imports: [runtime.App],
                 providers: [
+                    runtime.provideColorScheme(),
                     provideHttpClient(
                         withInterceptors([
                             runtime.applicationSessionInterceptor,
@@ -116,6 +117,36 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             expect(router.url).toBe(
                 runtime.fixture.domain === 'observatory' ? '/rotate' : '/enter'
             );
+        });
+        it('le cadre retrouve l’espacement dès le démarrage et garde les couleurs', () => {
+            const key = 'socle-space-v1';
+            const color = 'socle-color-scheme-v1';
+            localStorage.setItem(key, 'compact');
+            localStorage.setItem(color, 'dark');
+            try {
+                configure();
+                const frame = TestBed.inject<
+                    Pick<
+                        observatory.ApplicationFrame,
+                        'scheme' | 'spacing' | 'setSpacing'
+                    >
+                >(runtime.ApplicationFrame);
+                expect(frame.spacing()).toBe('compact');
+                expect(document.documentElement.dataset['socleSpacing']).toBe(
+                    'compact'
+                );
+                frame.setSpacing('comfortable');
+                expect(frame.spacing()).toBe('comfortable');
+                expect(document.documentElement.dataset['socleSpacing']).toBe(
+                    'comfortable'
+                );
+                expect(localStorage.getItem(key)).toBe('comfortable');
+                expect(localStorage.getItem(color)).toBe('dark');
+                expect(frame.scheme()).toBe('dark');
+            } finally {
+                localStorage.removeItem(key);
+                localStorage.removeItem(color);
+            }
         });
         it('menu filtré, clavier Escape, focus rendu et déconnexion dans la coque réelle', async () => {
             const { component, session, router } = configure();

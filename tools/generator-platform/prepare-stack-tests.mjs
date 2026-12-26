@@ -33,6 +33,8 @@ import {
     interfaceRoot,
     SOCLE_PAGES_DIR,
     SOCLE_SESSION_DIR,
+    SOCLE_THEME_DIR,
+    SOCLE_FRAME_DIR,
     socleRoot,
 } from './core/socle-names.mjs';
 import { coquePaths } from './renderers/external-product-layout.mjs';
@@ -431,6 +433,8 @@ if (target === 'angular') {
                     if(!entry)throw new Error('Unknown fixture operation');
                     return {context:new HttpContext().set(OPERATION_ACCESS,declareOperation(entry))};
                 }`,
+                `export { provideColorScheme } from '${fromFixture(`${socleRoot(domain)}/${SOCLE_THEME_DIR}/color-scheme`)}';`,
+                `export { ApplicationFrame } from '${fromFixture(`${socleRoot(domain)}/${SOCLE_FRAME_DIR}/frame`)}';`,
                 `export { App } from '${fromFixture(`${coqueRoot(domain)}/src/app/app`)}';`,
                 `export { appRoutes } from '${fromFixture(`${coqueRoot(domain)}/src/app/app.routes`)}';`,
                 `export * from '${fromFixture(session)}';`,

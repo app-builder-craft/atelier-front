@@ -171,6 +171,14 @@
     --socle-elevation-level4: 0px 4px 8px 0px rgb(0 0 0 / 0.2);
     --socle-elevation-level5: 0px 5px 10px 0px rgb(0 0 0 / 0.25);
     --socle-spacing-base: 4px;
+    --socle-control-height: 44px;
+}
+
+@media (min-width: 48rem) and (pointer: fine) {
+    html[data-socle-spacing="compact"] {
+        --socle-spacing-base: calc(4px * 0.75);
+        --socle-control-height: 34px;
+    }
 }
 
 body {

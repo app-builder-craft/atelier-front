@@ -1,8 +1,11 @@
 import { SOCLE_COLOR_SCHEME_KEY } from '../core/socle-names.mjs';
+import { savePreference, spacingSource } from './spacing.mjs';
 
 export function renderAngularColorScheme() {
     return `import { computed, DestroyRef, effect, inject, Injectable, provideAppInitializer, signal } from '@angular/core';
 import { applyColorScheme, themeColor, type ResolvedColorScheme } from './theme';
+
+${spacingSource}
 
 export type Preference = 'system' | ResolvedColorScheme;
 const preferenceKey = '${SOCLE_COLOR_SCHEME_KEY}';
@@ -20,6 +23,7 @@ function readPreference(): Preference {
 
 @Injectable({ providedIn: 'root' })
 class ThemePreferences {
+    readonly spacing = signal<Spacing>(readSpacing());
     private readonly preference = signal<Preference>(readPreference());
     private readonly media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : undefined;
     private readonly dark = signal(this.media?.matches ?? false);
@@ -29,6 +33,7 @@ class ThemePreferences {
     });
 
     constructor() {
+        applySpacing(this.spacing());
         const update = (event: MediaQueryListEvent) => this.dark.set(event.matches);
         this.media?.addEventListener('change', update);
         inject(DestroyRef).onDestroy(() => {
@@ -48,12 +53,19 @@ class ThemePreferences {
 
     setPreference(preference: Preference): void {
         this.preference.set(preference);
-        try {
-            localStorage.setItem(preferenceKey, preference);
-        } catch {
-            // La préférence reste active dans cet onglet.
-        }
+        save(preferenceKey, preference);
     }
+}
+
+${savePreference}
+
+export const getSpacing = () => current?.spacing() ?? 'comfortable';
+
+export function setSpacing(value: Spacing): void {
+    if (!current) return;
+    current.spacing.set(value);
+    applySpacing(value);
+    save(spacingKey, value);
 }
 
 let current: ThemePreferences | undefined;

@@ -2,6 +2,7 @@
 // l'interface, il appartient ensuite à l'application, qui le redessine. Chaque
 // texte porte l'identifiant du catalogue.
 import { SOCLE_MESSAGES } from '../core/socle-messages.mjs';
+import { colors, spacing, dismissDisplay } from './frame-display.mjs';
 import {
     frameStyles,
     plainFrameStyles,
@@ -24,13 +25,27 @@ const label = (id) => {
     const { description, source } = SOCLE_MESSAGES[id];
     return `aria-label="${escaped(source)}" i18n-aria-label="${note(description)}@@${id}"`;
 };
-const SCHEME = `<div class="cadre-apparence">
-    <label for="cadre-apparence" ${text('socle.color-scheme.label')}</label>
-    <select id="cadre-apparence" [value]="frame.scheme()" (change)="choose($event)">
-        <option value="system" ${text('socle.color-scheme.system')}</option>
-        <option value="light" ${text('socle.color-scheme.light')}</option>
-        <option value="dark" ${text('socle.color-scheme.dark')}</option>
-    </select>
+const radios = (items, name, setter) =>
+    items
+        .map(
+            ([value, id]) =>
+                `<label><input type="radio" name="cadre-${name}" value="${value}" [checked]="frame.${name}() === '${value}'" (change)="frame.${setter}('${value}')" /><span ${text(id)}</span></label>`
+        )
+        .join('\n                ');
+const DISPLAY = `<div class="cadre-apparence">
+        <button type="button" #displayButton ${label('socle.display.label')} [attr.aria-expanded]="displayOpen()" aria-controls="cadre-affichage" (click)="displayOpen.set(!displayOpen())">
+            <span aria-hidden="true" class="cadre-icone"></span>
+        </button>
+        <div id="cadre-affichage" class="cadre-panneau" [hidden]="!displayOpen()">
+            <fieldset>
+                <legend ${text('socle.color-scheme.label')}</legend>
+                ${radios(colors, 'scheme', 'setScheme')}
+            </fieldset>
+            <fieldset class="cadre-espacement">
+                <legend ${text('socle.spacing.label')}</legend>
+                ${radios(spacing, 'spacing', 'setSpacing')}
+            </fieldset>
+        </div>
     </div>`;
 
 // Avant la connexion ; toujours, dans une application sans session.
@@ -43,8 +58,8 @@ const LANGUAGES = `@if (frame.languages().length > 1) {
     }`;
 
 const plainFrame = `<header>
-    ${SCHEME}
     ${LANGUAGES}
+    ${DISPLAY}
 </header>
 <ng-content />
 `;
@@ -58,8 +73,8 @@ const sessionFrame = ({
         <button appFrameMenuButton class="cadre-bouton-menu" ${text('socle.navigation.open')}</button>
         <button type="button" [attr.aria-disabled]="frame.signingOut()" (click)="frame.signOut()" ${marked('app.logout', { description: 'Bouton de déconnexion', source: logout })}</button>
     }
-    ${SCHEME}
     ${LANGUAGES}
+    ${DISPLAY}
 </header>
 <div class="cadre-corps" [attr.data-connecte]="frame.connected()">
     @if (frame.connected()) {
@@ -100,8 +115,10 @@ const sessionFrame = ({
 const frameComponent = (
     socle,
     session
-) => `${session ? "import { NgTemplateOutlet } from '@angular/common';\n" : ''}import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+) => `${session ? "import { NgTemplateOutlet } from '@angular/common';\n" : ''}import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 ${session ? "import { RouterLink } from '@angular/router';\n" : ''}import { ApplicationFrame${session ? ', FrameContent, FrameMenuButton' : ''} } from '${socle}';
+
+${dismissDisplay}
 
 @Component({
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -111,9 +128,13 @@ ${session ? "import { RouterLink } from '@angular/router';\n" : ''}import { Appl
 })
 export class CadreComponent {
     protected readonly frame = inject(ApplicationFrame);
-    protected choose(event: Event): void {
-        const { value } = event.target as HTMLSelectElement;
-        if (value === 'system' || value === 'light' || value === 'dark') this.frame.setScheme(value);
+    protected readonly displayOpen = signal(false);
+    private readonly displayButton = viewChild.required<ElementRef<HTMLButtonElement>>('displayButton');
+
+    constructor() {
+        effect((cleanup) => {
+            if (this.displayOpen()) cleanup(dismissDisplay(this.displayButton().nativeElement, () => this.displayOpen.set(false)));
+        });
     }
 }
 `;

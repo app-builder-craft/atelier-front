@@ -23,6 +23,7 @@ test('Tailwind compile les utilitaires de charte et écarte les valeurs par déf
     ];
     const candidates = [
         'bg-primary',
+        'gap-3',
         'text-body-medium',
         'font-bold',
         ...refused,
@@ -43,6 +44,10 @@ ${renderThemeTailwind()}`;
     assert.match(
         css,
         /\.font-bold\s*\{[^}]*font-weight: var\(--socle-font-weight-bold\)/
+    );
+    assert.match(
+        css,
+        /\.gap-3\s*\{\s*gap: calc\(var\(--socle-spacing-base\) \* 3\);/
     );
     const body = /\.text-body-medium\s*\{([^}]+)\}/.exec(css)?.[1];
     assert.ok(body, css);
