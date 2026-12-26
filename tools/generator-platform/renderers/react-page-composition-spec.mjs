@@ -7,6 +7,7 @@
 // son annulation) ; aucune bibliothèque de test. Mêmes cas que l'Angular ; une
 // commande rend une `Promise` au lieu d'un `Observable`.
 import { sampleSource } from './angular-page-composition-api.mjs';
+import { rereadSpec } from './page-rereads.mjs';
 import { routeBound } from './angular-page-composition-route.mjs';
 
 // Base fictive des points d'accès des specs (domaine réservé, RFC 2606).
@@ -251,7 +252,25 @@ function expectContract(context: Context): void {
 // espion sur la méthode `submit` de la SOURCE de la commande (le serveur, lui,
 // ne rend jamais un résultat valide sans échantillon) ; les échecs passent par
 // le transport factice.
-export function renderReactCompositionContractSpec(descriptors, hostBindings) {
+export function renderReactCompositionContractSpec(
+    descriptors,
+    hostBindings,
+    nodes = descriptors
+) {
+    const rereads = rereadSpec(descriptors, nodes, {
+        async: true,
+        failure: (
+            command
+        ) => `            const source = sourceSubmit(${command}).mockRejectedValue(new Error('refus'));
+            const context = setup();
+            const refused = submit(context, ${command});
+            await settle();
+            expectFailure(refused);`,
+        success: (command) => `            source.mockResolvedValue(RESULT);
+            const accepted = submit(context, ${command});
+            await settle();
+            expect(accepted.failure).toBeUndefined();`,
+    });
     const sources = descriptors
         .map(
             ({ sourceName, sourceAlias, node, module }) =>
@@ -264,7 +283,7 @@ export function renderReactCompositionContractSpec(descriptors, hostBindings) {
                 `    { name: ${JSON.stringify(propertyName)}, source: ${sourceAlias}, input: ${sampleSource(sampleInput)}, effect: ${effect ? 'true' : 'false'} },`
         )
         .join('\n');
-    return `${prelude(descriptors, hostBindings, { vitest: ', vi', sources })}
+    return `${prelude(descriptors, hostBindings, { vitest: ', vi', sources: sources + rereads.imports })}
 const COMMANDS = [
 ${commands}
 ] as const;
@@ -395,7 +414,7 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
             expectContract(context);
         });
     }
-});
+${rereads.tests}});
 `;
 }
 

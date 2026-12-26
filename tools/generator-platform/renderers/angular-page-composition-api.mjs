@@ -2,6 +2,7 @@
 // de ses membres publiés (G-A1), et assertion de type générée (G-A5).
 // Profil extérieur seulement : le profil interne n'a ni table ni assertion.
 import { SAMPLE_EMAIL, SAMPLE_TEXT } from '../core/socle-names.mjs';
+import { rereadSpec } from './page-rereads.mjs';
 import { camelCase, sourceText } from './shared.mjs';
 
 // Genres publiés. `read` reste réservé et non ajouté (X5, D-X5-3, R1) : une
@@ -383,7 +384,22 @@ function sampleValue(field, type, email, graph, path) {
 
 // P-A3 : spec de contrat générée et scellée, exécutée par `<app>:test`. Le
 // serveur et la session sont simulés ; le routeur est espionné.
-export function renderCompositionContractSpec(descriptors, hostBindings) {
+export function renderCompositionContractSpec(
+    descriptors,
+    hostBindings,
+    nodes = descriptors
+) {
+    const rereads = rereadSpec(descriptors, nodes, {
+        failure: (
+            command
+        ) => `            const refused = submit(setup({ command: ${command}, execute: () => throwError(() => new Error('refus')) }), ${command});
+            expectFailure(refused.outcome);
+            TestBed.resetTestingModule();`,
+        success: (
+            command
+        ) => `            const accepted = submit(setup({ command: ${command}, execute: () => of(RESULT) }), ${command});
+            expect(accepted.outcome.failure).toBeUndefined();`,
+    });
     const tokens = [
         ...new Set(descriptors.map((descriptor) => descriptor.serviceToken)),
     ].sort();
@@ -403,12 +419,12 @@ export function renderCompositionContractSpec(descriptors, hostBindings) {
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { NEVER, Subject, config, defer, of, type Observable } from 'rxjs';
+import { NEVER, Subject, config, defer, of, ${rereads.tests && 'throwError, '}type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ${['APPLICATION_SESSION', 'SESSION_CONFIGURATION', ...tokens].join(', ')} } from '${hostBindings.session.module}';
 ${sources}
-import { PageComposition } from './page-composition';
+${rereads.imports}import { PageComposition } from './page-composition';
 import { PAGE_COMPOSITION_API } from './page-composition.api';
 import { PAGE_COMPOSITION_PROVIDERS } from './page-composition.providers';
 
@@ -620,6 +636,6 @@ describe('PageComposition : contrat de capacité (O-A)', () => {
             expectContract(context, values);
         });
     }
-});
+${rereads.tests}});
 `;
 }

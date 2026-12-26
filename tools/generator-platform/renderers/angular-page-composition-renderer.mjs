@@ -6,6 +6,7 @@ import {
 import { camelCase, pascalCase } from './shared.mjs';
 import { ANGULAR_SESSION_PAGE_CAPABILITIES } from './page-composition-renderer-shared.mjs';
 import { externalQueryMember } from './angular-page-composition-query-members.mjs';
+import { rereadBy } from './page-rereads.mjs';
 import {
     jsonReads,
     renderRouteReads,
@@ -362,8 +363,11 @@ function assertExternalImports(source, descriptors, hostBindings) {
         fail('external composition changes rxjs error handling');
 }
 
-function externalSubmit(descriptor, effect) {
+function externalSubmit(descriptor, effect, rereads) {
     const { facadeAlias, propertyName, node } = descriptor;
+    const reread = rereads
+        .map((query) => `this.${query.propertyName}Facade.reload();`)
+        .join('\n                    ');
     const invocation = `this.${propertyName}Facade.submit(input)`;
     const guarded =
         node.authorization.mode === 'required'
@@ -396,7 +400,7 @@ function externalSubmit(descriptor, effect) {
                 const epoch = this.session.epoch();
 ${effect ? `                this.${propertyName}SessionError.set(undefined);\n` : ''}                return ${guarded}.pipe(tap((result) => {
                     if (this.session.epoch() !== epoch) throw new Error('PAGE_SESSION_CHANGED');
-${effect ? `                    const canonical: Record<string, unknown> = Object.create(null);\n${canonical}\n                    const destination = ${transition};\n                    ${NAVIGATION}` : '                    void result;'}
+${effect ? `                    const canonical: Record<string, unknown> = Object.create(null);\n${canonical}\n                    const destination = ${transition};\n                    ${NAVIGATION}` : `                    void result;${reread && '\n                    ' + reread}`}
                 })${
                     effect
                         ? `, map(() => undefined), catchError(() => {
@@ -415,7 +419,7 @@ ${effect ? `                    const canonical: Record<string, unknown> = Objec
 }
 
 // Patron fermé : membre → expression, par genre de la table.
-function externalMember(descriptor, effect, member, kind) {
+function externalMember(descriptor, effect, member, kind, rereads) {
     const name = descriptor.propertyName;
     const patterns = {
         state: effect
@@ -432,7 +436,7 @@ function externalMember(descriptor, effect, member, kind) {
         deniedBehavior: JSON.stringify(
             descriptor.node.authorization.denied_behavior ?? null
         ),
-        submit: externalSubmit(descriptor, effect),
+        submit: externalSubmit(descriptor, effect, rereads),
     };
     if (
         !Object.hasOwn(patterns, member) ||
@@ -512,7 +516,13 @@ function renderExternalComposition(descriptors, plan, hostBindings) {
                           kind,
                           descriptor.queryInput
                       )
-                    : externalMember(descriptor, effect, member, kind);
+                    : externalMember(
+                          descriptor,
+                          effect,
+                          member,
+                          kind,
+                          rereadBy(descriptor.node, descriptors)
+                      );
             return `    readonly ${root} = Object.freeze({
 ${nodeMembers(api, root).map(render).join('\n')}
     });`;
@@ -754,7 +764,8 @@ export function renderAngularPageComposition(
                         ...descriptor,
                         effect: effects.has(descriptor.node.id),
                     })),
-                    hostBindings
+                    hostBindings,
+                    descriptors
                 );
             bindings['src/page-composition.contract.spec.ts'] =
                 'execution-controller';

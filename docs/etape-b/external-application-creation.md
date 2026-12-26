@@ -1541,6 +1541,12 @@ La conception vérifie que la valeur existe, qu’elle ne peut pas manquer si le
 service l’exige, et que son type convient ; toute valeur simple s’écrit en
 texte. Un champ facultatif sans liaison n’est jamais envoyé.
 
+Une action nomme dans `invalidates_load_ids` les lectures de la page qu’elle
+rend périmées, et sa commande déclare
+`execution.invalidation: { "mode": "caller-declared" }`. Après un succès, le
+moteur les relit avec leurs mêmes paramètres ; la page n’a rien à appeler. Un
+refus ne relit rien.
+
 Quand le service refuse une écriture, le statut décide. Son corps ne fait que
 l’expliquer : un membre annoncé et absent ne fait pas perdre le message.
 
