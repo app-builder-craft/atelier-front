@@ -119,6 +119,13 @@ test('G5 réserve le contour à la règle exacte de la charte', () => {
     for (const mutated of [
         css.replace('3px solid', '0px solid'),
         css.replace(':focus-visible', 'button'),
+        css.replace('main#app-main', 'button'),
+        css.replace('main#app-main', ''),
+        css.replace('data-socle-focus', 'data-other'),
+        css.replace(
+            'outline-color: var(--socle-color-inverse-primary)',
+            'outline-color: transparent'
+        ),
         css + css,
     ])
         assert.match(

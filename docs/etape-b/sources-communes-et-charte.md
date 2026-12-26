@@ -4,6 +4,23 @@ Une conception extérieure en version 1.4.0 déclare sa charte dans `theme.resol
 
 Pour démarrer, les chartes de référence et de banc fournissent des exemples complets. Leurs couleurs viennent des palettes publiques Material (licence MIT). Material Theme Builder peut servir de point de départ. La validation du modèle juge les paires U1 à U7 et applique les seuils WCAG décrits dans l’ADR. Les deux coques chargent la feuille du socle avant leurs styles applicatifs et exposent les jetons sous `--socle-*`. Material utilise `focus` pour son anneau ordinaire et `inverse-primary` dans la barre de message. [ADR 0113](../adr/0113-charte-du-client.md)
 
+## Repère du clavier et styles partagés
+
+À l’arrivée, le contenu principal reçoit le focus sans contour. Les liens,
+boutons et champs gardent leur repère au clavier. Sur un fond
+`var(--socle-color-inverse-surface)`, poser `data-socle-focus="inverse"`
+sur chaque contrôle concerné, en Angular comme en React. Le thème utilise
+alors `inverse-primary` pour le contour. L’attribut ne change pas le fond.
+
+Pour partager un style entre pages, garder une seule feuille dans le dossier
+du composant commun. En React, l’importer dans ce composant (`import './commun.css'`).
+En Angular, employer un sélecteur d’élément comme `app-commun` et un
+`styleUrl: './commun.css'`. Si le bouton natif reste dans les pages, monter
+le composant commun dans le cadre avec `encapsulation: ViewEncapsulation.None`.
+Ses styles deviennent globaux. Les limiter à une classe précise, par exemple
+`.action-commune`. Garder l’encapsulation habituelle si le bouton appartient au
+composant.
+
 ## Fournir les logos et créer l’application
 
 Le logo clair est facultatif et se déclare dans `theme.logo.light_uri`. Le logo sombre se déclare dans `theme.logo.dark_uri`. Les SVG doivent respecter le profil statique et la limite de 32 768 octets par fichier. Les fichiers admis sont copiés sous `public/logo.svg` et `public/logo-dark.svg`, puis servis par le produit sous la même origine. Les diagnostics `THEME_LOGO_*` désignent les refus de taille, de structure ou de contenu.

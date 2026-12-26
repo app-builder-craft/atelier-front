@@ -92,6 +92,15 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
             const page = await context.newPage();
             await page.goto(origin, { waitUntil: 'domcontentloaded' });
             await page.locator('section h1').first().waitFor();
+            // Vérifier l'arrivée avant tout clic ou changement de focus.
+            const content = page.locator('main#app-main[tabindex="-1"]:focus');
+            check(
+                'contenu focalisé sans contour',
+                await content.evaluate(
+                    (element) => getComputedStyle(element).outlineStyle
+                ),
+                'none'
+            );
             const scheme = preference === 'dark' ? 'dark' : 'light dark';
             await page.waitForFunction(
                 (value) =>
@@ -146,6 +155,11 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                 };
                 const target = document.activeElement;
                 const style = getComputedStyle(target);
+                const ordinary = style.outlineColor;
+                // Même cible clavier, seul le rôle de fond change.
+                target.setAttribute('data-socle-focus', 'inverse');
+                const inverse = getComputedStyle(target).outlineColor;
+                target.removeAttribute('data-socle-focus');
                 return {
                     evidence: window.__themeProof,
                     background: getComputedStyle(document.body).backgroundColor,
@@ -168,7 +182,11 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
                         'var(--socle-color-outline-variant)'
                     ),
                     focused: target.matches(':focus-visible'),
-                    outline: style.outlineColor,
+                    outline: ordinary,
+                    inverse,
+                    expectedInverse: resolveColor(
+                        'var(--socle-color-inverse-primary)'
+                    ),
                     outlineStyle: style.outlineStyle,
                     width: style.outlineWidth,
                     offset: style.outlineOffset,
@@ -228,6 +246,7 @@ export async function proveBrowserTheme(browser, origin, profile, logos) {
             );
             check('outline-style clavier', result.outlineStyle, 'solid');
             check('outline-color clavier', result.outline, result.focusColor);
+            check('contour inverse', result.inverse, result.expectedInverse);
             assert.ok(
                 parseFloat(result.width) >= 3,
                 `${profile} ${preference} outline-width clavier attendu=au moins 3px reçu=${result.width}`

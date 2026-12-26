@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { themeZone } from './renderers/shell-theme-wiring.mjs';
+import { SOCLE_THEME_DIR } from './core/socle-names.mjs';
 import { readReferenceTheme } from './core/application-theme.mjs';
 import { THEME_COLOR_ROLES } from './core/theme-model.mjs';
 import { renderThemeMaterial } from './renderers/theme-material-renderer.mjs';
@@ -53,3 +56,40 @@ test('le mode compact suit la base du produit, avec le même seuil pour Material
         /--spacing: var\(--socle-spacing-base\);/
     );
 });
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    const css = themeZone(profile, readReferenceTheme())[
+        SOCLE_THEME_DIR + '/theme.css'
+    ];
+    function focusedStyle(markup) {
+        const { window } = new JSDOM(`<style>${css}</style>${markup}`);
+        const target = window.document.body.firstElementChild;
+        target.focus();
+        assert.ok(target.matches(':focus-visible'));
+        return window.getComputedStyle(target);
+    }
+
+    test(`${profile} : seul le contenu du cadre perd le contour à l’arrivée`, () => {
+        assert.equal(
+            focusedStyle('<main id="app-main" tabindex="-1"></main>').outline,
+            'none'
+        );
+        for (const control of [
+            '<input>',
+            '<button tabindex="-1"></button>',
+            '<a href="#">Lien</a>',
+        ]) {
+            const style = focusedStyle(control);
+            assert.equal(style.outline, '3px solid var(--socle-color-focus)');
+            assert.equal(style.outlineOffset, '2px');
+        }
+    });
+
+    test(`${profile} : le contrôle sur fond inverse reçoit la couleur inverse`, () => {
+        const style = focusedStyle(
+            '<button data-socle-focus="inverse"></button>'
+        );
+        assert.equal(style.outlineColor, 'var(--socle-color-inverse-primary)');
+        assert.equal(style.outlineOffset, '2px');
+    });
+}

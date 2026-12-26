@@ -97,6 +97,14 @@ body {
     outline: 3px solid var(${variable('color.' + THEME_FOCUS_ROLES.SURFACES)});
     outline-offset: 2px;
 }
+
+[data-socle-focus="inverse"]:focus-visible {
+    outline-color: var(${variable('color.' + THEME_FOCUS_ROLES.INVERSE)});
+}
+
+main#app-main[tabindex="-1"]:focus-visible {
+    outline: none;
+}
 `;
     return { css, literalColors: [...literals] };
 }
