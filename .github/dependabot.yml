@@ -83,6 +83,16 @@ updates:
         update-types:
           - 'minor'
           - 'patch'
+      minor-and-patch:
+        patterns:
+          - '*'
+        exclude-patterns:
+          - 'vite'
+          - '@vitejs/plugin-react'
+          - 'typescript'
+        update-types:
+          - 'minor'
+          - 'patch'
     commit-message:
       prefix: 'build(deps)'
 
@@ -94,6 +104,13 @@ updates:
     schedule:
       interval: 'weekly'
       day: 'monday'
+    groups:
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - 'minor'
+          - 'patch'
     commit-message:
       prefix: 'ci(deps)'
 
