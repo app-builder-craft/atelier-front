@@ -17,8 +17,14 @@ Retrouve **la source** JSON ou YAML qui produit cette sortie. Conserve ses
 pages, sa langue, sa charte et ses autres services. Sans manifeste, vérifie la
 racine et le nom. Ne recrée jamais une coque existante.
 
-Chaque bloc ci-dessous suppose le précédent réussi. Adapte les noms à ton
-produit. Les chemins transmis aux outils partent de `P`. Pour une page sur cible
+**Atelier livré sans `.git`** et refus de `git worktree list` ? Depuis
+l’atelier équipé, copie aussi le vrai dossier `node_modules` (un lien peut
+bloquer `update-app`). Dans un `T` extérieur aux deux arbres, lance
+`cp -R "$PWD" "$T/atelier" && cd "$T/atelier" && git init && git worktree list`.
+Reste dans cette copie. L’initialisation ne fournit aucune révision source.
+Pour l’exercice, utilise une copie avec historique.
+
+Les chemins transmis aux outils partent de `P`. Pour une page sur cible
 déjà liée, garde son URI comme `CIBLE` et commence à la
 [page](#4-décrire-la-page-et-ses-deux-opérations). Pour une correction
 visuelle, passe à [l’interface](#7-dessiner-et-essayer). Pour actualiser
@@ -151,9 +157,9 @@ apercu_contrat ref "${ref[@]}"
 
 ## 3 Cible
 
-La décision d’utiliser cette référence conserve ses limites. Elle ne certifie
-ni le service ni les droits. Versionne la décision réelle avec les sources du
-produit. L’adoption reprend le graphe entier dans un **autre** contrat.
+Versionne la décision référencée dans un **document JSON non vide**
+(`OBS_PARSE` si Markdown). La fiche Markdown peut servir de preuve de
+conception. L’adoption reprend le graphe entier sans certifier le service.
 
 ```bash
 node <<'JS'
@@ -201,8 +207,46 @@ Pour une **cible existante**, ignore la comparaison à `cible.json` et le
 `push` dans `backend_contracts`. Dans la boucle, sélectionne les opérations
 protégées de la page encore absentes du protocole. Utilise la fiche réelle
 comme preuve. Pour une source YAML, lis-la avec `require('yaml').parse` depuis
-l’atelier. Conserve son format dans le produit. Pour une page statique,
+l’atelier. Réécris-la avec `require('yaml').stringify(c, {aliasDuplicateObjects:false})`
+pour éviter les alias refusés. Pour une page statique,
 ajoute seulement la page et son identifiant, sans opérations ni définitions.
+
+### Droits du menu
+
+Vérifie le chemin permis et l’entrée de menu. Dans l’exercice, la commande
+n’exige aucun droit supplémentaire (`none`). Si le
+service fournit des actions, renseigne `menu.actions_pointer` dans le
+protocole (exemple `/actions` vers un tableau de chaînes de chaque entrée).
+La permission est `/chemin#action`. Reprends la casse exacte du service.
+Si le nom manque, fais compléter sa description à la source avant de
+poursuivre cette action. Ne déduis rien du libellé ni de l’opération HTTP.
+
+Si le service exige par exemple `/balises#sync` pour ouvrir une page **et**
+exécuter sa commande, écris dans la conception :
+
+- `pages[].access` → `{mode:'authorized',permissions:['/balises#sync']}`.
+  Si la liste reste consultable sans ce droit, garde-la `authenticated`
+  seulement si ses opérations le permettent. La page doit couvrir tous les
+  droits imposés par leurs contrats.
+- `pages[].actions[].authorization` de la commande `backend` →
+  `{mode:'required',permissions:['/balises#sync'],denied_behavior:'hide',evidence:[{source_id:'choix-balises',locator:'/decision'}]}`.
+  Cite la preuve réelle du droit. Une navigation reste en `mode:'none'`
+  (lien filtré au §7).
+
+### Lecture et relecture
+
+Pour une liste, dans `data_bindings`, vise le
+modèle terminal (tableau à la racine, élément si tableau en ligne), garde `field_names: []` et indique `source_path: ["data"]`
+si les lignes sont sous `/data` (`items_pointer: "/data"` côté lecture). Projette leurs champs dans `read_model`.
+Ajoute `absent_text` si une valeur peut manquer.
+
+**Un HTTP 200 peut cacher un refus métier ?** Projette le témoin déclaré
+(par exemple `error`) dans `result_model.fields`. Mets
+`execution.invalidation.mode` à `none` et retire `invalidates_load_ids` de
+l’action avant publication. `caller-declared` exige une lecture cible et
+la relirait même sur `error: true`.
+
+### Exemple sans droit supplémentaire
 
 ```bash
 node <<'JS'
@@ -258,14 +302,6 @@ la méthode, le chemin, le service et le schéma. `EXTERNAL_DESIGN_CONTRACT_DIGE
 enlève l’empreinte de `backend_contracts[]` uniquement. Conserve celle des
 preuves `sources[]`, recalculée si la fiche change.
 
-Une route fixe protégée peut venir du menu distant sans lien artificiel.
-Confirme que le service renvoie le chemin. Ici `none` signifie qu’aucun droit
-**supplémentaire** n’est demandé. Pour un droit par action, reprends les noms
-du service, `menu.actions_pointer` si le menu les fournit et
-`authorization` avec `mode: required`, `permissions`, `denied_behavior`
-(`hide` ou `disable`) et `evidence`. Ne rends jamais un accès plus large pour
-faire passer un test.
-
 **Filtre obligatoire dès l’ouverture** (par exemple `mine=true`) : un plan de
 conception accepté ne prouve pas que la composition envoie la valeur. Elle
 initialise une liaison de route vers un paramètre de **chemin** de même type.
@@ -278,9 +314,7 @@ au navigateur. [Limites des routes](../adr/0110-pages-parametrees.md).
 ### Définitions
 
 Prépare `lecture-balises.json` et `action-balises.json`. Contrairement à la conception,
-elles épinglent la cible par `uri`, `id`, `version` et `sha256`. Les champs
-projetés appartiennent à `read_model`. Pour une enveloppe, aligne `source_path`
-et le chemin des lignes, ajoute `absent_text` si une valeur peut manquer.
+elles épinglent la cible par `uri`, `id`, `version` et `sha256`.
 Déclare chaque valeur envoyée (saisie, champ de ligne ou valeur de route) dans
 `input_bindings` avec sa provenance.
 
@@ -306,7 +340,7 @@ definition('action-balises','action-request','2.1.0','synchroniser','Synchronise
 JS
 ```
 
-**Contrôle sans coque** des deux fichiers, utile avant une mise à jour. Il
+**Contrôle sans coque** des deux fichiers. Il
 valide les schémas et les projections, sans tester le raccordement à la session.
 
 ```bash
@@ -348,7 +382,11 @@ source pour la prochaine évolution. `SOURCES_A_LIER` annonce l’étape suivant
 
 ## 5 Lier avant de générer
 
-**Même la simulation de mise à jour exige les dépendances du produit.**
+Sur macOS, si `sandbox-exec` échoue avec le code 71 dans un bac à sable
+imbriqué, demande la relance autorisée de la commande concernée (par exemple
+`extract:messages`) hors du bac parent. Garde la protection interne.
+
+Même la simulation exige les dépendances du produit.
 Si nécessaire, lance `(cd "$P" && bun install --frozen-lockfile --ignore-scripts)`.
 Si le verrou est refusé, vérifie les versions du produit. Conserve le verrou.
 
@@ -458,7 +496,7 @@ Après revue du plan
 
 Le contrat de page et les deux modèles donnent
 `pages/$PAGE/plan/page-execution-plan.json`. Vérifie `query_nodes` (`liste`),
-`command_nodes` (`synchroniser`) et `invalidates` (`liste`). Sur `publish it` ou
+`command_nodes` (`synchroniser`) et `invalidates` (`liste` ici, vide en mode `none`). Sur `publish it` ou
 `keep one`, rétablis une définition publiée unique par opération.
 
 ```bash
@@ -506,19 +544,36 @@ vérifie sa publication. Ne modifie aucun index généré.
   `const page = balises.usePageComposition()` au sommet. Lis `page.liste.items`,
   attends la promesse de `page.synchroniser.submit({})` et traite le rejet.
 - L’entrée charge déjà la liste. Rends chargement, vide, échec avec reprise,
-  lignes et retour de synchronisation. Respecte `authorized`, `deniedBehavior`
-  et l’état en cours. Le succès invalide la liste, ne lance pas une seconde
-  relecture. Donne le nom « Synchroniser » depuis la conception.
-- Angular : marque les textes `i18n` avec identifiant et description, puis
-  rejoue l’extraction du §5. React : ajoute les messages au catalogue et
+  lignes et retour de synchronisation selon la fiche du projet. Bloque les
+  doubles envois. L’exemple relit automatiquement après succès.
+- Avec le refus métier du §4, attends le résultat de `submit`. Seulement si
+  `result.error === false`, appelle `this.page.liste.reload({}).subscribe()`
+  en Angular ou `await page.liste.reload({})` en React. Sur refus, signale
+  l’échec sans relire.
+- Pour le bouton, consulte `page.synchroniser.authorized()` en Angular,
+  `page.synchroniser.authorized` en React. Applique `deniedBehavior`
+  directement (si `hide`, masque le bouton sans comparer cette constante
+  à `disable` dans le gabarit strict). Affiche un lien protégé seulement si
+  `session.destination(pageId) === null`. Depuis `@socle/<app>`, utilise
+  `inject(ApplicationSession)` en Angular, `useApplicationSession()` et
+  `useSessionSnapshot()` en React pour suivre les changements.
+- Angular, marque les textes `i18n` avec description et identifiant.
+  Nomme les interpolations dès la source (`MESSAGE_PLACEHOLDER_UNNAMED`
+  même après extraction Angular réussie) comme `{{ numero // i18n(ph="numero") }}`
+  et en majuscules dans `$localize` comme `` $localize`:Numéro@@ficheNumero:Fiche ${numero}:NUMERO:` ``.
+  Rejoue l’extraction du §5. React, ajoute les messages au catalogue et
   utilise `m`. Après traduction, rejoue la mise à jour du §5, puis reviens aux
   contrôles ci-dessous. Sur
   `MESSAGE_CODE_STALE`, réextrais le code courant. Pour le cadre, conserve
   connexion, déconnexion, avis de session et accès au contenu. Utilise
   `frame.anchor('section')` pour les ancres.
 
-Depuis l’atelier, utilise les binaires du produit. Corrige chaque échec avant
-de poursuivre. Cherche le diagnostic exact dans les
+Garde le banc d’essai externe et ses imports (dont `esbuild`) dans `T`.
+Un dossier à la racine du produit ou un import non déclaré même sous
+`descriptions/` peut faire échouer `check:workspace`. Pour un essai Angular
+isolé avec esbuild, charge `@angular/compiler` avant le module compilé.
+
+Lance depuis l’atelier. Corrige chaque échec avant de poursuivre. Cherche le diagnostic exact dans les
 [règles d’interface](./regles-interface.md).
 
 ```bash

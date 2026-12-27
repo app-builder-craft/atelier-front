@@ -176,118 +176,66 @@ sans reprendre les détails du parseur.
 
 ## Réponses observées : modèles candidats R1
 
-`compileRuntimeObservationModels({ targetRoot, mappingPath })`, exporté par
-`adapters/runtime-observation-adapter.mjs`, réutilise l'inspecteur structurel et
-les projections de requêtes OpenAPI. Il retourne un
-`observation-model-candidate` **reference / structural-only**, avec
-`network_verified:false`. Il ne publie pas un contrat backend complet.
+`compileRuntimeObservationModels({ targetRoot, mappingPath })` dans
+`adapters/runtime-observation-adapter.mjs` produit un candidat
+`observation-model-candidate` (`reference`, `structural-only`,
+`network_verified:false`), sans publier de contrat.
 
-Le mapping est une `observation-model-selection` version 1.1.0, dans le schéma
-`observation-evidence.schema.json`. Il référence, par chemins relatifs et
-SHA-256, une sélection d'observations v1, un sous-ensemble OpenAPI et un
-complément `observation-model-annotations` v1.1. Ce complément contient les
-modèles déclarés, avec required/nullable explicites pour chaque champ, et les
-références privées de provenance. Le fragment source est lu sous borne,
-empreinte et lignes contrôlées, sans interprétation du langage. Ces références
-établissent une identité de déclaration, pas sa véracité ni une authenticité
-réseau.
+Dans `observation-evidence.schema.json`, suis `observation-model-selection`
+1.1.0. Épingle par chemins relatifs et SHA-256 les observations v1, l’extrait
+OpenAPI et les `observation-model-annotations` v1.1. Déclare modèles, champs,
+`required`, `nullable` et provenance privée. Le contrôle vérifie les lignes
+et l’empreinte du fragment sans interpréter son langage.
 
-L'adaptateur vérifie les formes observées contre ces déclarations : présence,
-nullabilité, types et items. Un null ou tableau vide sans complément n'est pas
-compilable. Les cas sont liés par méthode, chemin d'opération, identifiant,
-statut et média ; le base-path est explicite et distinct d'une origine privée.
-Chaque modèle/champ conserve ses preuves déclarées et les observations
-effectivement disponibles. Les seuls modèles atteignables sont sélectionnés ;
-une dépendance absente ou cyclique et un conflit refusent la compilation
-entière.
-
-Sous-ensemble R1 : types primitifs string/integer/number/boolean, objets et
-tableaux via modèles déclarés, requêtes OpenAPI à composants locaux simples. Les
-descriptions de sortie sont fixes ; ni examples/default, enum ou pattern des
-requêtes, ni servers, métadonnées privées ou contenu capturé ne sont recopiés.
-Une contrainte non supportée est refusée, jamais supprimée silencieusement. La
-nouvelle voie exige une déclaration explicite de sécurité : une absence de
-security ne devient pas un accès public. Les requirements explicitement vides
-restent publics ; l'application effective des permissions reste inconnue. Les
-conventions historiques du compilateur OpenAPI complet restent inchangées.
-
-Tous les fichiers de données passent par les bornes de l'inspecteur avant
-parsing, les chemins physiques et les pointeurs propres RFC6901. Les diagnostics
-sont des codes `OBS_*` sans valeurs de source. Aucun échantillon ne prouve
-qu’un service fonctionne en conditions réelles.
-
-Les tables à clés dynamiques sont hors du sous-ensemble R1. Leur nature doit
-être fournie par la source complémentaire ; les noms aperçus dans un échantillon
-ne deviennent pas des propriétés fixes. Une déclaration map/additionalProperties
-est refusée par R1 et exige un raccord ultérieur expressément revu.
-
-La nouvelle voie refuse aussi les contraintes OpenAPI non représentées (par
-exemple format email, exclusiveMinimum), incompatibles avec le type ou
-contradictoires. Les formats date/date-time/uuid/binary restent projetés par la
-primitive native. Ce refus de perte s'applique à R1 ; il ne modifie pas le
-comportement historique du compilateur complet.
+- Relie méthode, chemin, identifiant, statut et média. Distingue base-path
+  explicite et origine privée. Déclare la sécurité, même publique (liste vide).
+- Vérifie présence, nullabilité, types et éléments. Un tableau vide ou
+  `null` seul ne suffit pas. Sélectionne les modèles atteignables avec
+  leurs preuves, sans cycle, conflit ni dépendance absente.
+- Utilise string/integer/number/boolean, objets et tableaux déclarés,
+  composants locaux simples, formats date/date-time/uuid/binary.
+  R1 refuse les contraintes incompatibles, contradictoires ou non projetées
+  (email, exclusiveMinimum) et les tables dynamiques (`additionalProperties`).
+  Ne fige jamais les clés observées.
+- Respecte les bornes, chemins physiques et pointeurs RFC 6901.
+  Les diagnostics `OBS_*` taisent les valeurs. La sortie omet captures,
+  serveurs, métadonnées privées, examples/default, enum et pattern des requêtes.
 
 ## R2 — contrat depuis des observations et compléments sourcés
 
-L'adaptateur `runtime-observation` de `compile-backend-contract.mjs` reçoit une
-sélection explicite `observed-backend-definition` 1.2.0, un `--target-root`
-détenu par l'application et un `--private-root` physique, distinct et de
-mode 0700. Il n'acquiert aucune réponse et n'appelle aucun service. La sélection
-épingle les empreintes de l'OpenAPI privé, d'une liaison runtime, des témoins
-structurels et des déclarations avec fragments de code. Chaque réponse
-sélectionne exactement une opération, un statut, un cas et un pointeur de
-structure.
+Pour `compile-backend-contract.mjs` avec `runtime-observation`, prépare
+`--target-root` côté application et `--private-root` physique distinct en
+0700. La sélection `observed-backend-definition` 1.2.0 épingle OpenAPI privé,
+liaison runtime, témoins structurels et déclarations avec fragments de code.
+Indique opération, statut, cas et pointeur par réponse. L’extrait conserve les
+composants de requête et sécurité atteignables, pointeurs RFC 6901 et
+empreinte complète. Aucun appel réseau.
 
-Seules les opérations sélectionnées et leurs composants de requête et de sécurité
-atteignables sont extraits. L’extrait conserve les pointeurs RFC 6901 et
-l’empreinte de la source complète.
+Publie quatre plans successifs, chacun par `--dry-run` puis `--apply <pin>` :
 
-Publication en quatre plans distincts, recalculés sous le verrou existant :
+1. `--snapshot openapi --out <snapshots.openapi>`
+2. Idem pour `observations`
+3. Idem pour `declarations`
+4. Contrat sans `--snapshot`
 
-1. `--snapshot openapi --out <snapshots.openapi> --dry-run`, puis
-   `--apply <pin>` ;
-2. même procédure pour `observations` ;
-3. même procédure pour `declarations` ;
-4. sans `--snapshot`, plan puis publication du contrat backend.
+Chaque publication recalcule sous verrou sans écraser un contenu différent.
+Le dernier plan exige les trois capsules intactes. Les quatre publications
+ne sont pas atomiques. Le plan public masque chemins privés et origine.
 
-Le quatrième plan vérifie physiquement les trois capsules publiées. Leur absence
-ou leur dérive bloque la compilation. Aucun répertoire partiellement publié
-n'est déclaré consommable et aucune atomicité entre les quatre publications
-n'est revendiquée. Les empreintes privées et leurs identités ferment le contexte
-recalculé ; le plan public ne donne ni chemin privé ni origine. La publication
-emploie les mêmes primitives de documents, sans écrasement d'un contenu
-différent.
+Les témoins 1.2 couvrent chaque élément, champs optionnels observés et
+tableaux vides compris. Même pour un graphe récursif, le contrôle suit le
+témoin borné. Déduis required/nullable/items des déclarations sourcées.
 
-Le contrat backend 1.1 conserve le format 1.0. Une propriété `format: email` exige
-un champ string ; le binding action-request doit porter la règle native email.
-Un modèle object peut déclarer `additional_properties` avec un type canonique,
-notamment array<string> pour une table dynamique. Les clés observées ne
-deviennent pas des champs fixes. L'ouverture d'une requête OpenAPI n'est pas
-transformée en fermeture : une absence de `additionalProperties` reste
-explicitement ouverte. La primitive `null` représente null seul ; les
-consommateurs action-request qui ne savent pas l'exploiter refusent au lieu de
-produire unknown/json.
-
-Les témoins version 1.2 donnent une couverture complète de leurs éléments, avec
-les propriétés optionnelles observées et les tableaux vides explicites. Leurs
-required/nullable/items viennent toujours des déclarations sourcées. La
-vérification suit le témoin fini et borné, même avec un graphe de modèles
-récursif. Une table dynamique garde les types de valeurs sans figer ses clés.
-
-Le résultat est un contrat `reference`, avec sources au même statut, et une
-qualification structurelle seulement. Une fixture ne prouve aucun réseau, un
-complément ne qualifie pas toutes les branches et un hash n'interprète pas le
-code. La compilation application-design reste distincte ; un backend reference
-ne peut pas piloter une implémentation cible par promotion implicite. La
-qualification vivante et la décision de cycle de vie restent des étapes relues.
+En contrat 1.1, `format: email` exige string et la règle email côté
+action-request. Type les valeurs dynamiques avec `additional_properties`
+(par exemple `array<string>`). Sans `additionalProperties`, la requête reste
+ouverte. La primitive `null` ne représente que null et bloque les consommateurs
+incompatibles. Le résultat `reference` reste structurel.
 
 ## Adoption explicite d'un contrat de référence
 
-Un contrat observé `reference` ne devient pas implicitement une cible de
-`application-design`, même pour une conception en brouillon. L'option
-`--adapter structured --adopt-reference` permet une déclaration distincte :
-l'application prévoit de consommer le graphe exact d'une référence, au statut
-`planned`. La déclaration ne prouve ni implémentation ni disponibilité.
+Pour utiliser une référence en conception, même en brouillon, déclare une
+cible `planned` avec `--adapter structured --adopt-reference`.
 
 La définition d'adoption est un `backend-contract-definition` 1.1 fermé à six
 clés : `schema_version`, `kind`, `contract`, `source`, `basis`, `decision`.
@@ -315,14 +263,12 @@ pièces. Si un fichier change, refais le plan. Voir les
 ## Session et droits
 
 Le protocole commun porte la projection et les opérations protégées.
-Le producteur de session référence une page, son action backend, son statut de succès et le
-
-modèle canonique exact. Les pointeurs RFC6901 désignent le jeton, le sujet, le
-menu, les chemins permis et, si nécessaire, une source textuelle de permissions.
-Un nom de champ, un rôle, un booléen `is_admin` ou un item de menu n’invente
-aucune autorisation. Les opérations protégées déclarent leurs identités,
-méthodes, chemins et schémas de sécurité ; la validation les confronte au
-backend ciblé et vérifie leur couverture.
+Le producteur référence page, action backend, statut de succès et modèle
+canonique. Les pointeurs RFC 6901 désignent jeton, sujet, menu, chemins permis
+et droits éventuels. Voir les [droits du menu](../agents/module.md#droits-du-menu).
+Un rôle ou un booléen `is_admin` ne confère aucun droit. Vérifie la couverture
+des opérations protégées, leurs identités, méthodes, chemins et schémas de
+sécurité contre la cible.
 
 Les étapes ordonnées déclarent un prédicat `is-null` ou `is-true`, une page et
 un producteur de complétion. Acquitter une étape ne modifie pas la valeur
@@ -334,7 +280,7 @@ champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
 valeurs n’établit aucune session. Cette forme conserve la connexion directe. La
 commande qui ouvre une session directe ne juge que ce que la session lit : le
 jeton, le sujet, les chemins, les droits, les étapes, et dans le menu le
-libellé, le chemin et les enfants. Un autre champ, absent, en trop ou d’un autre
+libellé, le chemin, les enfants et les actions configurées. Un autre champ, absent, en trop ou d’un autre
 type, n’empêche pas d’entrer et n’est pas gardé. Son modèle publié le dit par
 `response_reading: "session"`. Une commande de connexion déjà publiée prend
 cette règle à sa prochaine publication par `generate:action-request`. Une
@@ -851,14 +797,10 @@ La conception vérifie que la valeur existe, qu’elle ne peut pas manquer si le
 service l’exige, et que son type convient ; toute valeur simple s’écrit en
 texte. Un champ facultatif sans liaison n’est jamais envoyé.
 
-Une action nomme dans `invalidates_load_ids` les lectures de la page qu’elle
-rend périmées, et sa commande déclare
-`execution.invalidation: { "mode": "caller-declared" }`. Après un succès, le
-moteur les relit avec leurs mêmes paramètres ; la page n’a rien à appeler. Un
-refus ne relit rien.
-
-Quand le service refuse une écriture, le statut décide. Son corps ne fait que
-l’expliquer : un membre annoncé et absent ne fait pas perdre le message.
+Si le statut suffit, associe `invalidates_load_ids` aux lectures à relire
+et `execution.invalidation.mode` à `caller-declared`. Le succès les relance
+avec les mêmes paramètres. Si un refus métier peut arriver en HTTP 200,
+[sépare succès HTTP et métier](../agents/module.md#lecture-et-relecture).
 
 ### Page à lecture : plan et composition
 

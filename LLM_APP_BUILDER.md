@@ -16,10 +16,11 @@ du menu et les chemins permis. Aucun accès réseau, jeton ou droit maison.
 
 ## Partir du besoin
 
-Lis la fiche, les descriptions et les écrans voisins dans le produit. Note
-l’utilisateur, le résultat attendu, les accès et le scénario d’essai. Propose
-les noms des lectures et actions dans la description. Un bouton renommé seul
-ne change rien au contrat. Fais valider par les agents la carte puis chaque
+Lis la fiche du projet dans `descriptions/` et ouvre deux pages voisines
+dans `libs/<app>-interface/src/`. Note dans cette fiche le scénario, les
+accès et les conventions observées avec les composants à réutiliser
+(tableau, notifications, ton des messages). Reprends-les dès la première
+version. Nomme lectures et actions dans la conception. Fais valider par les agents la carte puis chaque
 page avant réalisation. Seul un fait métier introuvable justifie de revenir au
 propriétaire. Il juge l’aspect à l’essai et décide des coûts et de la mise en
 production. Respecte les autorisations de création, publication et accès réel.
