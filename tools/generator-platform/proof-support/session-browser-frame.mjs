@@ -351,12 +351,19 @@ export const FRAME_CASES = {
         };
         const known = entries.find(({ path }) => path === parent?.path);
         if (parent && !known) entries.push(parent);
-        const menu = s.session.menu.children_pointer
-            ? [{ label: 'Rubrique', children: entries }]
-            : entries;
         const paths = [...inside, ...s.sheets, ...s.open].map(
             ({ pattern, path }) => pattern ?? path
         );
+        // Ajouter sous la même rubrique les autres chemins porteurs de droits.
+        for (const path of j.service.actionPaths)
+            if (
+                paths.includes(path) &&
+                !entries.some((entry) => entry.path === path)
+            )
+                entries.push({ label: path, path });
+        const menu = s.session.menu.children_pointer
+            ? [{ label: 'Rubrique', children: entries }]
+            : entries;
         await j.enter({ menu, paths });
         if (s.languages.length > 1 && j.exact)
             assert.equal(

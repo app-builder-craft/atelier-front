@@ -15,6 +15,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
+import { at, exampleRights } from '../core/session-example.mjs';
 import { USERS, userInputs } from './session-browser-pages.mjs';
 
 const json = (response, status, body) => {
@@ -55,6 +56,20 @@ export function loginResponse({ fixture, config }, user) {
             setPointer(result, pointer, due ? null : '2026-01-01T00:00:00Z');
         else if (operator === 'is-true') setPointer(result, pointer, due);
         else throw new Error(`prédicat inconnu : ${operator}`);
+    }
+    if (config.menu?.actions_pointer) {
+        const rights = exampleRights(
+            config,
+            fixture.examplePages ?? config.routes
+        );
+        const { menu_pointer, allowed_paths_pointer, permissions_pointer } =
+            config.projection;
+        rights.fill(
+            at(result, menu_pointer),
+            at(result, allowed_paths_pointer)
+        );
+        if (permissions_pointer)
+            setPointer(result, permissions_pointer, rights.permissions);
     }
     const wire = fixture.wireResponse;
     const enveloped =

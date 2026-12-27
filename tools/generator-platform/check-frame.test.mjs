@@ -17,6 +17,7 @@ import {
     TOKEN,
     UNKNOWN,
 } from './proof-support/frame-service.mjs';
+import { loginResponse } from './proof-support/session-browser-backend.mjs';
 import { frameSubject } from './proof-support/frame-subject.mjs';
 import { fixtureParent } from './test-support/external-application-fixture.mjs';
 import { BREAKS } from './test-support/frame-breaks.mjs';
@@ -354,4 +355,43 @@ test('une construction absente ou plus ancienne que ses sources n’est pas jou�
         assertBuilt(productRoot, subject),
         /plus ancienne que ses sources .* nx run app:build:production/
     );
+});
+
+test('le serveur du banc écrit au pointeur déclaré et garde les droits simples', () => {
+    const config = {
+        projection: {
+            token_pointer: '/key',
+            menu_pointer: '/menu',
+            allowed_paths_pointer: '/paths',
+            permissions_pointer: '/grants',
+        },
+        menu: {
+            path_pointer: '/url',
+            children_pointer: '/links',
+            actions_pointer: '/rights/verbs',
+        },
+        stages: [],
+    };
+    const examplePages = [
+        {
+            access: { permissions: ['/catalogue#read', 'ordinary'] },
+            actions: [{ authorization: { permissions: ['/archive#edit'] } }],
+        },
+    ];
+    const sessionResult = {
+        key: '',
+        grants: [],
+        paths: ['/catalogue', '/archive'],
+        menu: [{ links: [{ url: '/catalogue' }, { url: '/archive' }] }],
+    };
+    const fixture = {
+        sessionResult,
+        wireResponse: sessionResult,
+        examplePages,
+    };
+    const demo = loginResponse({ fixture, config }, 'un');
+    const [first, second] = demo.menu[0].links;
+    assert.deepEqual(first.rights.verbs, ['read']);
+    assert.deepEqual(second.rights.verbs, ['edit']);
+    assert.deepEqual(demo.grants, ['ordinary']);
 });

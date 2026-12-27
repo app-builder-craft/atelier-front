@@ -1,3 +1,6 @@
+import { exampleRights } from '../core/session-example.mjs';
+import { composedSession } from '../core/session-protocol.mjs';
+
 // X4-sécurité-3, mode extérieur seulement : connectivité détenue par la coque
 // (G1) et specs scellées de la coque (connectivité, P-A4). Le mode atelier ne
 // reçoit aucun de ces fichiers.
@@ -82,8 +85,20 @@ describe('ApplicationConnectivity', () => {
 export function renderExternalSessionNavigationSpec(
     routePattern,
     challengeApp,
-    angular = true
+    angular = true,
+    design,
+    experience
 ) {
+    const session = composedSession(experience?.session);
+    const rights = session?.menu.actions_pointer
+        ? exampleRights(
+              session,
+              design.pages.filter((page) =>
+                  experience.page_ids.includes(page.id)
+              )
+          )
+        : undefined;
+    const menu = rights?.fill([], rights.paths) ?? [];
     return `import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -110,8 +125,8 @@ function sessionResult(pending: readonly boolean[]): Record<string, unknown> {
     place(value, projection.subject_pointer, {});
     place(value, projection.token_pointer, 'jeton-de-contrat');
     place(value, projection.allowed_paths_pointer, [...ROUTES]);
-    if (projection.permissions_pointer !== undefined) place(value, projection.permissions_pointer, []);
-    place(value, projection.menu_pointer, []);
+    if (projection.permissions_pointer !== undefined) place(value, projection.permissions_pointer, ${JSON.stringify(rights?.permissions ?? [])});
+    place(value, projection.menu_pointer, ${JSON.stringify(menu)});
     STAGES.forEach((stage, index) =>
         place(value, stage.predicate.pointer, stage.predicate.operator === 'is-null' ? (pending[index] ? null : 'fait') : pending[index])
     );

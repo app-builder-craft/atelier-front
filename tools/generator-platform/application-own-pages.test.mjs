@@ -26,6 +26,7 @@ import {
     NESTED_PAGES,
     REPORT,
 } from './test-support/own-pages.mjs';
+import { frameService } from './proof-support/frame-service.mjs';
 import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
 import { openRuntime } from './test-support/session-challenge-runtime.mjs';
 import { renderSessionFiles } from './test-support/session-legacy-digest.mjs';
@@ -576,6 +577,15 @@ function withMenuActions(f) {
     }
 }
 
+async function menuRuntime(t, stack, f, session) {
+    const files = await renderSessionFiles(
+        stack,
+        f.design,
+        compileChallenge(session, f.design, f.contracts, canonicalOperationPath)
+    );
+    return openRuntime(t, files, stack, session.protected_operations[0]);
+}
+
 for (const stack of ['angular', 'react'])
     test(
         stack + ' : mêmes droits du menu à la connexion et après le code',
@@ -583,22 +593,7 @@ for (const stack of ['angular', 'react'])
             const f = await bound({}, withMenuActions);
             assert.deepEqual(f.errors, []);
             const session = composedSession(f.design.experiences[0].session);
-            const files = await renderSessionFiles(
-                stack,
-                f.design,
-                compileChallenge(
-                    session,
-                    f.design,
-                    f.contracts,
-                    canonicalOperationPath
-                )
-            );
-            const runtime = await openRuntime(
-                t,
-                files,
-                stack,
-                session.protected_operations[0]
-            );
+            const runtime = await menuRuntime(t, stack, f, session);
             const n = f.names;
             const answer = structuredClone(f.accepted);
             const person = personOf(answer, f);
@@ -658,3 +653,73 @@ test('le pointeur des actions vise une liste de textes déclarée', async () => 
         assert.match(f.errors.join(' '), /menu.actions_pointer/);
     }
 });
+
+for (const stack of ['angular', 'react'])
+    test(
+        stack + ' : le service du cadre retire un seul droit du menu',
+        async (t) => {
+            const f = await bound({}, (value) => {
+                withMenuActions(value);
+                const child = addChildPage(value.design, '/bilan');
+                child.access.permissions = ['/bilan#edit'];
+            });
+            assert.deepEqual(f.errors, []);
+            const session = composedSession(f.design.experiences[0].session);
+            const landing = page(f, session.landing_page_id);
+            const runtime = await menuRuntime(t, stack, f, session);
+            // Même verbe à l'accueil, autre verbe demandé par la seule commande.
+            landing.actions.push({
+                authorization: {
+                    mode: 'required',
+                    permissions: [
+                        landing.path + '#edit',
+                        '/bilan#print',
+                        '/bilan#edit',
+                    ],
+                },
+            });
+            const service = frameService({
+                ...f,
+                session,
+                landing,
+                pages: f.design.pages,
+            });
+            const menu = [
+                {
+                    label: 'Groupe',
+                    children: [
+                        { label: 'Liste', path: '/bilan' },
+                        { label: 'Accueil', path: landing.path },
+                    ],
+                },
+            ];
+            let reply;
+            t.mock.method(globalThis, 'fetch', async () =>
+                Response.json(reply)
+            );
+            for (const without of [undefined, '/bilan#edit']) {
+                // D8 part du menu vide ; D9 fournit son groupe.
+                reply = service.opened({
+                    menu: without ? undefined : menu,
+                    paths: ['/bilan'],
+                    without,
+                });
+                const store = runtime.create();
+                const flow = store.signIn();
+                await flow.login(f.account('visitor'), 'fixture');
+                assert.equal(store.destination(REPORT), null);
+                assert.equal(store.hasPermission('/bilan#print'), true);
+                assert.equal(
+                    store.hasPermission(landing.path + '#print'),
+                    false
+                );
+                assert.equal(store.hasPermission(landing.path + '#edit'), true);
+                assert.equal(
+                    store.destination(DETAIL),
+                    without ? landing.path : null
+                );
+                flow.cancel();
+                store.clear(store.epoch());
+            }
+        }
+    );

@@ -547,7 +547,9 @@ export async function renderReactApplicationSession({
         'connectivity.spec.ts': renderReactConnectivitySpec(),
         'session.navigation.spec.ts': renderReactSessionNavigationSpec(
             routePattern,
-            challenge ? appName : undefined
+            challenge ? appName : undefined,
+            design,
+            experience
         ),
         'service-endpoints.ts': serviceEndpoints(config),
         'index.ts': `export * from './session.types';
