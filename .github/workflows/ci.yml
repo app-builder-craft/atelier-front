@@ -62,9 +62,9 @@ jobs:
   guardrails:
     name: Garde-fous socle
     runs-on: ubuntu-latest
-    # 20 à 43 min sur 24 passages du 23 décembre 2026. Le 24, le même code a pris
-    # 31 min, puis a été coupé à 45 sans test rouge, sur une machine plus lente.
-    timeout-minutes: 60
+    # Le 27 décembre 2026, la limite de 60 min a interrompu #128 après 800 tests
+    # réussis dans la première tranche (52158715059).
+    timeout-minutes: 90
     steps:
       # Déclare le pin suivi par Dependabot. Les téléchargements s’effectuent
       # dans les workflows consommateurs, avec leurs propres permissions.
@@ -293,8 +293,9 @@ jobs:
   generator-core-shard-2:
     name: Moteur de l'étape B (tranche 2/3)
     runs-on: ubuntu-latest
-    # Même marge que `guardrails`.
-    timeout-minutes: 60
+    # La deuxième tranche a pris jusqu’à 49 min 07 en file du 24 au 27 décembre
+    # 2026 (51914020347).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -329,7 +330,8 @@ jobs:
   generator-core-shard-3:
     name: Moteur de l'étape B (tranche 3/3)
     runs-on: ubuntu-latest
-    # Même marge que `guardrails`.
+    # La troisième tranche est restée sous 40 min sur les 13 passages en file du
+    # 24 au 27 décembre 2026.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1117,10 +1119,9 @@ jobs:
   external-application-shells:
     name: External application shells
     runs-on: ubuntu-24.04
-    # Preuve native puis navigateur, sur la même racine : 27 à 40 min sur les
-    # passages du 19 au 21 décembre 2026. Les tests et le relais, indépendants,
-    # tournent dans le job suivant : réunis, ils atteignaient les 60 min.
-    timeout-minutes: 60
+    # Les essais des applications externes ont pris jusqu’à 48 min en file du 24
+    # au 27 décembre 2026 (51931683265).
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
