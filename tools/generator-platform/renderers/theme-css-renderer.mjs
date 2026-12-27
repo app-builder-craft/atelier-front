@@ -1,6 +1,6 @@
 import { compactMedia, compactSelector } from './spacing.mjs';
 import { THEME_COLOR_ROLES, THEME_FOCUS_ROLES } from '../core/theme-model.mjs';
-import { THEME_CSS_PREFIX } from '../core/socle-names.mjs';
+import { FRAME_CONTENT_ID, THEME_CSS_PREFIX } from '../core/socle-names.mjs';
 
 const variable = (key) => THEME_CSS_PREFIX + key.replaceAll('.', '-');
 const dim = ({ value, unit }) => value + unit;
@@ -96,6 +96,14 @@ body {
 :focus-visible {
     outline: 3px solid var(${variable('color.' + THEME_FOCUS_ROLES.SURFACES)});
     outline-offset: 2px;
+}
+
+[data-socle-focus="inverse"]:focus-visible {
+    outline-color: var(${variable('color.' + THEME_FOCUS_ROLES.INVERSE)});
+}
+
+main#${FRAME_CONTENT_ID}[tabindex="-1"]:focus-visible {
+    outline: none;
 }
 `;
     return { css, literalColors: [...literals] };

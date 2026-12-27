@@ -8,7 +8,10 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { SERVICE_WORKER_POLICY } from './core/socle-names.mjs';
+import {
+    FRAME_CONTENT_ID,
+    SERVICE_WORKER_POLICY,
+} from './core/socle-names.mjs';
 import { productForms } from './core/product-identity.mjs';
 
 export const READY_TIMEOUT_MS = 15_000;
@@ -58,7 +61,7 @@ export const relayBrowserCheckNames = (prefix, profile) =>
 // la page est le premier niveau du contenu de la coque.
 const ROUTED = Object.freeze({
     'angular-pwa': 'app-root router-outlet + *',
-    'react-spa': '#app-main > section',
+    'react-spa': `#${FRAME_CONTENT_ID} > section`,
 });
 export const routedSelector = (profile) => {
     checksOf(profile);

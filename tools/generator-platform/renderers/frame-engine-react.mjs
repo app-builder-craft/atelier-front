@@ -3,6 +3,7 @@
 // l'application (`frame-model-react.mjs` n'en pose que le premier). Chaque
 // élément à désigner (contenu, bouton du menu, formulaire, champ) est rendu en
 // attributs à étaler, la forme native de React.
+import { FRAME_CONTENT_ID } from '../core/socle-names.mjs';
 import {
     ANCHOR,
     anchorOf,
@@ -149,7 +150,7 @@ ${LANGUAGE_TYPE}export interface Frame {
     readonly signOut: () => Promise<void>;
 }
 
-const CONTENT_ID = 'app-main';
+const CONTENT_ID = '${FRAME_CONTENT_ID}';
 const MENU_ID = 'application-navigation';
 ${languages(content)}const FrameContext = createContext<Frame | null>(null);
 

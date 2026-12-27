@@ -38,6 +38,7 @@ export const INTERFACE_ENTRY = 'src/index.ts';
 export const SOCLE_SESSION_DIR = 'src/session';
 // Interface libre (ADR 0118) : moteur du cadre et de la connexion, sans rendu.
 export const SOCLE_FRAME_DIR = 'src/cadre';
+export const FRAME_CONTENT_ID = 'app-main';
 export const SOCLE_ACTIONS_DIR = 'src/actions';
 export const SOCLE_QUERIES_DIR = 'src/queries';
 export const SOCLE_PAGES_DIR = 'src/pages';
@@ -171,6 +172,7 @@ export const FIXED_NAMES = Object.freeze([
     APPS_ROOT,
     SOCLE_SESSION_DIR,
     SOCLE_FRAME_DIR,
+    FRAME_CONTENT_ID,
     SOCLE_THEME_DIR,
     SOCLE_COLOR_SCHEME_KEY,
     SOCLE_SPACING_KEY,
