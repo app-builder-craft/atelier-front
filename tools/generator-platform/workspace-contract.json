@@ -1,5 +1,5 @@
 {
-  "lot": "lot A des mises à jour",
+  "lot": "Construction par langue et essais des navigateurs",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -101,7 +101,7 @@
         "brace-expansion": "^5.0.12",
         "fast-uri": "^4.1.5",
         "undici": "^8.12.2",
-        "vite": "^8.3.7",
+        "vite": "^8.4.6",
         "eslint": "$eslint"
       }
     },
@@ -138,7 +138,7 @@
         "stylelint": "18.1.0",
         "typescript": "6.0.3",
         "typescript-eslint": "8.76.0",
-        "vite": "8.3.7",
+        "vite": "8.4.6",
         "vitest": "5.1.2"
       },
       "overrides": {
@@ -194,7 +194,7 @@
         "stylelint": "18.1.0",
         "typescript": "6.0.3",
         "typescript-eslint": "8.76.0",
-        "vite": "8.3.7",
+        "vite": "8.4.6",
         "vitest": "5.1.2"
       },
       "overrides": {
