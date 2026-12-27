@@ -110,6 +110,14 @@ const withWrites = (domain) => (input) => {
         });
     }
 
+    // Le catalogue est accessible par le menu seul, puis donne accès à la fiche.
+    const home = design.pages.find(({ path }) => path === '/dashboard');
+    home.actions = home.actions.filter(({ id }) => id !== 'open-catalogue');
+    for (const element of home.regions[0].elements)
+        element.action_ids = element.action_ids.filter(
+            (id) => id !== 'open-catalogue'
+        );
+
     // Sur la liste : la ligne porte l'identifiant que l'action attend.
     const [target] = operation('remove').request.parameters;
     const key = model(`${domain}-item`).fields.find(

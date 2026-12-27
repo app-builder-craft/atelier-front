@@ -1,3 +1,4 @@
+import { anySignedIn } from './page-access.mjs';
 import { compileChallenge } from './session-challenge.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { composedSession } from './session-protocol.mjs';
@@ -632,8 +633,8 @@ export function validateApplicationSessions(design, schema, contracts) {
     }
 }
 
-// Legacy navigation reachability remains byte-for-byte equivalent in intent.
-// A session explicitly contributes its ordered stage and landing edges.
+// Le menu du service peut mener à chaque page fixe qui attend son chemin.
+// Une fille reste atteignable par sa source, une étape par la session.
 export function validateExperienceGraph(experience, pages, errors) {
     const allowed = new Set(experience.page_ids ?? []);
     // La déclaration ajoute un arc depuis la liste, sans créer de point d’entrée.
@@ -645,7 +646,21 @@ export function validateExperienceGraph(experience, pages, errors) {
         children.get(source).push(id);
     }
     const visited = new Set([experience.entry_page_id]);
-    const queue = [experience.entry_page_id];
+    const session = experience.session;
+    if (session) {
+        for (const id of allowed) {
+            const page = pages.get(id);
+            if (
+                canonicalSessionPath(page?.path) &&
+                ['authenticated', 'authorized'].includes(page.access?.mode) &&
+                !anySignedIn(page) &&
+                page.access.path_from_page_id === undefined &&
+                !session.stages.some((stage) => stage.page_id === id)
+            )
+                visited.add(id);
+        }
+    }
+    const queue = [...visited];
     while (queue.length > 0) {
         const page = pages.get(queue.shift());
         const destinations = (page?.actions ?? [])

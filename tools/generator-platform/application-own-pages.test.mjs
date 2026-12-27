@@ -8,7 +8,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { validateApplicationDesign } from './core/application-design.mjs';
-import { canonicalOperationPath } from './core/application-design-session.mjs';
+import {
+    canonicalOperationPath,
+    validateExperienceGraph,
+} from './core/application-design-session.mjs';
 import { compileChallenge } from './core/session-challenge.mjs';
 import {
     bindSessionProtocols,
@@ -292,13 +295,27 @@ function withChild(f) {
     return addChildPage(f.design, '/bilan');
 }
 
-test('conception : la liste rend sa fille atteignable, jamais l’inverse', async () => {
+test('conception : le menu peut ouvrir la liste, la fiche seule ne suffit pas', async () => {
     const f = await bound({}, withChild);
     assert.deepEqual(f.errors, []);
     const landing = page(f, f.design.experiences[0].session.landing_page_id);
     const link = landing.actions.find((a) => a.destination_page_id === REPORT);
     link.destination_page_id = DETAIL;
-    const errors = validateApplicationDesign(f.design, schema, f.contracts);
+    assert.deepEqual(
+        validateApplicationDesign(f.design, schema, f.contracts),
+        []
+    );
+    // Sans menu de session, le lien inverse reste insuffisant.
+    const errors = [];
+    validateExperienceGraph(
+        {
+            ...f.design.experiences[0],
+            session: undefined,
+            entry_page_id: landing.id,
+        },
+        new Map(f.design.pages.map((p) => [p.id, p])),
+        errors
+    );
     assert.ok(
         errors.some((error) => error.endsWith('unreachable page ' + REPORT))
     );
@@ -493,3 +510,46 @@ for (const stack of ['angular', 'react'])
         );
         assert.equal(store.destination(DETAIL), null);
     });
+
+test('le menu ne fournit ni page locale, ni adresse paramétrée, ni étape', () => {
+    const ids = [
+        'start',
+        'local',
+        'public',
+        'child',
+        'variable',
+        'stage',
+        'menu',
+    ];
+    const pages = new Map(
+        ids.map((id) => [
+            id,
+            { id, path: '/' + id, access: { mode: 'authenticated' } },
+        ])
+    );
+    pages.get('local').access.any_signed_in_user = true;
+    pages.get('public').access.mode = 'public';
+    pages.get('child').access.path_from_page_id = 'local';
+    pages.get('variable').path += '/:id';
+    const errors = [];
+    validateExperienceGraph(
+        {
+            id: 'test',
+            entry_page_id: 'start',
+            offline_policy: 'none',
+            page_ids: ids,
+            session: {
+                producer: { page_id: 'other' },
+                stages: [{ page_id: 'stage' }],
+            },
+        },
+        pages,
+        errors
+    );
+    assert.deepEqual(
+        errors,
+        ids
+            .slice(1, -1)
+            .map((id) => '$.experiences[test]: unreachable page ' + id)
+    );
+});
