@@ -95,6 +95,12 @@ const documentTitle = {
                     "\n    base: '/' + locale + '/',\n    define: { 'import.meta.env.VITE_LOCALE': JSON.stringify(locale) },",
             ],
             ['plugins: [react()', 'plugins: [documentTitle, react()'],
+            // Vite 8.4 place le verrou de construction dans le cache.
+            // Deux langues ont des sorties distinctes et peuvent tourner ensemble.
+            [
+                `cacheDir: '../../node_modules/.vite/apps/${app}',`,
+                `cacheDir: '../../node_modules/.vite/apps/${app}/' + locale,`,
+            ],
             [
                 `outDir: '../../dist/apps/${app}',`,
                 `outDir: '${relativeOutput}' + locale,`,

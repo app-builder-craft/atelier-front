@@ -27,6 +27,13 @@ test('une cible Vite par langue reçoit la langue sans changer le mode de build'
         project.targets['bundle-en'].options.command,
         'vite build --config vite.config.mts'
     );
+    // Le verrou de construction de Vite est partagé par cache.
+    assert.ok(
+        rendered.files[root + 'vite.config.mts'].includes(
+            `cacheDir: '../../node_modules/.vite/apps/${app}/' + locale`
+        ),
+        'un cache Vite par application et par langue'
+    );
     assert.match(
         rendered.files[root + 'vite.config.mts'],
         /transformIndexHtml/
@@ -88,7 +95,7 @@ test('les trois langues du catalogue déterminent les dépendances Vite', () => 
     const files = {
         'index.html': '<html lang="fr"><title></title><base href="/" />',
         'vite.config.mts':
-            "export default defineConfig(() => ({ plugins: [react()], outDir: '../../dist/apps/app',",
+            "export default defineConfig(() => ({ plugins: [react()], cacheDir: '../../node_modules/.vite/apps/app', outDir: '../../dist/apps/app',",
         'src/main.tsx': '<BrowserRouter>',
     };
     const project = { targets: { build: { options: {} } } };
