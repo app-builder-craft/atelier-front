@@ -15,16 +15,7 @@ function fail(message) {
     throw new Error(`react page composition api: ${message}`);
 }
 
-export const PERMISSION_CONTRACT = `
-export interface PageActionPermissionPort {
-    has(permission: string): boolean;
-}
-
-// Port des permissions, fourni par la coque autour des pages qui en exigent ;
-// absent, la composition refuse de se construire.
-export const PageActionPermissionContext = createContext<PageActionPermissionPort | null>(null);
-
-export class PageActionPermissionDeniedError extends Error {
+export const PERMISSION_DENIAL = `export class PageActionPermissionDeniedError extends Error {
     readonly code = 'permission_denied';
     readonly missingPermissions: readonly string[];
 
@@ -35,7 +26,18 @@ export class PageActionPermissionDeniedError extends Error {
     }
 }
 
-function usePageActionPermissions(): PageActionPermissionPort {
+`;
+
+export const PERMISSION_CONTRACT = `
+export interface PageActionPermissionPort {
+    has(permission: string): boolean;
+}
+
+// Port des permissions, fourni par la coque autour des pages qui en exigent ;
+// absent, la composition refuse de se construire.
+export const PageActionPermissionContext = createContext<PageActionPermissionPort | null>(null);
+
+${PERMISSION_DENIAL}function usePageActionPermissions(): PageActionPermissionPort {
     const port = useContext(PageActionPermissionContext);
     if (!port) throw new Error('PAGE_ACTION_PERMISSION_PORT');
     return port;

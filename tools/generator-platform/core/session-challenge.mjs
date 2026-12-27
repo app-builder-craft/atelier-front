@@ -86,7 +86,12 @@ function declaredMenu(session, graph) {
                 throw error;
             }
         };
-        for (const path of [label_pointer, path_pointer, children_pointer])
+        for (const path of [
+            label_pointer,
+            path_pointer,
+            children_pointer,
+            session.menu.actions_pointer,
+        ])
             requireBinding(
                 path === undefined || !at(graph, path) || at(declared, path),
                 'CHALLENGE_TABLE'

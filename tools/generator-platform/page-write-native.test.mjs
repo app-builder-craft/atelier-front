@@ -25,8 +25,10 @@ import {
     planExternalPagePlan,
     publishExternalPagePlan,
 } from './core/external-page-plan.mjs';
+import { declaration } from './test-support/session-fixture-contract.mjs';
 import { sampleResponse } from './core/list-query-conformance.mjs';
 import {
+    sessionIndexPath,
     queryExecutionModelPath,
     queryOutputRoot,
     actionOutputRoot,
@@ -142,6 +144,14 @@ const withWrites = (domain) => (input) => {
         });
     }
 
+    design.experiences[0].session.menu.actions_pointer = '/verbs';
+    const leaf = model(domain + '-leaf');
+    leaf.fields.push({
+        ...leaf.fields[0],
+        name: 'verbs',
+        required: false,
+        type: { kind: 'array', items: { kind: 'primitive', name: 'string' } },
+    });
     const note = structuredClone(operation('modify').request.body);
     note.required = false;
     const fields = model(note.model_id).fields;
@@ -172,6 +182,13 @@ const withWrites = (domain) => (input) => {
             target_name: target.name,
         },
     ]);
+
+    list.actions.find(({ id }) => id === 'ecrire-remove').authorization = {
+        mode: 'required',
+        permissions: ['/catalogue#remove'],
+        denied_behavior: 'hide',
+        evidence: structuredClone(list.evidence),
+    };
 
     // Sur la fiche : l'adresse donne l'identifiant, la personne saisit le reste.
     const detail = design.pages.find(({ id }) => id === detailPageId(domain));
@@ -305,6 +322,51 @@ for (const [profile, domain] of [
                 );
             }
             const app = product.shell.appName;
+            const { names: n } = declaration(domain);
+            const candidate = {
+                [n.token]: { [n.secret]: 'synthetic' },
+                [n.subject]: {
+                    [n.privacy]: { [n.accepted]: 'ok' },
+                    [n.rotate]: false,
+                    [n.paths]: ['/catalogue', '/restricted'],
+                    [n.permissions]: ['other', '/restricted#remove'],
+                    [n.menu]: [
+                        {
+                            [n.label]: 'Group',
+                            [n.path]: null,
+                            [n.children]: [
+                                {
+                                    [n.label]: 'Catalogue',
+                                    [n.path]: '/catalogue',
+                                    verbs: ['remove'],
+                                },
+                                {
+                                    [n.label]: 'Other',
+                                    [n.path]: '/restricted',
+                                    verbs: [null, 'remove'],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            };
+            await writeFile(
+                join(
+                    product.root,
+                    dirname(sessionIndexPath(app)),
+                    'menu-actions.spec.ts'
+                ),
+                `
+import {expect,it} from 'vitest';
+import {projectSession} from './session.projection';
+import {SESSION_CONFIGURATION} from './session.store';
+
+it('garde les permissions simples et réserve chemin#action au menu', () => {
+    const candidate = ${JSON.stringify(candidate)};
+    expect(projectSession(candidate, SESSION_CONFIGURATION).permissions).toEqual(['other','/catalogue#remove']);
+});
+`
+            );
             const inspect = domain + '-inspect';
             const [query] = JSON.parse(
                 await readFile(

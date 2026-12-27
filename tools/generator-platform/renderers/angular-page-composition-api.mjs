@@ -73,11 +73,9 @@ export function absentTextBindings(plan) {
 export function externalCompositionApi(plan) {
     if (plan?.schema_version !== '1.1.0')
         fail('external composition supports session pages only');
-    // X5 C5 (Fable, revue de C4) : refus NOMMÉ, à la génération, d'une page
-    // qui mêle des lectures et des commandes à permissions. La spec des
-    // lectures ne fournit pas le port de permissions : le cas reste fermé tant
-    // qu'il n'est pas réellement pris en charge.
+    // Sans projection de session, cette page manquerait de port de permissions.
     if (
+        !plan.session?.menu_actions &&
         plan.query_nodes?.length &&
         plan.command_nodes.some(
             (node) => node.authorization.mode === 'required'
@@ -399,6 +397,9 @@ export function renderCompositionContractSpec(
     hostBindings,
     nodes = descriptors
 ) {
+    const gated = descriptors.findIndex(
+        (d) => d.menuActions && d.node.authorization.mode === 'required'
+    );
     const rereads = rereadSpec(descriptors, nodes, {
         failure: (
             command
@@ -485,12 +486,12 @@ class ContractBackend implements HttpBackend {
     }
 }
 
-function setup(options: { readonly address?: boolean; readonly command?: Command; readonly execute?: () => Observable<unknown> } = {}) {
+function setup(options: { ${gated >= 0 ? 'readonly denied?: boolean; ' : ''}readonly address?: boolean; readonly command?: Command; readonly execute?: () => Observable<unknown> } = {}) {
     const epoch = signal(0);
     const backend = new ContractBackend();
     const session = {
         epoch: () => epoch(),
-        connected: () => false,
+        connected: () => false,${gated >= 0 ? '\n        hasPermission: () => !options.denied,' : ''}
         establish: () => ROUTES[0],
         complete: () => ROUTES[ROUTES.length - 1],
     };
@@ -581,7 +582,18 @@ describe('PageComposition : contrat de capacité (O-A)', () => {
         expectContract(context, []);
     });
 
-    for (const command of COMMANDS) {
+${
+    gated >= 0
+        ? `    it('sans droit, la commande est interdite avant le transport', () => {
+        const command = COMMANDS[${gated}];
+        const context = setup({ denied: true });
+        expect((context.at(command.name + '.authorized') as () => boolean)()).toBe(false);
+        expect(submit(context, command).outcome.failure).toMatchObject({ code: 'permission_denied' });
+        expect(context.backend.pending).toEqual([]);
+    });
+`
+        : ''
+}    for (const command of COMMANDS) {
         it(command.name + ' : adresse de service absente, erreur sans requête', () => {
             const context = setup({ address: false });
             const { values, outcome } = submit(context, command);

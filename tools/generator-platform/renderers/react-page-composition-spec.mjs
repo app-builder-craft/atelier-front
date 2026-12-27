@@ -55,6 +55,7 @@ function routeParameters(descriptors) {
 // Prélude commun : Données gelées, session et transport factices, montage de
 // la composition sous le socle et un routeur en mémoire.
 function prelude(descriptors, hostBindings, extraImports) {
+    const gated = descriptors.some((d) => d.menuActions);
     const params = routeParameters(descriptors);
     const names = Object.keys(params).sort();
     return `import { act, createElement, useEffect } from 'react';
@@ -105,7 +106,7 @@ class FakeSession {
     };
     readonly getSnapshot = (): { readonly epoch: number; readonly session: null } => this.current;
     epoch(): number { return this.value; }
-    connected(): boolean { return this.isConnected; }
+    connected(): boolean { return this.isConnected; }${gated ? '\n    permitted = true;\n    hasPermission(): boolean { return this.permitted; }' : ''}
     establish(): string { return ROUTES[0]; }
     complete(): string { return ROUTES[ROUTES.length - 1]; }
     bump(): void {
@@ -257,6 +258,9 @@ export function renderReactCompositionContractSpec(
     hostBindings,
     nodes = descriptors
 ) {
+    const gated = descriptors.findIndex(
+        (d) => d.menuActions && d.node.authorization.mode === 'required'
+    );
     const rereads = rereadSpec(descriptors, nodes, {
         async: true,
         failure: (
@@ -347,7 +351,28 @@ describe('usePageComposition : contrat de capacité (O-A)', () => {
         expectContract(setup());
     });
 
-    for (const command of COMMANDS) {
+${
+    gated >= 0
+        ? `    it('sans droit, la commande est interdite avant le transport', async () => {
+        const command = COMMANDS[${gated}];
+        const context = setup();
+        await settle();
+        expect(context.at(command.name + '.authorized')).toBe(true);
+        act(() => {
+            context.session.permitted = false;
+            context.session.bump();
+        });
+        await settle();
+        expect(context.at(command.name + '.authorized')).toBe(false);
+        const before = context.transport.requests.length;
+        const outcome = submit(context, command);
+        await settle();
+        expect(outcome.failure).toMatchObject({ code: 'permission_denied' });
+        expect(context.transport.requests.length).toBe(before);
+    });
+`
+        : ''
+}    for (const command of COMMANDS) {
         it(command.name + ' : adresse de service absente, erreur sans requête', async () => {
             const context = setup({ address: false });
             const outcome = submit(context, command);

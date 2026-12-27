@@ -30,6 +30,7 @@ import {
 import { rereadBy } from './page-rereads.mjs';
 import {
     PERMISSION_CONTRACT,
+    PERMISSION_DENIAL,
     reactAbsentTextRoot,
     renderReactCompositionApiAssertion,
 } from './react-page-composition-api.mjs';
@@ -366,8 +367,9 @@ function renderReactComposition(descriptors, plan, hostBindings) {
         descriptors.map((descriptor) => [descriptor.propertyName, descriptor])
     );
     const roots = [...new Set(api.map((entry) => entry.path.split('.')[0]))];
+    const menu = hasAuthorization && plan.session?.menu_actions;
     const reactNames = [
-        ...(hasAuthorization ? ['createContext', 'useContext'] : []),
+        ...(hasAuthorization && !menu ? ['createContext', 'useContext'] : []),
         'useEffect',
         'useMemo',
         'useState',
@@ -517,7 +519,7 @@ ${route
             `import { requestPath as ${validate} } from '${sourceModule(descriptor)}';\n`
     )
     .join('')}import { providePageFacades } from './page-composition.providers';
-${hasAuthorization ? PERMISSION_CONTRACT : ''}${route.length ? `\n${ROUTE_VALUE}` : ''}${effects.size ? "\ntype PageSessionError = { readonly kind: 'invalid-response'; readonly status: number; readonly message: string; readonly fields: Readonly<Record<string, readonly string[]>> };" : ''}${commands.length ? '\nconst NO_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({});' : ''}
+${menu ? PERMISSION_DENIAL : hasAuthorization ? PERMISSION_CONTRACT : ''}${route.length ? `\n${ROUTE_VALUE}` : ''}${effects.size ? "\ntype PageSessionError = { readonly kind: 'invalid-response'; readonly status: number; readonly message: string; readonly fields: Readonly<Record<string, readonly string[]>> };" : ''}${commands.length ? '\nconst NO_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({});' : ''}
 
 interface PageCompositionSnapshot {
 ${snapshotFields.join('\n')}
@@ -595,7 +597,7 @@ ${routeMethods.length ? `\n${routeMethods.join('\n\n')}\n` : ''}${commands.lengt
 // des Données lisibles et des commandes qui rendent une \`Promise\`.
 export function usePageComposition() {
     const socle = ${REACT_SESSION_TOKEN}();
-${effects.size ? '    const navigate = useNavigate();\n' : ''}${route.length ? '    const params = useParams();\n' : ''}${hasAuthorization ? '    const permissions = usePageActionPermissions();\n' : ''}    const [state] = useState(() => new PageCompositionState(socle));
+${effects.size ? '    const navigate = useNavigate();\n' : ''}${route.length ? '    const params = useParams();\n' : ''}${menu ? '    const permissions = useMemo(() => ({has: (name: string) => socle.session.hasPermission?.(name) === true}), [socle]);\n' : hasAuthorization ? '    const permissions = usePageActionPermissions();\n' : ''}    const [state] = useState(() => new PageCompositionState(socle));
     const snapshot = useSyncExternalStore(state.subscribe, state.getSnapshot, state.getSnapshot);
     const online = ${REACT_CONNECTIVITY_TOKEN}(socle.connectivity);
     useEffect(() => state.attach(), [state]);
@@ -718,6 +720,7 @@ export function renderReactPageComposition(
             renderReactCompositionContractSpec(
                 commandDescriptors.map((descriptor) => ({
                     ...descriptor,
+                    menuActions: plan.session?.menu_actions,
                     effect: effects.has(descriptor.node.id),
                 })),
                 hostBindings,

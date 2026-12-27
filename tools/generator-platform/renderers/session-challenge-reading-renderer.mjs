@@ -10,6 +10,7 @@ const operation = ({ method, path, input, responses }, inputs) => ({
 // Le protocole de la page de connexion : ce qu'elle envoie, ce qu'elle lit.
 export function challengeProtocol(descriptor, angular) {
     const { login, check, repeat, inputs, reads, challenge } = descriptor;
+    const actions = reads.items.actions_pointer !== undefined;
     const binding = {
         contract_id: descriptor.contract_id,
         service_id: descriptor.service_id,
@@ -46,7 +47,7 @@ interface Protocol {
 interface Binding {
  contract_id:string;service_id:string;login:Operation;check:Operation;repeat?:Operation;challenge:Protocol;
  reads:{session:readonly Read[];challenge:readonly Read[];delay:readonly Read[];menu:string;
-  items:{label_pointer:string;path_pointer:string;children_pointer?:string}};
+  items:{label_pointer:string;path_pointer:string;children_pointer?:string${actions ? ';actions_pointer:string' : ''}}};
 }
 export const binding:Binding=${JSON.stringify(binding)};
 const c=binding.challenge;
@@ -92,7 +93,7 @@ function menu(items:unknown):unknown {
  const {label_pointer,path_pointer,children_pointer}=binding.reads.items;
  return items.map((item:unknown)=>{
     const kept:Record<string,unknown>=Object.create(null);
-    for(const path of [label_pointer,path_pointer,children_pointer]){
+    for(const path of [label_pointer,path_pointer,children_pointer${actions ? ',binding.reads.items.actions_pointer' : ''}]){
         const value=path===undefined?undefined:pointer(item,path);
         if(path!==undefined&&value!==undefined)place(kept,path,path===children_pointer?menu(value):value);
     }

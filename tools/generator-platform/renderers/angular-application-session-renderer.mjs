@@ -42,7 +42,7 @@ export const SESSION_NATIVE_SOURCES = Object.freeze({
         'libs/shared/domain/src/lib/errors/http/server-response.error.ts',
 });
 
-function sessionTypes(accessType = '') {
+function sessionTypes(accessType = '', actions = false) {
     return `import { InjectionToken } from '@angular/core';
 
 export interface SessionProducer {
@@ -78,7 +78,7 @@ export interface SessionConfiguration {
     readonly landing_page_id: string;
     readonly reconnect_page_id: string;
     readonly logout_label: string;
-    readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string };
+    readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string${actions ? '; readonly actions_pointer: string' : ''} };
     readonly routes: readonly SessionRoute[];
 }
 export interface SessionEndpoint {
@@ -96,7 +96,7 @@ export interface SessionMenuItem {
 export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
-    connected(): boolean;
+    connected(): boolean;${actions ? '\n    hasPermission(name: string): boolean;' : ''}
     establish(producer: SessionProducer, result: unknown, epoch: number): string;
     complete(stageId: string, producer: SessionProducer, result: unknown, epoch: number): string;
 }
@@ -112,7 +112,8 @@ export const SESSION_STORAGE_KEY = new InjectionToken<string | null>('Session ta
 export function renderSessionProjection(
     localize = false,
     publicPages = false,
-    direct = false
+    direct = false,
+    actions = false
 ) {
     return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
@@ -216,7 +217,7 @@ export function holdsPage(item: SessionMenuItem, url: string): boolean {
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
 ${PATH_TEMPLATE_MATCH_SOURCE}
-${renderTabSessionProjection(direct)}`;
+${renderTabSessionProjection(direct, actions)}`;
 }
 
 function sessionStore(config, appName, challenge) {
@@ -271,7 +272,14 @@ export class ApplicationSession implements ApplicationSessionPort {
         const restored = this.restore();
         if (restored) this.state.set(restored);
     }
-    private restore(): TabSession | null {
+${
+    config.menu.actions_pointer
+        ? `    hasPermission(name: string): boolean {
+        return !this.stage() && this.state()?.permissions.includes(name) === true;
+    }
+`
+        : ''
+}    private restore(): TabSession | null {
         const storage = this.storage;
         const key = this.key;
         if (!storage || key === null) return null;
@@ -680,6 +688,7 @@ export async function renderAngularApplicationSession({
     if (typeof appName !== 'string' || !appName)
         throw new Error('APP_SESSION_APP_NAME');
     const config = sessionRenderConfiguration(design, experience);
+    const actions = config.menu.actions_pointer !== undefined;
     if (config.logout_operation_ref && !layout)
         throw new Error('SESSION_PROTOCOL_LOGOUT_CLIENT');
     const router = angularRouterProvider(config.routes.map(({ path }) => path));
@@ -693,11 +702,15 @@ export async function renderAngularApplicationSession({
                 content,
             ])
         ),
-        'src/app/session/session.types.ts': sessionTypes(own.accessType),
+        'src/app/session/session.types.ts': sessionTypes(
+            own.accessType,
+            actions
+        ),
         'src/app/session/session.projection.ts': renderSessionProjection(
             Boolean(boundApplicationTexts(design)),
             own.public,
-            !challenge
+            !challenge,
+            actions
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
         'src/app/session/session.store.ts': sessionStore(

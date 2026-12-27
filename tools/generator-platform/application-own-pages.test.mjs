@@ -553,3 +553,108 @@ test('le menu ne fournit ni page locale, ni adresse paramétrée, ni étape', ()
             .map((id) => '$.experiences[test]: unreachable page ' + id)
     );
 });
+
+function withMenuActions(f) {
+    f.protocol.menu.actions_pointer = '/verbs';
+    delete f.protocol.projection.permissions_pointer;
+    page(f, REPORT).access = {
+        mode: 'authorized',
+        permissions: ['/bilan#read'],
+    };
+    for (const model of f.contract.models.filter(({ id }) =>
+        /-leaf(-bis)?$/.test(id)
+    )) {
+        model.fields.push({
+            ...model.fields[0],
+            name: 'verbs',
+            required: false,
+            type: {
+                kind: 'array',
+                items: { kind: 'primitive', name: 'string' },
+            },
+        });
+    }
+}
+
+for (const stack of ['angular', 'react'])
+    test(
+        stack + ' : mêmes droits du menu à la connexion et après le code',
+        async (t) => {
+            const f = await bound({}, withMenuActions);
+            assert.deepEqual(f.errors, []);
+            const session = composedSession(f.design.experiences[0].session);
+            const files = await renderSessionFiles(
+                stack,
+                f.design,
+                compileChallenge(
+                    session,
+                    f.design,
+                    f.contracts,
+                    canonicalOperationPath
+                )
+            );
+            const runtime = await openRuntime(
+                t,
+                files,
+                stack,
+                session.protected_operations[0]
+            );
+            const n = f.names;
+            const answer = structuredClone(f.accepted);
+            const person = personOf(answer, f);
+            person[n.paths] = ['/dashboard', '/bilan'];
+            const entry = (path, verbs) => ({
+                [n.label]: 'Item',
+                [n.path]: path,
+                verbs,
+            });
+            person[n.menu] = [
+                {
+                    [n.label]: 'Group',
+                    [n.path]: null,
+                    [n.children]: [
+                        entry('/bilan', ['read']),
+                        entry('/dashboard', ['edit']),
+                        entry('/bilan', ['edit', null]),
+                        entry('/bilan', 'edit'),
+                        entry('/absent', ['edit']),
+                        entry('/bilan#fake', ['edit']),
+                    ],
+                },
+            ];
+            let reply;
+            t.mock.method(globalThis, 'fetch', async () =>
+                Response.json(reply)
+            );
+            const store = runtime.create();
+            for (const code of [false, true]) {
+                const flow = store.signIn();
+                reply = code ? f.challenge : answer;
+                await flow.login(f.account('visitor'), 'fixture');
+                if (code) {
+                    assert.equal(store.connected(), false);
+                    reply = answer;
+                    await flow.verify(f.code);
+                }
+                assert.equal(store.destination(REPORT), null);
+                assert.equal(store.hasPermission('/bilan#read'), true);
+                assert.equal(store.hasPermission('/dashboard#edit'), true);
+                assert.equal(store.hasPermission('/bilan#edit'), false);
+                assert.equal(store.hasPermission('/absent#edit'), false);
+                assert.equal(store.hasPermission('/bilan#fake#edit'), false);
+                flow.cancel();
+                store.clear(store.epoch());
+                assert.equal(store.hasPermission('/bilan#read'), false);
+            }
+        }
+    );
+
+test('le pointeur des actions vise une liste de textes déclarée', async () => {
+    for (const pointer of ['/unknown', '/active']) {
+        const f = await bound({}, (f) => {
+            withMenuActions(f);
+            f.protocol.menu.actions_pointer = pointer;
+        });
+        assert.match(f.errors.join(' '), /menu.actions_pointer/);
+    }
+});

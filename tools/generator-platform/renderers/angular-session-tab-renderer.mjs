@@ -6,8 +6,8 @@ export const TAB_SESSION_MAX_CHARS = 2621440;
 // module `session.projection.ts` du socle (même portée : `own`, `pointer`,
 // `snapshot`, `stringList`, `sessionMenu`, `SessionFailure`) ; le magasin de
 // session les emploie, et l'atelier les éprouve sans Angular.
-export function renderTabSessionProjection(direct = false) {
-    return `${direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
+export function renderTabSessionProjection(direct = false, actions = false) {
+    return `${actions ? ACTIONS : ''}${direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
     if (typeof value !== 'string' || !value || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
@@ -39,8 +39,8 @@ export function projectSession(candidate: unknown, config: SessionConfiguration)
     const subject = pointer(candidate, projection.subject_pointer);
     if (!subject || typeof subject !== 'object' || Array.isArray(subject)) throw new SessionFailure('SESSION_RESULT');
     const paths = stringList(pointer(candidate, projection.allowed_paths_pointer));
-    const permissions: readonly string[] = projection.permissions_pointer === undefined ? Object.freeze([]) : stringList(pointer(candidate, projection.permissions_pointer));
-    const stages: Record<string, boolean> = Object.create(null);
+    const ${actions ? 'flat' : 'permissions'}: readonly string[] = projection.permissions_pointer === undefined ? Object.freeze([]) : stringList(pointer(candidate, projection.permissions_pointer));
+${actions ? '    const permissions = menuPermissions(pointer(candidate, projection.menu_pointer), paths, flat, config);\n' : ''}    const stages: Record<string, boolean> = Object.create(null);
     for (const stage of config.stages) {
         const value = pointer(candidate, stage.predicate.pointer);
         if (value === undefined || (stage.predicate.operator === 'is-true' && typeof value !== 'boolean')) throw new SessionFailure('SESSION_RESULT');
@@ -94,3 +94,24 @@ export function staleTabSessionKeys(keys: readonly (string | null)[], key: strin
 }
 `;
 }
+
+const ACTIONS = `// Un droit de menu ne vaut que pour son chemin autorisé.
+function menuPermissions(menu: unknown, paths: readonly string[], flat: readonly string[], config: SessionConfiguration): readonly string[] {
+    const names = new Set(flat.filter(name => !name.startsWith('/') || !name.includes('#')));
+    const allowed = new Set(paths);
+    const { path_pointer, children_pointer, actions_pointer } = config.menu;
+    function visit(items: unknown): void {
+        if (!Array.isArray(items)) return;
+        for (const item of items) {
+            if (children_pointer !== undefined) visit(pointer(item, children_pointer));
+            const path = canonicalPath(pointer(item, path_pointer));
+            const verbs = pointer(item, actions_pointer);
+            if (!path || !allowed.has(path) || !Array.isArray(verbs) ||
+                !verbs.every((verb: unknown) => typeof verb === 'string' && /^[^#\\s\\u0000-\\u001f\\u007f]+$/.test(verb))) continue;
+            for (const verb of verbs) names.add(path + '#' + verb);
+        }
+    }
+    visit(menu);
+    return Object.freeze([...names]);
+}
+`;

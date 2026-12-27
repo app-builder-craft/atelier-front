@@ -253,6 +253,8 @@ function menuBinding(graph, rootId, session, at) {
     );
     const models = new Map(graph.map((model) => [model.id, model]));
     const seen = new Set();
+    const actions = session.menu.actions_pointer;
+    let declared = false;
     while (id) {
         check(
             !seen.has(id) &&
@@ -269,6 +271,18 @@ function menuBinding(graph, rootId, session, at) {
                 ['string'],
                 place
             );
+        }
+        if (actions !== undefined) {
+            let field;
+            try {
+                field = actionGraphTypeAtPointer(graph, id, actions);
+            } catch (error) {
+                if (error.message !== 'AR_GRAPH_POINTER') throw error;
+            }
+            if (field) {
+                stringArray(graph, id, actions, at('menu.actions_pointer'));
+                declared = true;
+            }
         }
         const children = session.menu.children_pointer;
         if (children === undefined) break;
@@ -288,6 +302,11 @@ function menuBinding(graph, rootId, session, at) {
         }
         id = items(next, place);
     }
+    check(
+        actions === undefined || declared,
+        at('menu.actions_pointer'),
+        'expected a declared array of action names on menu entries'
+    );
 }
 
 // Champs de la session qui portent ce pointeur, pour le nommer.
@@ -480,7 +499,8 @@ export function resolveApplicationSession(design, experience, contracts) {
     for (const pageId of allowed)
         check(
             pages.get(pageId).access.mode !== 'authorized' ||
-                projection.permissions_pointer !== undefined,
+                projection.permissions_pointer !== undefined ||
+                session.menu.actions_pointer !== undefined,
             at('projection.permissions_pointer'),
             `required, page ${pageId} declares permissions`
         );

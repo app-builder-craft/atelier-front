@@ -247,6 +247,12 @@ export function compilePageSessionBinding(
         });
     }
     return {
+        ...(session.menu?.actions_pointer &&
+        commandPairs.some(
+            ({ source }) => source.authorization.mode === 'required'
+        )
+            ? { menu_actions: true }
+            : {}),
         configuration_sha256:
             pageContract.schema_version === '1.0.0'
                 ? sha(JSON.stringify(session))
