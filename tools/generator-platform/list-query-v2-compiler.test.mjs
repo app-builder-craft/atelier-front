@@ -772,3 +772,27 @@ test('le validateur tue les mutants de contrôleur, mapping et décodage', () =>
         /decoder must reject unknown fields/
     );
 });
+
+test('seuls les filtres liés font partie de la lecture', () => {
+    const backendContract = structuredClone(usersBackend);
+    const parameters = backendContract.operations[0].request.parameters;
+    parameters[1].type.name = 'datetime';
+    parameters[2].type.name = 'number';
+    const definition = structuredClone(usersDefinition);
+    const [operation] = definition.operations;
+    const fields = operation.input.fields;
+    fields.splice(1, 3);
+    const read = () => compileUsers({ definition, backendContract }).queries[0];
+    assert.deepEqual(
+        read().transport.parameters.map(({ name }) => name),
+        ['page', 'is_active']
+    );
+    fields.push({ ...fields[1], name: 'again' });
+    assert.throws(read, /duplicate|exactly one/);
+    fields.pop();
+    delete operation.input;
+    assert.throws(read, /query:page requires exactly one/);
+    parameters[0].required = false;
+    assert.deepEqual(read().port.input, { kind: 'none' });
+    assert.deepEqual(read().transport.parameters, []);
+});

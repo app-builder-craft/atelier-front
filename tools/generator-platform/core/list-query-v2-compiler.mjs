@@ -124,7 +124,8 @@ function supportedQueryParameter(parameter) {
 // `list-query-entity.mjs`) ; le profil interne garde sa forme admise.
 function compileInput(definitionOperation, operation, external) {
     const parameters = operation.request?.parameters ?? [];
-    if (parameters.length === 0) {
+    const fields = definitionOperation.input?.fields ?? [];
+    if (fields.length === 0) {
         return {
             portInput: { kind: 'none' },
             parameterBindings: [],
@@ -136,13 +137,12 @@ function compileInput(definitionOperation, operation, external) {
     if (
         !external &&
         (pathParameters.length > 1 ||
-            (pathParameters.length === 1 && parameters.length !== 1))
+            (pathParameters.length === 1 && fields.length !== 1))
     ) {
         fail(
             `${definitionOperation.id} requires unsupported parameters; only one required string path parameter or a query-only input is proven`
         );
     }
-    const fields = definitionOperation.input?.fields ?? [];
     const parameterBindings = fields.map((field) => {
         const parameter = parameters.find(
             (candidate) =>

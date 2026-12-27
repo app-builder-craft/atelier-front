@@ -269,6 +269,7 @@ function validateInputBindings(query, operation, path, errors) {
                 field?.parameter_ref?.in === parameter.in &&
                 field?.parameter_ref?.name === parameter.name
         );
+        if (matches.length === 0 && parameter.required === false) continue;
         if (matches.length !== 1) {
             errors.push(
                 `${path}.input.fields: backend parameter ${parameter.in}:${parameter.name} requires exactly one input binding`

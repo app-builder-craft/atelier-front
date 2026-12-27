@@ -98,6 +98,18 @@ const withWrites = (domain) => (input) => {
         contract.operations.find(({ id }) => id === `${domain}-${role}`);
     const model = (id) => contract.models.find((entry) => entry.id === id);
 
+    // La page ne lie ni la date ni la mesure facultatives du catalogue.
+    for (const name of ['datetime', 'number']) {
+        operation('catalogue').request.parameters.push({
+            name,
+            in: 'query',
+            description: 'Unused filter.',
+            required: false,
+            type: { kind: 'primitive', name },
+            evidence: operation('catalogue').evidence,
+        });
+    }
+
     // Sur la liste : la ligne porte l'identifiant que l'action attend.
     const [target] = operation('remove').request.parameters;
     const key = model(`${domain}-item`).fields.find(
