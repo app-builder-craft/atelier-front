@@ -25,6 +25,8 @@ import {
     planExternalPagePlan,
     publishExternalPagePlan,
 } from './core/external-page-plan.mjs';
+import { actionOutputRoot } from './core/external-publication-paths.mjs';
+import { pascalCase } from './renderers/shared.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
 import { nullableLabel } from './test-support/external-query-page.mjs';
@@ -117,6 +119,19 @@ const withWrites = (domain) => (input) => {
         element.action_ids = element.action_ids.filter(
             (id) => id !== 'open-catalogue'
         );
+
+    const note = structuredClone(operation('modify').request.body);
+    note.required = false;
+    const fields = model(note.model_id).fields;
+    const comment = {
+        ...fields[0],
+        name: 'note',
+        type: { kind: 'primitive', name: 'string' },
+        constraints: { max_length: 8 },
+        required: false,
+    };
+    model(note.model_id).fields = [comment];
+    operation('remove').request.body = note;
 
     // Sur la liste : la ligne porte l'identifiant que l'action attend.
     const [target] = operation('remove').request.parameters;
@@ -267,6 +282,32 @@ for (const [profile, domain] of [
                     options
                 );
             }
+            const id = domain + '-remove';
+            const base = pascalCase(id);
+            const key =
+                domain === 'observatory'
+                    ? { instrumentId: '00000000-0000-4000-8000-000000000000' }
+                    : { rentalRef: 1 };
+            await writeFile(
+                join(
+                    product.root,
+                    actionOutputRoot(product.shell.appName, id),
+                    'src/optional.spec.ts'
+                ),
+                `
+import { expect, it } from 'vitest';
+import { validate${base}Input as validate } from './validation';
+import { build${base}Body as body } from './${id}.request';
+
+it('omet le corps absent et valide la note fournie', () => {
+    const key = ${JSON.stringify(key)};
+    expect(body(validate(key))).toBeUndefined();
+    expect(body(validate({ ...key, noteValue: '' }))).toEqual({note:''});
+    expect(body(validate({ ...key, noteValue: 'test' }))).toEqual({note:'test'});
+    expect(() => validate({ ...key, noteValue: '123456789' })).toThrow();
+});
+`
+            );
             await linkDependencies(product.root);
             for (const target of ['typecheck', 'lint', 'test']) {
                 const run = await nxTarget(

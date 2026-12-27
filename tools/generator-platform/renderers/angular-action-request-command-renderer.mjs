@@ -93,6 +93,7 @@ export function renderCommandRequest(action) {
             ? `        [${property(field.name)}]: input[${property(field.source_field)}],`
             : `        ...(input[${property(field.source_field)}] === undefined ? {} : { [${property(field.name)}]: input[${property(field.source_field)}] }),`
     );
+    const optional = action.request_model.optional;
     const types = [inputName, ...(requestName ? [requestName] : [])];
     return `import type { ${types.join(', ')} } from './models';
 
@@ -111,10 +112,10 @@ ${multipart ? multipartBody(action, base, inputName) : ''}${
         requestName
             ? `
 // Corps JSON : un champ facultatif absent n'est pas envoyé.
-export function build${base}Body(input: ${inputName}): ${requestName} {
-    return {
+export function build${base}Body(input: ${inputName}): ${requestName}${optional ? ' | undefined' : ''} {
+    ${optional ? 'const body =' : 'return'} {
 ${bodyLines.join('\n')}
-    };
+    };${optional ? '\n    return Object.keys(body).length ? body : undefined;' : ''}
 }
 `
             : ''
@@ -170,7 +171,7 @@ export class ${base}Source {
             const url = [${addressExpression}.replace(/\\/$/, ''), build${base}Path(validated).replace(/^\\//, '')].join('/');
             return this.http.request<unknown>(${JSON.stringify(action.transport.method)}, url, {
 ${hasBody ? `                body: build${base}Body(validated),\n` : ''}${hasQuery ? `                params: new HttpParams({ fromObject: build${base}Query(validated) }),\n` : ''}                context: createActionRequestContext(REQUEST_POLICY)${binding.access ? '.set(OPERATION_ACCESS,operationAccess)' : ''},
-                headers: { Accept: 'application/json'${hasBody && !isMultipart(action) ? ", 'Content-Type': 'application/json'" : ''} },
+                headers: { Accept: 'application/json'${hasBody && !isMultipart(action) && !action.request_model.optional ? ", 'Content-Type': 'application/json'" : ''} },
                 observe: 'response',
             }).pipe(map((response) => {
                 if (response.status !== ${action.transport.success_response_status}) throw new ActionRequestFailure(diagnostic('invalid-response', response.status));

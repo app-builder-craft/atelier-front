@@ -267,14 +267,20 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
                 ? 'AR_GRAPH_BODY'
                 : 'AR_GRAPH_REQUESTMEDIA'
         );
-    // L-7-5 : un corps déclaré facultatif par le contrat reste refusé.
-    if (body && body.required !== true) fail('AR_GRAPH_BODY');
     const inputModel = body
         ? contract.models.find((model) => model.id === body.model_id)
         : { id: null, kind: 'object', fields: [] };
     // Le corps est un objet fermé (un tableau ou des clés libres : refus
     // nommé du corps) ; le budget de ses champs est celui de 2.1.0.
     if (inputModel?.kind !== 'object' || inputModel.additional_properties)
+        fail('AR_GRAPH_BODY');
+    if (
+        body &&
+        body.required !== true &&
+        (body.required !== false ||
+            multipart ||
+            inputModel.fields.some((field) => field.required !== false))
+    )
         fail('AR_GRAPH_BODY');
     const requestGraph = multipart
         ? multipartBodyShape(inputModel)

@@ -71,13 +71,15 @@ function reactSource(action, binding) {
     const path = extended
         ? `build${base}Path(validated)`
         : JSON.stringify(action.transport.path);
-    const legacyBody =
-        !extended && hasBody
-            ? `
+    const optional = action.request_model.optional;
+    const legacyBody = optional
+        ? `\n        const body = build${base}Body(validated);`
+        : !extended && hasBody
+          ? `
         const body: ${requestName} = {
 ${action.request_model.fields.map((field) => `            [${property(field.name)}]: validated[${property(field.source_field)}],`).join('\n')}
         };`
-            : '';
+          : '';
     const bodyExpression = !hasBody
         ? ''
         : extended
@@ -85,7 +87,9 @@ ${action.request_model.fields.map((field) => `            [${property(field.name
               ? `build${base}Body(validated)`
               : `JSON.stringify(build${base}Body(validated))`
           : 'JSON.stringify(body)';
-    const headers = `{ Accept: 'application/json'${hasBody && !multipart ? ", 'Content-Type': 'application/json'" : ''} }`;
+    const headers = optional
+        ? "(body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' })"
+        : `{ Accept: 'application/json'${hasBody && !multipart ? ", 'Content-Type': 'application/json'" : ''} }`;
     const query = hasQuery
         ? `
         const query = new URLSearchParams(Object.entries(build${base}Query(validated))).toString();`
@@ -119,7 +123,7 @@ export class ${base}Source {
             ({response,payload} = await this.socle.transport.requestJson(url, {
                 method: ${JSON.stringify(action.transport.method)},
                 headers: ${headers},
-${hasBody ? `                body: ${bodyExpression},\n` : ''}                signal,
+${optional ? '                ...(body === undefined ? {} : { body: JSON.stringify(body) }),\n' : hasBody ? `                body: ${bodyExpression},\n` : ''}                signal,
                 ${binding.access ? 'operation:operationAccess,' : ''}skipAuth: SKIP_AUTH,
             }));
         } catch (error) {

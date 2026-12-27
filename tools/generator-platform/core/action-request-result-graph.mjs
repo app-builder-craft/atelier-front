@@ -589,6 +589,15 @@ function validateCommandInputs(action) {
     // Lot 2, commit 9 (L-9-2) : un corps multipart est plat, et n'a ni graphe
     // ni champ nullable.
     const multipart = isMultipart(action);
+    if (
+        Object.hasOwn(action.request_model, 'optional') &&
+        (action.request_model.optional !== true ||
+            action.transport.request_media_type !== 'application/json' ||
+            action.request_model.fields.some(
+                (field) => field.required !== false
+            ))
+    )
+        fail('AR_GRAPH_BODY');
     if (multipart && multipartFieldsError(action.request_model.fields))
         fail('AR_GRAPH_BODY');
     for (const field of fields) {

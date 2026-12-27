@@ -494,3 +494,21 @@ test('validateur du modèle : falsifications refusées et nommées', () => {
         assert.ok(errors.includes(code), `${label} : ${errors.join(', ')}`);
     }
 });
+
+test('un corps JSON facultatif exige des champs tous facultatifs', () => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { backend, definitions } = fixture(domain, (contract) => {
+            const { body } = operationOf(contract, domain, 'modify').request;
+            body.required = false;
+            for (const field of modelOf(contract, body.model_id).fields)
+                field.required = false;
+        });
+        const model = compile(backend, definitions.modify);
+        assert.equal(model.actions[0].request_model.optional, true);
+        model.actions[0].request_model.fields[0].required = true;
+        assert.match(
+            validateActionRequestV2ExecutionModel(model).join(' '),
+            /AR_GRAPH_BODY/
+        );
+    }
+});
