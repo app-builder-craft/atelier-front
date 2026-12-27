@@ -9,6 +9,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { compileOpenApiBackendContract } from './adapters/openapi-adapter.mjs';
+import { validDocument } from './fixtures/openapi-test-document.mjs';
+
 import {
     planExternalActionRequest,
     publishExternalActionRequest,
@@ -53,6 +56,29 @@ import {
     addEntityFiles,
     entityFileDefinitions,
 } from './test-support/session-file-fixture.mjs';
+
+// Un choix facultatif référencé, lu depuis un véritable formulaire OpenAPI.
+const document = validDocument();
+document.components.schemas.Size = {
+    type: 'string',
+    description: 'Size',
+    enum: ['small', 'large'],
+};
+document.components.schemas.CreateReport.properties.size = {
+    anyOf: [{ $ref: '#/components/schemas/Size' }, { type: 'null' }],
+};
+const uploadSize = compileOpenApiBackendContract({
+    document,
+    snapshotUri: 'contracts/form.openapi.json',
+    snapshotSha256: sha256(JSON.stringify(document)),
+    backendContractSchema: JSON.parse(
+        await readFile(
+            new URL('./schemas/backend-contract.schema.json', import.meta.url)
+        )
+    ),
+})
+    .models.find((model) => model.id === 'create-report')
+    .fields.find((field) => field.name === 'size');
 
 const CONTROLS = {
     string: 'text',
@@ -212,8 +238,10 @@ const withWrites = (domain) => (input) => {
         .find(({ id }) => id === 'detail-fields')
         .data_binding_ids.push('choix-lignes');
     const { request } = operation('attach');
-    const typed = model(request.body.model_id)
-        .fields.filter(({ required }) => required)
+    const form = model(request.body.model_id);
+    form.fields.push({ ...uploadSize, evidence: form.evidence });
+    const typed = form.fields
+        .filter(({ required }) => required)
         .map(({ name, type }) => {
             const id = `saisie-${name.replaceAll('_', '-')}`;
             detail.controls.push({
@@ -430,6 +458,32 @@ it('omet le corps absent et valide la note fournie', () => {
     expect(body(validate({ ...key, noteValue: '' }))).toEqual({note:''});
     expect(body(validate({ ...key, noteValue: 'test' }))).toEqual({note:'test'});
     expect(() => validate({ ...key, noteValue: '123456789' })).toThrow();
+});
+`
+            );
+            const upload = domain + '-attach';
+            const required =
+                domain === 'observatory'
+                    ? 'frameValue: file, exposureValue: 2'
+                    : "scanValue: file, kindValue: 'contract', pagesValue: 2";
+            await writeFile(
+                join(
+                    product.root,
+                    actionOutputRoot(app, upload),
+                    'src/choice.spec.ts'
+                ),
+                `
+import { expect, it } from 'vitest';
+import { validate${pascalCase(upload)}Input as validate } from './validation';
+import { build${pascalCase(upload)}Body as body } from './${upload}.request';
+
+it('transmet le choix référencé ou omet le champ facultatif', () => {
+    const file = new File(['bytes'], 'photo.png');
+    const input = { ...${JSON.stringify(key)}, ${required} };
+    expect(body(validate(input)).has('size')).toBe(false);
+    expect(body(validate({ ...input, sizeValue: 'small' })).get('size')).toBe('small');
+    expect(() => validate({ ...input, sizeValue: 'other' })).toThrow();
+    expect(() => validate({ ...input, sizeValue: null })).toThrow();
 });
 `
             );

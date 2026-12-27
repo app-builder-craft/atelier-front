@@ -1,3 +1,4 @@
+import { multipartSchemas } from './openapi-multipart.mjs';
 import {
     CONTRACT_EXTENSION,
     ENVIRONMENT_EXTENSION,
@@ -188,6 +189,7 @@ function createIdMap(entries, path) {
 }
 
 function projectModels(document, sourceId, status, report) {
+    const form = multipartSchemas(document, localReferenceName);
     const schemas = document.components?.schemas ?? {};
     const schemaIds = createIdMap(schemas, '#/components/schemas');
     const models = [];
@@ -223,7 +225,7 @@ function projectModels(document, sourceId, status, report) {
             unions.push({ wire, key, path, branches });
             continue;
         }
-        const schema = normalizeNullSchema(rawSchema, path, report);
+        const schema = normalizeNullSchema(form(rawSchema), path, report);
         if (schema.$ref)
             fail(path, 'top-level schema aliases are not supported');
         const { type } = schemaBaseType(schema, path);

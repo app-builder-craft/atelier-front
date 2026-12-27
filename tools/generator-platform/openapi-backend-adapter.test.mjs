@@ -254,3 +254,27 @@ test('le premier tag OpenAPI reste le premier après projection', () => {
     assert.equal(result.schema_version, '1.2.0');
     assert.deepEqual(result.operations[0].tags, tags);
 });
+
+test('multipart : même champ pour une énumération locale ou référencée', () => {
+    const doc = validDocument();
+    const schemas = doc.components.schemas;
+    const choice = {
+        description: 'Size',
+        type: 'string',
+        enum: ['small', 'large'],
+    };
+    schemas.Size = choice;
+    const form = schemas.CreateReport.properties;
+    const read = (schema) => {
+        form.size = { anyOf: [schema, { type: 'null' }] };
+        return compile(doc)
+            .models.find((m) => m.id === 'create-report')
+            .fields.find((f) => f.name === 'size');
+    };
+    const inline = read(choice);
+    assert.equal(inline.nullable, true);
+    assert.deepEqual(
+        read({ $ref: '#/components/schemas/Size', description: 'Size' }),
+        inline
+    );
+});

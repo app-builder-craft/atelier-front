@@ -4,6 +4,7 @@
 // une limite, qui exclut l'opération dont une réponse l'atteint. Un champ dont le
 // type ne se représente pas est laissé de côté dans une réponse, jamais dans une
 // requête.
+import { multipartSchemas } from './openapi-multipart.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { selectedOpenApiPrimitives as api } from './openapi-adapter.mjs';
 import {
@@ -40,6 +41,7 @@ const typedMap = ({ additionalProperties: values }) =>
 const filled = (value) => record(value) && Object.keys(value).length > 0;
 
 export function schemaReader(document) {
+    const form = multipartSchemas(document, api.localReferenceName);
     const legacy = /^3\.0\./.test(document.openapi ?? '');
     const raw = document.components?.schemas ?? {};
     const notes = [];
@@ -349,7 +351,8 @@ export function schemaReader(document) {
     }
 
     // Un composant ou un corps écrit en ligne : le contrat en fait un modèle.
-    function model(source, place) {
+    function model(rawModel, place) {
+        const source = form(rawModel);
         const key = unionKey(source);
         if (key) return outcomes(source, key, place);
         const read = readable(source, place.at);
@@ -396,7 +399,7 @@ export function schemaReader(document) {
 
     // Un formulaire ne sait pas porter la valeur nulle.
     function unsentNulls(source, at) {
-        const { properties } = target(source.$ref) ?? source;
+        const { properties } = form(target(source.$ref) ?? source);
         for (const [field, value] of Object.entries(properties ?? {}))
             if (admitsNull(value))
                 note(
