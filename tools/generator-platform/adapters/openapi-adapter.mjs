@@ -4,7 +4,7 @@ import {
     environmentHelp,
     identityHelp,
 } from './openapi-identity.mjs';
-import { normalizeNullSchema } from './openapi-null.mjs';
+import { admitsNull, normalizeNullSchema } from './openapi-null.mjs';
 import { isEmail, keepInputFormats } from './openapi-input-format.mjs';
 import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
@@ -262,9 +262,15 @@ function projectModels(document, sourceId, status, report) {
                     );
                     if (isEmail(fieldSchema))
                         emails.add(`${base.id} ${fieldName}`);
-                    const allowedValues = fieldSchema.enum?.filter(
-                        (value) => value !== null
-                    );
+                    const type = typeRef(fieldSchema, schemaIds, fieldPath);
+                    const textItems =
+                        type.kind === 'array' && type.items.name === 'string'
+                            ? fieldSchema.items
+                            : undefined;
+                    if (admitsNull(textItems)) type.items_nullable = true;
+                    const allowedValues = (
+                        textItems?.enum ?? fieldSchema.enum
+                    )?.filter((value) => value !== null);
                     return {
                         name: fieldName,
                         description: requiredText(
@@ -273,7 +279,7 @@ function projectModels(document, sourceId, status, report) {
                         ),
                         required: required.has(fieldName),
                         nullable,
-                        type: typeRef(fieldSchema, schemaIds, fieldPath),
+                        type,
                         ...(allowedValues?.length
                             ? { allowed_values: allowedValues }
                             : {}),

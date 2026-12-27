@@ -25,7 +25,12 @@ import {
     planExternalPagePlan,
     publishExternalPagePlan,
 } from './core/external-page-plan.mjs';
-import { actionOutputRoot } from './core/external-publication-paths.mjs';
+import { sampleResponse } from './core/list-query-conformance.mjs';
+import {
+    queryExecutionModelPath,
+    queryOutputRoot,
+    actionOutputRoot,
+} from './core/external-publication-paths.mjs';
 import { pascalCase } from './renderers/shared.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
@@ -119,6 +124,23 @@ const withWrites = (domain) => (input) => {
         element.action_ids = element.action_ids.filter(
             (id) => id !== 'open-catalogue'
         );
+
+    const sheet = model(operation('inspect').responses[0].body.model_id);
+    for (const name of ['tags', 'aliases', 'channels']) {
+        sheet.fields.push({
+            name,
+            description: 'Text list.',
+            required: true,
+            nullable: false,
+            evidence: sheet.evidence,
+            type: {
+                kind: 'array',
+                items: { kind: 'primitive', name: 'string' },
+                ...(name === 'aliases' ? {} : { items_nullable: true }),
+            },
+            ...(name === 'channels' ? { allowed_values: ['A', 'B'] } : {}),
+        });
+    }
 
     const note = structuredClone(operation('modify').request.body);
     note.required = false;
@@ -282,6 +304,47 @@ for (const [profile, domain] of [
                     options
                 );
             }
+            const app = product.shell.appName;
+            const inspect = domain + '-inspect';
+            const [query] = JSON.parse(
+                await readFile(
+                    join(product.root, queryExecutionModelPath(app, inspect))
+                )
+            ).queries;
+            const payload = sampleResponse(query);
+            const envelope = query.transport.envelope;
+            const row =
+                envelope.kind === 'object'
+                    ? 'payload.' + envelope.data_field
+                    : 'payload';
+            await writeFile(
+                join(
+                    product.root,
+                    queryOutputRoot(app, inspect),
+                    'src/texts.spec.ts'
+                ),
+                `
+import {expect,expectTypeOf,it} from 'vitest';
+import {decode${pascalCase(inspect)}Response as decode} from './${inspect}.decoder';
+
+it('distingue les éléments nuls, libres et énumérés', () => {
+    const payload = ${JSON.stringify(payload)};
+    const row = ${row};
+    Object.assign(row, { tags:['libre',null], aliases:[''], channels:[null,'A'] });
+    const record = decode(payload);
+    expectTypeOf(record.tagsRead).toEqualTypeOf<readonly (string|null)[]>();
+    expectTypeOf(record.aliasesRead).toEqualTypeOf<readonly string[]>();
+    expect(record.tagsRead).toEqual(['libre',null]);
+    expect(record.channelsRead).toEqual([null,'A']);
+    for (const [name, value] of Object.entries({tags:[1], aliases:[null], channels:['C']})) {
+        const before = {...row};
+        Object.assign(row,{[name]:value});
+        expect(() => decode(payload)).toThrow();
+        Object.assign(row,before);
+    }
+});
+`
+            );
             const id = domain + '-remove';
             const base = pascalCase(id);
             const key =

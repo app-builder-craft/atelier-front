@@ -103,7 +103,7 @@ function synthesize(path, type, field, resolveModel, stack) {
         if (max !== undefined && min > max)
             refuse(path, 'has an empty item-count range');
         return {
-            type: `ReadonlyArray<${item.type}>`,
+            type: `ReadonlyArray<${item.type}${type.items_nullable ? ' | null' : ''}>`,
             value: Array.from({ length: min }, () =>
                 structuredClone(item.value)
             ),

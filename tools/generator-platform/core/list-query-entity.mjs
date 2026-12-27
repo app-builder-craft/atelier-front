@@ -322,3 +322,16 @@ export function externalReadTypeError(field) {
         return `LIST_QUERY_EXTERNAL_READ_TYPE: read field ${field.name} has type ${field.type?.kind}:${field.type?.name ?? ''} without a socle decoder`;
     return undefined;
 }
+
+export function textArray({ type, allowed_values: values }) {
+    return (
+        type?.kind === 'array' &&
+        type.items?.kind === 'primitive' &&
+        type.items.name === 'string' &&
+        (type.items_nullable === undefined || type.items_nullable === true) &&
+        (values === undefined ||
+            (Array.isArray(values) &&
+                values.length > 0 &&
+                values.every((value) => typeof value === 'string')))
+    );
+}

@@ -1,6 +1,7 @@
 import { INTERNAL } from '../core/atelier-signature.mjs';
 import {
     EXTERNAL_READ_PRIMITIVES,
+    textArray,
     externalObjectOutputValid,
     externalPathParameterError,
     externalPointerListValid,
@@ -91,7 +92,9 @@ export function listQueryV2TypeScriptPrimitive(
 function fieldType(field, renderer) {
     const base =
         field.type.kind === 'array'
-            ? `readonly ${listQueryV2TypeScriptPrimitive(field.type.items, renderer, EXTERNAL_READ_PRIMITIVES)}[]`
+            ? field.type.items_nullable
+                ? 'readonly (string | null)[]'
+                : `readonly ${listQueryV2TypeScriptPrimitive(field.type.items, renderer, EXTERNAL_READ_PRIMITIVES)}[]`
             : listQueryV2TypeScriptPrimitive(
                   field.type,
                   renderer,
@@ -229,7 +232,7 @@ ${lookup}
     if (value === null) ${nullable}
     if (!Array.isArray(value)) invalid(path, 'array');
 ${constraints}
-    return ${frozen ? 'Object.freeze(' : ''}value.map((item, itemIndex) => {
+    return ${frozen ? 'Object.freeze(' : ''}value.map((item, itemIndex) => {${field.type.items_nullable ? '\n        if (item === null) return null;' : ''}
         if (!(${itemCheck})) invalid(\`\${path}[\${itemIndex}]\`, '${field.type.items.name}');${allowed}
         return item;
     })${frozen ? ')' : ''};
@@ -448,20 +451,11 @@ export function listQueryV2QueryParameterValidationLines(binding, index) {
 
 function validateField(field, queryId, renderer, external) {
     if (field.type?.kind === 'array') {
-        if (
-            field.type.items?.kind !== 'primitive' ||
-            field.type.items.name !== 'string' ||
-            field.required !== true ||
-            field.nullable !== false ||
-            !Array.isArray(field.allowed_values) ||
-            field.allowed_values.length === 0 ||
-            field.allowed_values.some((value) => typeof value !== 'string')
-        ) {
+        if (!textArray(field))
             fail(
                 renderer,
-                `${queryId}.${field.name} requires the proven required enum string-array shape`
+                `${queryId}.${field.name} requires a string array with optional string values`
             );
-        }
         const constraints = field.constraints ?? {};
         for (const key of Object.keys(constraints)) {
             if (!['max_items', 'min_items'].includes(key)) {

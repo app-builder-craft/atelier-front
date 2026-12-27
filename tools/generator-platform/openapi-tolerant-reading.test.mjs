@@ -496,7 +496,7 @@ test('every keyword the contract does not carry is announced at its place', () =
             { maxLength: [PROBE + '/items'] },
         ],
         [
-            { type: 'array', items: { type: 'string', enum: ['a'] } },
+            { type: 'array', items: { type: 'integer', enum: [1] } },
             { enum: [PROBE + '/items'] },
         ],
         [
@@ -752,4 +752,28 @@ test('a clean document gives the same operations and models as the strict readin
         'null-not-sent': ['#/components/schemas/CreateReport/properties/photo'],
     });
     assert.deepEqual(reading.excluded, []);
+});
+
+test('tableau de textes libres ou énumérés avec éléments nuls', () => {
+    for (const items of [
+        { type: ['string', 'null'] },
+        { type: 'string', nullable: true },
+        { anyOf: [{ type: 'string' }, { type: 'null' }] },
+        { type: ['string', 'null'], enum: ['a', null] },
+    ]) {
+        const data = read(
+            probe(
+                { type: 'array', items },
+                { openapi: items.nullable ? '3.0.3' : '3.1.2' }
+            )
+        );
+        const field = fieldOf(modelOf(data, 'holder'), 'probe');
+        assert.deepEqual(field.type, {
+            kind: 'array',
+            items: { kind: 'primitive', name: 'string' },
+            items_nullable: true,
+        });
+        assert.equal(field.nullable, false);
+        if (items.enum) assert.deepEqual(field.allowed_values, ['a']);
+    }
 });

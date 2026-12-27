@@ -582,7 +582,7 @@ test('refuse les objets et tableaux récursifs au-delà du cas imbriqué prouvé
     delete objectArray.models[0].fields[2].allowed_values;
     assert.throws(
         () => compileParameterized({ backendContract: objectArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 
     const nestedArray = structuredClone(parameterizedBackend);
@@ -593,14 +593,14 @@ test('refuse les objets et tableaux récursifs au-delà du cas imbriqué prouvé
     delete nestedArray.models[0].fields[2].allowed_values;
     assert.throws(
         () => compileParameterized({ backendContract: nestedArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 
     const openStringArray = structuredClone(parameterizedBackend);
-    delete openStringArray.models[0].fields[2].allowed_values;
+    openStringArray.models[0].fields[2].allowed_values = [];
     assert.throws(
         () => compileParameterized({ backendContract: openStringArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 });
 
@@ -632,7 +632,7 @@ test('le validateur tue les mutants de binding path et de tableau enum', () => {
     );
 
     const openArray = structuredClone(model);
-    delete openArray.queries[0].wire_model.fields[2].allowed_values;
+    openArray.queries[0].wire_model.fields[2].allowed_values = [1];
     assert.match(
         validateListQueryV2ExecutionModel(openArray).join('\n'),
         /unsupported nested decoder shape/
