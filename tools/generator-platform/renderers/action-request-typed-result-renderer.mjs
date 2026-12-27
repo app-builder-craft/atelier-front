@@ -394,6 +394,12 @@ function decodeType(type, value = 'value', budget = 'budget') {
 function constraints(field) {
     const checks = [];
     for (const [key, bound] of Object.entries(field.constraints ?? {})) {
+        if (key === 'pattern') {
+            checks.push(
+                '    // Le service vérifie le motif déclaré dans le contrat.'
+            );
+            continue;
+        }
         // Lot 2, commit 9 : la longueur d'un fichier est sa taille.
         const operand = [
             'min_length',

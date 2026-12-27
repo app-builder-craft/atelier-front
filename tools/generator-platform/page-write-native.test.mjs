@@ -159,7 +159,7 @@ const withWrites = (domain) => (input) => {
         ...fields[0],
         name: 'note',
         type: { kind: 'primitive', name: 'string' },
-        constraints: { max_length: 8 },
+        constraints: { max_length: 8, pattern: '^x$' },
         required: false,
     };
     model(note.model_id).fields = [comment];

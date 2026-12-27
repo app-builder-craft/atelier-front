@@ -124,11 +124,22 @@ export function validateActionGraphDefinition(definition, contract) {
     }
 }
 
-function constraintsFor(field) {
+function constraintsFor(field, requestBody) {
     const result = {};
     if (field.constraints !== undefined) {
         if (!plain(field.constraints)) fail('AR_GRAPH_CONSTRAINTSHAPE');
         for (const [key, value] of Object.entries(field.constraints)) {
+            // Le motif du corps reste une indication pour le service.
+            if (
+                requestBody &&
+                key === 'pattern' &&
+                typeof value === 'string' &&
+                field.type?.kind === 'primitive' &&
+                ['string', 'uuid', 'date', 'datetime'].includes(field.type.name)
+            ) {
+                result.pattern = value;
+                continue;
+            }
             if (!NUMERIC_CONSTRAINTS.has(key) || !Number.isFinite(value))
                 fail('AR_GRAPH_CONSTRAINTKIND');
             if (
@@ -163,7 +174,7 @@ function constraintsFor(field) {
     return result;
 }
 
-export function projectActionGraphField(field) {
+export function projectActionGraphField(field, requestBody = false) {
     if (!plain(field)) fail('AR_GRAPH_FIELDOBJECT');
     if (!fieldName(field.name)) fail('AR_GRAPH_FIELDNAME');
     if (typeof field.required !== 'boolean') fail('AR_GRAPH_FIELDREQUIRED');
@@ -175,7 +186,7 @@ export function projectActionGraphField(field) {
         !(field.type?.kind === 'primitive' && field.type.name === 'string')
     )
         fail('AR_GRAPH_FORMATTYPE');
-    const constraints = constraintsFor(field);
+    const constraints = constraintsFor(field, requestBody);
     if (field.allowed_values !== undefined) {
         if (!Array.isArray(field.allowed_values)) fail('AR_GRAPH_ENUMARRAY');
         if (!field.allowed_values.length) fail('AR_GRAPH_ENUMEMPTY');
@@ -253,7 +264,10 @@ export function projectActionResultGraph(
             if (!Array.isArray(model.fields)) fail('AR_GRAPH_LIMIT');
             const names = new Set();
             const fields = model.fields.map((field) => {
-                const projected = projectActionGraphField(field);
+                const projected = projectActionGraphField(
+                    field,
+                    primitives === REQUEST_PRIMITIVES
+                );
                 if (names.has(field.name)) fail('AR_GRAPH_DUPLICATEFIELD');
                 names.add(field.name);
                 visitType(field.type, depth + 1);
@@ -605,7 +619,7 @@ function validateCommandInputs(action) {
             (entry) => entry.source_field === field.name
         );
         if (!(multipart && !parameter)) visit(field.type, parameter);
-        projectActionGraphField(field);
+        projectActionGraphField(field, !parameter);
         const rules = field.validations;
         if (
             !Array.isArray(rules) ||

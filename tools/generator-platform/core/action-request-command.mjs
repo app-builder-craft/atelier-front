@@ -119,8 +119,8 @@ function resolveParameters(operation, action) {
 
 // Champs du corps (L-7-3) : un primitif d'ENTRÉE à toute profondeur de
 // tableau (jamais `binary` : commit 9), puis la forme, les contraintes et les
-// valeurs admises d'un champ du graphe (aucun `pattern` : une expression du
-// contrat n'est jamais exécutée dans le produit). Les modèles imbriqués sont
+// valeurs admises d'un champ du graphe. Seul le service vérifie le motif.
+// Les modèles imbriqués sont
 // jugés par la projection du graphe du corps, aux mêmes primitifs.
 function assertRequestShape(inputModel) {
     const visitType = (type) => {
@@ -130,7 +130,7 @@ function assertRequestShape(inputModel) {
     };
     for (const field of inputModel.fields) {
         visitType(field.type);
-        projectActionGraphField(field);
+        projectActionGraphField(field, true);
     }
 }
 
@@ -163,7 +163,8 @@ function multipartBodyShape(inputModel) {
     if (multipartBodyError(multipartFields(inputModel.fields)))
         fail('AR_GRAPH_BODY');
     try {
-        for (const field of inputModel.fields) projectActionGraphField(field);
+        for (const field of inputModel.fields)
+            projectActionGraphField(field, true);
     } catch (error) {
         if (
             [

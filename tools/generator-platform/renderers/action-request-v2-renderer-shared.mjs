@@ -100,6 +100,10 @@ export function renderActionRequestV2Validation(
                 }
             }
             if (enforceBackendConstraints) {
+                if (field.constraints?.pattern !== undefined)
+                    checks.push(
+                        '    // Le service vérifie le motif déclaré dans le contrat.'
+                    );
                 for (const [key, operator] of [
                     ['min_length', '<'],
                     ['max_length', '>'],
