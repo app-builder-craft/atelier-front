@@ -37,7 +37,7 @@ export const PAGE_POINTER_FIELDS = Object.freeze([
     'totalItems',
 ]);
 // Pointeur JSON (RFC 6901) non vide : au moins un segment.
-const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
+export const POINTER = /^(?:\/(?:[^~/]|~[01])*)+$/;
 
 export const isObjectResult = (result) => result?.kind === 'object';
 export const isPointerRecord = (result) =>

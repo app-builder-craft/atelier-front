@@ -6,6 +6,7 @@ import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 // est rendue à l'octet, sauf la règle R0 du chemin.
 import { PATH_PARAMETER_VALUE_SOURCE } from '../core/path-parameter-value.mjs';
 import {
+    pointerTokens,
     PAGE_POINTER_FIELDS,
     isObjectResult,
     isPointerList,
@@ -103,25 +104,50 @@ function decodeJson(value: unknown, path: string, depth = 0): JsonValue {
     return helpers.join('\n\n');
 }
 
+// On valide chaque parent présent avant de décoder la feuille. Une absence
+// permise plus haut ne rend jamais une propriété de l'objet présent facultative.
+export function fieldLookup(field) {
+    if (!field.steps)
+        return `    const path = \`\${basePath}.${field.name}\`;
+    const value = record[${sourceText(field.name)}];`;
+    const keys = pointerTokens(field.name);
+    const lines = ['    let path = basePath;'];
+    for (const [i, key] of keys.entries()) {
+        const last = i === keys.length - 1;
+        const obj = i === 0 ? 'record' : 'parent' + i;
+        const variable = last ? 'value' : 'part' + i;
+        const name = sourceText(key);
+        lines.push(
+            `    path += ${sourceText('.' + key)};`,
+            `    const ${variable} = Object.hasOwn(${obj}, ${name}) ? ${obj}[${name}] : undefined;`
+        );
+        if (last) break;
+        const { required, nullable } = field.steps[i];
+        if (!required)
+            lines.push(`    if (${variable} === undefined) return undefined;`);
+        if (nullable) lines.push(`    if (${variable} === null) return null;`);
+        lines.push(`    const parent${i + 1} = asRecord(${variable}, path);`);
+    }
+    return lines.join('\n');
+}
+
 // Décodeur d'un champ `json` ou `null` (les autres primitifs passent par le
 // décodeur partagé et `readPrimitiveCheck`).
-export function renderSpecialFieldDecoder(field, name, returnType) {
+export function renderSpecialFieldDecoder(field, name, returnType, lookup) {
     if (field.type.kind !== 'primitive') return undefined;
     const absent = field.required
         ? `invalid(path, '${field.type.name}');`
         : 'return undefined;';
     if (field.type.name === 'null')
         return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
-    const path = \`\${basePath}.${field.name}\`;
-    const value = record[${sourceText(field.name)}];
+${lookup}
     if (value === undefined) ${absent}
     if (value !== null) invalid(path, 'null');
     return null;
 }`;
     if (field.type.name === 'json')
         return `function ${name}(record: Readonly<Record<string, unknown>>, basePath: string): ${returnType} {
-    const path = \`\${basePath}.${field.name}\`;
-    const value = record[${sourceText(field.name)}];
+${lookup}
     if (value === undefined) ${absent}
     if (value === null) ${field.nullable ? 'return null;' : "invalid(path, 'json');"}
     return decodeJson(value, path);

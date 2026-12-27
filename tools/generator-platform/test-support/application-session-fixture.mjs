@@ -352,6 +352,7 @@ export async function createApplicationSessionFixture({
     root,
     operationCopies = 1,
     pageCommandsOnly = false,
+    editDesign,
 } = {}) {
     assert.ok(SESSION_FIXTURE_DOMAINS.includes(domain));
     root ??= await mkdtemp(join(tmpdir(), 'application-session-'));
@@ -391,6 +392,7 @@ export async function createApplicationSessionFixture({
         'Synthetic fixture only. No network or verified-live evidence.\n'
     );
     const design = fixtureDesign(declared, backend, brief, domain);
+    editDesign?.(design);
     const contracts = new Map([
         [contract.contract.id, { ...design.backend_contracts[0], contract }],
     ]);

@@ -1,3 +1,4 @@
+import { pointerTokens } from '../core/list-query-entity.mjs';
 // X5 C3b : test de conformité de contrat, généré dans le produit à côté de la
 // lecture extérieure (D-X5-2, mécanisme 1). Il s'exécute avec le vitest
 // installé du produit :
@@ -31,7 +32,12 @@ export function renderListQueryConformanceSpec(query, fixture) {
         field.name,
         field.source_field,
     ]);
-    const sources = new Set(read.map(([, source]) => source));
+    const nested = read.some(([, source]) => source.startsWith('/'));
+    const sources = new Set(
+        read.map(([, source]) =>
+            source.startsWith('/') ? pointerTokens(source)[0] : source
+        )
+    );
     const unread = Object.keys(fixture.item).filter(
         (name) => !sources.has(name)
     );
@@ -71,10 +77,13 @@ export function renderListQueryConformanceSpec(query, fixture) {
     const wrongValues = checked.length
         ? `\nconst WRONG: Readonly<Record<string, unknown>> = ${JSON.stringify(wrong)};`
         : '';
+    const wrongItem = nested
+        ? "field.startsWith('/') ? atPointer(COMPLETE_ITEM, field, WRONG[field]) : { ...COMPLETE_ITEM, [field]: WRONG[field] }"
+        : '{ ...COMPLETE_ITEM, [field]: WRONG[field] }';
     const negativeTest = checked.length
         ? `    it('un champ lu de mauvais type est refusé', () => {
         for (const [, field] of ${wrongList})
-            expect(() => decodeItem({ ...COMPLETE_ITEM, [field]: WRONG[field] })).toThrow();
+            expect(() => decodeItem(${wrongItem})).toThrow();
     });`
         : `    it('un tableau à la place de l’objet est refusé', () => {
         expect(() => decodeItem([])).toThrow();
@@ -87,8 +96,9 @@ export function renderListQueryConformanceSpec(query, fixture) {
         ${JSON.stringify(envelope.data_field)}: ${collection},
     }`
             : collection;
-    const pointerHelper = designated
-        ? `
+    const pointerHelper =
+        designated || nested
+            ? `
 function atPointer(page: unknown, pointer: string, items: unknown): unknown {
     const copy = structuredClone(page) as Record<string, unknown>;
     const tokens = pointer.slice(1).split('/').map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
@@ -98,7 +108,7 @@ function atPointer(page: unknown, pointer: string, items: unknown): unknown {
     return copy;
 }
 `
-        : '';
+            : '';
     return `// Généré par l'atelier (X5, D-X5-2) : conformité de la lecture ${query.id}
 // au contrat backend complet. Ne pas modifier : régénérer.
 import { describe, expect, it } from 'vitest';
@@ -117,7 +127,13 @@ ${pointerHelper}function decodeItem(item: unknown): unknown {
 }
 
 const source = (name: string): unknown =>
-    (COMPLETE_ITEM as Readonly<Record<string, unknown>>)[name];
+    ${
+        nested
+            ? `name.startsWith('/') ? name.slice(1).split('/').reduce<unknown>((value,key) =>
+        (value as Readonly<Record<string,unknown>>)[key.replaceAll('~1','/').replaceAll('~0','~')],COMPLETE_ITEM) :
+    `
+            : ''
+    }(COMPLETE_ITEM as Readonly<Record<string, unknown>>)[name];
 const expected = Object.fromEntries(READ.map(([name, field]) => [name, source(field)]));
 
 describe('conformité du contrat : ${query.id}', () => {

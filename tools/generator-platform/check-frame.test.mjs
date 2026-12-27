@@ -105,6 +105,19 @@ test('le faux service répond d’après le contrat de chaque témoin', async (t
         }
 });
 
+test('une page fille suit sa source : le service ne l’envoie jamais', async (t) => {
+    const { subject } = await witness(t, 'account');
+    const { landing, served, children } = subject;
+    assert.deepEqual(
+        children.map(({ path, access }) => [path, access.path_from_page_id]),
+        [
+            ['/saisir', landing.id],
+            ['/saisir-bilan', served.find(({ path }) => path === '/bilan').id],
+        ]
+    );
+    assert.ok(served.every(({ path }) => !path.startsWith('/saisir')));
+});
+
 test('une réponse que le contrat ne permet pas de fabriquer est dite, jamais comptée verte', async (t) => {
     const { subject } = await witness(t, 'account');
     const [reference] = [...subject.contracts.values()];

@@ -636,6 +636,14 @@ export function validateApplicationSessions(design, schema, contracts) {
 // A session explicitly contributes its ordered stage and landing edges.
 export function validateExperienceGraph(experience, pages, errors) {
     const allowed = new Set(experience.page_ids ?? []);
+    // La déclaration ajoute un arc depuis la liste, sans créer de point d’entrée.
+    const children = new Map();
+    for (const id of allowed) {
+        const source = pages.get(id)?.access?.path_from_page_id;
+        if (!allowed.has(source)) continue;
+        if (!children.has(source)) children.set(source, []);
+        children.get(source).push(id);
+    }
     const visited = new Set([experience.entry_page_id]);
     const queue = [experience.entry_page_id];
     while (queue.length > 0) {
@@ -651,6 +659,7 @@ export function validateExperienceGraph(experience, pages, errors) {
                 ...experience.session.stages.map((stage) => stage.page_id),
                 experience.session.landing_page_id
             );
+        destinations.push(...(children.get(page?.id) ?? []));
         for (const destination of destinations) {
             if (allowed.has(destination) && !visited.has(destination)) {
                 visited.add(destination);

@@ -49,6 +49,11 @@ const PARAMS: Readonly<Record<string, string>> = ${JSON.stringify(params)};
 const QUERIES = [
 ${entries}
 ] as const;
+type Query = (typeof QUERIES)[number];
+
+// Lectures que la page lance seule à l'ouverture : une page peut en avoir
+// plusieurs, et chacune ne répond que d'elle-même.
+const opened = (keep: (query: Query) => boolean = () => true): number => QUERIES.filter((query) => query.initial && keep(query)).length;
 type Command = (input: unknown) => Observable<unknown>;
 
 function isData(value: unknown, seen: Set<unknown> = new Set()): boolean {
@@ -139,10 +144,10 @@ function accept(context: Context, path: string, input: unknown): void {
 
 // Données affichées : les lignes d'une liste, l'enregistrement d'une fiche
 // (\`undefined\` sans enregistrement).
-function shown(context: Context, query: (typeof QUERIES)[number]): unknown {
+function shown(context: Context, query: Query): unknown {
     return context.read(query.name + (query.record ? '.record' : '.items'));
 }
-const none = (query: (typeof QUERIES)[number]): unknown => (query.record ? undefined : []);
+const none = (query: Query): unknown => (query.record ? undefined : []);
 
 // Requête la plus récente : celle que la façade garde (latest-wins).
 function latest(context: Context): Pending {
@@ -201,7 +206,8 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
         it(query.name + ' : construction, lecture initiale sans rien appeler', () => {
             const context = setup();
             TestBed.tick();
-            expect(context.backend.pending.length).toBe(query.initial ? 1 : 0);
+            expect(context.backend.pending.length).toBe(opened());
+            expect(context.read(query.name + '.state')).toBe(query.initial ? 'loading' : 'idle');
         });
 
         // X5 C6 (F-C6-idle-1) : lecture protégée, session déconnectée. Le
@@ -213,7 +219,7 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
                 TestBed.tick();
                 accept(context, query.name + '.load', query.input);
                 await settle();
-                expect(context.backend.pending.length).toBe(0);
+                expect(context.backend.pending.length).toBe(opened((other) => !other.protected));
                 expect(context.read(query.name + '.state')).toBe('idle');
                 const items = shown(context, query);
                 expect(items).toEqual(none(query));
@@ -238,7 +244,7 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
             expect(context.backend.pending.length).toBe(before + 1);
         });
 
-        it(query.name + ' : deux load, les requêtes précédentes sont annulées', () => {
+        it(query.name + ' : deux load, ses requêtes précédentes sont annulées, pas les autres', () => {
             const context = setup();
             TestBed.tick();
             accept(context, query.name + '.load', query.input);
@@ -246,8 +252,8 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
             accept(context, query.name + '.load', query.input);
             TestBed.tick();
             const cancelled = context.backend.pending.map((entry) => entry.cancelled);
-            expect(cancelled.slice(-1)).toEqual([false]);
-            expect(cancelled.slice(0, -1).every(Boolean)).toBe(true);
+            expect(cancelled.slice(0, opened()).filter(Boolean).length).toBe(query.initial ? 1 : 0);
+            expect(cancelled.slice(opened())).toEqual([true, false]);
         });
 
         it(query.name + ' : destruction, la requête en vol est annulée', () => {
@@ -305,10 +311,10 @@ describe('PageComposition : contrat des lectures (X5, D-X5-3)', () => {
         // Lot 2, commit 10 (L-10-4) : une valeur de route refusée (règle R0,
         // type) rend le nœud \`not-found\`, sans requête.
         if (query.route)
-            it(query.name + ' : valeur de route refusée, not-found et aucune requête', () => {
+            it(query.name + ' : valeur de route refusée, not-found et aucune requête pour elle', () => {
                 const context = setup({ params: Object.fromEntries(Object.keys(PARAMS).map((name) => [name, '..'])) });
                 TestBed.tick();
-                expect(context.backend.pending.length).toBe(0);
+                expect(context.backend.pending.length).toBe(opened((other) => !other.route));
                 expect(context.read(query.name + '.state')).toBe('not-found');
             });
     }

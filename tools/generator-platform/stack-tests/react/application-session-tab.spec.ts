@@ -85,7 +85,7 @@ let root: Root | null = null;
 
 // Garde de chaque route déclarée, rendue à l'adresse `start` sous le socle ;
 // rend le chemin atteint.
-function visit(socle: Socle, start: string): string {
+function mount(socle: Socle, start: string) {
     const router = createMemoryRouter(
         [
             ...SESSION_CONFIGURATION.routes.map((route) => ({
@@ -116,7 +116,11 @@ function visit(socle: Socle, start: string): string {
             })
         )
     );
-    return router.state.location.pathname;
+    return router;
+}
+
+function visit(socle: Socle, start: string): string {
+    return mount(socle, start).state.location.pathname;
 }
 
 describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () => {
@@ -139,6 +143,46 @@ describe(`session React gardée dans l'onglet (jsdom) : ${fixture.domain}`, () =
         document.body.replaceChildren();
         Reflect.deleteProperty(window, 'opener');
         vi.restoreAllMocks();
+    });
+
+    it('fiche saisie directement et droits réévalués au rendu', async () => {
+        const socle = createSocle({ storageKey: null });
+        const { session } = socle;
+        const result: Record<string, unknown> = structuredClone(
+            fixture.sessionResult
+        );
+        const n = fixture.names;
+        const subject = result[n.subject] as Record<string, unknown>;
+        (subject[n.privacy] as Record<string, unknown>)[n.accepted] = 'done';
+        subject[n.rotate] = false;
+        subject[n.permissions] = ['override', 'fiche.lire'];
+        const establish = () =>
+            session.establish(
+                SESSION_CONFIGURATION.producer,
+                result,
+                session.epoch()
+            );
+        const router = mount(socle, '/fiche/42?ignored=1#section');
+        expect(router.state.location.pathname).toBe('/enter');
+        await act(async () => {
+            const target = establish();
+            expect(target).toBe('/dashboard');
+            await router.navigate(target, { replace: true });
+        });
+        expect(router.state.location.pathname).toBe('/dashboard');
+        await act(async () => {
+            await router.navigate('/fiche/42');
+        });
+        expect(router.state.location.pathname).toBe('/fiche/42');
+        subject[n.permissions] = ['override'];
+        act(() => {
+            establish();
+        });
+        expect(router.state.location.pathname).toBe('/dashboard');
+        await act(async () => {
+            await router.navigate('/fiche/43');
+        });
+        expect(router.state.location.pathname).toBe('/dashboard');
     });
 
     it('F5 : la projection est reprise avant toute décision de route ; même destination, même menu', () => {

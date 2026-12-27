@@ -16,8 +16,11 @@ import {
 } from './core/session-protocol.mjs';
 import {
     ACCOUNT,
+    addChildPage,
     addOwnPages,
+    DETAIL,
     HELP,
+    NESTED_PAGES,
     REPORT,
 } from './test-support/own-pages.mjs';
 import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
@@ -30,13 +33,13 @@ const schema = JSON.parse(
     )
 );
 
-async function bound(options, edit = undefined) {
+async function bound(options, edit = undefined, pages) {
     const f = challengeFixture({
         shape: 'account',
         mode: 'members',
         ...options,
     });
-    addOwnPages(f.design);
+    addOwnPages(f.design, pages);
     edit?.(f);
     const contracts = new Map([
         [
@@ -164,7 +167,8 @@ test('conception : une opération à permission ferme la déclaration ; une page
 
 for (const stack of ['angular', 'react'])
     test(`${stack} : ouvertures, étape en attente, session fermée et menu`, async (t) => {
-        const f = await bound({});
+        const f = await bound({}, undefined, NESTED_PAGES);
+        assert.deepEqual(f.errors, []);
         const session = composedSession(f.design.experiences[0].session);
         const files = await renderSessionFiles(
             stack,
@@ -242,6 +246,11 @@ for (const stack of ['angular', 'react'])
             }));
         });
         assert.equal(store.destination(REPORT), null);
+        assert.equal(
+            store.destination(DETAIL),
+            landing,
+            'sans déclaration, le chemin de la liste seul ne donne aucun droit sur sa fiche'
+        );
         assert.deepEqual(
             store.menu().map(({ path }) => path),
             ['/aide', '/bilan'],
@@ -274,3 +283,213 @@ function personOf(answer, f) {
     const root = f.wrapper ? answer[f.wrapper] : answer;
     return root[f.access][f.owner];
 }
+
+function withChild(f) {
+    page(f, REPORT).access = {
+        mode: 'authorized',
+        permissions: ['bilan.lire'],
+    };
+    return addChildPage(f.design, '/bilan');
+}
+
+test('conception : la liste rend sa fille atteignable, jamais l’inverse', async () => {
+    const f = await bound({}, withChild);
+    assert.deepEqual(f.errors, []);
+    const landing = page(f, f.design.experiences[0].session.landing_page_id);
+    const link = landing.actions.find((a) => a.destination_page_id === REPORT);
+    link.destination_page_id = DETAIL;
+    const errors = validateApplicationDesign(f.design, schema, f.contracts);
+    assert.ok(
+        errors.some((error) => error.endsWith('unreachable page ' + REPORT))
+    );
+});
+
+test('conception : refus nommés du chemin emprunté', async () => {
+    const cases = [
+        [
+            'unknown page',
+            ({ child }) =>
+                (child.access.path_from_page_id = 'page_eeeeeeeeeeeeeeee'),
+        ],
+        ['public page', ({ child }) => (child.access.path_from_page_id = HELP)],
+        [
+            'public page',
+            ({ child }) =>
+                (child.access = {
+                    mode: 'public',
+                    permissions: [],
+                    path_from_page_id: REPORT,
+                }),
+        ],
+        [
+            'any_signed_in_user',
+            ({ child }) => (child.access.path_from_page_id = ACCOUNT),
+        ],
+        [
+            'any_signed_in_user',
+            ({ child }) =>
+                (child.access = {
+                    mode: 'authenticated',
+                    permissions: [],
+                    any_signed_in_user: true,
+                    path_from_page_id: REPORT,
+                }),
+        ],
+        [
+            'fixed path',
+            ({ source }) => {
+                source.path = '/bilan/:id';
+                source.parameters = [{ name: 'id', type: 'integer' }];
+            },
+        ],
+        [
+            'same experience',
+            ({ experience }) =>
+                (experience.page_ids = experience.page_ids.filter(
+                    (id) => id !== REPORT
+                )),
+        ],
+        [
+            'same experience',
+            ({ source }) => (source.experience_ids = ['other']),
+        ],
+        [
+            'stage page',
+            ({ child, stage }) => (child.access.path_from_page_id = stage.id),
+        ],
+        [
+            'stage page',
+            ({ stage }) => (stage.access.path_from_page_id = REPORT),
+        ],
+        [
+            'landing page',
+            ({ landing }) => (landing.access.path_from_page_id = REPORT),
+        ],
+        [
+            'another child',
+            ({ source, landing }) =>
+                (source.access.path_from_page_id = landing.id),
+        ],
+        [
+            'another child',
+            ({ source }) => (source.access.path_from_page_id = DETAIL),
+        ],
+        [
+            'another child',
+            ({ child }) => (child.access.path_from_page_id = DETAIL),
+        ],
+        ['no session', ({ experience }) => delete experience.session],
+    ];
+    for (const [reason, edit] of cases) {
+        const f = await bound({}, withChild);
+        const experience = f.design.experiences[0];
+        edit({
+            child: page(f, DETAIL),
+            source: page(f, REPORT),
+            experience,
+            stage: page(f, experience.session.stages[0].page_id),
+            landing: page(f, experience.session.landing_page_id),
+        });
+        const errors = validateApplicationDesign(f.design, schema, f.contracts);
+        assert.ok(
+            errors.some(
+                (e) =>
+                    e.includes('.access.path_from_page_id:') &&
+                    e.includes(reason)
+            ),
+            reason + '\n' + errors.join('\n')
+        );
+    }
+});
+
+for (const stack of ['angular', 'react'])
+    test(`${stack} : fille hors menu, étapes et droits de la session courante`, async (t) => {
+        const sibling = 'page_ffffffffffffffff';
+        const f = await bound({}, (value) => {
+            withChild(value);
+            // Même préfixe que la liste, sans déclaration d'accès.
+            const [, ...fields] = NESTED_PAGES.at(-1);
+            addOwnPages(value.design, [[sibling, ...fields]]);
+        });
+        assert.deepEqual(f.errors, []);
+        const session = composedSession(f.design.experiences[0].session);
+        const files = await renderSessionFiles(
+            stack,
+            f.design,
+            compileChallenge(
+                session,
+                f.design,
+                f.contracts,
+                canonicalOperationPath
+            )
+        );
+        const runtime = await openRuntime(
+            t,
+            files,
+            stack,
+            session.protected_operations[0]
+        );
+        const { names: n } = f;
+        const store = runtime.create();
+        const all = ['bilan.lire', 'fiche.lire'];
+        let answer;
+        t.mock.method(globalThis, 'fetch', async () => Response.json(answer));
+        const login = async (paths, permissions = all, waiting = false) => {
+            answer = structuredClone(f.accepted);
+            const person = personOf(answer, f);
+            person[n.paths] = paths;
+            person[n.permissions] = permissions;
+            person[n.menu] = [
+                { [n.path]: '/bilan', [n.label]: 'Bilan', [n.children]: [] },
+            ];
+            if (waiting) person[n.privacy][n.accepted] = null;
+            const flow = store.signIn();
+            const target = await flow.login(f.account('visitor'), 'fixture');
+            flow.cancel();
+            assert.equal(store.connected(), true);
+            return target;
+        };
+        const landing = page(f, session.landing_page_id).path;
+        assert.equal(store.destination(DETAIL), '/enter');
+        assert.equal(await login(['/bilan']), landing);
+        assert.equal(store.destination(DETAIL), null);
+        assert.equal(
+            store.destination(sibling),
+            landing,
+            'aucun droit par préfixe'
+        );
+        assert.equal(store.destination(session.reconnect_page_id), landing);
+        assert.deepEqual(
+            store.menu().map((item) => item.path),
+            ['/bilan']
+        );
+        assert.equal(
+            runtime.create().destination(DETAIL),
+            null,
+            'adresse directe après rechargement'
+        );
+        store.clear();
+        for (const [paths, permissions] of [
+            [['/fiche/42', '/fiche/:numero', '/bilan/42', '/bilan-extra'], all],
+            [['/bilan'], ['fiche.lire']],
+            [['/bilan'], ['bilan.lire']],
+        ]) {
+            assert.equal(await login(paths, permissions), landing);
+            assert.equal(store.destination(DETAIL), landing);
+            assert.equal(runtime.create().destination(DETAIL), landing);
+            store.clear();
+        }
+        assert.equal(await login(['/bilan'], all, true), '/agree');
+        assert.equal(store.destination(DETAIL), '/agree');
+        const stage = store.stage();
+        assert.equal(
+            store.complete(
+                stage.id,
+                stage.completion.producer,
+                { [n.error]: false },
+                store.epoch()
+            ),
+            landing
+        );
+        assert.equal(store.destination(DETAIL), null);
+    });

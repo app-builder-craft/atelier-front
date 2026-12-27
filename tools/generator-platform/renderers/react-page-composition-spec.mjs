@@ -448,6 +448,10 @@ const QUERIES = [
 ${entries}
 ] as const;
 type Query = (typeof QUERIES)[number];
+
+// Lectures que la page lance seule à l'ouverture : une page peut en avoir
+// plusieurs, et chacune ne répond que d'elle-même.
+const opened = (keep: (query: Query) => boolean = () => true): number => QUERIES.filter((query) => query.initial && keep(query)).length;
 type Command = (input: unknown) => Promise<unknown>;
 
 // Commande acceptée : elle se résout aussitôt à \`undefined\`.
@@ -496,7 +500,8 @@ describe('usePageComposition : contrat des lectures (X5, D-X5-3)', () => {
         it(query.name + ' : montage, lecture initiale sans rien appeler', async () => {
             const context = setup();
             await settle();
-            expect(context.transport.requests.length).toBe(query.initial ? 1 : 0);
+            expect(context.transport.requests.length).toBe(opened());
+            expect(context.at(query.name + '.state')).toBe(query.initial ? 'loading' : 'idle');
         });
 
         if (query.protected)
@@ -505,7 +510,7 @@ describe('usePageComposition : contrat des lectures (X5, D-X5-3)', () => {
                 await settle();
                 await accept(context, query.name + '.load', query.input);
                 await settle();
-                expect(context.transport.requests.length).toBe(0);
+                expect(context.transport.requests.length).toBe(opened((other) => !other.protected));
                 expect(context.at(query.name + '.state')).toBe('idle');
                 const items = shown(context, query);
                 expect(items).toEqual(none(query));
@@ -521,15 +526,15 @@ describe('usePageComposition : contrat des lectures (X5, D-X5-3)', () => {
             expect(context.transport.requests.length).toBe(before + 1);
         });
 
-        it(query.name + ' : deux load, les requêtes précédentes sont annulées', async () => {
+        it(query.name + ' : deux load, ses requêtes précédentes sont annulées, pas les autres', async () => {
             const context = setup();
             await settle();
             await accept(context, query.name + '.load', query.input);
             await accept(context, query.name + '.load', query.input);
             await settle();
             const cancelled = context.transport.requests.map((entry) => entry.cancelled);
-            expect(cancelled.slice(-1)).toEqual([false]);
-            expect(cancelled.slice(0, -1).every(Boolean)).toBe(true);
+            expect(cancelled.slice(0, opened()).filter(Boolean).length).toBe(query.initial ? 1 : 0);
+            expect(cancelled.slice(opened())).toEqual([true, false]);
         });
 
         it(query.name + ' : démontage, la requête en vol est annulée', async () => {
@@ -587,10 +592,10 @@ describe('usePageComposition : contrat des lectures (X5, D-X5-3)', () => {
         // Lot 2, commit 10 (L-10-4) : une valeur de route refusée (règle R0,
         // type) rend le nœud \`not-found\`, sans requête.
         if (query.route)
-            it(query.name + ' : valeur de route refusée, not-found et aucune requête', async () => {
+            it(query.name + ' : valeur de route refusée, not-found et aucune requête pour elle', async () => {
                 const context = setup({ params: Object.fromEntries(NAMES.map((name) => [name, 'a;b'])) });
                 await settle();
-                expect(context.transport.requests.length).toBe(0);
+                expect(context.transport.requests.length).toBe(opened((other) => !other.route));
                 expect(context.at(query.name + '.state')).toBe('not-found');
             });
     }

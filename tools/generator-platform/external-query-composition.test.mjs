@@ -105,7 +105,10 @@ test('C4 : page à lecture composée sur deux produits fictifs, en consommant la
         // commande.
         const spec = compositionFile(plan, 'page-composition.queries.spec.ts');
         assert.match(spec, /name: 'catalogue'/);
-        assert.match(spec, /deux load, les requêtes précédentes sont annulées/);
+        assert.match(
+            spec,
+            /deux load, ses requêtes précédentes sont annulées, pas les autres/
+        );
         // X5 C6 (F-C6-idle) : la lecture du produit est protégée par la
         // session ; le cas « déconnectée » est émis, `connected` pilotable.
         assert.match(

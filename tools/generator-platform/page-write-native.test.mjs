@@ -1,6 +1,7 @@
 // Preuve NATIVE de deux pages qui lisent et qui écrivent : une liste, dont une
 // action prend l'identifiant de la ligne et fait relire la liste ; une fiche
-// ouverte par son adresse, dont une action envoie un fichier et relit la fiche.
+// ouverte par son adresse, qui lit aussi une liste de choix, et dont une action
+// envoie un fichier et relit la fiche.
 // Deux produits fictifs ; tout passe par les commandes de publication, puis par
 // les cibles scellées du socle, qui compilent la page et jouent ses specs.
 import assert from 'node:assert/strict';
@@ -117,6 +118,25 @@ const withWrites = (domain) => (input) => {
 
     // Sur la fiche : l'adresse donne l'identifiant, la personne saisit le reste.
     const detail = design.pages.find(({ id }) => id === detailPageId(domain));
+    // Deux lectures à l'ouverture : la fiche, et la liste où l'on choisit.
+    const [record] = detail.loads;
+    detail.loads.push({
+        ...structuredClone(list.loads[0]),
+        id: 'choix',
+        loading_state_id: record.loading_state_id,
+        success_state_id: record.success_state_id,
+        empty_state_id: record.empty_state_id,
+        error_state_id: record.error_state_id,
+    });
+    const rows = list.data_bindings.find(({ id }) => id === 'catalogue-rows');
+    detail.data_bindings.push({
+        ...structuredClone(rows),
+        id: 'choix-lignes',
+        visible_in_state_ids: [record.success_state_id],
+    });
+    detail.regions[0].elements
+        .find(({ id }) => id === 'detail-fields')
+        .data_binding_ids.push('choix-lignes');
     const { request } = operation('attach');
     const typed = model(request.body.model_id)
         .fields.filter(({ required }) => required)

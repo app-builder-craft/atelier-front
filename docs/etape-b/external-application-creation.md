@@ -647,17 +647,23 @@ Le service décide des pages qu’une personne connectée peut ouvrir : il envoi
 leurs chemins. Une page qu’il ne connaît pas (aide, mentions légales, mon
 compte) se déclare dans la conception, par son `access` :
 
-| `access`                                                                     | Ouverture                                                                       |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `{ "mode": "public", "permissions": [] }`                                    | Avec ou sans session, même quand une étape obligatoire est en attente.          |
-| `{ "mode": "authenticated", "permissions": [], "any_signed_in_user": true }` | À toute personne connectée, une fois les étapes obligatoires passées.           |
-| `{ "mode": "authenticated", "permissions": [] }`                             | Seulement si le service envoie le chemin de la page. Sinon, retour à l’accueil. |
+| `access`                                                                        | Ouverture                                                                                              |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `{ "mode": "public", "permissions": [] }`                                       | Avec ou sans session, même quand une étape obligatoire est en attente.                                 |
+| `{ "mode": "authenticated", "permissions": [], "any_signed_in_user": true }`    | À toute personne connectée, une fois les étapes obligatoires passées.                                  |
+| `{ "mode": "authenticated", "permissions": [] }`                                | Seulement si le service envoie le chemin de la page. Sinon, retour à l’accueil.                        |
+| `{ "mode": "authenticated", "permissions": [], "path_from_page_id": "page_…" }` | Si le service envoie le chemin de la page nommée, par exemple la liste d’une fiche ou d’un formulaire. |
 
 La page de connexion reste la seule page publique qu’une personne connectée ne
 rouvre pas. `any_signed_in_user` est refusé sur une page dont une opération
 exige une permission, sur une page d’étape et sans session. Une page publique
 n’appelle que des opérations publiques. Le menu vient toujours du service : ces
 pages s’atteignent par un lien, donc par une action `navigate` d’une autre page.
+
+`path_from_page_id` sert aux formulaires et aux fiches que le menu ne montre
+pas. La page nommée est protégée, à adresse fixe et de la même expérience. Les
+permissions des deux pages sont exigées. Une page fille n’en porte pas une
+autre, et l’accueil n’en est pas une.
 
 ### Cadre et connexion : le dessin est à l’application
 
