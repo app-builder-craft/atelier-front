@@ -439,6 +439,7 @@ Les lots qui changent l'espace :
 | 2, corrections des étapes A et B | ESLint racine (`INTERFACE_RESTRICTED_SYNTAX`, puis son sélecteur du worker élargi)                                                                             |
 | 2, commit 12 (socle React)       | paquet `eslint-plugin-jsx-a11y` (`package.json`, `bun.lock` d'un produit React) ; `overrides.eslint = "$eslint"` dans le `package.json` de TOUT produit (A-11) |
 | 2, étape E (défaut D-1)          | ESLint racine : `INTERFACE_RESTRICTED_SYNTAX` refuse tout `import.meta` dans l'interface (ADR 0105, § 5)                                                       |
+| mises à jour du 2026-12-26       | ESLint racine : l'attribut `webkitdirectory`, ajouté par les types React 19.3.4, est reconnu                                                                   |
 | 3, 4                             | à venir : chaque lot écrit sa ligne ici ; le lot 4 change l'espace (supports scellés, dont `.atelier/support/check-messages.mjs`)                              |
 
 Le détail du lot 2 est dans l'ADR 0105, § 4 ; la décision A-11 dans l'ADR 0112,
@@ -724,24 +725,24 @@ La CI (`.github/workflows/ci.yml`) tourne sur chaque PR vers `main`, dans la
 file de fusion (§ 6.6) et sur `main`. Pour reproduire un contrôle en local,
 lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 
-| Job                                                        | Un rouge veut le plus souvent dire                                                                                                                                   |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Garde-fous socle                                           | un contrôle `check:…` a échoué ; le nom de l'étape le dit. « Format check » : lancer `bun run format`                                                                |
-| Moteur de l'étape B (tranche 2/3)                          | un test du moteur a échoué (deuxième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`            |
-| Moteur de l'étape B (tranche 3/3)                          | un test du moteur a échoué (troisième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-3`           |
-| Publication durability (linux-ext4 / macos-apfs)           | une régression des publications transactionnelles du moteur (sur Mac, lancé seulement si ce qu'il prouve change)                                                     |
-| Library candidate isolation (linux-docker / macos-sandbox) | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                             |
-| Library integration (create-app → Material → Tailwind)     | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent          |
-| External application shells                                | une régression de la chaîne de création sur des produits réellement installés, ou de la coque ouverte dans le navigateur                                             |
+| Job                                                         | Un rouge veut le plus souvent dire                                                                                                                                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Garde-fous socle                                            | un contrôle `check:…` a échoué ; le nom de l'étape le dit. « Format check » : lancer `bun run format`                                                                        |
+| Moteur de l'étape B (tranche 2/3)                           | un test du moteur a échoué (deuxième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`                    |
+| Moteur de l'étape B (tranche 3/3)                           | un test du moteur a échoué (troisième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-3`                   |
+| Publication durability (linux-ext4 / macos-apfs)            | une régression des publications transactionnelles du moteur (sur Mac, lancé seulement si ce qu'il prouve change)                                                             |
+| Library candidate isolation (linux-docker / macos-sandbox)  | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                                     |
+| Library integration (create-app → Material → Tailwind)      | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent                  |
+| External application shells                                 | une régression de la chaîne de création sur des produits réellement installés, ou de la coque ouverte dans le navigateur                                                     |
 | External application shells (paths, plans and relay config) | un test de `test:external-application-shells`, le relais nginx, ou la forme de son image : `ATELIER_NGINX_IMAGE_INVALID` (§ 8). Une image republiée ne le rougit pas (§ 8.2) |
-| Secret scan (gitleaks)                                     | un secret dans l'historique : ne pas contourner, le retirer et le révoquer ; ou le calcul d'impact des preuves Mac en erreur                                         |
-| Oracle — lint + build + ngc + test                         | un projet modifié ne compile pas, a un avertissement de lint ou un test rouge                                                                                        |
-| E2E smoke (Playwright)                                     | la preuve navigateur du projet `workspace-react-proof` a échoué (lancée seulement si ce projet est concerné)                                                         |
-| Dead-code (knip)                                           | un fichier, un export ou une dépendance inutilisés                                                                                                                   |
-| Dependency audit (bun audit)                               | une vulnérabilité haute ou critique ; une exception d'`AUDIT_IGNORES` expirée, périmée, rendue inutile par un correctif ou invérifiable (registre npm)               |
-| Third-party licenses (license-checker)                     | une dépendance de production sous licence non permissive                                                                                                             |
-| Duplicate files (MD5)                                      | deux fichiers identiques entre modules                                                                                                                               |
-| SAST (Semgrep, rapport seul)                               | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                   |
+| Secret scan (gitleaks)                                      | un secret dans l'historique : ne pas contourner, le retirer et le révoquer ; ou le calcul d'impact des preuves Mac en erreur                                                 |
+| Oracle — lint + build + ngc + test                          | un projet modifié ne compile pas, a un avertissement de lint ou un test rouge                                                                                                |
+| E2E smoke (Playwright)                                      | la preuve navigateur du projet `workspace-react-proof` a échoué (lancée seulement si ce projet est concerné)                                                                 |
+| Dead-code (knip)                                            | un fichier, un export ou une dépendance inutilisés                                                                                                                           |
+| Dependency audit (bun audit)                                | une vulnérabilité haute ou critique ; une exception d'`AUDIT_IGNORES` expirée, périmée, rendue inutile par un correctif ou invérifiable (registre npm)                       |
+| Third-party licenses (license-checker)                      | une dépendance de production sous licence non permissive                                                                                                                     |
+| Duplicate files (MD5)                                       | deux fichiers identiques entre modules                                                                                                                                       |
+| SAST (Semgrep, rapport seul)                                | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                           |
 
 Les deux jobs macOS de la CI tournent sur `macos-15-intel` : le 22 décembre
 2026, GitHub manquait de machines Apple Silicon (`macos-15`), et un job requis
@@ -751,8 +752,8 @@ sans machine empêche toute fusion. `nightly-integration.yml` et
 Ces deux jobs ne demandent un Mac que si le changement touche à ce qu'ils
 prouvent : leurs outils et leurs tests, `ci.yml`, les versions de Node et Bun,
 le verrou, ou un fichier de racine que rien ne classe. Sinon ils tournent sur
-Linux, écrivent « non concernée » dans leur journal et réussissent. Le job
-« Secret scan (gitleaks) » fait ce calcul pour choisir la machine : s'il échoue,
+Linux, écrivent « non concernée » dans leur journal et réussissent. Le job «
+Secret scan (gitleaks) » fait ce calcul pour choisir la machine : s'il échoue,
 la fusion est bloquée. Chaque job le refait ensuite, et rougit si la preuve est
 nécessaire mais que la machine n'est pas la bonne. Dans le doute, c'est un Mac.
 La nightly joue toujours les deux preuves sur Mac.
@@ -1092,4 +1093,12 @@ main ci-dessous.
 
 ## Fournir une charte et des logos
 
-Dans le dossier de conception du produit, déclarez le résolveur de charte et, si nécessaire, les logos SVG clair et sombre. La création vérifie le contraste et le profil statique des logos. Pour changer des couleurs ou un logo après création, relisez un plan `update-app --dry-run` avant de l’appliquer. Un refus comme `THEME_CONTRAST warning sur surface-container-low (light) : 1 < 4.5 (U4, WCAG 1.4.3)` indique la paire à corriger. Le [guide des sources communes](../etape-b/sources-communes-et-charte.md) donne les chemins et les commandes.
+Dans le dossier de conception du produit, déclarez le résolveur de charte et, si
+nécessaire, les logos SVG clair et sombre. La création vérifie le contraste et
+le profil statique des logos. Pour changer des couleurs ou un logo après
+création, relisez un plan `update-app --dry-run` avant de l’appliquer. Un refus
+comme
+`THEME_CONTRAST warning sur surface-container-low (light) : 1 < 4.5 (U4, WCAG 1.4.3)`
+indique la paire à corriger. Le
+[guide des sources communes](../etape-b/sources-communes-et-charte.md) donne les
+chemins et les commandes.

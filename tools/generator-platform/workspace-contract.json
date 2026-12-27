@@ -1,5 +1,5 @@
 {
-  "lot": "corrections de la première application",
+  "lot": "lot A des mises à jour",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -16,7 +16,7 @@
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "28cba14c9c3dbbe977b21e6c421c8ee31c5c2431b153018b291f6ee9336b5095",
-      "eslint.config.mjs": "a2c2fb76b77439f89322eb2b9726f2d47476b7b9fda4a32290568b1416659d94",
+      "eslint.config.mjs": "6b05c52110958347d7c8d4ce772e05a97b1e78818363732ac015f8e18bd95c73",
       "nx.json": "7d23c50d2f68a5d7d693b42b1e93bfb583565781dc725a3002563c58a18f23db",
       "package.json": "2250e815cbbb697a1df8a69e05ef5e06b408b8d9a1ecf294ba4afa9c6fb37b4f",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -34,7 +34,7 @@
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "9e5d5dad07c8f0ad83e28c00a432009cac09f303cd37cde7c8ba39f9c064942a",
-      "eslint.config.mjs": "a5b8c6f956325979e255df79381700643da0f1a3bd5f53f5164ff1cf91e296e7",
+      "eslint.config.mjs": "3a1642f3f3548bce52f0f2058f2eb582d17948ea0f52db3838671cdf1d2ae610",
       "nx.json": "d03d8b595605bedbe75cb2b15031c2286845ebc72e8a68629d2ebfd6e6f1972a",
       "package.json": "f4ae41efd5c98ac67219a793547a0560072044c0b6d800c65c6eac1561a656c5",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -55,7 +55,7 @@
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
       "AGENTS.md": "05404eaf218868890bb382fb1a0e439fec600403b332f94a527cd340b696258a",
       "README.md": "e61005b9d2e52e0857471f7fd98c30bcdc8a921e99cdb05d5a08d8367e6c9c81",
-      "eslint.config.mjs": "043e0ba94950821b63d720a4715121422854753404adc94965f6dba66d9411ac",
+      "eslint.config.mjs": "6729298ff8fa8775e4124622e1593ee7700bd535b845ca657d274800f3513f3d",
       "nx.json": "94b9a6e89a402f3c9984e9904e5aae1931b9d75987016b8d6b4f46066bed1cfa",
       "package.json": "4e2cb8683f24c854043e8b02c3b2da4b3812c111ce4bdc94e9c2102070fd5bc2",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
@@ -83,7 +83,7 @@
         "@nx/eslint-plugin": "24.0.7",
         "@nx/web": "24.0.7",
         "@playwright/test": "1.64.1",
-        "@types/node": "26.6.6",
+        "@types/node": "26.6.12",
         "@vitest/eslint-plugin": "1.6.28",
         "angular-eslint": "22.8.0",
         "eslint": "10.17.0",
@@ -95,7 +95,7 @@
         "stylelint": "18.1.0",
         "typescript": "6.0.3",
         "typescript-eslint": "8.76.0",
-        "vitest": "5.1.1"
+        "vitest": "5.1.2"
       },
       "overrides": {
         "brace-expansion": "^5.0.12",
@@ -109,7 +109,7 @@
       "dependencies": {
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "react-router": "8.5.2",
+        "react-router": "8.5.5",
         "tslib": "2.8.1"
       },
       "devDependencies": {
@@ -122,8 +122,8 @@
         "@nx/vitest": "24.0.7",
         "@nx/web": "24.0.7",
         "@playwright/test": "1.64.1",
-        "@types/node": "26.6.6",
-        "@types/react": "19.3.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.3.0",
         "@vitest/eslint-plugin": "1.6.28",
@@ -139,7 +139,7 @@
         "typescript": "6.0.3",
         "typescript-eslint": "8.76.0",
         "vite": "8.3.7",
-        "vitest": "5.1.1"
+        "vitest": "5.1.2"
       },
       "overrides": {
         "brace-expansion": "^5.0.12",
@@ -159,7 +159,7 @@
         "@angular/router": "22.2.4",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "react-router": "8.5.2",
+        "react-router": "8.5.5",
         "rxjs": "7.8.2",
         "tslib": "2.8.1"
       },
@@ -177,8 +177,8 @@
         "@nx/vitest": "24.0.7",
         "@nx/web": "24.0.7",
         "@playwright/test": "1.64.1",
-        "@types/node": "26.6.6",
-        "@types/react": "19.3.0",
+        "@types/node": "26.6.12",
+        "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.3.0",
         "@vitest/eslint-plugin": "1.6.28",
@@ -195,7 +195,7 @@
         "typescript": "6.0.3",
         "typescript-eslint": "8.76.0",
         "vite": "8.3.7",
-        "vitest": "5.1.1"
+        "vitest": "5.1.2"
       },
       "overrides": {
         "brace-expansion": "^5.0.12",
