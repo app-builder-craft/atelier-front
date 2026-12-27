@@ -44,7 +44,6 @@ les données attendues sont lisibles.
 | Une redirection de connexion, la délivrance ou révocation OAuth, un relais d’intégration | Ces échanges relèvent de la session, de la délégation ou du serveur. |
 | Des en-têtes de réponse pour exploiter une tuile | Le fichier seul ne traite pas le cache. |
 | Une liste de canaux contraints par élément ou une suppression groupée `ids[]` | Le format ou la contrainte ne se transporte pas comme un champ simple. Ne décompose pas l’action. |
-| Un `pattern` de corps ou une énumération référencée en multipart refusés | Limites de cette version. Conserve les contraintes et relève le diagnostic. |
 
 Bloque seulement l’opération concernée. Si une opération standard exacte reste
 impossible à appeler ou un droit impossible à appliquer, rapporte le refus avec sa commande et
