@@ -142,7 +142,7 @@
     "husky": "^9.1.7",
     "jiti": "2.7.0",
     "jsonpath-rfc9535": "1.3.0",
-    "jsdom": "^30.1.3",
+    "jsdom": "^31.3.0",
     "jsonc-parser": "3.3.1",
     "knip": "6.56.2",
     "lint-staged": "^17.7.1",
@@ -208,7 +208,7 @@
   "overrides": {
     "brace-expansion": "^5.0.12",
     "fast-uri": "^4.1.5",
-    "undici": "^8.12.2",
+    "undici": "^8.14.1",
     "vite": "$vite",
     "eslint": "$eslint"
   },
