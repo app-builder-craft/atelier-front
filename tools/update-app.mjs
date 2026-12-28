@@ -83,6 +83,27 @@ async function runCommand(options) {
         return;
     }
     const result = await publishApplicationUpdate(common);
+    if (result.kind === 'workspace') {
+        process.stdout.write(
+            `${JSON.stringify(
+                {
+                    schema_version: '1.0.0',
+                    kind: result.kind,
+                    plan_id: result.plan_id,
+                    replayed: result.replayed,
+                    ...(result.plan
+                        ? { workspace_id: result.plan.workspace_id.after }
+                        : {}),
+                },
+                null,
+                2
+            )}\n`
+        );
+        process.stderr.write(
+            'Dans le produit, lancez bun install --frozen-lockfile --ignore-scripts, puis relancez update-app avec --dry-run.\n'
+        );
+        return;
+    }
     process.stdout.write(
         `${JSON.stringify(
             {

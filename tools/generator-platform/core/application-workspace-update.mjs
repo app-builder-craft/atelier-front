@@ -48,7 +48,11 @@ export function checkWorkspaceLock(workspace) {
                 projectProductLock(pkg, {
                     lockfileVersion: 1,
                     configVersion: 1,
-                    records: lock.packages,
+                    records: Object.fromEntries(
+                        Object.keys(lock.packages)
+                            .sort()
+                            .map((key) => [key, lock.packages[key]])
+                    ),
                 })
         )
             return lock;

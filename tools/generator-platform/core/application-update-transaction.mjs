@@ -28,6 +28,12 @@ import { appManifestPath } from '../renderers/external-product-layout.mjs';
 import { repositoryRoot } from '../validate-ir.mjs';
 import { nativeControls } from './application-native-controls.mjs';
 import { UPDATE_TOOL } from './application-ownership.mjs';
+import { WORKSPACE_UPDATE_TOOL } from './application-workspace-history.mjs';
+import {
+    validWorkspaceUpdateOperation,
+    verifyWorkspaceEvolution,
+    workspaceUpdateFiles,
+} from './application-workspace-update-files.mjs';
 import {
     pendingTransactionJournals,
     TRANSACTION_PHASES,
@@ -38,7 +44,11 @@ import {
     WORKING_TREE,
 } from './application-transaction.mjs';
 import { planApplicationUpdate } from './application-update.mjs';
-import { ownedAppNames } from './application-workspace-root.mjs';
+import { checkWorkspaceLock } from './application-workspace-update.mjs';
+import {
+    ownedAppNames,
+    verifyApplicationInterface,
+} from './application-workspace-root.mjs';
 import {
     installedBin,
     readOwnedWorkspace,
@@ -153,11 +163,15 @@ const validJournal = (journal, planId) =>
     Array.isArray(journal.trees) &&
     journal.trees.every((tree) => validTransactionTree(tree, GENRE, planId)) &&
     Array.isArray(journal.operations) &&
-    journal.operations.every((operation) =>
-        validFilesOperation(operation, (root) =>
-            journal.apps.some((app) => root === interfaceRoot(app))
-        )
-    );
+    (journal.operations.some((operation) => operation?.root === '.')
+        ? validWorkspaceUpdateOperation(journal)
+        : journal.operations.every((operation) =>
+              validFilesOperation(operation, (root) =>
+                  journal.apps.some((app) => root === interfaceRoot(app))
+              )
+          ));
+
+const workspaceJournal = (journal) => journal.operations[0]?.root === '.';
 
 const journalTrees = (productRoot, journal) =>
     journal.trees.map((tree) => ({
@@ -404,21 +418,42 @@ async function assertDerived(options, internal) {
 // Rejeu d'une mise à jour faite (v2 R2.1.4) : le dernier enregistrement d'une
 // appli porte déjà ce `plan_id`.
 async function alreadyUpdated(options, productRoot) {
-    await readOwnedWorkspace({ ...options, command: 'update-app' });
-    for (const name of await ownedAppNames(productRoot)) {
-        const manifest = JSON.parse(
-            (
+    const workspace = await readOwnedWorkspace({
+        ...options,
+        command: 'update-app',
+    });
+    checkWorkspaceLock(workspace);
+    const manifests = [];
+    for (const name of await ownedAppNames(productRoot))
+        manifests.push(
+            JSON.parse(
                 await readProductFile(productRoot, appManifestPath(name))
-            ).toString('utf8')
+            )
         );
-        const last = manifest.ownership?.publications?.at(-1);
-        if (
-            last?.tool === UPDATE_TOOL &&
-            last.plan_id === options.expectedPlanId
+    const replay = manifests.map((manifest) =>
+        manifest.ownership.publications.at(-1)
+    );
+    if (
+        replay.length &&
+        replay.every(
+            (record) =>
+                record?.tool === WORKSPACE_UPDATE_TOOL &&
+                record.plan_id === options.expectedPlanId
         )
-            return true;
+    )
+        return 'workspace';
+    if (
+        replay.some(
+            (record) =>
+                record?.tool === UPDATE_TOOL &&
+                record.plan_id === options.expectedPlanId
+        )
+    ) {
+        for (const manifest of manifests)
+            await verifyApplicationInterface(productRoot, manifest);
+        return 'application';
     }
-    return false;
+    return null;
 }
 
 async function appOutputs(productRoot) {
@@ -442,17 +477,18 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
         productRoot,
         await appOutputs(productRoot),
         async () => {
-            if (await alreadyUpdated(options, productRoot))
+            const replay = await alreadyUpdated(options, productRoot);
+            if (replay)
                 return {
                     plan_id: options.expectedPlanId,
                     replayed: true,
                     report: null,
+                    ...(replay === 'workspace' ? { kind: replay } : {}),
                 };
             const plan = await planApplicationUpdate(options, {}, dependencies);
             if (plan.plan_id !== options.expectedPlanId)
                 externalFailure('reviewed update plan is stale');
-            if (plan.kind === 'workspace')
-                externalFailure('workspace update is available as a plan');
+            const space = plan.kind === 'workspace';
             const internal = { transaction: plan.plan_id };
             const recheck = async () => {
                 const current = await planApplicationUpdate(
@@ -463,7 +499,9 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                 if (current.plan_id !== plan.plan_id)
                     externalFailure('update inputs changed');
             };
-            const apps = plan.apps.filter((app) => app.status === 'updated');
+            const apps = space
+                ? []
+                : plan.apps.filter((app) => app.status === 'updated');
             const trees = apps.flatMap((app) =>
                 transactionTrees(
                     plan.productRoot,
@@ -475,18 +513,25 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
             const operations = [];
             const copies = [];
             const contents = [];
-            for (const app of apps) {
-                if (Object.keys(app.interface.files).length === 0) continue;
+            const addOperation = async (root, files, removed) => {
                 const prepared = await prepareFilesOperation(
                     plan.productRoot,
-                    app.interface.root,
-                    app.interface.files,
-                    operations.length
+                    root,
+                    files,
+                    operations.length,
+                    removed
                 );
                 operations.push(prepared.operation);
                 copies.push(...prepared.copies);
-                contents.push(app.interface.files);
+                contents.push(files);
+            };
+            if (space) {
+                const { files, removed } = await workspaceUpdateFiles(plan);
+                await addOperation('.', files, removed);
             }
+            for (const app of apps)
+                if (Object.keys(app.interface.files).length)
+                    await addOperation(app.interface.root, app.interface.files);
             const root = transactionJournalRoot(
                 plan.productRoot,
                 GENRE,
@@ -494,7 +539,9 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
             );
             const journal = journalOf(
                 plan,
-                apps.map((app) => app.app_name),
+                space
+                    ? plan.apps.map(({ name }) => name)
+                    : apps.map((app) => app.app_name),
                 trees,
                 operations
             );
@@ -517,14 +564,12 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                     );
                 await phase('candidate-staged', plan);
                 await recheck();
-                await witness(plan, apps, run, phase);
-                // Les arbres témoins sont retirés AVANT l'échange : leurs
-                // `project.json` (dossier caché que le `.gitignore` du
-                // produit n'ignore pas) feraient voir à Nx deux projets du
-                // même nom aux contrôles d'après l'échange.
-                await removeWitnesses(plan.productRoot, journal);
-                await phase('witnessed', plan);
-                await recheck();
+                if (!space) {
+                    await witness(plan, apps, run, phase);
+                    await removeWitnesses(plan.productRoot, journal);
+                    await phase('witnessed', plan);
+                    await recheck();
+                }
                 // Les candidats sont vérifiés à l'octet en DERNIER, juste
                 // avant le premier échange : un fichier glissé après les
                 // contrôles n'est jamais échangé.
@@ -545,10 +590,15 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                 await step('swapped');
                 await phase('published', plan);
                 await verifyTransactionTrees(trees);
-                await socleControls(plan, apps, run, phase);
-                await assertDerived(options, internal);
-                await phase('derived', plan);
-                const report = await interfaceReport(plan, apps, run, phase);
+                let report = null;
+                if (space)
+                    await verifyWorkspaceEvolution(plan, options, internal);
+                else {
+                    await socleControls(plan, apps, run, phase);
+                    await assertDerived(options, internal);
+                    await phase('derived', plan);
+                    report = await interfaceReport(plan, apps, run, phase);
+                }
                 await step('verified');
                 await phase('verified', plan);
                 await completeUpdate(plan.productRoot, journal);
@@ -557,7 +607,14 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                     replayed: false,
                     plan,
                     report,
-                    pagePlans: await pagePlanReport(plan.productRoot, apps),
+                    ...(space
+                        ? { kind: 'workspace' }
+                        : {
+                              pagePlans: await pagePlanReport(
+                                  plan.productRoot,
+                                  apps
+                              ),
+                          }),
                 };
             } catch (error) {
                 try {
@@ -626,8 +683,10 @@ export async function recoverApplicationUpdate(options) {
                 }
             }
             let direction = null;
+            let space = false;
             if (journals.length === 1) {
                 const journal = await readJournal(productRoot, journals[0]);
+                space = workspaceJournal(journal);
                 direction = journal.phase === 'verified' ? 'forward' : 'back';
                 if (direction === 'forward')
                     await completeUpdate(productRoot, journal);
@@ -643,7 +702,7 @@ export async function recoverApplicationUpdate(options) {
                     ...options,
                     workspaceRoot: context.toolsRoot,
                     targetRoot: productRoot,
-                    command: UPDATE_RECOVERY_COMMAND,
+                    command: space ? 'update-app' : UPDATE_RECOVERY_COMMAND,
                 });
             return { recovered: direction !== null, direction };
         }
