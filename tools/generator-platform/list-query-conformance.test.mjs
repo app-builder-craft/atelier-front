@@ -13,6 +13,7 @@ import { EXTERNAL_LIST_QUERY_EXECUTION } from './core/list-query-external-profil
 import { compileListQueryV2ExecutionModel } from './core/list-query-v2-compiler.mjs';
 import {
     conformanceFixture,
+    sampleQueryInput,
     synthesizeObject,
 } from './core/list-query-conformance.mjs';
 import { renderAngularExternalListQuery } from './renderers/angular-external-list-query.mjs';
@@ -588,4 +589,23 @@ test('la conformité éprouve la feuille désignée et ne supprime pas son paren
         "if (path.endsWith('.label')) return value; if (!(typeof value === 'string')) invalid(path, 'string');"
     );
     assert.match((await runSpec({ ...rendered, decoder: lax }))[2][1], /^fail/);
+});
+
+test('les entrées d’exemple d’une fiche gardent le type et les bornes du chemin', () => {
+    const parameters = [
+        {
+            in: 'path',
+            source_field: 'recordId',
+            type: { kind: 'primitive', name: 'integer' },
+            constraints: { minimum: 7 },
+        },
+        {
+            in: 'query',
+            source_field: 'page',
+            type: { kind: 'primitive', name: 'integer' },
+        },
+    ];
+    assert.deepEqual(sampleQueryInput({ transport: { parameters } }), {
+        recordId: 7,
+    });
 });

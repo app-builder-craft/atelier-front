@@ -237,13 +237,15 @@ test('chaque refus tient en deux phrases : ce qui manque à une personne, puis q
     );
     // Chaque geste qu'un cas ou une faute nomme a ses phrases, et chacune sert.
     const used = new Set();
-    for (const file of ['challenge', 'frame', 'journey'])
+    for (const file of [
+        'frame-cases',
+        'session-browser-frame',
+        'session-browser-journey',
+        'browser-network',
+    ])
         for (const [, ...found] of (
             await readFile(
-                new URL(
-                    `./proof-support/session-browser-${file}.mjs`,
-                    import.meta.url
-                ),
+                new URL(`./proof-support/${file}.mjs`, import.meta.url),
                 'utf8'
             )
         ).matchAll(

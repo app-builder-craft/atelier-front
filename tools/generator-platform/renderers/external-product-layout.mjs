@@ -1,3 +1,4 @@
+import { renderPagesApp } from './pages-produit.mjs';
 import {
     angularCompiler,
     angularTemplates,
@@ -646,6 +647,17 @@ export async function externalShellProduct({
         seeds,
         frame,
     });
+    Object.assign(
+        owned,
+        renderPagesApp({
+            appName,
+            design,
+            experience,
+            challenge,
+            prefix,
+            profile,
+        })
+    );
     // Lot 2, commit 11 : les fichiers du client arrivent canoniques, mis en
     // forme une fois à leur chemin du produit (`core/application-client.mjs`).
     if (theme)

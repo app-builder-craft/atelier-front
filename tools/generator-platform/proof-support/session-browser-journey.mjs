@@ -4,39 +4,26 @@
 // attendue, avec les valeurs exactes, et aux pages d'après leur contrat.
 // Chaque élément est trouvé par son rôle et par le nom de la description.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { extname, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { expect } from '@playwright/test';
 import axe from 'axe-core';
+import FRENCH from 'axe-core/locales/fr.json' with { type: 'json' };
 
 import { watchFaults } from './frame-faults.mjs';
 import { REFERENCE, TOKEN, UNKNOWN } from './frame-service.mjs';
 
-const ORIGIN = 'https://fixture.example';
+import { intercept, ORIGIN } from './browser-network.mjs';
 export const WIDE = { width: 1280, height: 800 };
 // Le réseau coupe, ou un intermédiaire répond à la place du service.
 export const CUT = Symbol('coupure');
 export const UNREADABLE = Symbol('illisible');
-const TYPES = {
-    '.css': 'text/css',
-    '.html': 'text/html',
-    '.js': 'text/javascript',
-    '.json': 'application/json',
-    '.svg': 'image/svg+xml',
-    '.webmanifest': 'application/manifest+json',
-    '.woff2': 'font/woff2',
-};
 // Une réponse que le service garde, jusqu'à ce qu'on la libère.
 export function held() {
     let free;
     const hold = new Promise((done) => (free = done));
     return { hold, free };
 }
-// Énoncés français des règles d'axe-core.
-const FRENCH = createRequire(import.meta.url)('axe-core/locales/fr.json');
 // Ce qui montre un élément rangé : un menu de compte, un choix de langue.
 const CLOSED =
     'details:not([open]) > summary, button[aria-expanded="false"], button[popovertarget]';
@@ -60,14 +47,13 @@ export const attribute = (locator, name) => () => locator.getAttribute(name);
 // inattendue, ou que le contrat ne connaît pas, est une faute.
 async function serve(
     context,
-    { subject, service, expected, calls, blame, gaps }
+    { subject, service, expected, calls, blame, gaps, page, pageApi }
 ) {
     const steps = Object.entries(service.steps ?? {}).filter(
         ([, step]) => step
     );
     const answers = { expired: false };
-    async function api(route, request, url) {
-        const sent = request.postDataJSON();
+    async function api(route, request, url, origin) {
         const bearer = request.headers().authorization ?? null;
         const called = steps.find(
             ([, step]) =>
@@ -75,7 +61,14 @@ async function serve(
                 url.pathname === service.address(step)
         )?.[0];
         if (!called) {
-            const found = service.other(request.method(), url.pathname);
+            if (pageApi) return pageApi(route, request, url, origin);
+            let found;
+            try {
+                found = service.other(request.method(), url.pathname);
+            } catch (error) {
+                blame('undeclared', error.message);
+                return route.abort();
+            }
             if (!found) {
                 const [, , id] = url.pathname.split('/');
                 blame('undeclared', `${request.method()} /api/${id}/…`);
@@ -92,6 +85,7 @@ async function serve(
                     : { status: found.status, json: found.body }
             );
         }
+        const sent = request.postDataJSON();
         const item = expected.shift();
         if (
             item?.name !== called ||
@@ -123,42 +117,13 @@ async function serve(
                 : { status: item.status, json: item.body }
         );
     }
-    await context.route('**/*', async (route) => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== ORIGIN) {
-            blame('foreign', `${request.resourceType()} ${url.host}`);
-            return route.abort();
-        }
-        if (url.pathname.startsWith('/api/')) return api(route, request, url);
-        const [, locale, rest] = /^\/([^/]*)\/?(.*)$/.exec(url.pathname);
-        const root = resolve(
-            subject.build,
-            subject.languages.some(({ code }) => code === locale)
-                ? locale
-                : subject.locale
-        );
-        const file = resolve(
-            root,
-            request.resourceType() === 'document' ? 'index.html' : rest
-        );
-        if (!file.startsWith(root + sep)) return route.abort();
-        return readFile(file).then(
-            (body) =>
-                route.fulfill({
-                    body,
-                    contentType:
-                        TYPES[extname(file)] ?? 'application/octet-stream',
-                }),
-            () => route.abort()
-        );
-    });
-    return answers;
+    const network = await intercept(context, { page, subject, blame, api });
+    return { answers, ...network };
 }
 
 export async function openJourney(
     browser,
-    { subject: s, service, exact, patience }
+    { subject: s, service, exact, model, patience, pageApi }
 ) {
     const context = await browser.newContext({
         locale: s.locale,
@@ -178,8 +143,8 @@ export async function openJourney(
             new URL(url).pathname.replace(/^\/[^/]*/, '').replace(/^$/, '/'),
     });
     const { blame } = watch;
-    const answers = await serve(context, {
-        ...{ subject: s, service, expected, calls, blame, gaps },
+    const { answers, newTab } = await serve(context, {
+        ...{ subject: s, service, expected, calls, blame, gaps, page, pageApi },
     });
     const at = (path) => `${ORIGIN}/${s.locale}${path === '/' ? '/' : path}`;
     const main = page.getByRole('main');
@@ -316,7 +281,9 @@ export async function openJourney(
                 ? undefined
                 : service.directFields().map((field) => ({
                       ...field,
-                      input: page.getByLabel(field.label, { exact: true }),
+                      input: page.getByLabel(s.label(field.label), {
+                          exact: true,
+                      }),
                   }));
         respond(
             'enter',
@@ -336,7 +303,9 @@ export async function openJourney(
                 about('field', label);
                 await input.fill(value);
             }
-        const name = fields ? service.submit : s.text('app.signin.login');
+        const name = fields
+            ? s.label(service.submit)
+            : s.text('app.signin.login');
         about('submit', name);
         const before = calls.length;
         await named('button', name).click();
@@ -593,8 +562,30 @@ export async function openJourney(
         };
     }
     return {
-        ...{ s, service, exact, page, context, calls, user, password, code },
-        ...{ at, main, title, named, button, about, now, gaps, answers },
+        ...{
+            s,
+            service,
+            exact,
+            model,
+            page,
+            context,
+            calls,
+            user,
+            password,
+            code,
+        },
+        ...{
+            at,
+            main,
+            title,
+            named,
+            button,
+            about,
+            now,
+            gaps,
+            answers,
+            newTab,
+        },
         ...{ respond, focused, described, said, arrives, ready, closed },
         ...{ submit, enter, ask, verify, accessible, outlined, leave, logout },
         ...{ discreet, inside, nameOf, enabled, menu, toggle, entry },
