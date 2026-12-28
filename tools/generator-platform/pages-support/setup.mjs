@@ -1,5 +1,8 @@
 import { rm } from 'node:fs/promises';
 
+import { matrix } from './matrix.mjs';
+import { generatedPages } from './read-plan.mjs';
+
 import { socleDrifts } from '../check-socle.mjs';
 import { checkWorkspace } from '../check-workspace.mjs';
 import {
@@ -18,6 +21,8 @@ export default async function setup() {
     for (const { app } of apps) {
         const drifts = await socleDrifts(app);
         if (drifts.length) throw new Error(drifts.join('\n'));
-        await assertBuilt(productRoot, await readSubject(app));
+        const subject = readSubject(app);
+        matrix(subject, await generatedPages(subject));
+        await assertBuilt(productRoot, subject);
     }
 }

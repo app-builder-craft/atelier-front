@@ -26,6 +26,10 @@ export function checkInterfaceFiles(profile, prefix, paths, reject) {
     for (const path of paths) {
         const parts = path.slice(prefix.length).split('/');
         const name = parts.at(-1);
+        const example =
+            parts.length === 2 &&
+            parts[0] === 'essais' &&
+            name.endsWith('.exemple.json');
         if (
             !path.startsWith(prefix) ||
             parts.some(
@@ -35,7 +39,8 @@ export function checkInterfaceFiles(profile, prefix, paths, reject) {
             ) ||
             /\.(?:d|test)\.tsx?$/i.test(name) ||
             /(?:^|\.)config\.tsx?$/i.test(name) ||
-            !extensions.some((extension) => name.endsWith(extension))
+            (!example &&
+                !extensions.some((extension) => name.endsWith(extension)))
         )
             invalid.push('INTERFACE_FILE_TYPE ' + path);
     }

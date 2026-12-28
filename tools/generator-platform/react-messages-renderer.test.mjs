@@ -26,3 +26,35 @@ test('les messages React compilent la priorité exacte et les cas ICU imbriqués
     assert.equal(messages['page.title']({ n: 2, role: 'a' }), 'alpha');
     assert.equal(messages['page.title']({ n: 2, role: 'b' }), '2 articles');
 });
+
+test('les décodeurs React peuvent importer les messages hors de Vite', async () => {
+    const files = renderReactMessages({
+        source_locale: 'fr',
+        target_locales: ['en'],
+        messages: {},
+    });
+    const url = (source) =>
+        'data:text/javascript,' +
+        encodeURIComponent(
+            ts.transpileModule(source, {
+                compilerOptions: { module: ts.ModuleKind.ESNext },
+            }).outputText
+        );
+    const source = files['messages.ts']
+        .replace(
+            "'./messages.fr'",
+            JSON.stringify(url("export const messages = { label: 'objet' };"))
+        )
+        .replace(
+            "'./messages.en'",
+            JSON.stringify(url("export const messages = { label: 'item' };"))
+        );
+    const native = await import(url(source));
+    assert.equal(native.LOCALE, 'fr');
+    assert.equal(native.m.label, 'objet');
+    const localized = await import(
+        url("import.meta.env = { VITE_LOCALE: 'en' };\n" + source)
+    );
+    assert.equal(localized.LOCALE, 'en');
+    assert.equal(localized.m.label, 'item');
+});

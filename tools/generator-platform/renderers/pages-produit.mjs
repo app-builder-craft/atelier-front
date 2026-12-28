@@ -22,8 +22,12 @@ const SUPPORT_FILES = [
     'pages-support/frame.mjs',
     'pages-support/session.mjs',
     'pages-support/fixture.mjs',
+    'pages-support/matrix.mjs',
+    'pages-support/matrix-browser.mjs',
     'pages-support/product.mjs',
+    'pages-support/read-data.mjs',
     'pages-support/read-plan.mjs',
+    'pages-support/verdict.mjs',
     'pages-support/setup.mjs',
     'pages-support/simulator.mjs',
     'pages-support/reporter.mjs',
@@ -123,6 +127,31 @@ export function renderPagesApp({
                 : [],
             header: externalCspHeader(prefix, profile),
         }),
+        [folder + 'pages.pw.ts']: `import { test } from '@playwright/test';
+import { matrix } from '../../../${SUPPORT}/matrix.mjs';
+import { playMatrix } from '../../../${SUPPORT}/matrix-browser.mjs';
+import { readSubject } from '../../../${SUPPORT}/product.mjs';
+import { readExamples, exampleDecoder } from '../../../${SUPPORT}/read-plan.mjs';
+import { validateExample } from '../../../${SUPPORT}/read-data.mjs';
+
+const app = ${JSON.stringify(appName)};
+const subject = readSubject(app);
+const cases = matrix(subject, subject.experience.page_ids);
+
+test('Exemples de données', async () => {
+    for (const example of await readExamples(subject)) {
+        const decode = example.body === undefined ? undefined : await exampleDecoder(subject, example);
+        validateExample(example, decode!, example.path);
+    }
+});
+
+for (const item of cases) {
+    test(item.title, async ({ browser }, info) => {
+        const warnings = await playMatrix(test, browser, readSubject(app, item.locale), item, await readExamples(subject));
+        for (const warning of new Set(warnings)) info.annotations.push({ type: 'pages-warning', description: warning });
+    });
+}
+`,
         [folder + 'cadre.pw.ts']: `import { test } from '@playwright/test';
 import { casesOf, playCase } from '../../../${SUPPORT}/frame.mjs';
 import { readExamples } from '../../../${SUPPORT}/read-plan.mjs';
