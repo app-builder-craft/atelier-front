@@ -423,6 +423,14 @@ async function alreadyUpdated(options, productRoot) {
         command: 'update-app',
     });
     checkWorkspaceLock(workspace);
+    if (
+        (options.githubRepository !== undefined &&
+            options.githubRepository !==
+                workspace.manifest.github_repository) ||
+        (options.reviewOwner !== undefined &&
+            options.reviewOwner !== workspace.manifest.review_owner)
+    )
+        return null;
     const manifests = [];
     for (const name of await ownedAppNames(productRoot))
         manifests.push(
@@ -443,6 +451,8 @@ async function alreadyUpdated(options, productRoot) {
     )
         return 'workspace';
     if (
+        options.githubRepository === undefined &&
+        options.reviewOwner === undefined &&
         replay.some(
             (record) =>
                 record?.tool === UPDATE_TOOL &&
@@ -566,6 +576,7 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
                 await recheck();
                 if (!space) {
                     await witness(plan, apps, run, phase);
+                    // Nx verrait les project.json des témoins en double.
                     await removeWitnesses(plan.productRoot, journal);
                     await phase('witnessed', plan);
                     await recheck();

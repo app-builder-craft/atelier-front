@@ -38,9 +38,11 @@ export const OWNERSHIP_RENAMED_SCHEMA_VERSION = '1.1.0';
 export const OWNERSHIP_UPDATED_SCHEMA_VERSION = '1.2.0';
 export const RENAME_TOOL = 'rename-product-prefix';
 export const UPDATE_TOOL = 'update-app';
+// Un rendu dérivé laisse chaque publication maîtresse de ses fichiers.
 export const DERIVED_WRITERS = Object.freeze(
     new Set(['shell', RENAME_TOOL, UPDATE_TOOL])
 );
+// Le format le plus récent utilisé dans l’historique fixe la version du sceau.
 export function ownershipSchemaVersion(publications) {
     if (publications.some((record) => record?.tool === WORKSPACE_UPDATE_TOOL))
         return WORKSPACE_OWNERSHIP_VERSION;

@@ -208,45 +208,47 @@ for (const profile of ['angular-pwa', 'react-spa']) {
     });
 }
 
-test('espace : renommage avant et après, puis réécriture d’un ancien enregistrement refusée', async (t) => {
-    const product = await sessionApp(t, 'observatory');
-    const rename = async (to) => {
-        const options = { ...product.base, to };
-        const preview = await planProductPrefixRename(options);
-        await publishProductPrefixRename(
-            { ...options, expectedPlanId: preview.plan_id },
-            quiet
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`espace ${profile} : renommage avant et après, puis réécriture d’un ancien enregistrement refusée`, async (t) => {
+        const product = await sessionApp(t, 'observatory', undefined, profile);
+        const rename = async (to) => {
+            const options = { ...product.base, to };
+            const preview = await planProductPrefixRename(options);
+            await publishProductPrefixRename(
+                { ...options, expectedPlanId: preview.plan_id },
+                quiet
+            );
+        };
+        await rename('vx');
+        const old = await readManifest(product);
+        const plan = await planUpdate(product);
+        await publishApplicationUpdate(reviewed(product, plan), dependencies);
+        assert.deepEqual(
+            (await readManifest(product)).ownership.publications[0],
+            old.ownership.publications[0]
         );
-    };
-    await rename('vx');
-    const old = await readManifest(product);
-    const plan = await planUpdate(product);
-    await publishApplicationUpdate(reviewed(product, plan), dependencies);
-    assert.deepEqual(
-        (await readManifest(product)).ownership.publications[0],
-        old.ownership.publications[0]
-    );
-    await rename('vt');
-    const next = await readManifest(product);
-    assert.equal(next.ownership.publications.length, 3);
-    assert.equal(
-        next.ownership.publications[2].workspace_id_before,
-        plan.workspace_id.after
-    );
-    const valid = await readFile(join(product.root, product.manifestPath));
-    next.ownership.publications[0].plan_id = '0'.repeat(64);
-    next.ownership.seal_sha256 = computeOwnershipSeal(next);
-    await writeFile(
-        join(product.root, product.manifestPath),
-        JSON.stringify(next)
-    );
-    await assert.rejects(
-        planUpdate(product),
-        /workspace record breaks the history chain/
-    );
-    await writeFile(join(product.root, product.manifestPath), valid);
-    await assert.rejects(
-        planApplicationUpdate(product.base, {}, dependencies),
-        /update without change/
-    );
-});
+        await rename('vt');
+        const next = await readManifest(product);
+        assert.equal(next.ownership.publications.length, 3);
+        assert.equal(
+            next.ownership.publications[2].workspace_id_before,
+            plan.workspace_id.after
+        );
+        const valid = await readFile(join(product.root, product.manifestPath));
+        next.ownership.publications[0].plan_id = '0'.repeat(64);
+        next.ownership.seal_sha256 = computeOwnershipSeal(next);
+        await writeFile(
+            join(product.root, product.manifestPath),
+            JSON.stringify(next)
+        );
+        await assert.rejects(
+            planUpdate(product),
+            /workspace record breaks the history chain/
+        );
+        await writeFile(join(product.root, product.manifestPath), valid);
+        await assert.rejects(
+            planApplicationUpdate(product.base, {}, dependencies),
+            /update without change/
+        );
+    });
+}

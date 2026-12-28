@@ -48,6 +48,7 @@ import {
     renderProductShell,
 } from './application-workspace.mjs';
 import { sourceToolchain } from './application-workspace-toolchain.mjs';
+import { normalizeWorkspaceOptions } from './application-workspace-options.mjs';
 import { filesUnder } from './application-transaction.mjs';
 import { planFrameSeeds } from './application-update-frame.mjs';
 import { escapeRegExp, SIGNATURE_FILES } from './atelier-signature.mjs';
@@ -104,12 +105,13 @@ export async function renderApplicationForUpdate(workspace, manifest) {
 
 // Fichiers de l'espace d'un produit existant, rendus par le générateur
 // COURANT depuis les champs de son manifeste (v3 V3.6 point 2).
-export async function renderWorkspaceFiles(workspace, toolchain) {
+export async function renderWorkspaceFiles(workspace, toolchain, destination) {
     return renderApplicationWorkspace({
         workspaceRoot: workspace.toolsRoot,
         targetRoot: workspace.productRoot,
         githubRepository: workspace.manifest.github_repository,
         reviewOwner: workspace.manifest.review_owner,
+        ...destination,
         prefix: workspace.manifest.identity.prefix,
         ...(toolchain ??
             (await sourceToolchain(workspace.toolsRoot, workspace.profiles))),
@@ -376,16 +378,33 @@ export async function planApplicationUpdate(
         { ...options, command: 'update-app' },
         internal
     );
+    const destination = {
+        githubRepository:
+            options.githubRepository ?? workspace.manifest.github_repository,
+        reviewOwner: options.reviewOwner ?? workspace.manifest.review_owner,
+    };
+    normalizeWorkspaceOptions({ profiles: workspace.profiles, ...destination });
     const toolchain = await (dependencies.sourceToolchain ?? sourceToolchain)(
         workspace.toolsRoot,
         workspace.profiles
     );
     const files = await (dependencies.renderWorkspace ?? renderWorkspaceFiles)(
         workspace,
-        toolchain
+        toolchain,
+        destination
     );
-    const evolution = await planWorkspaceEvolution(workspace, files, toolchain);
+    const evolution = await planWorkspaceEvolution(
+        workspace,
+        files,
+        toolchain,
+        destination
+    );
     if (evolution) return evolution;
+    if (
+        options.githubRepository !== undefined ||
+        options.reviewOwner !== undefined
+    )
+        externalFailure('UPDATE_DESTINATION_REQUIRES_WORKSPACE_PLAN');
     const installation = await qualifyProductInstallation(workspace);
     const names = await ownedAppNames(workspace.productRoot);
     for (const name of names) {

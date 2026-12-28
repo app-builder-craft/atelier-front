@@ -401,6 +401,12 @@ export async function verifyApplicationInterface(productRoot, app) {
     await visit(uiRoot, '');
 }
 
+export function workspaceOwnershipDrift(path) {
+    const repair =
+        path === 'bun.lock' ? ' ; rétablir le bun.lock versionné' : '';
+    externalFailure(`workspace ownership drift: ${path}${repair}`);
+}
+
 export async function ownedFiles(root, artifacts) {
     const files = {};
     for (const artifact of artifacts) {
@@ -409,9 +415,7 @@ export async function ownedFiles(root, artifacts) {
         const content = await readProductFile(root, artifact.path).catch(
             (error) => {
                 if (error.code === 'ENOENT')
-                    externalFailure(
-                        `workspace ownership drift: ${artifact.path}`
-                    );
+                    workspaceOwnershipDrift(artifact.path);
                 throw error;
             }
         );
@@ -419,7 +423,7 @@ export async function ownedFiles(root, artifacts) {
             sha256(content) !== artifact.sha256 ||
             content.length !== artifact.bytes
         )
-            externalFailure(`workspace ownership drift: ${artifact.path}`);
+            workspaceOwnershipDrift(artifact.path);
         files[artifact.path] = content.toString('utf8');
     }
     return files;

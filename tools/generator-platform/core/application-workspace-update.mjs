@@ -1,7 +1,11 @@
 import { resolve } from 'node:path';
+import semver from 'semver';
 
 import { appManifestPath } from '../renderers/external-product-layout.mjs';
-import { ownedAppNames } from './application-workspace-root.mjs';
+import {
+    ownedAppNames,
+    workspaceOwnershipDrift,
+} from './application-workspace-root.mjs';
 import { workspaceId } from './application-workspace.mjs';
 import {
     lockDocument,
@@ -59,7 +63,7 @@ export function checkWorkspaceLock(workspace) {
     } catch {
         // Le refus garde le nom du fichier, quelle que soit la faute.
     }
-    externalFailure('workspace ownership drift: bun.lock');
+    workspaceOwnershipDrift(LOCK);
 }
 
 async function changedOutputs(workspace, files) {
@@ -103,7 +107,12 @@ function versionChanges(before, after) {
         .filter((entry) => entry.before !== entry.after);
 }
 
-export async function planWorkspaceEvolution(workspace, files, toolchain) {
+export async function planWorkspaceEvolution(
+    workspace,
+    files,
+    toolchain,
+    destination
+) {
     const previous = checkWorkspaceLock(workspace);
     const changes = await changedOutputs(workspace, files);
     const lockText = projectProductLock(
@@ -117,6 +126,8 @@ export async function planWorkspaceEvolution(workspace, files, toolchain) {
     const { workspace_id: before, ...oldFields } = workspace.manifest;
     const fields = {
         ...oldFields,
+        github_repository: destination.githubRepository,
+        review_owner: destination.reviewOwner,
         packages: toolchain.packages,
         overrides: toolchain.overrides,
         dependency_deviations: toolchain.dependencyDeviations,
@@ -155,6 +166,13 @@ export async function planWorkspaceEvolution(workspace, files, toolchain) {
         sources: workspace.sources_binding,
         input_budget: inputBudget(),
     };
+    const versions = versionChanges(previous.packages, toolchain.records);
+    const downgrades = versions.filter(
+        ({ package: name, before, after }) =>
+            Object.hasOwn(workspace.manifest.packages, name) &&
+            Object.hasOwn(toolchain.packages, name) &&
+            semver.lt(after, before)
+    );
     return {
         kind: 'workspace',
         plan_id: sha256(stableStringify(binding)),
@@ -163,8 +181,17 @@ export async function planWorkspaceEvolution(workspace, files, toolchain) {
         workspace,
         apps,
         changes,
-        versions: versionChanges(previous.packages, toolchain.records),
+        versions,
+        downgrades,
         lock,
+        destination: Object.fromEntries(
+            ['github_repository', 'review_owner']
+                .filter((key) => fields[key] !== oldFields[key])
+                .map((key) => [
+                    key,
+                    { before: oldFields[key], after: fields[key] },
+                ])
+        ),
         workspace_id: { before, after },
         files: { ...files, [MARKER]: marker, [LOCK]: lockText },
     };
@@ -177,7 +204,11 @@ export function publicWorkspaceEvolution(plan) {
         plan_id: plan.plan_id,
         files: plan.changes,
         versions: plan.versions,
+        downgrades: plan.downgrades,
         lock: plan.lock,
+        ...(Object.keys(plan.destination).length
+            ? { destination: plan.destination }
+            : {}),
         workspace_id: plan.workspace_id,
         apps: plan.apps.map(({ name }) => name),
     };

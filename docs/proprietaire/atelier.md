@@ -410,13 +410,11 @@ décide.**
 
 L'espace d'un produit est sa racine : `package.json`, `nx.json`,
 `tsconfig.base.json`, l'ESLint racine, `.gitignore`, les vérificateurs scellés
-sous `.atelier/support/`… L'atelier le rend à la préparation. `update-app` ne le
-change jamais : un produit dont l'espace diffère de celui que rend l'atelier
-courant est refusé (`UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`) et ne suit
-plus. Le produit réel naît donc APRÈS le dernier lot qui change l'espace, le lot
-4 ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
+sous `.atelier/support/`… `update-app` propose un plan d’espace quand cette
+racine évolue. Installe ensuite le verrou avant de relancer la commande
+([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
 
-Le test `workspace-contract.test.mjs` garde cette règle. Une PR qui change un
+Le test `workspace-contract.test.mjs` surveille le rendu. Une PR qui change un
 fichier d'espace le rend rouge tant qu'un agent n'a pas réécrit l'empreinte,
 dans la même PR, avec le nom du lot :
 

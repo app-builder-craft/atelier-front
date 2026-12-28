@@ -57,7 +57,10 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         const product = await sessionApp(t, 'observatory', undefined, profile);
         for (const [path, message] of [
             [replaced, /workspace ownership drift.*nx\.json/],
-            ['bun.lock', /workspace ownership drift.*bun\.lock/],
+            [
+                'bun.lock',
+                /workspace ownership drift.*bun\.lock.*rétablir le bun\.lock versionné/,
+            ],
             [added, /unowned workspace file.*new-control\.mjs/],
         ]) {
             const absolute = join(product.root, path);
@@ -95,23 +98,31 @@ test('espace : versions avant et après et empreinte du verrou', async (t) => {
     );
     const name = 'typescript';
     const before = manifest.packages[name].version;
+    const planWithVersion = async (after) =>
+        publicApplicationUpdatePlan(
+            await planApplicationUpdate(
+                product.base,
+                {},
+                {
+                    ...newWorkspace,
+                    async sourceToolchain(root, profiles) {
+                        const { sourceToolchain } =
+                            await import('./core/application-workspace-toolchain.mjs');
+                        const toolchain = await sourceToolchain(root, profiles);
+                        toolchain.packages[name].version = after;
+                        toolchain.records[name][0] = `${name}@${after}`;
+                        return toolchain;
+                    },
+                }
+            )
+        );
     const after = '98.2.1';
-    const plan = await planApplicationUpdate(
-        product.base,
-        {},
-        {
-            ...newWorkspace,
-            async sourceToolchain(root, profiles) {
-                const { sourceToolchain } =
-                    await import('./core/application-workspace-toolchain.mjs');
-                const toolchain = await sourceToolchain(root, profiles);
-                toolchain.packages[name].version = after;
-                toolchain.records[name][0] = `${name}@${after}`;
-                return toolchain;
-            },
-        }
-    );
-    const shown = publicApplicationUpdatePlan(plan);
+    const shown = await planWithVersion(after);
     assert.deepEqual(shown.versions, [{ package: name, before, after }]);
     assert.notEqual(shown.lock.before, shown.lock.after);
+    assert.deepEqual(shown.downgrades, []);
+    const lower = await planWithVersion('0.0.1');
+    assert.deepEqual(lower.downgrades, [
+        { package: name, before, after: '0.0.1' },
+    ]);
 });
