@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { renderOfficialGuides } from '../../official-guides.mjs';
+import { renderOfficialGuides, screenRules } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
@@ -524,13 +523,7 @@ export default [
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n\n' +
             renderOfficialGuides(profiles, packages) +
             `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n`,
-        [screenGuide]: readFileSync(
-            new URL(
-                '../../../conventions/references/regles-ecran.md',
-                import.meta.url
-            ),
-            'utf8'
-        ),
+        [screenGuide]: screenRules(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:

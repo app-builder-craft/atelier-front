@@ -108,6 +108,13 @@ export function checkOfficialGuides(root, declared) {
         );
 }
 
+// Les règles d’écran, livrées telles quelles à chaque produit.
+export const screenRules = () =>
+    readFileSync(
+        new URL('../conventions/references/regles-ecran.md', import.meta.url),
+        'utf8'
+    );
+
 export function renderOfficialGuides(profiles, packages) {
     const version = (name) => packages[name]?.version;
     const angular =
