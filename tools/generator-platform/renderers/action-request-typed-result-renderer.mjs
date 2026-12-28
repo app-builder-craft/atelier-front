@@ -1,7 +1,7 @@
 import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
 import { readBySession, sessionReading } from './session-producer-reading.mjs';
-import { pascalCase } from './shared.mjs';
+import { pascalCase, sourceText } from './shared.mjs';
 
 const property = (name) => JSON.stringify(name);
 const graphName = (id) => pascalCase(id.replaceAll('.', '-'));
@@ -423,7 +423,7 @@ function constraints(field) {
             `    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(decoded)) invalid();`
         );
     if (field.allowed_values) {
-        const values = JSON.stringify(field.allowed_values);
+        const values = sourceText(field.allowed_values);
         checks.push(
             field.type.kind === 'array'
                 ? `    if (decoded.some((item) => !${values}.some((allowed) => Object.is(allowed, item)))) invalid();`
