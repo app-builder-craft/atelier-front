@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 import { flushResponse } from '../../.stack-test-runtime/angular/application-session/observatory/flush-response';
 import {
     HttpClient,
@@ -13,7 +15,7 @@ import { type ProviderToken, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as observatory from '../../.stack-test-runtime/angular/application-session/observatory/fixture-runtime';
 import * as equipment from '../../.stack-test-runtime/angular/application-session/equipment-hire/fixture-runtime';
 
@@ -180,7 +182,26 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
                 localStorage.removeItem(color);
             }
         });
-        it('menu filtré, clavier Escape, focus rendu et déconnexion dans la coque réelle', async () => {
+        it('menu filtré, clavier Escape, focus rendu et déconnexion dans la coque réelle', async ({
+            onTestFinished,
+        }) => {
+            // Les requêtes CSS de jsdom 31 lisent la taille interne de l’écran.
+            // Régler le téléphone avant le montage pour que le vrai CSS s’applique.
+            const require = process
+                .getBuiltinModule('node:module')
+                .createRequire(import.meta.url);
+            const environment: {
+                getScreenSize(): { width: number; height: number };
+            } = require('jsdom/lib/jsdom/living/window/environment.js');
+            const screenSize = vi
+                .spyOn(environment, 'getScreenSize')
+                .mockReturnValue({
+                    width: 390,
+                    height: 844,
+                });
+            onTestFinished(() => {
+                screenSize.mockRestore();
+            });
             const { component, session, router } = configure();
             const result: Record<string, unknown> = structuredClone(
                 runtime.fixture.sessionResult
@@ -213,10 +234,6 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             );
             expect(toggle).not.toBeNull();
             if (!toggle) throw new Error('Missing navigation toggle');
-            toggle.click();
-            component.detectChanges();
-            await component.whenStable();
-            expect(toggle.getAttribute('aria-expanded')).toBe('true');
             const navigation = root.querySelector<HTMLElement>(
                 '#application-navigation'
             );
@@ -226,6 +243,14 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             const view = navigation.ownerDocument.defaultView;
             expect(view).not.toBeNull();
             if (!view) throw new Error('Missing document view');
+            expect(view.innerWidth).toBe(390);
+            expect(view.getComputedStyle(toggle).display).not.toBe('none');
+            expect(toggle.getAttribute('aria-expanded')).toBe('false');
+            expect(view.getComputedStyle(navigation).display).toBe('none');
+            toggle.click();
+            component.detectChanges();
+            await component.whenStable();
+            expect(toggle.getAttribute('aria-expanded')).toBe('true');
             const style = view.getComputedStyle(navigation);
             expect(style.display).not.toBe('none');
             expect(style.visibility).not.toBe('hidden');
@@ -257,6 +282,7 @@ for (const { value: runtime, appType, sessionToken, fixture } of runtimes) {
             component.detectChanges();
             expect(toggle.getAttribute('aria-expanded')).toBe('false');
             expect(document.activeElement).toBe(toggle);
+            expect(view.getComputedStyle(navigation).display).toBe('none');
             expect(router.url).toBe(routeBeforeEscape);
             const logout = [...root.querySelectorAll('button')].find((button) =>
                 button.textContent?.includes('Se déconnecter')
