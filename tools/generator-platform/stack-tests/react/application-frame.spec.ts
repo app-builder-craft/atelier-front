@@ -42,6 +42,11 @@ function Probe({ children }: { readonly children: ReactNode }) {
         null,
         frame.connected &&
             createElement('button', { ...frame.menuButton, id: 'menu' }),
+        createElement(
+            'nav',
+            { id: frame.menuId, hidden: !frame.menuOpen },
+            createElement('a', { href: OTHER }, 'Catalogue')
+        ),
         createElement('main', frame.content, children)
     );
 }
@@ -76,10 +81,6 @@ const open = () =>
         );
     });
 const go = (to: string) => act(() => router.navigate(to));
-const press = (key: string) =>
-    act(async () => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key }));
-    });
 const click = (id: string) =>
     act(async () => {
         document.getElementById(id)?.click();
@@ -144,9 +145,19 @@ describe('moteur du cadre', () => {
         expect(frame.menuOpen).toBe(false);
         await click('menu');
         expect(frame.menuOpen).toBe(true);
-        await press('Escape');
+        const toggle = host.querySelector('#menu');
+        const link = host.querySelector<HTMLAnchorElement>('nav a');
+        if (!toggle || !link) throw new Error('Missing menu controls');
+        link.focus();
+        expect(document.activeElement).toBe(link);
+        await act(async () => {
+            link.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+            );
+        });
         expect(frame.menuOpen).toBe(false);
-        expect(document.activeElement?.id).toBe('menu');
+        expect(document.activeElement).toBe(toggle);
+        expect(router.state.location.pathname).toBe(HOME);
         await click('menu');
         await go(OTHER);
         expect(frame.menuOpen).toBe(false);

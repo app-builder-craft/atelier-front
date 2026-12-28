@@ -44,6 +44,8 @@ export const filesTemporary = (absolute, planId) =>
 export const filesCopyName = (operation, index) =>
     `before/${operation}/${index}`;
 
+const atRoot = (root, path) => (root === '.' ? path : `${root}/${path}`);
+
 const deeperFirst = (left, right) =>
     right.split('/').length - left.split('/').length ||
     left.localeCompare(right);
@@ -78,17 +80,18 @@ async function observe(absolute) {
 }
 
 const matches = (seen, artifact) =>
-    seen !== null &&
-    !seen.irregular &&
-    seen.sha256 === artifact.sha256 &&
-    seen.bytes === artifact.bytes;
+    artifact === null
+        ? seen === null
+        : seen !== null &&
+          !seen.irregular &&
+          seen.sha256 === artifact.sha256 &&
+          seen.bytes === artifact.bytes;
 
 // État d'un fichier listé (C-B1) : `before` si son contenu égale l'avant (ou
 // s'il est absent et que l'avant est l'absence), `after` s'il égale l'après,
 // sinon `ambiguous`.
 function stateOf(seen, file) {
-    if (file.before === null ? seen === null : matches(seen, file.before))
-        return 'before';
+    if (matches(seen, file.before)) return 'before';
     return matches(seen, file.after) ? 'after' : 'ambiguous';
 }
 
@@ -100,9 +103,13 @@ export async function prepareFilesOperation(
     productRoot,
     root,
     files,
-    operation
+    operation,
+    removedDirectories = []
 ) {
-    const rootAbsolute = resolve(productRoot, safeRelativePath(root));
+    const rootAbsolute =
+        root === '.'
+            ? productRoot
+            : resolve(productRoot, safeRelativePath(root));
     await assertPhysicalPath(rootAbsolute);
     if (!(await lstat(rootAbsolute)).isDirectory())
         externalFailure(`files operation root is not a directory: ${root}`);
@@ -124,17 +131,20 @@ export async function prepareFilesOperation(
                 parent = posix.dirname(parent)
             )
                 if (!(await pathExists(resolve(rootAbsolute, parent))))
-                    created.add(`${root}/${parent}`);
+                    created.add(atRoot(root, parent));
         } else
             copies.push([
                 filesCopyName(operation, entries.length),
                 seen.content,
             ]);
-        const content = Buffer.from(files[path]);
+        const content = files[path] === null ? null : Buffer.from(files[path]);
         entries.push({
             path,
             before: seen && { sha256: seen.sha256, bytes: seen.bytes },
-            after: { sha256: sha256(content), bytes: content.length },
+            after: content && {
+                sha256: sha256(content),
+                bytes: content.length,
+            },
         });
     }
     return {
@@ -142,6 +152,13 @@ export async function prepareFilesOperation(
             root,
             files: entries,
             created_directories: [...created].sort(deeperFirst),
+            ...(root === '.'
+                ? {
+                      removed_directories: [...removedDirectories].sort(
+                          deeperFirst
+                      ),
+                  }
+                : {}),
         },
         copies,
     };
@@ -160,20 +177,68 @@ export async function swapFiles(
     phase = () => undefined
 ) {
     for (const directory of [...operation.created_directories].reverse()) {
-        await mkdir(resolve(productRoot, directory), { recursive: true });
-        await syncDirectory(dirname(resolve(productRoot, directory)));
+        const absolute = resolve(productRoot, directory);
+        await assertPhysicalPath(absolute, { missing: true });
+        await mkdir(absolute, { recursive: operation.root !== '.' });
+        await syncDirectory(dirname(absolute));
+        if (operation.root === '.')
+            await phase(`directory-created:${directory}`);
     }
     for (const file of operation.files) {
-        const absolute = resolve(productRoot, operation.root, file.path);
+        const path = atRoot(operation.root, file.path);
+        const absolute = resolve(productRoot, path);
         const temporary = filesTemporary(absolute, planId);
-        await writeDocument(temporary, Buffer.from(files[file.path]));
-        await phase(`file-written:${operation.root}/${file.path}`);
-        if (file.before === null && (await observe(absolute)) !== null)
+        await assertPhysicalPath(absolute, { missing: true });
+        if (file.after !== null) {
+            await writeDocument(temporary, Buffer.from(files[file.path]));
+            await phase(`file-written:${path}`);
+        }
+        await assertPhysicalPath(absolute, { missing: true });
+        if (!matches(await observe(absolute), file.before))
             externalFailure(
-                `files operation target appeared: ${operation.root}/${file.path}`
+                file.before === null
+                    ? `files operation target appeared: ${path}`
+                    : `files operation target changed: ${path}`
             );
-        await renameAndSync(temporary, absolute);
-        await phase(`file-swapped:${operation.root}/${file.path}`);
+        if (file.after === null) await removeFileAndSync(absolute);
+        else await renameAndSync(temporary, absolute);
+        await phase(`file-swapped:${path}`);
+    }
+    for (const directory of operation.removed_directories ?? []) {
+        const absolute = resolve(productRoot, directory);
+        await assertPhysicalPath(absolute);
+        await rmdir(absolute);
+        await syncDirectory(dirname(absolute));
+        await phase(`directory-removed:${directory}`);
+    }
+}
+
+async function inspectProductDirectories(
+    productRoot,
+    operation,
+    planId,
+    ambiguous
+) {
+    if (operation.root !== '.') return;
+    const directories = [
+        ...operation.created_directories,
+        ...operation.removed_directories,
+    ];
+    const expected = new Set([
+        ...directories.map((path) => resolve(productRoot, path)),
+        ...operation.files.flatMap(({ path }) => {
+            const absolute = resolve(productRoot, path);
+            return [absolute, filesTemporary(absolute, planId)];
+        }),
+    ]);
+    for (const directory of directories) {
+        const absolute = resolve(productRoot, directory);
+        await assertPhysicalPath(absolute, { missing: true });
+        if (!(await pathExists(absolute))) continue;
+        if (!(await lstat(absolute)).isDirectory()) ambiguous(directory);
+        for (const name of await readdir(absolute))
+            if (!expected.has(resolve(absolute, name)))
+                ambiguous(`${directory}/${name}`);
     }
 }
 
@@ -194,9 +259,17 @@ export async function planFilesRevert(
     const reverted = [];
     const directories = [];
     const drifted = [];
+    const restored = [];
     for (const [index, operation] of operations.entries()) {
+        await inspectProductDirectories(
+            productRoot,
+            operation,
+            planId,
+            ambiguous
+        );
         for (const [position, file] of operation.files.entries()) {
             const absolute = resolve(productRoot, operation.root, file.path);
+            await assertPhysicalPath(absolute, { missing: true });
             temporaries.push(filesTemporary(absolute, planId));
             const state = stateOf(await observe(absolute), file);
             if (state === 'ambiguous')
@@ -208,11 +281,15 @@ export async function planFilesRevert(
             else if (state === 'after')
                 reverted.push({ index, position, operation, file, absolute });
         }
-        directories.push(
-            ...operation.created_directories.map((path) =>
-                resolve(productRoot, path)
-            )
-        );
+        for (const [paths, outputs] of [
+            [operation.created_directories, directories],
+            [operation.removed_directories ?? [], restored],
+        ])
+            for (const path of paths) {
+                const absolute = resolve(productRoot, path);
+                await assertPhysicalPath(absolute, { missing: true });
+                outputs.push(absolute);
+            }
     }
     if (drifted.length > 0)
         ambiguous(`${drifted[0].tree} ${drifted[0].path}`, drifted[0]);
@@ -246,14 +323,24 @@ export async function planFilesRevert(
             temporary: filesTemporary(absolute, planId),
         });
     }
-    return { temporaries, actions, directories };
+    return { temporaries, actions, directories, restored };
 }
 
 // Déplacements du retour arrière, chacun atomique et rejouable : temporaires
 // retirés ; fichier ajouté supprimé ; fichier remplacé réécrit depuis sa
 // copie par un temporaire puis un renommage ; dossier créé retiré s'il est
 // vide.
-export async function revertFiles({ temporaries, actions, directories }) {
+export async function revertFiles({
+    temporaries,
+    actions,
+    directories,
+    restored,
+}) {
+    for (const directory of [...restored].reverse())
+        if (!(await pathExists(directory))) {
+            await mkdir(directory);
+            await syncDirectory(dirname(directory));
+        }
     for (const temporary of temporaries)
         if (await pathExists(temporary)) await removeFileAndSync(temporary);
     for (const action of actions)
@@ -281,9 +368,13 @@ export async function completeFiles(
     ambiguous
 ) {
     const temporaries = [];
-    for (const operation of operations)
+    for (const operation of operations) {
+        for (const directory of operation.removed_directories ?? [])
+            if (await pathExists(resolve(productRoot, directory)))
+                ambiguous(`directory ${directory} not removed`);
         for (const file of operation.files) {
             const absolute = resolve(productRoot, operation.root, file.path);
+            await assertPhysicalPath(absolute, { missing: true });
             if (!matches(await observe(absolute), file.after))
                 ambiguous(`${operation.root} ${file.path} not swapped`, {
                     tree: operation.root,
@@ -292,6 +383,7 @@ export async function completeFiles(
                 });
             temporaries.push(filesTemporary(absolute, planId));
         }
+    }
     for (const temporary of temporaries)
         if (await pathExists(temporary)) await removeFileAndSync(temporary);
 }
@@ -314,24 +406,50 @@ function safePath(path) {
 // règle des racines de l'appelant. Les dossiers créés sont dans l'ordre de la
 // préparation (le plus profond d'abord, sans doublon) : le retour les retire
 // dans cet ordre. Un journal refusé est un état ambigu.
-export const validFilesOperation = (operation, validRoot) =>
-    exactKeys(operation, ['root', 'files', 'created_directories']) &&
-    validRoot(operation.root) &&
-    Array.isArray(operation.files) &&
-    operation.files.length > 0 &&
-    operation.files.every(
-        (file) =>
-            exactKeys(file, ['path', 'before', 'after']) &&
-            safePath(file.path) &&
-            (file.before === null || validArtifact(file.before)) &&
-            validArtifact(file.after)
-    ) &&
-    Array.isArray(operation.created_directories) &&
-    operation.created_directories.every(
+const validDirectories = (value, allowed) =>
+    Array.isArray(value) &&
+    value.every(
         (path, index) =>
-            typeof path === 'string' &&
-            path.startsWith(`${operation.root}/`) &&
             safePath(path) &&
-            (index === 0 ||
-                deeperFirst(operation.created_directories[index - 1], path) < 0)
+            allowed(path) &&
+            (index === 0 || deeperFirst(value[index - 1], path) < 0)
     );
+
+export function validFilesOperation(operation, validRoot) {
+    const product = operation?.root === '.';
+    return (
+        exactKeys(operation, [
+            'root',
+            'files',
+            'created_directories',
+            ...(product ? ['removed_directories'] : []),
+        ]) &&
+        validRoot(operation.root) &&
+        Array.isArray(operation.files) &&
+        operation.files.length > 0 &&
+        operation.files.every(
+            (file) =>
+                exactKeys(file, ['path', 'before', 'after']) &&
+                safePath(file.path) &&
+                (file.before === null || validArtifact(file.before)) &&
+                (validArtifact(file.after) ||
+                    (product && file.after === null && file.before !== null))
+        ) &&
+        validDirectories(operation.created_directories, (path) =>
+            product
+                ? operation.files.some(
+                      (file) =>
+                          file.before === null &&
+                          file.path.startsWith(path + '/')
+                  )
+                : path.startsWith(`${operation.root}/`)
+        ) &&
+        (!product ||
+            validDirectories(operation.removed_directories, (path) =>
+                operation.files.some(
+                    (file) =>
+                        file.after === null && file.path.startsWith(path + '/')
+                )
+            ))
+    );
+}

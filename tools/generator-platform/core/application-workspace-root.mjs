@@ -229,7 +229,11 @@ export async function verifyWorkspaceRoot(
         verifyApplicationOwnership(app, plan.manifest.workspace_id);
         for (const source of assertApplicationSources(app))
             inputs.add(source.path);
-        await verifyApplicationTrees(productRoot, app);
+        await verifyApplicationTrees(
+            productRoot,
+            app,
+            command !== 'update-app'
+        );
         apps.push(app);
     }
     // Lot 2 (V3.1 point 3) : `libs` est un espace de produit comme `apps`,
@@ -306,7 +310,7 @@ export async function verifyWorkspaceRoot(
                 if (path !== 'descriptions' || !documentSources) continue;
             }
             if (entry.isSymbolicLink())
-                externalFailure('symbolic workspace entry');
+                externalFailure('symbolic workspace entry: ' + path);
             const documentSource =
                 documentSources && !ownedRoots.has(path.split('/')[0]);
             if (documentSource && !entry.isDirectory() && !entry.isFile())
@@ -318,7 +322,7 @@ export async function verifyWorkspaceRoot(
                         name.startsWith(path + '/')
                     )
                 )
-                    externalFailure('unowned workspace directory');
+                    externalFailure('unowned workspace directory: ' + path);
                 await reserved(resolve(directory, entry.name), path + '/');
             } else if (
                 !documentSource &&
@@ -326,7 +330,7 @@ export async function verifyWorkspaceRoot(
                 !inputs.has(path) &&
                 path !== 'bun.lock'
             ) {
-                externalFailure('unowned workspace file');
+                externalFailure('unowned workspace file: ' + path);
             }
         }
     }
@@ -338,7 +342,11 @@ export async function verifyWorkspaceRoot(
 // porte sur ses trois racines. Coque et socle : arbres EXACTS (rien d'ajouté) ;
 // interface : fichiers possédés exacts, fichiers non possédés admis SEULEMENT
 // dans sa zone libre.
-export async function verifyApplicationTrees(productRoot, app) {
+export async function verifyApplicationTrees(
+    productRoot,
+    app,
+    inspectInterface = true
+) {
     const roots = applicationRoots(app.app_name);
     const owned = await ownedFiles(productRoot, app.generated_files);
     const byRoot = new Map(roots.map((root) => [root, {}]));
@@ -357,12 +365,16 @@ export async function verifyApplicationTrees(productRoot, app) {
     await verifyGeneratedTree(resolve(productRoot, coque), byRoot.get(coque));
     const socle = socleRoot(app.app_name);
     await verifyGeneratedTree(resolve(productRoot, socle), byRoot.get(socle));
+    if (inspectInterface) await verifyApplicationInterface(productRoot, app);
+}
+
+export async function verifyApplicationInterface(productRoot, app) {
     const ui = interfaceRoot(app.app_name);
-    const uiOwned = byRoot.get(ui);
+    const uiOwned = new Set(app.generated_files.map(({ path }) => path));
     const uiRoot = resolve(productRoot, ui);
     const free = [];
     for (const entry of await treeInventory(uiRoot)) {
-        if (Object.hasOwn(uiOwned, entry.path)) continue;
+        if (uiOwned.has(`${ui}/${entry.path}`)) continue;
         if (!isInterfaceFreePath(app.app_name, `${ui}/${entry.path}`))
             externalFailure('unowned interface file: ' + ui + '/' + entry.path);
         free.push(`${ui}/${entry.path}`);
@@ -380,7 +392,7 @@ export async function verifyApplicationTrees(productRoot, app) {
             const path = `${prefix}${entry.name}/`;
             if (
                 !isInterfaceFreePath(app.app_name, `${ui}/${path}`) &&
-                !Object.keys(uiOwned).some((owned) => owned.startsWith(path))
+                ![...uiOwned].some((owned) => owned.startsWith(`${ui}/${path}`))
             )
                 externalFailure('unowned interface directory');
             await visit(resolve(directory, entry.name), path);
@@ -389,17 +401,29 @@ export async function verifyApplicationTrees(productRoot, app) {
     await visit(uiRoot, '');
 }
 
+export function workspaceOwnershipDrift(path) {
+    const repair =
+        path === 'bun.lock' ? ' ; rétablir le bun.lock versionné' : '';
+    externalFailure(`workspace ownership drift: ${path}${repair}`);
+}
+
 export async function ownedFiles(root, artifacts) {
     const files = {};
     for (const artifact of artifacts) {
         if (Object.hasOwn(files, artifact.path))
             externalFailure('duplicate owned path');
-        const content = await readProductFile(root, artifact.path);
+        const content = await readProductFile(root, artifact.path).catch(
+            (error) => {
+                if (error.code === 'ENOENT')
+                    workspaceOwnershipDrift(artifact.path);
+                throw error;
+            }
+        );
         if (
             sha256(content) !== artifact.sha256 ||
             content.length !== artifact.bytes
         )
-            externalFailure('workspace ownership drift');
+            workspaceOwnershipDrift(artifact.path);
         files[artifact.path] = content.toString('utf8');
     }
     return files;
