@@ -233,12 +233,47 @@ exécuter sa commande, écris dans la conception :
   Cite la preuve réelle du droit. Une navigation reste en `mode:'none'`
   (lien filtré au §7).
 
+### Étape obligatoire après la connexion
+
+Dans le protocole, ajoute `stages[]` avec un `id`, un `predicate` sur la réponse
+de connexion (par exemple `/data/sujet/accordLe`, `operator: 'is-null'` pour
+un champ requis et nullable) et une `completion`. Dans `completion`, indique
+`producer: {operation_ref, response_status, result_model_id}` et
+`effect: 'acknowledge'`. Si le succès dépend d’un booléen requis et non nul,
+ajoute `result_condition: {pointer: '/error', equals: false}` selon le contrat.
+
+Dans la source 1.4, ajoute la page `authenticated` à `page_ids` de l’expérience.
+Déclare sa lecture dans `loads` et son action `backend` d’acceptation dans
+`actions`. Cette action vise l’opération du `producer`, authentifiée et sans
+permission supplémentaire (`authorization: {mode: 'none'}`). Inscris les deux
+opérations dans `protected_operations`.
+Dans `experiences[].session.stages`, relie le même `id` avec
+`{id, page_id, completion: {page_id, action_id}}`. Les deux `page_id` désignent
+la page de l’étape, distincte de celles de connexion et d’accueil.
+
+Dans chaque `result_model.fields`, projette via `source_field` le premier
+champ du pointeur utilisé par le protocole (ici `data` à la connexion, `error`
+à l’acceptation). Publie le plan et la composition de la page (§6). Son `submit`
+laisse le socle vérifier la condition et ouvrir la destination suivante.
+Angular souscrit à l’Observable, React attend la promesse. Essaie aussi une
+URL protégée directe pendant l’étape et une réponse d’acceptation refusée.
+
 ### Lecture et relecture
 
-Pour une liste, dans `data_bindings`, vise le
-modèle terminal (tableau à la racine, élément si tableau en ligne), garde `field_names: []` et indique `source_path: ["data"]`
-si les lignes sont sous `/data` (`items_pointer: "/data"` côté lecture). Projette leurs champs dans `read_model`.
-Ajoute `absent_text` si une valeur peut manquer.
+Pour une liste, vise le modèle terminal dans `data_bindings` et garde
+`field_names: []`. Utilise le modèle du tableau s’il est nommé, ou celui de
+l’élément pour un tableau déclaré en ligne. Si les lignes sont sous `/data`,
+indique `source_path: ["data"]` dans la liaison et `items_pointer: "/data"`
+dans le `result` de la lecture. Projette les champs utiles dans `read_model.fields`.
+
+Pour lire un champ sous un `data` nullable, vise le modèle de l’enveloppe
+avec `field_names: []` et omets `source_path`. Dans la définition de lecture,
+écris `result: {kind: 'object'}` et projette par exemple
+`{name: 'texte', source_pointer: '/data/texte'}` dans `read_model.fields`.
+`record_pointer` exige des objets requis et non nuls. Avec `source_pointer`,
+`data: null` donne `texte: null`. Un parent absent permis par le contrat donne
+`undefined`. Lis le champ dans `record()` en Angular ou `record` en React.
+Prévois `absent_text` pour les valeurs manquantes.
 
 **Un HTTP 200 peut cacher un refus métier ?** Projette le témoin déclaré
 (par exemple `error`) dans `result_model.fields`. Mets
@@ -306,17 +341,17 @@ preuves `sources[]`, recalculée si la fiche change.
 conception accepté ne prouve pas que la composition envoie la valeur. Elle
 initialise une liaison de route vers un paramètre de **chemin** de même type.
 Pour une constante de requête, vérifie après liaison le rapport du client et
-son entrée typée sous `@socle-client/<app>/<opération>` (nom du dossier rendu). Si le client public permet cet appel, utilise-le directement
-avec le filtre dès le premier chargement, sans monter une composition qui
-chargerait sans filtre. Sinon, signale le blocage. Vérifie la première requête
+son entrée typée sous `@socle-client/<app>/<groupe>`. Si le client public permet
+cet appel, utilise-le directement avec le filtre dès le premier chargement,
+sans monter une composition qui chargerait sans filtre. Sinon, signale le blocage. Vérifie la première requête
 au navigateur. [Limites des routes](../adr/0110-pages-parametrees.md).
 
 ### Définitions
 
 Prépare `lecture-balises.json` et `action-balises.json`. Contrairement à la conception,
 elles épinglent la cible par `uri`, `id`, `version` et `sha256`.
-Déclare chaque valeur envoyée (saisie, champ de ligne ou valeur de route) dans
-`input_bindings` avec sa provenance.
+Pour une action composée, déclare chaque valeur envoyée dans `input_bindings`
+avec sa provenance (saisie, champ de ligne ou valeur de route).
 
 ```bash
 node <<'JS'
@@ -442,6 +477,28 @@ Après revue du plan
   reviens à la cible et au protocole du §4, recompile et lie avant de réessayer.
   Pour une simple actualisation, vérifie les pages touchées au §7.
 
+### Saisie en dictionnaire
+
+Pour une saisie comme `modesParBalise` (`Readonly<Record<string, readonly string[]>>`),
+fais préciser le type des valeurs dans le contrat serveur. La composition
+refuse de lier un dictionnaire à un contrôle. Garde la page et ses lectures dans
+la conception et utilise la façade de commande générée par le client. Repère
+son module dans `client-report.json` (`status: 'rendered'`), puis lis le type
+de `submit` dans l’export de `@socle-client/<app>/<groupe>`. Si le type est
+`JsonValue`, valide le dictionnaire selon la règle produit avant d’envoyer.
+En édition, conserve les clés hors des choix affichés et les listes vides valides.
+
+Projette les choix avec une lecture dédiée. Si les lignes sont sous `/data`,
+reprends la liaison de liste du §4 avec `result.kind: 'list'`. Dans
+`read_model.fields`, projette par `source_field` le `code`, le `label` et la
+liste de chaînes `modes`. Utilise les codes déclarés pour former le dictionnaire.
+Si `unread_fields` signale un champ utile, publie cette définition au §6.
+
+Avant `submit`, vérifie les droits prévus à partir de la session et traite le
+résultat avant toute relecture. Angular fournit et injecte la source et la
+façade, puis souscrit à `submit(input)`. React utilise `use<Nom>Facade()` et
+attend `submit(input)`.
+
 ## 6 Publier dans le socle
 
 Saute les paires sans objet. Une page statique va directement au §7.
@@ -547,9 +604,15 @@ vérifie sa publication. Ne modifie aucun index généré.
   lignes et retour de synchronisation selon la fiche du projet. Bloque les
   doubles envois. L’exemple relit automatiquement après succès.
 - Avec le refus métier du §4, attends le résultat de `submit`. Seulement si
-  `result.error === false`, appelle `this.page.liste.reload({}).subscribe()`
-  en Angular ou `await page.liste.reload({})` en React. Sur refus, signale
-  l’échec sans relire.
+  `result.error === false`, relance la lecture. Sur refus, signale l’échec.
+- Pour continuer après `load(input)` ou `reload({})`, observe `state` et les
+  données du nœud dès le lancement. La commande confirme le déclenchement
+  avec `undefined`. En Angular, souscris à la commande et observe les signaux
+  `state()` et `items()` ou `record()`. En React, appelle la commande et observe
+  le nouvel instantané de `usePageComposition()`. Poursuis sur le `success`
+  de la lecture en cours avec ses nouvelles données. Traite `empty` et `error`.
+  Écarte les données conservées pendant `loading` ou `reloading`, et annule
+  la suite si la lecture est remplacée ou si la page est quittée.
 - Pour le bouton, consulte `page.synchroniser.authorized()` en Angular,
   `page.synchroniser.authorized` en React. Applique `deniedBehavior`
   directement (si `hide`, masque le bouton sans comparer cette constante
