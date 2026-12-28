@@ -64,10 +64,8 @@ function verifyWorkflow(yaml) {
     assert.deepEqual(workflow.permissions, { contents: 'read' });
     assert.deepEqual(Object.keys(workflow.jobs), ['product-verify']);
     const job = workflow.jobs['product-verify'];
-    assert.match(
-        job.container,
-        /^mcr\.microsoft\.com\/playwright:[\w.-]+@sha256:[a-f0-9]{64}$/
-    );
+    assert.equal(job['runs-on'], 'ubuntu-24.04');
+    assert.equal(job.container, undefined);
     assert.equal(job.name, undefined);
     for (const entry of [workflow, job, ...job.steps]) {
         assert.equal(entry.if, undefined);
@@ -82,11 +80,16 @@ function verifyWorkflow(yaml) {
         'persist-credentials': false,
     });
     assert.equal(guard.shell, 'bash');
-    const [unzip, ...commands] = remaining.filter((step) => step.run);
-    assert.match(unzip.run, /install --yes --no-install-recommends unzip/);
+    const commands = remaining.filter((step) => step.run);
+    const [apt] = commands.splice(1, 1);
+    assert.match(apt.run, /Acquire::https::Timeout "10";/);
     assert.deepEqual(
         commands.map((step) => step.run),
-        ['bun install --frozen-lockfile --ignore-scripts', 'bun run verify']
+        [
+            'bun install --frozen-lockfile --ignore-scripts',
+            'bunx playwright install chromium --with-deps',
+            'bun run verify',
+        ]
     );
     assert.doesNotMatch(yaml, /secrets\./);
     return guard.run;
@@ -129,7 +132,6 @@ test('le workflow refuse le mélange écran et contrôles, accepte les changemen
                 env: {
                     ...process.env,
                     GITHUB_EVENT_NAME: event,
-                    GIT_CONFIG_GLOBAL: join(root, '.git', 'guard-config'),
                 },
             }
         );

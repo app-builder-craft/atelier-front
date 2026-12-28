@@ -4,8 +4,6 @@ import { SIGNATURE, SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import { PRODUCT_PRE_PUSH } from '../core/external-application-paths.mjs';
 
 const support = SIGNATURE_FILES.support;
-export const PRODUCT_PLAYWRIGHT_VERSION = '1.66.1';
-const PLAYWRIGHT_IMAGE = `mcr.microsoft.com/playwright:v${PRODUCT_PLAYWRIGHT_VERSION}-noble@sha256:6e4815b5ff11cda4a541946976a4d75be8ad3aa034198628327e1e251067d79e`;
 const source = (path) =>
     readFile(new URL('../../../' + path, import.meta.url), 'utf8');
 export const VERIFY_COMMAND = `node ${support}/verify.mjs`;
@@ -22,7 +20,6 @@ permissions:
 jobs:
   product-verify:
     runs-on: ubuntu-24.04
-    container: ${PLAYWRIGHT_IMAGE}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -31,7 +28,6 @@ jobs:
       - name: Séparer les écrans et les contrôles
         shell: bash
         run: |
-          git config --global --add safe.directory "$PWD"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             parents=$(git show -s --format=%P HEAD)
             read -r first second extra <<< "$parents"
@@ -80,16 +76,19 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Installer unzip dans l’image Playwright
-        shell: bash
-        run: |
-          apt=(apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10)
-          "\${apt[@]}" update
-          "\${apt[@]}" install --yes --no-install-recommends unzip
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '${bun}'
       - run: bun install --frozen-lockfile --ignore-scripts
+      # Un miroir Ubuntu muet bloquerait l’installation plus de vingt minutes.
+      - name: Borner les attentes réseau d’APT
+        run: |
+          sudo tee /etc/apt/apt.conf.d/80-product-network >/dev/null <<'APT_CONFIG'
+          Acquire::Retries "1";
+          Acquire::http::Timeout "10";
+          Acquire::https::Timeout "10";
+          APT_CONFIG
+      - run: bunx playwright install chromium --with-deps
       - run: bun run verify
 `;
 }

@@ -77,7 +77,6 @@ function commands(root) {
                     env: {
                         ...process.env,
                         GITHUB_EVENT_NAME: 'pull_request',
-                        GIT_CONFIG_GLOBAL: join(root, '.git', 'guard-config'),
                     },
                 }
             )
