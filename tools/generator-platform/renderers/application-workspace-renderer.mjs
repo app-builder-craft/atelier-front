@@ -1,4 +1,5 @@
 import { workspaceImportPolicy } from './product-test-imports.mjs';
+import { renderOfficialGuides, screenRules } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
@@ -56,7 +57,11 @@ import {
     renderProductProtection,
     VERIFY_COMMAND,
 } from './product-protection.mjs';
-import { cliConsumerSupport } from './product-cli-consumers.mjs';
+import {
+    cliConsumerSupport,
+    workspacePluginConsumers,
+} from './product-cli-consumers.mjs';
+export { workspacePluginConsumers };
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -128,26 +133,6 @@ export const SHELL_PACKAGES = Object.freeze({
 });
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-
-export function workspacePluginConsumers(plugins, declared) {
-    const consumers = new Set();
-    for (const entry of plugins ?? []) {
-        const plugin = typeof entry === 'string' ? entry : entry?.plugin;
-        if (
-            typeof plugin !== 'string' ||
-            !/^[a-zA-Z0-9@_./-]+$/.test(plugin) ||
-            plugin.split('/').some((part) => ['', '.', '..'].includes(part))
-        )
-            throw new Error('Plugin natif invalide');
-        const name = plugin.startsWith('@')
-            ? plugin.split('/').slice(0, 2).join('/')
-            : plugin.split('/')[0];
-        if (!Object.hasOwn(declared, name))
-            throw new Error('Plugin non déclaré');
-        consumers.add(name);
-    }
-    return consumers;
-}
 
 function productCheck() {
     return `import assert from 'node:assert/strict';
@@ -402,6 +387,7 @@ export async function renderApplicationWorkspace(options) {
         name: 'interfaceRules' + index,
         path: `${EXTERNAL_WORKSPACE_SIGNATURE.support}/eslint-${profile}.mjs`,
     }));
+    const screenGuide = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const files = {
         ...(await renderPagesWorkspace(profiles)),
         ...(await renderProductProtection(options)),
@@ -538,7 +524,10 @@ export default [
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n`,
         'AGENTS.md':
-            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n',
+            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n\n' +
+            renderOfficialGuides(profiles, packages) +
+            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n`,
+        [screenGuide]: screenRules(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:

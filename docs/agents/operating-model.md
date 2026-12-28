@@ -267,11 +267,10 @@ Une invocation combine au plus une skill de rôle et les skills techniques
 nécessaires, par exemple :
 
 ```text
-$atelier-step-executor $angular-developer
+$atelier-step-executor
 ```
 
-La skill technique n'autorise aucune action externe et ne remplace pas les
-contrats du dépôt.
+Pour Angular, suis les aides officielles indiquées dans [AGENTS.md](../../AGENTS.md).
 
 Le contrat JSON est la surface machine des permissions. La prose explique
 comment l'appliquer. Le garde CI vérifie la forme, les invariants critiques et
