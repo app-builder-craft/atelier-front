@@ -64,6 +64,8 @@ export const REQUIRED_STANDALONE_SCRIPTS = [
     // Lot 2, étape D, commit 14 : session et socle en navigateur réel (deux
     // piles, trois moteurs, relais nginx : Docker), hors de check:all.
     'check:session-browser',
+    // Lot 6 (ADR 0120) : pages des produits témoins, deux piles, Chromium.
+    'check:pages-browser',
     'check:library-setup-integration',
 ];
 

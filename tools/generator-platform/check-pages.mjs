@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+    mkdir,
+    mkdtemp,
+    readFile,
+    realpath,
+    rm,
+    writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 import {
     planApplicationWorkspace,
@@ -259,7 +268,7 @@ export async function playPhase(products, phase, play) {
     }
 }
 
-async function refuse(root, profile) {
+async function refuseJourneys(root, profile) {
     run(root, 'run', 'build', '--output-style=static');
     const directory = join(
         root,
@@ -318,68 +327,109 @@ async function refuse(root, profile) {
             await writeFile(file, baseline);
         }
     }
-    for (const mutation of await sourceMutants(
-        root,
-        profile,
-        profiles.get(profile)
-    )) {
-        try {
-            await writeFile(mutation.path, mutation.bad);
-            run(root, 'run', 'build', '--output-style=static');
-            const result = spawnSync('bun', ['run', 'test:pages'], {
-                cwd: root,
-                encoding: 'utf8',
-                maxBuffer: 8 * 1024 * 1024,
-            });
-            assert.equal(result.status, 1, mutation.name);
-            assert.match(
-                result.stdout + result.stderr,
-                mutation.reason,
-                mutation.name
-            );
-            process.stdout.write(
-                'REFUS ' + profile + ' ' + mutation.name + '\n'
-            );
-        } finally {
-            await writeFile(mutation.path, mutation.good);
-        }
+}
+
+/** Chaque faute rougit sa page, pour son motif, et aucune autre page. */
+export function assertRefusals(mutations, output, finished) {
+    const failures = output.split(/^\s*\d+\) /m).slice(1);
+    for (const { name, page, reason } of mutations)
+        assert.ok(
+            failures.some(
+                (failure) =>
+                    failure.split('\n', 1)[0].includes(page) &&
+                    reason.test(failure)
+            ),
+            'FAUTE_ACCEPTEE ' + name
+        );
+    const strangers = Object.entries(finished)
+        .filter(
+            ([title, runs]) =>
+                runs.some(({ status }) => status !== 'passed') &&
+                !mutations.some(({ page }) => title.includes(page))
+        )
+        .map(([title]) => title);
+    assert.deepEqual(strangers, [], 'PAGE_SAINE_REFUSEE');
+}
+
+async function refuseSources(root, profile) {
+    const mutations = await sourceMutants(root, profile, profiles.get(profile));
+    try {
+        for (const { path, bad } of mutations) await writeFile(path, bad);
+        run(root, 'run', 'build', '--output-style=static');
+        const result = spawnSync('bun', ['run', 'test:pages'], {
+            cwd: root,
+            encoding: 'utf8',
+            maxBuffer: 32 * 1024 * 1024,
+        });
+        assert.equal(result.status, 1, 'fautes de page');
+        assertRefusals(
+            mutations,
+            stripVTControlCharacters(result.stdout + result.stderr),
+            (await outcome(root)).finished
+        );
+        for (const { name } of mutations)
+            process.stdout.write('REFUS ' + profile + ' ' + name + '\n');
+    } finally {
+        for (const { path, good } of mutations) await writeFile(path, good);
     }
+}
+
+async function restored(root) {
     run(root, 'run', 'build', '--output-style=static');
     run(root, 'run', 'test:pages');
-    assert.ok((await outcome(root)).ok);
+    const { ok, states } = await outcome(root);
+    assert.ok(ok && states > 0, 'RESTAURATION_INCOMPLETE');
+    return { states };
 }
+
+const phases = {
+    preparation: async ({ root, profile, domain }) => {
+        await prepare(root, profile, domain);
+        return 'ok';
+    },
+    chrono: ({ root }) => verify(root),
+    parcours: async ({ root, profile }) => {
+        await refuseJourneys(root, profile);
+        return 'ok';
+    },
+    sources: async ({ root, profile }) => {
+        await refuseSources(root, profile);
+        return 'ok';
+    },
+    restauration: ({ root }) => restored(root),
+};
+// La forge joue les fautes de page puis un passage vert par pile. Le banc
+// ajoute les trois passages chronométrés et les fautes de parcours, dont les
+// verdicts ont déjà leurs essais unitaires.
+const modes = {
+    prepare: ['preparation'],
+    run: ['chrono'],
+    refus: ['parcours', 'sources', 'restauration'],
+    forge: ['preparation', 'sources', 'restauration'],
+    banc: Object.keys(phases),
+};
 
 if (
     process.argv[1] &&
     pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
-    const [mode, directory] = process.argv.slice(2);
+    const [mode, given] = process.argv.slice(2);
     assert.ok(
-        ['prepare', 'run', 'refus', 'banc'].includes(mode) && directory,
-        'Usage : check-pages.mjs prepare|run|refus|banc <dossier des témoins>'
+        Object.hasOwn(modes, mode ?? '') && (given || mode === 'forge'),
+        'Usage : check-pages.mjs prepare|run|refus|banc <dossier des témoins>, ou forge'
     );
+    const directory =
+        given ??
+        (await mkdtemp(join(await realpath(tmpdir()), 'atelier-pages-')));
     const products = [...profiles].map(([profile, domain]) => ({
         profile,
         domain,
         root: resolve(directory, profile),
         pages: 20,
     }));
-    if (mode === 'prepare' || mode === 'banc')
-        await playPhase(
-            products,
-            'preparation',
-            async ({ root, profile, domain }) => {
-                await prepare(root, profile, domain);
-                return 'ok';
-            }
-        );
-    if (mode === 'run' || mode === 'banc')
-        await playPhase(products, 'chrono', ({ root }) => verify(root));
-    if (mode === 'refus' || mode === 'banc')
-        await playPhase(products, 'refus', async ({ root, profile }) => {
-            await refuse(root, profile);
-            return 'ok';
-        });
+    for (const phase of modes[mode])
+        await playPhase(products, phase, phases[phase]);
     process.stdout.write(JSON.stringify({ bilan: products }, null, 2) + '\n');
     if (products.some(({ failure }) => failure)) process.exitCode = 1;
+    else if (!given) await rm(directory, { recursive: true });
 }

@@ -821,7 +821,7 @@ jobs:
     name: E2E smoke (Playwright)
     runs-on: ubuntu-latest
     needs: guardrails
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -883,6 +883,11 @@ jobs:
 
       - name: Session et socle en navigateur réel (lot 2)
         run: bun run check:session-browser
+
+      # Lot 6 (ADR 0120) : deux produits de vingt pages créés par l'atelier.
+      # Quatre fautes de page doivent rougir, puis tout repasse au vert.
+      - name: Pages des produits en navigateur réel (lot 6)
+        run: bun run check:pages-browser
 
       - name: Set NX base branch
         env:

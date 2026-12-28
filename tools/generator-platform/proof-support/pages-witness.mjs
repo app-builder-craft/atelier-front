@@ -494,23 +494,23 @@ export async function sourceMutants(root, profile, domain) {
     );
     const angular = profile === 'angular-pwa';
     const source = angular ? 'page.component.html' : 'page.tsx';
-    const faq = join(folder, ids('faq'), source);
+    // Une page par faute : jouées ensemble, aucune ne masque les autres.
     const examples = [
         [
             'débordement à 360 pixels',
-            faq,
+            'notice-1',
             (text) =>
                 text.replace(
-                    '<section>',
+                    '<section ',
                     angular
-                        ? '<section style="min-width: 150vw">'
-                        : '<section style={{ minWidth: "150vw" }}>'
+                        ? '<section style="min-width: 150vw" '
+                        : '<section style={{ minWidth: "150vw" }} '
                 ),
             /DEBORDEMENT_HORIZONTAL/,
         ],
         [
             'nom de bouton absent',
-            faq,
+            'notice-2',
             (text) =>
                 text.replace(
                     '</section>',
@@ -520,7 +520,7 @@ export async function sourceMutants(root, profile, domain) {
         ],
         [
             'ressource coupée par la politique de sécurité',
-            faq,
+            'notice-3',
             (text) =>
                 text.replace(
                     '</section>',
@@ -530,7 +530,7 @@ export async function sourceMutants(root, profile, domain) {
         ],
         [
             'cibles contiguës trop petites',
-            faq,
+            'notice-4',
             (text) =>
                 text.replace(
                     '</section>',
@@ -543,11 +543,13 @@ export async function sourceMutants(root, profile, domain) {
         ],
     ];
     return Promise.all(
-        examples.map(async ([name, path, edit, reason]) => {
+        examples.map(async ([name, notice, edit, reason]) => {
+            const page = ids(notice);
+            const path = join(folder, page, source);
             const good = await readFile(path, 'utf8');
             const bad = edit(good);
             if (bad === good) throw new Error('MUTANT_IDENTIQUE ' + name);
-            return { name, path, good, bad, reason };
+            return { name, page, path, good, bad, reason };
         })
     );
 }
