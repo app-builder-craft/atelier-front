@@ -134,12 +134,13 @@ export function renderReactMessages(catalog) {
         imports +
         `declare global { interface ImportMetaEnv { readonly VITE_LOCALE?: string } interface ImportMeta { readonly env: ImportMetaEnv } }
 export type Messages = ${chunks.map((_, index) => 'Messages' + index).join(' & ') || 'Record<never, never>'};
-export const LOCALE = import.meta.env.VITE_LOCALE ?? ${quoted(catalog.source_locale)};
+const buildLocale = import.meta.env && import.meta.env.VITE_LOCALE;
+export const LOCALE = buildLocale ?? ${quoted(catalog.source_locale)};
 export const m: Messages = ${locales
             .slice(1)
             .map(
                 (locale, index) =>
-                    `import.meta.env.VITE_LOCALE === ${quoted(locale)} ? locale${index + 1} : `
+                    `buildLocale === ${quoted(locale)} ? locale${index + 1} : `
             )
             .join('')}locale0;
 `;

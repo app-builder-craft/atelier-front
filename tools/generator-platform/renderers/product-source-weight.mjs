@@ -3,9 +3,16 @@
 // lue par le rendu ET par la liste des contrôles natifs (C-B2, C-A3).
 export const LIBRARY_FILES = Object.freeze({
     angular: ['src/**/*.ts'],
-    angularExcluded: ['src/**/*.spec.ts', 'src/**/*.test.ts'],
+    angularExcluded: [
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/*.e2e.ts',
+        'src/essais/**',
+    ],
     react: ['src/**/*.ts', 'src/**/*.tsx'],
     reactExcluded: [
+        'src/**/*.e2e.ts',
+        'src/essais/**',
         'src/**/*.spec.ts',
         'src/**/*.test.ts',
         'src/**/*.spec.tsx',

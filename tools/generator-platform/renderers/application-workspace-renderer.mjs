@@ -1,3 +1,4 @@
+import { workspaceImportPolicy } from './product-test-imports.mjs';
 import { renderOfficialGuides, screenRules } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
@@ -50,6 +51,7 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
+import { PAGES_DEV_PACKAGES, renderPagesWorkspace } from './pages-produit.mjs';
 import {
     cliConsumerSupport,
     workspacePluginConsumers,
@@ -80,7 +82,7 @@ export const SHELL_PACKAGES = Object.freeze({
             '@nx/web',
             'prettier',
             'stylelint',
-            '@playwright/test',
+            ...PAGES_DEV_PACKAGES,
             'vitest',
             '@vitest/eslint-plugin',
             'jsdom',
@@ -172,18 +174,7 @@ function sourceProject(path) {
     if (!relative.startsWith(project+'/'+INTERFACE_FREE)) return;
     return {app,project,ui,shell};
 }
-function localImport(path,name) {
-    const origin=sourceProject(path);
-    if (!origin) return;
-    const {app,project,ui,shell}=origin;
-    if (name.startsWith('.')) {
-        if (!resolve(dirname(path),name).startsWith(resolve(root,project)+'/')) drift('Import relatif inter-projets');
-    } else if (ALIAS_SCOPES.some(scope=>name.startsWith(scope))) {
-        const prefix='@socle-client/'+app+'/';
-        const client=ui && name.startsWith(prefix) && name.slice(prefix.length).split('/').every(part=>/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part));
-        if (!(client || (ui && name==='@socle/'+app) || (shell && (name==='@interface/'+app || name==='@socle-coque/'+app)))) drift('Alias hors projet');
-    }
-}
+${workspaceImportPolicy()}
 const ALIAS_SCOPES = ${JSON.stringify(ALIAS_SCOPES)};
 const APPS = ${JSON.stringify(APPS_ROOT)};
 const LIBS = ${JSON.stringify(LIBS_ROOT)};
@@ -264,6 +255,7 @@ function inspectSources(found,declared,consumers){
             if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) name=node.moduleReference.expression?.text;
             if (ts.isCallExpression(node) && (node.expression.kind===ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text==='require')) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) name=node.arguments[0].text;
             if (name) {
+                if (testingImport(path,name,origin)) { ts.forEachChild(node, inspect); return; }
                 localImport(path,name);
                 if (name.startsWith('.')) {
                     assert.ok(resolve(dirname(path), name).startsWith(root + '/'), 'Import relatif hors produit');
@@ -392,6 +384,7 @@ export async function renderApplicationWorkspace(options) {
     }));
     const screenGuide = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const files = {
+        ...(await renderPagesWorkspace(profiles)),
         ...Object.fromEntries(
             modules.map(({ profile, path }) => [
                 path,
@@ -402,6 +395,7 @@ export async function renderApplicationWorkspace(options) {
             name: `@${githubRepository.toLowerCase()}`,
             version: '0.0.0',
             private: true,
+            type: 'module',
             packageManager,
             engines,
             overrides: options.packageOverrides,
@@ -411,6 +405,7 @@ export async function renderApplicationWorkspace(options) {
                 build: 'node node_modules/nx/dist/bin/nx.js run-many -t build --configuration=production --skipNxCache',
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
                 test: 'node node_modules/nx/dist/bin/nx.js run-many -t test --skipNxCache',
+                'test:pages': 'playwright test',
                 'format:check':
                     'node node_modules/prettier/bin/prettier.cjs --check .',
             },
@@ -487,6 +482,7 @@ export async function renderApplicationWorkspace(options) {
         'eslint.config.mjs': `import js from '@eslint/js';
 import nx from '@nx/eslint-plugin';
 import ts from 'typescript-eslint';
+import playwright from 'eslint-plugin-playwright';
 ${modules.map(({ name, path }) => `import ${name} from './${path}';`).join('\n')}
 
 // Frontières natives (lot 2, commit 2) : contraintes de COUCHE, fixes, en
@@ -505,6 +501,7 @@ export const INTERFACE_CODE = { ${modules.map(({ profile, name }) => `'${profile
 export const TEXT_RULES = ${renderedTextRules(profiles.includes('react-spa') ? { react: reactTextRules() } : {})};
 
 export default [
+    { files: ['libs/*-interface/src/**/*.e2e.ts'], plugins: { playwright }, rules: { 'playwright/no-page-pause': 'error' } },
     { ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.nx/**', '.angular/**', 'tmp/**', 'apps/.*-candidate-*/**', 'apps/.*-previous-*/**', 'libs/.*-candidate-*/**', 'libs/.*-previous-*/**'] },
     { ...js.configs.recommended, files: ['**/*.mjs', '**/*.js'], languageOptions: { globals: { process: 'readonly', Buffer: 'readonly', URL: 'readonly', self: 'readonly', caches: 'readonly', fetch: 'readonly' } } },
     ...ts.configs.recommended,

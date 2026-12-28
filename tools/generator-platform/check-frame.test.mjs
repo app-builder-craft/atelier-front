@@ -2,6 +2,7 @@
 // jeu lui-même est prouvé dans un navigateur (`check-session-browser.mjs`),
 // interface cassée comprise.
 import assert from 'node:assert/strict';
+import { frameOther } from './proof-support/frame-other.mjs';
 import { readFile, utimes, writeFile } from 'node:fs/promises';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -100,9 +101,12 @@ test('le faux service répond d’après le contrat de chaque témoin', async (t
             assert.ok(service.refused.enter < 500, label);
             // Une lecture d'une page, à son adresse ; rien hors du contrat.
             const api = `/api/${subject.contracts.values().next().value.contract.services[0].id}`;
-            const read = service.other('GET', `${api}/catalogue`);
+            const read = frameOther(subject)('GET', `${api}/catalogue`);
             assert.ok(read === undefined || read.status === 200, label);
-            assert.equal(service.other('GET', `${api}/inconnue`), undefined);
+            assert.equal(
+                frameOther(subject)('GET', `${api}/inconnue`),
+                undefined
+            );
         }
 });
 
@@ -146,10 +150,7 @@ test('une réponse que le contrat ne permet pas de fabriquer est dite, jamais co
             },
         ],
     });
-    const answer = frameService(subject).other(
-        'GET',
-        `/api/${service.id}/boucle`
-    );
+    const answer = frameOther(subject)('GET', `/api/${service.id}/boucle`);
     // La session, elle, doit se jouer en entier, ou rien n'est joué.
     const { challenge } = subject.session;
     const { session_model_id } = challenge;
@@ -237,13 +238,15 @@ test('chaque refus tient en deux phrases : ce qui manque à une personne, puis q
     );
     // Chaque geste qu'un cas ou une faute nomme a ses phrases, et chacune sert.
     const used = new Set();
-    for (const file of ['challenge', 'frame', 'journey'])
+    for (const file of [
+        'frame-cases',
+        'session-browser-frame',
+        'session-browser-journey',
+        'browser-network',
+    ])
         for (const [, ...found] of (
             await readFile(
-                new URL(
-                    `./proof-support/session-browser-${file}.mjs`,
-                    import.meta.url
-                ),
+                new URL(`./proof-support/${file}.mjs`, import.meta.url),
                 'utf8'
             )
         ).matchAll(

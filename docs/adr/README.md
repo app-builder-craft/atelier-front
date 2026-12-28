@@ -23,3 +23,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0116 | [Taille des contrats et ressources de génération](./0116-aucune-limite-de-taille.md) | proposée |
 | 0117 | [Règles de l’interface](./0117-regles-interface.md) | proposée |
 | 0118 | [Interface libre](./0118-interface-libre.md) | acceptée |
+| 0120 | [Test des pages dans le produit](./0120-test-des-pages-dans-le-produit.md) | proposée |

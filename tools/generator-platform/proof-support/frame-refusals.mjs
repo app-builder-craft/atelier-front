@@ -249,6 +249,18 @@ const gestures = {
         'La session d’une personne ne s’ouvre pas, ou ne se ferme pas entièrement.',
         `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
     ],
+    resource: () => [
+        'Une ressource demandée manque dans la construction ou sort de sa racine.',
+        'vérifier l’adresse et construire de nouveau',
+    ],
+    popup: () => [
+        'Une fenêtre imprévue s’ouvre.',
+        'laisser le parcours dans son onglet',
+    ],
+    websocket: () => [
+        'Une connexion WebSocket imprévue est demandée.',
+        'vérifier le trafic de la page et les opérations déclarées',
+    ],
     'session-request': () => [
         'Le service reçoit une demande de session que personne n’a faite.',
         `le socle scellé ne tient pas sa promesse ; lancer ${code('update-app')}, puis signaler le cas`,
