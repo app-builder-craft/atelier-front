@@ -105,6 +105,10 @@ export const ALLOWED_JOB_WRITES = {
         events: ['schedule', 'workflow_dispatch'],
         jobs: { publish: ['actions', 'contents', 'pull-requests'] },
     },
+    'dependency-freshness.yml': {
+        events: ['schedule'],
+        jobs: { followup: ['issues'] },
+    },
     // NGINX-FRAICHEUR (C5) : issue unique de suivi si la fraîcheur échoue.
     [NGINX_FRESHNESS_WORKFLOW]: {
         events: ['schedule', 'workflow_dispatch'],
