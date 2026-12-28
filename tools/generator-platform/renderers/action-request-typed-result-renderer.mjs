@@ -422,10 +422,14 @@ function constraints(field) {
         checks.push(
             `    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(decoded)) invalid();`
         );
-    if (field.allowed_values)
+    if (field.allowed_values) {
+        const values = JSON.stringify(field.allowed_values);
         checks.push(
-            `    if (!${JSON.stringify(field.allowed_values)}.some((allowed) => Object.is(allowed, decoded))) invalid();`
+            field.type.kind === 'array'
+                ? `    if (decoded.some((item) => !${values}.some((allowed) => Object.is(allowed, item)))) invalid();`
+                : `    if (!${values}.some((allowed) => Object.is(allowed, decoded))) invalid();`
         );
+    }
     return checks.join('\n');
 }
 

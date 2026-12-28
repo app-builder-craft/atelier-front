@@ -190,8 +190,11 @@ export function projectActionGraphField(field, requestBody = false) {
     if (field.allowed_values !== undefined) {
         if (!Array.isArray(field.allowed_values)) fail('AR_GRAPH_ENUMARRAY');
         if (!field.allowed_values.length) fail('AR_GRAPH_ENUMEMPTY');
-        if (field.type?.kind !== 'primitive') fail('AR_GRAPH_ENUMPRIMITIVE');
-        const type = field.type.name;
+        // Une liste porte les valeurs permises de ses éléments.
+        const holder =
+            field.type?.kind === 'array' ? field.type.items : field.type;
+        if (holder?.kind !== 'primitive') fail('AR_GRAPH_ENUMPRIMITIVE');
+        const type = holder.name;
         if (type === 'null') fail('AR_GRAPH_ENUMNULL');
         const expected =
             type === 'integer' ? 'number' : type === 'uuid' ? 'string' : type;

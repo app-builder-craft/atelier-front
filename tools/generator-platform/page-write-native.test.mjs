@@ -188,7 +188,14 @@ const withWrites = (domain) => (input) => {
         constraints: { max_length: 8, pattern: '^x$' },
         required: false,
     };
-    model(note.model_id).fields = [comment];
+    const labels = {
+        ...comment,
+        name: 'labels',
+        type: { kind: 'array', items: { kind: 'primitive', name: 'string' } },
+        allowed_values: ['A', 'B'],
+        constraints: { max_items: 3 },
+    };
+    model(note.model_id).fields = [comment, labels];
     operation('remove').request.body = note;
 
     // Sur la liste : la ligne porte l'identifiant que l'action attend.
@@ -458,6 +465,8 @@ it('omet le corps absent et valide la note fournie', () => {
     expect(body(validate({ ...key, noteValue: '' }))).toEqual({note:''});
     expect(body(validate({ ...key, noteValue: 'test' }))).toEqual({note:'test'});
     expect(() => validate({ ...key, noteValue: '123456789' })).toThrow();
+    expect(body(validate({ ...key, labelsValue: ['A','B'] }))).toEqual({labels:['A','B']});
+    expect(() => validate({ ...key, labelsValue: ['A','C'] })).toThrow();
 });
 `
             );

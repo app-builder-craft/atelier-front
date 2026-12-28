@@ -331,7 +331,8 @@ function unsynthesizable(path, reason) {
 }
 
 function sampleValue(field, type, email, graph, path) {
-    if (field?.allowed_values?.length) return field.allowed_values[0];
+    const values = field?.allowed_values;
+    if (values?.length && type?.kind !== 'array') return values[0];
     if (!type || (type.kind === 'primitive' && type.name === 'string'))
         return textSample(field ?? {}, email || field?.format === 'email');
     const constraints = field?.constraints ?? {};
@@ -343,7 +344,13 @@ function sampleValue(field, type, email, graph, path) {
         )
             unsynthesizable(path, 'has an empty item-count range');
         return Array.from({ length: count }, () =>
-            sampleValue(undefined, type.items, false, graph, `${path}[]`)
+            sampleValue(
+                values && { allowed_values: values },
+                type.items,
+                false,
+                graph,
+                `${path}[]`
+            )
         );
     }
     if (type.kind === 'model') {
