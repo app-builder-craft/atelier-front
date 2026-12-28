@@ -223,29 +223,47 @@ for (const path of [
         assert.deepEqual(await enrich(f), f.reference);
     });
 
+function dataFixture(values) {
+    return edited(({ components: { schemas }, paths }) => {
+        Object.assign(schemas.Auxiliary, {
+            example: hostile,
+            examples: [hostile],
+            default: hostile,
+            const: hostile,
+            'x-note': hostile,
+        });
+        Object.assign(schemas.Reading, { examples: [hostile] });
+        schemas.Reading.properties.unit.example = hostile;
+        schemas.Auxiliary.properties.list = {
+            type: 'array',
+            description: 'Liste',
+            items: { type: 'string', enum: values },
+        };
+        const { get } = paths['/readings'];
+        get.responses[200].content['application/json'].example = hostile;
+        get.responses[404]['x-note'] = hostile;
+    });
+}
+
 test('data keeps the contract of the common path', async () => {
-    const contract = await sameContract(
-        edited(({ components: { schemas }, paths }) => {
-            Object.assign(schemas.Auxiliary, {
-                example: hostile,
-                examples: [hostile],
-                default: hostile,
-                const: hostile,
-                'x-note': hostile,
-            });
-            Object.assign(schemas.Reading, { examples: [hostile] });
-            schemas.Reading.properties.unit.example = hostile;
-            schemas.Auxiliary.properties.list = {
-                type: 'array',
-                description: 'Liste',
-                items: { type: 'string', enum: [hostile] },
-            };
-            const { get } = paths['/readings'];
-            get.responses[200].content['application/json'].example = hostile;
-            get.responses[404]['x-note'] = hostile;
-        })
-    );
+    const contract = await sameContract(dataFixture(reserved));
     assert.deepEqual(fieldNames(contract, 'auxiliary'), ['label', 'list']);
+    const model = contract.models.find((m) => m.id === 'auxiliary');
+    assert.deepEqual(model.fields[1].allowed_values, reserved);
+});
+
+test('both paths reject an object in a string item enum', async () => {
+    const f = dataFixture([hostile]);
+    const hash = sha256(encode(f.raw));
+    const path = '$.models[0].fields[1].allowed_values[0]';
+    for (const document of [f.reference, await enrich(f)])
+        assert.throws(() => compile(document, hash), {
+            message: [
+                'OpenAPI #: canonical projection rejected:',
+                path + ': expected scalar value',
+                path + ': value does not match string',
+            ].join('\n'),
+        });
 });
 
 // L'inverse : un nom qui s'écrit comme une donnée désigne un vrai schéma.
