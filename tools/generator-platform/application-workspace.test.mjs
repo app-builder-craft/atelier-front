@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { parseArgs } from '../prepare-application-workspace.mjs';
 import {
@@ -260,6 +261,18 @@ test('M2 : identité portable, plans liés au lieu physique, reprise après dép
             );
     }
     await rename(fixture.root, destination);
+    const angularConfig = pathToFileURL(
+        join(
+            destination,
+            SIGNATURE_FILES.support,
+            'angular-unit-test.config.mjs'
+        )
+    );
+    const { default: angularTest } = await import(angularConfig.href);
+    assert.equal(
+        angularTest.test.fsModuleCachePath,
+        join(destination, '.angular', 'vitest-module-cache')
+    );
     await mkdir(join(destination, '.git'));
     const before = await snapshotTree(destination, []);
     const result = await publishApplicationWorkspace({

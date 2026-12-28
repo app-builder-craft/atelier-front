@@ -1,8 +1,8 @@
 {
-  "lot": "PostCSS 8.5.35 et tslib 2.9.1",
+  "lot": "Angular 22.3",
   "profiles": {
     "angular-pwa": {
-      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
@@ -40,7 +40,7 @@
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef"
     },
     "angular-pwa+react-spa": {
-      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
@@ -64,20 +64,20 @@
   "versions": {
     "angular-pwa": {
       "dependencies": {
-        "@angular/common": "22.2.4",
-        "@angular/compiler": "22.2.4",
-        "@angular/core": "22.2.4",
-        "@angular/localize": "22.2.4",
-        "@angular/platform-browser": "22.2.4",
-        "@angular/router": "22.2.4",
+        "@angular/common": "22.3.4",
+        "@angular/compiler": "22.3.4",
+        "@angular/core": "22.3.4",
+        "@angular/localize": "22.3.4",
+        "@angular/platform-browser": "22.3.4",
+        "@angular/router": "22.3.4",
         "rxjs": "7.8.2",
         "tslib": "2.9.1"
       },
       "devDependencies": {
-        "@angular-devkit/architect": "0.2202.5",
-        "@angular-devkit/core": "22.2.5",
-        "@angular/build": "22.2.5",
-        "@angular/compiler-cli": "22.2.4",
+        "@angular-devkit/architect": "0.2203.2",
+        "@angular-devkit/core": "22.3.2",
+        "@angular/build": "22.3.2",
+        "@angular/compiler-cli": "22.3.4",
         "@eslint/js": "10.0.1",
         "@nx/eslint": "24.0.7",
         "@nx/eslint-plugin": "24.0.7",
@@ -151,12 +151,12 @@
     },
     "angular-pwa+react-spa": {
       "dependencies": {
-        "@angular/common": "22.2.4",
-        "@angular/compiler": "22.2.4",
-        "@angular/core": "22.2.4",
-        "@angular/localize": "22.2.4",
-        "@angular/platform-browser": "22.2.4",
-        "@angular/router": "22.2.4",
+        "@angular/common": "22.3.4",
+        "@angular/compiler": "22.3.4",
+        "@angular/core": "22.3.4",
+        "@angular/localize": "22.3.4",
+        "@angular/platform-browser": "22.3.4",
+        "@angular/router": "22.3.4",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "react-router": "8.5.5",
@@ -164,10 +164,10 @@
         "tslib": "2.9.1"
       },
       "devDependencies": {
-        "@angular-devkit/architect": "0.2202.5",
-        "@angular-devkit/core": "22.2.5",
-        "@angular/build": "22.2.5",
-        "@angular/compiler-cli": "22.2.4",
+        "@angular-devkit/architect": "0.2203.2",
+        "@angular-devkit/core": "22.3.2",
+        "@angular/build": "22.3.2",
+        "@angular/compiler-cli": "22.3.4",
         "@eslint/js": "10.0.1",
         "@nx/eslint": "24.0.7",
         "@nx/eslint-plugin": "24.0.7",

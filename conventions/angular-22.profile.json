@@ -5,12 +5,12 @@
   "description": "Profil de convention Angular 22. Source unique des choix de code qui changent d'une version majeure à l'autre. Le générateur et l'IA le LISENT ; ils ne le contiennent pas. Pour Angular 23, créer angular-23.profile.json — ne pas modifier les générateurs.",
   "source_of_truth": {
     "origin": "https://angular.dev/ai/develop-with-ai",
-    "verified_for": "22.2.0",
+    "verified_for": "22.3.4",
     "note": "Copie de travail narrative : conventions/best-practices.md. Le sous-ensemble mécaniquement vérifiable est appliqué par le plugin Angular de tools/check-convention-profile.mjs."
   },
   "version_pin": {
     "source": "package.json → workspaces.catalog['@angular/core']",
-    "must_match": "22.2.x"
+    "must_match": "22.3.x"
   },
   "advice": [
     {
@@ -24,7 +24,7 @@
   ],
   "conventions": {
     "component_model": {
-      "native": "Composant standalone : `@Component` avec `standalone` implicite ; `changeDetection` non déclaré (OnPush est le défaut v22+) ; entrées `input()`, sorties `output()`, liaison bidirectionnelle `model()` ; état dérivé `computed()` ; host bindings dans l'objet `host` du décorateur ; injection par `inject()`.",
+      "native": "Composant standalone : `@Component` avec `standalone` implicite ; `changeDetection` non déclaré (OnPush est le défaut v22+) ; entrées `input()`, sorties `output()`, liaison bidirectionnelle `model()` ; état dérivé `computed()` ; host bindings dans l'objet `host` du décorateur ; injection par `inject()`. Service singleton avec `@Service({ autoProvided: true })`.",
       "packages": [],
       "forbid": [
         "NgModule",
