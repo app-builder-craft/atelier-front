@@ -1,3 +1,4 @@
+import { anySignedIn } from './page-access.mjs';
 import { compileChallenge } from './session-challenge.mjs';
 import { inputBudget } from './input-budget-options.mjs';
 import { composedSession } from './session-protocol.mjs';
@@ -252,6 +253,8 @@ function menuBinding(graph, rootId, session, at) {
     );
     const models = new Map(graph.map((model) => [model.id, model]));
     const seen = new Set();
+    const actions = session.menu.actions_pointer;
+    let declared = false;
     while (id) {
         check(
             !seen.has(id) &&
@@ -268,6 +271,18 @@ function menuBinding(graph, rootId, session, at) {
                 ['string'],
                 place
             );
+        }
+        if (actions !== undefined) {
+            let field;
+            try {
+                field = actionGraphTypeAtPointer(graph, id, actions);
+            } catch (error) {
+                if (error.message !== 'AR_GRAPH_POINTER') throw error;
+            }
+            if (field) {
+                stringArray(graph, id, actions, at('menu.actions_pointer'));
+                declared = true;
+            }
         }
         const children = session.menu.children_pointer;
         if (children === undefined) break;
@@ -287,6 +302,11 @@ function menuBinding(graph, rootId, session, at) {
         }
         id = items(next, place);
     }
+    check(
+        actions === undefined || declared,
+        at('menu.actions_pointer'),
+        'expected a declared array of action names on menu entries'
+    );
 }
 
 // Champs de la session qui portent ce pointeur, pour le nommer.
@@ -479,7 +499,8 @@ export function resolveApplicationSession(design, experience, contracts) {
     for (const pageId of allowed)
         check(
             pages.get(pageId).access.mode !== 'authorized' ||
-                projection.permissions_pointer !== undefined,
+                projection.permissions_pointer !== undefined ||
+                session.menu.actions_pointer !== undefined,
             at('projection.permissions_pointer'),
             `required, page ${pageId} declares permissions`
         );
@@ -632,8 +653,8 @@ export function validateApplicationSessions(design, schema, contracts) {
     }
 }
 
-// Legacy navigation reachability remains byte-for-byte equivalent in intent.
-// A session explicitly contributes its ordered stage and landing edges.
+// Le menu du service peut mener à chaque page fixe qui attend son chemin.
+// Une fille reste atteignable par sa source, une étape par la session.
 export function validateExperienceGraph(experience, pages, errors) {
     const allowed = new Set(experience.page_ids ?? []);
     // La déclaration ajoute un arc depuis la liste, sans créer de point d’entrée.
@@ -645,7 +666,21 @@ export function validateExperienceGraph(experience, pages, errors) {
         children.get(source).push(id);
     }
     const visited = new Set([experience.entry_page_id]);
-    const queue = [experience.entry_page_id];
+    const session = experience.session;
+    if (session) {
+        for (const id of allowed) {
+            const page = pages.get(id);
+            if (
+                canonicalSessionPath(page?.path) &&
+                ['authenticated', 'authorized'].includes(page.access?.mode) &&
+                !anySignedIn(page) &&
+                page.access.path_from_page_id === undefined &&
+                !session.stages.some((stage) => stage.page_id === id)
+            )
+                visited.add(id);
+        }
+    }
+    const queue = [...visited];
     while (queue.length > 0) {
         const page = pages.get(queue.shift());
         const destinations = (page?.actions ?? [])

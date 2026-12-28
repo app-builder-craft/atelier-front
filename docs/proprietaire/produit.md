@@ -1,64 +1,24 @@
-# Guide du propriétaire — créer une application
+# Construire et maintenir un produit
 
-Ce guide suit ton application de l’idée à la première page. Il décrit les décisions à prendre, les commandes de l’IA et les reprises en cas d’échec. Pour installer l’atelier, consulte [atelier.md](./atelier.md). Pour piloter les agents, consulte [agents.md](./agents.md).
+## 1 Créer une application
 
-Les agents remplacent les valeurs entre `<` et `>` et exécutent les commandes dans les limites de tes autorisations. Après chaque commande, ils vérifient la sortie annoncée. En cas d’écart, ils arrêtent l’étape concernée, en recherchent la cause et consignent le résultat.
+Si l’application a déjà un manifeste, suis le [parcours module](../agents/module.md).
+Pour une création autorisée, suis les étapes 3.1 à 3.5 dans l’ordre.
 
-## 1. Le parcours, vu de ta place
-
-Le produit a **sa propre racine** hors de l’atelier et son propre dépôt GitHub. Tes contrats, ta conception et tes faits métier y restent. Tu exprimes ton besoin, tu essaies chaque tranche et tu décides de la mise en production. Les agents préparent les documents, valident les choix techniques, construisent et vérifient l’application.
-
-### 1.1 Parler avec l'IA
-
-Demande à l’IA de lire [LLM_APP_BUILDER.md](../../LLM_APP_BUILDER.md) et de t’accompagner. Réponds à ses trois premières questions sur le problème, les utilisateurs principaux et le premier résultat attendu.
-
-L’IA pose ensuite une à trois questions à la fois. Elle marque comme inconnus les points d’accès, champs, permissions et règles métier qui manquent. Son bloc `SUIVI` indique la phase, la page, les acquis et la prochaine décision.
-
-### 1.2 La fiche du projet
-
-Décris avec tes mots le résultat que tu veux obtenir. Les agents préparent la fiche du projet avec le problème, les utilisateurs, le caractère public ou interne de l’application, le premier lot (MVP), les contraintes et le hors périmètre. Ils indiquent la source et le statut de chaque point.
-
-- `CONFIRMÉ` indique ce que tu as déclaré ou validé.
-- `DÉDUIT` indique ce qui vient du dépôt ou d’une convention.
-- `INCONNU` signale une donnée ou une décision qui manque.
-
-Les agents vérifient d’abord les sources disponibles. Ils te demandent de confirmer seulement les faits métier que toi seul connais. Si un choix d’usage, de coût ou de périmètre t’appartient, ils t’expliquent les conséquences et te recommandent une option. Ils vérifient la fiche et la conservent dans `<racine du produit>/descriptions/project-brief.md`.
-
-### 1.3 La carte des pages
-
-Les agents proposent les pages du MVP et leur ordre de construction. Pour chacune, ils vérifient l’objectif, les utilisateurs, l’action principale, la priorité et les droits d’accès. Ils prévoient le chargement, l’absence de données, les erreurs, une page introuvable, un accès interdit, une session expirée et l’affichage mobile.
-
-Les agents qui pilotent le projet valident explicitement la carte et l’ordre de construction avant de commencer. Ils consignent cette décision dans `descriptions/page-map.md`.
-
-### 1.4 Le contrat de page et ton essai
-
-Avant de construire **chaque page**, les agents valident explicitement son contrat technique pour la variante concernée. Ils vérifient son contenu, ses états, ses actions, ses permissions, les contrats du serveur et les tests prévus. Ils gardent les preuves et signalent les inconnues. Tant qu’une inconnue subsiste sur la page, ils ne la déclarent pas validée. Chaque validation vaut pour cette page et cette variante seulement.
-
-Si un contrat du serveur manque, les agents cherchent à l’obtenir, le font valider par l’équipe backend ou proposent une simulation isolée. Ils précisent ce que la simulation laisse à vérifier sur le serveur réel.
-
-Tu juges le résultat en essayant chaque tranche dès qu’elle est manipulable. Les agents te proposent une tâche familière et te laissent choisir ton chemin. Par exemple, si tu hésites après avoir confirmé une saisie, dis simplement ce que tu pensais voir. Ils traduisent ton retour en critère vérifiable, corrigent la page et te la font réessayer.
-
-Ton essai complète les tests des agents. Après la revue technique indépendante et l’approbation humaine indépendante, Soumaila décide de la fusion de chaque tranche. Tu décides de la mise en production, des coûts et de l’utilisation de données réelles. Les autorisations du § 1.8 restent nécessaires.
-
-### 1.5 La génération
-
-L’IA traduit le contrat validé en documents puis suit le § 3. Elle prépare la racine, compile les contrats backend et la conception, crée la coque, génère les lectures et les actions puis planifie et compose la page. Chaque commande présente son plan (`--dry-run`) avant de publier le plan validé.
-
-### 1.6 L'interface de la page
-
-La génération s’arrête au plan et à la composition de la page en attendant l’interface libre et ses contrôles. L’[ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md) explique le retrait du bon de travail et de la grammaire fermée.
-
-### 1.7 La vérification
-
-À chaque publication, les outils du produit compilent, construisent, contrôlent le code et exécutent les tests. Les agents vérifient les résultats et conservent les preuves. Ils indiquent ce qui a échoué ou reste à vérifier. Ils présentent le bilan `PAGE TERMINÉE` quand tous les contrôles obligatoires de la page ont réussi.
-
-Lors de l’essai de la tranche, dis ce qui fonctionne pour toi, ce qui te gêne ou ce qui manque. Les agents vérifient les corrections et te proposent de réessayer. Tu peux interrompre l’essai à tout moment.
-
-### 1.8 Le déploiement
-
-Le déploiement se décide et se fait depuis le dépôt du produit. La coque fournit le relais nginx de même origine et la politique de sécurité du contenu. L’atelier ne qualifie pas encore les contrôles de production. Tout déploiement, publication ou appel à un backend réel exige ton autorisation explicite.
-
-**Session.** F5 conserve la connexion. Fermer l’onglet efface la session du navigateur mais la laisse sur le serveur. Un onglet dupliqué (L1), rouvert (L2) ou ouvert sur l’application par un autre site (L3, observé sous Chromium et WebKit) peut rester connecté jusqu’au premier refus 401 après expiration. Un déploiement qui modifie la session déconnecte tous les utilisateurs ([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)).
+1. Choisis avec le projet Angular ou React pour cette application. Relève le
+   dépôt, le relecteur, la langue, les services et les accès confirmés. Prépare
+   la racine extérieure et ses dépendances (3.1). Si l’espace existe déjà,
+   vérifie son profil et conserve-le.
+2. Écris dans `descriptions/project-brief.md` le besoin, le public, le premier
+   résultat et les inconnues. Dans `descriptions/page-map.md`, ordonne les
+   pages, leurs chemins et leurs droits. Fais valider la carte et le scénario
+   de la première page par les agents responsables.
+3. Compile les contrats (3.2). Écris la conception (3.3), puis crée la coque
+   (3.4). Aucun fait métier inconnu ne doit passer en `approved`.
+4. Pour la première page, prépare ses définitions, publie les opérations,
+   le plan et la composition puis écris et essaie l’interface (3.5).
+   Recommence page par page. Le propriétaire juge l’usage à l’essai.
+   Le déploiement relève du dépôt du produit et exige son autorisation.
 
 ## 2. Le réflexe `--explain` (et `--help`)
 
@@ -75,7 +35,7 @@ La sortie JSON indique les fichiers que la commande possède, ses phases, ses
 contrôles, ses fichiers temporaires et sa reprise (rubrique `transaction`). Elle
 n'écrit rien et ne demande aucun autre argument : `--explain` s'utilise seul.
 
-Les autres commandes de la chaîne n'ont pas `--explain`, mais affichent leur
+Ces quatre commandes n’ont pas `--explain`, mais affichent leur
 mode d'emploi avec `--help` : `generate:list-query`, `generate:action-request`,
 `compile:page-execution-plan`, `generate:page-composition`.
 `compile:backend-contract` et `compile:application-design` n'ont ni l'un ni
@@ -96,7 +56,7 @@ convention sous `descriptions/`).
 1. avec `--dry-run` : elle affiche un plan en JSON, avec un champ `plan_id` (64
    caractères hexadécimaux), et n'écrit rien ;
 2. après relecture, avec `--apply <plan_id>` (`--expect-plan <plan_id>` pour
-   `create-app`, `rename-product-prefix` et `update-app`) : elle publie
+   `create-app`, `rename-product-prefix`, `update-app` et `extract:messages`) : elle publie
    exactement ce plan, ou refuse si quelque chose a changé depuis.
 
 Une option inconnue, répétée ou manquante est refusée. Aucune option ne force
@@ -118,7 +78,7 @@ bun run prepare:application-workspace --target-root <racine absolue> --profiles 
   (`<propriétaire>/<nom>`) et affiche sa provenance ; le `--apply` confirme ce
   même plan. Un préfixe réservé ou invalide fait refuser le plan : déclarer
   alors `--prefix`. Le préfixe est scellé dans l'espace ; il ne change ensuite
-  que par `rename-product-prefix` (§ 3.8).
+  que par `rename-product-prefix`.
 - Le dossier parent de la racine doit exister. La racine ne doit être ni dans
   l'atelier, ni dans un dépôt Git. L'outil ne crée ni Git ni dépôt distant : le
   `git init` du produit se fait après.
@@ -130,7 +90,10 @@ bun run prepare:application-workspace --target-root <racine absolue> --profiles 
 
 ### 3.2 Compiler le contrat backend : `compile:backend-contract`
 
-Choisir exactement un adaptateur selon la source fournie :
+Pour un export brut sans classement, applique les
+[étapes 0 à 3 du module](../agents/module.md#0-repérer-les-entrées)
+(en espace neuf, initialise les variables sans chercher de manifeste).
+Reviens ensuite à 3.3. Pour une source déjà classée, choisis un seul adaptateur.
 
 ```sh
 bun run compile:backend-contract --target-root <racine absolue> --adapter structured --definition descriptions/<source>.json --out descriptions/<contrat>.json --dry-run
@@ -139,21 +102,23 @@ bun run compile:backend-contract --target-root <racine absolue> --adapter postma
 ```
 
 Puis la même ligne avec `--apply <plan_id>` à la place de `--dry-run`. Elle doit
-afficher `Publié : <sortie> (sha256 …)` (ou `Déjà publié : …` si rien n'a
-changé).
+afficher `Publié : <sortie> (sha256 …)` (ou `Déjà publié : …` si rien n’a
+changé). Avec complément, vérifie le reçu JSON et son `output_sha256`.
 
-Pour préciser un export OpenAPI JSON intact, ajouter aux deux commandes
-`--openapi-overlay descriptions/openapi.overlay.json`. Ce [profil Overlay](../etape-b/openapi-overlay.md)
-produit un contrat de référence et affiche un reçu JSON avec les empreintes
-du brut, du complément et du résultat. Vérifier ces trois liens avant adoption.
-Export imparfait : [`--openapi-reading tolerant`](../etape-b/openapi-lecture-tolerante.md).
+Une collection Postman donne une référence. Dans ce cas, fais
+[l’adoption](../agents/module.md#3-cible) avec cette base avant de continuer.
+La conception consomme une cible distincte.
 
-Une collection Postman donne toujours un contrat `reference` : il inspire, il ne
-pilote jamais une page. Les options avancées (`--adopt-reference`, l'adaptateur
-`runtime-observation`) sont décrites dans le
-[protocole extérieur](../etape-b/external-application-creation.md).
+### 3.3 Compiler la conception
 
-### 3.3 Compiler la conception : `compile:application-design`
+Prépare la source 1.4 selon le
+[schéma](../../tools/generator-platform/schemas/application-design.schema.json).
+Renseigne les preuves avec leurs empreintes, les contrats cibles sans empreinte,
+les publics, l’expérience, sa page d’entrée et les pages. Pour les opérations
+protégées, déclare la session et son protocole. Renseigne les URI de la
+[charte](../etape-b/sources-communes-et-charte.md) et du
+[catalogue](../etape-b/langues-du-produit.md). Vérifie les chemins depuis la
+racine du produit. Garde la source distincte du JSON compilé.
 
 ```sh
 bun run compile:application-design --target-root <racine absolue> --source descriptions/<conception-source>.json --out descriptions/<conception>.json --dry-run
@@ -164,6 +129,16 @@ La source peut être en JSON ou en YAML. Le second appel doit afficher
 `Publiée : <sortie> (sha256 …)`. Une conception `approved` est refusée s'il
 reste une inconnue, une page inaccessible, ou un champ ou endpoint absent du
 contrat cible.
+
+Avant la création, initialise les messages de l’application. Complète les
+traductions au chemin indiqué par le plan.
+
+```sh
+bun run extract:messages --target-root <racine absolue> --design descriptions/<conception>.json --experience <experience> --app <nom-app> --profile angular-pwa --dry-run
+bun run extract:messages --target-root <racine absolue> --design descriptions/<conception>.json --experience <experience> --app <nom-app> --profile angular-pwa --expect-plan <plan_id>
+```
+
+Choisis le même profil ici et à la création.
 
 ### 3.4 Créer la coque : `create-app`
 
@@ -184,7 +159,30 @@ bun run create-app --target-root <racine absolue> --design descriptions/<concept
 - La coque porte la session, le relais nginx et la politique de sécurité. Elle
   ne contient aucune règle métier.
 
-### 3.5 Ajouter une bibliothèque : `add-library`
+### 3.5 Réaliser la première page
+
+Initialise les [variables du produit](../agents/module.md#0-repérer-les-entrées)
+avec l’identifiant de la page existante. Pour une page à session, reprends
+[les définitions](../agents/module.md#définitions), puis les étapes 6 et 7.
+La conception est déjà publiée et liée par la création. Pour une page
+statique, passe directement à l’étape 7.
+
+## Actualiser les outils et le produit
+
+Dans un clone de l’atelier sur la branche suivie autorisée, vérifie
+`git status -sb` et note `git rev-parse HEAD`. Si l’arbre est propre et que
+le projet suit cette branche, lance `git pull --ff-only`. Pour une révision
+épinglée, utilise la révision validée du projet. Contrôle Node avec `.nvmrc`
+et Bun avec `packageManager`, puis exécute dans l’atelier
+`bun install --frozen-lockfile` et `bun run check:engines`.
+Un écart de versions se règle [sur le poste](./atelier.md), jamais en
+réécrivant le verrou. Pour chaque produit, initialise les
+[variables](../agents/module.md#0-repérer-les-entrées) puis
+[lie et vérifie](../agents/module.md#5-lier-avant-de-générer) avec cette version.
+
+## Opérations indépendantes
+
+### Ajouter une bibliothèque : `add-library`
 
 ```sh
 bun run add-library --explain
@@ -203,37 +201,7 @@ application **de l'atelier** (dossier `apps/` de l'atelier). Il n'a pas d'option
 - Un refus à la phase `qualified-track` veut dire que la qualification est
   absente ou périmée : requalifier, ne pas forcer.
 
-### 3.6 Lectures et actions : `generate:list-query`, `generate:action-request`
-
-```sh
-bun run generate:list-query --target-root <racine absolue> --app <nom-app> --definition descriptions/<lecture>.json --dry-run
-bun run generate:list-query --target-root <racine absolue> --app <nom-app> --definition descriptions/<lecture>.json --apply <plan_id>
-bun run generate:action-request --target-root <racine absolue> --app <nom-app> --definition descriptions/<action>.json --dry-run
-bun run generate:action-request --target-root <racine absolue> --app <nom-app> --definition descriptions/<action>.json --apply <plan_id>
-```
-
-Une lecture affiche des données ; une action envoie un formulaire ou déclenche
-une opération. Ces deux commandes visent une application avec session, Angular
-ou React. Le second appel doit afficher un JSON avec `"status": "published"` (ou
-`"already-published"`).
-
-Si une page utilise déjà cette lecture ou cette action, un avertissement
-`⚠ Pages qui consomment …` nomme les commandes à relancer pour elle : suis-le.
-
-### 3.7 Plan et composition d'une page : `compile:page-execution-plan`, `generate:page-composition`
-
-```sh
-bun run compile:page-execution-plan --target-root <racine absolue> --app <nom-app> --page <page_id> --dry-run
-bun run compile:page-execution-plan --target-root <racine absolue> --app <nom-app> --page <page_id> --apply <plan_id>
-bun run generate:page-composition --target-root <racine absolue> --app <nom-app> --page <page_id> --dry-run
-bun run generate:page-composition --target-root <racine absolue> --app <nom-app> --page <page_id> --apply <plan_id>
-```
-
-Toujours dans cet ordre : le plan d'exécution, puis la composition. Une page
-peut combiner plusieurs lectures et actions indépendantes ; un enchaînement
-ordonné entre elles n'est pas pris en charge.
-
-### 3.8 Renommer le préfixe : `rename-product-prefix`
+### Renommer le préfixe : `rename-product-prefix`
 
 ```sh
 bun run rename-product-prefix --target-root <racine absolue> --to <préfixe> --dry-run
@@ -250,7 +218,7 @@ bun run rename-product-prefix --target-root <racine absolue> --to <préfixe> --e
   et tests de chaque application, dont l'historique gagne un enregistrement
   `rename-product-prefix` ; aucune publication n'est réécrite.
 
-### 3.9 Après un changement de source : `update-app`
+### Après un changement de source : `update-app`
 
 ```sh
 bun run update-app --target-root <racine absolue> --dry-run
@@ -340,14 +308,14 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `--prefix refused: …`                                                                                                                                                                                                                                     | Préfixe déclaré invalide (forme) ou réservé (portée du catalogue, nom réservé par le relais ou le serveur de développement) | Déclarer un autre `--prefix` : 2 à 6 caractères, minuscules ou chiffres, une lettre en tête                                            |
 | `proposed prefix "…" (initials of "…") refused: … ; déclarer --prefix`                                                                                                                                                                                    | Les initiales du nom du dépôt ne forment pas un préfixe valide, ou il est réservé                                           | Relancer le `--dry-run` avec `--prefix <préfixe>`                                                                                      |
 | `PRODUCT_PREFIX_IN_DESIGN: an external product design must not declare identity.prefix; …`                                                                                                                                                                | La conception du produit déclare un préfixe ; celui du produit est scellé dans son espace                                   | Retirer `identity` du bloc `design` de la conception                                                                                   |
-| `PRODUCT_PREFIX_SEALED: change it with rename-product-prefix`                                                                                                                                                                                             | Le préfixe est scellé dans l'espace ; la commande ou la conception en déclare un autre                                      | Retirer l'autre préfixe ; pour le changer, passer par `rename-product-prefix` (§ 3.8)                                                  |
+| `PRODUCT_PREFIX_SEALED: change it with rename-product-prefix`                                                                                                                                                                                             | Le préfixe est scellé dans l'espace ; la commande ou la conception en déclare un autre                                      | Retirer l'autre préfixe ; pour le changer, passer par `rename-product-prefix`                                                  |
 | `--to refused: …`, `rename without change` ou `reviewed rename plan is stale`                                                                                                                                                                             | Préfixe invalide, réservé ou inchangé ; ou le produit a changé depuis le `--dry-run`                                        | Corriger `--to` (règle de `--prefix`, § 3.1) ou refaire le `--dry-run`                                                                 |
 | `interrupted prefix rename pending; …` ou `ambiguous interrupted prefix rename: …`                                                                                                                                                                        | Un renommage du préfixe a été interrompu                                                                                    | `recover:product-prefix` (§ 4)                                                                                                         |
-| `APP_SOURCES_STALE <app> <genre> <chemin> ; lancer update-app --target-root <racine> --dry-run` (ou `SOURCES_A_LIER: …`)                                                                                                                                  | Une source liée a changé (contrat, conception) ; refuse aussi `create-app` d'une autre appli                                | `update-app` (§ 3.9), puis relancer la commande                                                                                        |
+| `APP_SOURCES_STALE <app> <genre> <chemin> ; lancer update-app --target-root <racine> --dry-run` (ou `SOURCES_A_LIER: …`)                                                                                                                                  | Une source liée a changé (contrat, conception) ; refuse aussi `create-app` d'une autre appli                                | `update-app`, puis relancer la commande                                                                                        |
 | `UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`                                                                                                                                                                                                              | L'atelier a changé un fichier d'espace depuis la création du produit                                                        | Le produit ne suit pas ; voir [atelier.md](./atelier.md), § 4.7                                                                        |
 | `UPDATE_GENERATOR_BROKEN <couche> <fichier> (app <app>)` ou `RAPPORT_INTERFACE: ROUGE coque …` (ou `socle`)                                                                                                                                               | Faute du générateur ; rien n'est adopté                                                                                     | Signaler à l'atelier, sans rien toucher                                                                                                |
 | `interrupted application update pending; …` ou `ambiguous interrupted application update: …`                                                                                                                                                              | Une mise à jour a été interrompue                                                                                           | `recover:application-update` (§ 4)                                                                                                     |
-| `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition (§ 3.7)                                                                                |
+| `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition                                                                                |
 | `PRODUCT_PREFIX_IN_PUBLICATION: …` ou `PRODUCT_PREFIX_REMAINS: …`                                                                                                                                                                                         | Une autre publication porte une forme du préfixe                                                                            | Republier ce fichier sans forme du préfixe                                                                                             |
 | `dépôt entièrement propre requis`, `… piste verified compatible`, `… a changé depuis la qualification`                                                                                                                                                    | Préconditions d'`add-library`                                                                                               | Voir le dépannage de [atelier.md](./atelier.md), § 8                                                                                   |
 
@@ -391,7 +359,7 @@ En cas de dépassement, vérifie la mesure et la taille du résultat canonique. 
 
 En OpenAPI, un type associé à `null` exprime la nullabilité. Une union de plusieurs types non nuls demande une capacité distincte. Distingue les refus du document brut, les retraits de projection et les refus du client pour chaque variante.
 
-**Migration.** Fais vérifier le plan d’évolution de l’espace, des dépendances et des outils (lot 9). Sans migration disponible, garde l’espace existant et laisse le manifeste intact. Sur un espace compatible, utilise `update-app` (§ 3.9) après changement du protocole.
+**Migration.** Fais vérifier le plan d’évolution de l’espace, des dépendances et des outils (lot 9). Sans migration disponible, garde l’espace existant et laisse le manifeste intact. Sur un espace compatible, utilise `update-app` après changement du protocole.
 
 Une page 1.1.0 référence l’expérience et l’empreinte de configuration de session. Le lecteur vérifie le chemin et l’empreinte de conception avant tout effet. Il accepte aussi la session embarquée de 1.0.0, jamais les deux formes ensemble. Si la configuration change, la session conservée dans l’onglet devient invalide. Une seule reconnexion est attendue. Signale toute déconnexion répétée à configuration stable.
 

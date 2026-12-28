@@ -175,3 +175,29 @@ test('un modèle qui se cite lui-même reste lisible, une référence perdue non
     const [lost] = excludedBy(beside(ref('Nowhere')));
     assert.match(lost.reason, /unresolved schema Nowhere/);
 });
+
+test('un formulaire résout une énumération référencée comme sur place', () => {
+    for (const nullable of [false, true]) {
+        const choice = { type: 'string', enum: ['small', 'large'] };
+        const field = (value) =>
+            nullable ? { anyOf: [value, { type: 'null' }] } : value;
+        const document = probe(field(ref('Choice')), { sent: true });
+        const { Holder } = document.components.schemas;
+        document.components.schemas.Choice = choice;
+        Holder.properties.file = { type: 'string', format: 'binary' };
+        const { requestBody } = document.paths['/probe'].post;
+        for (const schema of [ref('Holder'), Holder]) {
+            requestBody.content = { 'multipart/form-data': { schema } };
+            const { contract, reading } = read(document);
+            assert.equal(reading.operations.compiled, 1);
+            const model = contract.models.find(
+                (m) => m.id === contract.operations[0].request.body.model_id
+            );
+            const value = model.fields.find((f) => f.name === 'probe');
+            assert.deepEqual(value.type, { kind: 'primitive', name: 'string' });
+            assert.deepEqual(value.allowed_values, choice.enum);
+            assert.equal(value.nullable, nullable);
+            assert.equal(Boolean(reading.rules['null-not-sent']), nullable);
+        }
+    }
+});

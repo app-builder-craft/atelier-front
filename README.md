@@ -23,6 +23,8 @@ contient aucune donnée d'application. Sa direction est fixée par la charte
 
 ## Agents IA
 
+Pour construire ou modifier une application, pars du [guide de construction](./LLM_APP_BUILDER.md).
+
 [`AGENTS.md`](./AGENTS.md) est chargé automatiquement : il impose la lecture de
 la charte et le choix d'un rôle dans le
 [modèle opératoire](./docs/agents/operating-model.md).

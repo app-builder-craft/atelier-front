@@ -1515,6 +1515,10 @@
               "type": "string",
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"
             },
+            "actions_pointer": {
+              "type": "string",
+              "pattern": "^/(?:[^~]|~[01])+$"
+            },
             "children_pointer": {
               "type": "string",
               "pattern": "^(?:|/(?:[^~]|~[01])*)$"

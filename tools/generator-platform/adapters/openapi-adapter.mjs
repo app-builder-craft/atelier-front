@@ -1,10 +1,11 @@
+import { multipartSchemas } from './openapi-multipart.mjs';
 import {
     CONTRACT_EXTENSION,
     ENVIRONMENT_EXTENSION,
     environmentHelp,
     identityHelp,
 } from './openapi-identity.mjs';
-import { normalizeNullSchema } from './openapi-null.mjs';
+import { admitsNull, normalizeNullSchema } from './openapi-null.mjs';
 import { isEmail, keepInputFormats } from './openapi-input-format.mjs';
 import { constantOf, mergeOutcomes, unionKey } from './openapi-outcomes.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
@@ -188,6 +189,7 @@ function createIdMap(entries, path) {
 }
 
 function projectModels(document, sourceId, status, report) {
+    const form = multipartSchemas(document, localReferenceName);
     const schemas = document.components?.schemas ?? {};
     const schemaIds = createIdMap(schemas, '#/components/schemas');
     const models = [];
@@ -223,7 +225,7 @@ function projectModels(document, sourceId, status, report) {
             unions.push({ wire, key, path, branches });
             continue;
         }
-        const schema = normalizeNullSchema(rawSchema, path, report);
+        const schema = normalizeNullSchema(form(rawSchema), path, report);
         if (schema.$ref)
             fail(path, 'top-level schema aliases are not supported');
         const { type } = schemaBaseType(schema, path);
@@ -262,9 +264,15 @@ function projectModels(document, sourceId, status, report) {
                     );
                     if (isEmail(fieldSchema))
                         emails.add(`${base.id} ${fieldName}`);
-                    const allowedValues = fieldSchema.enum?.filter(
-                        (value) => value !== null
-                    );
+                    const type = typeRef(fieldSchema, schemaIds, fieldPath);
+                    const textItems =
+                        type.kind === 'array' && type.items.name === 'string'
+                            ? fieldSchema.items
+                            : undefined;
+                    if (admitsNull(textItems)) type.items_nullable = true;
+                    const allowedValues = (
+                        textItems?.enum ?? fieldSchema.enum
+                    )?.filter((value) => value !== null);
                     return {
                         name: fieldName,
                         description: requiredText(
@@ -273,7 +281,7 @@ function projectModels(document, sourceId, status, report) {
                         ),
                         required: required.has(fieldName),
                         nullable,
-                        type: typeRef(fieldSchema, schemaIds, fieldPath),
+                        type,
                         ...(allowedValues?.length
                             ? { allowed_values: allowedValues }
                             : {}),

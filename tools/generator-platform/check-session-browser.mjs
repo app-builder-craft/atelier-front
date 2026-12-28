@@ -285,6 +285,13 @@ export async function prepareStack(
             contract,
             catalogue: sampleResponse(model.queries[0]),
             fixture: {
+                ...(config.menu.actions_pointer
+                    ? {
+                          examplePages: design.pages.filter((page) =>
+                              design.experiences[0].page_ids.includes(page.id)
+                          ),
+                      }
+                    : {}),
                 sessionResult: data.sessionResult,
                 wireResponse: data.wireResponse,
                 commandResult: data.commandResult,

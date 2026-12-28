@@ -473,6 +473,8 @@ function renderExternalComposition(descriptors, plan, hostBindings) {
         ({ node }) => node.authorization.mode === 'required'
     );
     const hasAuthorization = authorized.length > 0;
+    const menu = plan.session?.menu_actions;
+    const port = hasAuthorization && !menu;
     const facades = descriptors
         .map(
             ({ facadeAlias, propertyName }) =>
@@ -491,7 +493,7 @@ function renderExternalComposition(descriptors, plan, hostBindings) {
             node.authorization.mode === 'none'
                 ? `    private readonly ${propertyName}Authorized = computed(() => true);`
                 : `    private readonly ${propertyName}PermissionSignals = ${JSON.stringify(requiredPermissions(node))}.map((permission) =>
-        this.permissionPort.has(permission)
+        ${menu ? 'computed(() => this.session.hasPermission?.(permission) === true)' : 'this.permissionPort.has(permission)'}
     );
     private readonly ${propertyName}Authorized = computed(() =>
         this.${propertyName}PermissionSignals.every((permission) => permission())
@@ -530,13 +532,13 @@ ${nodeMembers(api, root).map(render).join('\n')}
         .join('\n');
     const coreImports = [
         'DestroyRef',
-        ...(hasAuthorization ? ['InjectionToken'] : []),
+        ...(port ? ['InjectionToken'] : []),
         'Service',
         'computed',
         'effect',
         'inject',
         ...(effects.size ? ['signal'] : []),
-        ...(hasAuthorization ? ['type Signal'] : []),
+        ...(port ? ['type Signal'] : []),
     ];
     const rxjsImports = [
         ...(effects.size ? ['catchError'] : []),
@@ -549,14 +551,18 @@ ${nodeMembers(api, root).map(render).join('\n')}
     ];
     const permissionContract = hasAuthorization
         ? `
-export interface PageActionPermissionPort {
+${
+    port
+        ? `export interface PageActionPermissionPort {
     has(permission: string): Signal<boolean>;
 }
 
 export const PAGE_ACTION_PERMISSION_PORT =
     new InjectionToken<PageActionPermissionPort>('PAGE_ACTION_PERMISSION_PORT');
 
-export class PageActionPermissionDeniedError extends Error {
+`
+        : ''
+}export class PageActionPermissionDeniedError extends Error {
     readonly code = 'permission_denied';
     readonly missingPermissions: readonly string[];
 
@@ -614,7 +620,7 @@ ${descriptors
 ${permissionContract}${route.helpers}
 @Service({ autoProvided: false })
 export class PageComposition {
-${hasAuthorization ? '    private readonly permissionPort = inject(PAGE_ACTION_PERMISSION_PORT);\n' : ''}    private readonly connectivity = inject(${CONNECTIVITY_TOKEN});
+${port ? '    private readonly permissionPort = inject(PAGE_ACTION_PERMISSION_PORT);\n' : ''}    private readonly connectivity = inject(${CONNECTIVITY_TOKEN});
     private readonly session = inject(${hostBindings.session.token});
 ${effects.size ? '    private readonly router = inject(Router);\n' : ''}${route.members}${facades}
 ${sessionErrors}${sessionErrors ? '\n' : ''}${authorization}
@@ -762,6 +768,7 @@ export function renderAngularPageComposition(
                 renderCompositionContractSpec(
                     commandDescriptors.map((descriptor) => ({
                         ...descriptor,
+                        menuActions: plan.session?.menu_actions,
                         effect: effects.has(descriptor.node.id),
                     })),
                     hostBindings,

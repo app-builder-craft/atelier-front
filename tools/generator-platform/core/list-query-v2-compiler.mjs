@@ -13,6 +13,7 @@ import {
 } from './list-query-external-profile.mjs';
 import { validateListQueryV2Definition } from './list-query-v2.mjs';
 import {
+    textArray,
     externalObjectOutputValid,
     externalPathParameterError,
     externalPointerListValid,
@@ -63,6 +64,7 @@ function decoderType(type, fieldName) {
         return {
             kind: 'array',
             items: structuredClone(type.items),
+            ...(type.items_nullable ? { items_nullable: true } : {}),
         };
     }
     fail(
@@ -74,16 +76,9 @@ function decoderField(field) {
     if (!field.type) {
         fail(`wire field ${field.name} has no decodable type`);
     }
-    if (
-        field.type.kind === 'array' &&
-        (field.type.items?.kind !== 'primitive' ||
-            field.type.items.name !== 'string' ||
-            !Array.isArray(field.allowed_values) ||
-            field.allowed_values.length === 0 ||
-            field.allowed_values.some((value) => typeof value !== 'string'))
-    ) {
+    if (field.type.kind === 'array' && !textArray(field)) {
         fail(
-            `wire field ${field.name} requires the proven enum string-array shape`
+            `wire field ${field.name} requires a string array with optional string values`
         );
     }
     return {
@@ -124,7 +119,8 @@ function supportedQueryParameter(parameter) {
 // `list-query-entity.mjs`) ; le profil interne garde sa forme admise.
 function compileInput(definitionOperation, operation, external) {
     const parameters = operation.request?.parameters ?? [];
-    if (parameters.length === 0) {
+    const fields = definitionOperation.input?.fields ?? [];
+    if (fields.length === 0) {
         return {
             portInput: { kind: 'none' },
             parameterBindings: [],
@@ -136,13 +132,12 @@ function compileInput(definitionOperation, operation, external) {
     if (
         !external &&
         (pathParameters.length > 1 ||
-            (pathParameters.length === 1 && parameters.length !== 1))
+            (pathParameters.length === 1 && fields.length !== 1))
     ) {
         fail(
             `${definitionOperation.id} requires unsupported parameters; only one required string path parameter or a query-only input is proven`
         );
     }
-    const fields = definitionOperation.input?.fields ?? [];
     const parameterBindings = fields.map((field) => {
         const parameter = parameters.find(
             (candidate) =>
@@ -688,16 +683,7 @@ export function validateListQueryV2ExecutionModel(model) {
             query.wire_model?.fields?.map((field) => field.name)
         );
         for (const field of query.wire_model?.fields ?? []) {
-            if (
-                field.type?.kind === 'array' &&
-                (field.type.items?.kind !== 'primitive' ||
-                    field.type.items.name !== 'string' ||
-                    !Array.isArray(field.allowed_values) ||
-                    field.allowed_values.length === 0 ||
-                    field.allowed_values.some(
-                        (value) => typeof value !== 'string'
-                    ))
-            ) {
+            if (field.type?.kind === 'array' && !textArray(field)) {
                 errors.push(
                     `${path}.wire_model.${field.name}: unsupported nested decoder shape`
                 );

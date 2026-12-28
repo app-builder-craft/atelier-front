@@ -48,7 +48,7 @@ export const REACT_SESSION_NATIVE_SOURCES = Object.freeze({
 });
 
 // Les MÊMES interfaces que la session Angular, sans jeton d'injection.
-function sessionTypes(accessType) {
+function sessionTypes(accessType = '', actions = false) {
     return `export interface SessionProducer {
     readonly page_id: string;
     readonly action_id: string;
@@ -82,7 +82,7 @@ export interface SessionConfiguration {
     readonly landing_page_id: string;
     readonly reconnect_page_id: string;
     readonly logout_label: string;
-    readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string };
+    readonly menu: { readonly label_pointer: string; readonly path_pointer: string; readonly children_pointer?: string${actions ? '; readonly actions_pointer: string' : ''} };
     readonly routes: readonly SessionRoute[];
 }
 export interface SessionEndpoint {
@@ -100,7 +100,7 @@ export interface SessionMenuItem {
 export type SessionNotice = '' | 'expired' | 'unconfirmed';
 export interface ApplicationSessionPort {
     epoch(): number;
-    connected(): boolean;
+    connected(): boolean;${actions ? '\n    hasPermission(name: string): boolean;' : ''}
     establish(producer: SessionProducer, result: unknown, epoch: number): string;
     complete(stageId: string, producer: SessionProducer, result: unknown, epoch: number): string;
 }
@@ -182,7 +182,14 @@ export class ApplicationSession implements ApplicationSessionPort {
         const state = this.current.session;
         return !state || this.stage() ? Object.freeze([]) : sessionMenu(state.menu, state.paths, state.permissions, SESSION_CONFIGURATION);
     }
-    private restore(): TabSession | null {
+${
+    config.menu.actions_pointer
+        ? `    hasPermission(name: string): boolean {
+        return !this.stage() && this.current.session?.permissions.includes(name) === true;
+    }
+`
+        : ''
+}    private restore(): TabSession | null {
         const storage = this.storage;
         const key = this.key;
         if (!storage || key === null) return null;
@@ -490,8 +497,8 @@ ${[...services]
 `;
 }
 
-async function renderReactSessionSupport(accessType) {
-    const files = { 'session.types.ts': sessionTypes(accessType) };
+async function renderReactSessionSupport(accessType, actions) {
+    const files = { 'session.types.ts': sessionTypes(accessType, actions) };
     for (const [target, source] of Object.entries(REACT_SESSION_NATIVE_SOURCES))
         files[target] = await readFile(
             new URL('../../../' + source, import.meta.url),
@@ -519,14 +526,16 @@ export async function renderReactApplicationSession({
         throw new Error('APP_SESSION_APP_NAME');
     if (!layout) throw new Error('APP_SESSION_REACT_EXTERNAL_ONLY');
     const config = sessionRenderConfiguration(design, experience);
+    const actions = config.menu.actions_pointer !== undefined;
     const key = JSON.stringify(tabSessionKey(prefix, appName));
     const own = ownPages(config);
     const session = {
-        ...(await renderReactSessionSupport(own.accessType)),
+        ...(await renderReactSessionSupport(own.accessType, actions)),
         'session.projection.ts': renderSessionProjection(
             false,
             own.public,
-            !challenge
+            !challenge,
+            actions
         ),
         'operation-access.ts': renderOperationAccess(false),
         'session.store.ts': sessionStore(config, appName, challenge),
@@ -538,7 +547,9 @@ export async function renderReactApplicationSession({
         'connectivity.spec.ts': renderReactConnectivitySpec(),
         'session.navigation.spec.ts': renderReactSessionNavigationSpec(
             routePattern,
-            challenge ? appName : undefined
+            challenge ? appName : undefined,
+            design,
+            experience
         ),
         'service-endpoints.ts': serviceEndpoints(config),
         'index.ts': `export * from './session.types';

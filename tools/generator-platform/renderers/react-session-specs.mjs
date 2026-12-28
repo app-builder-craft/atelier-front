@@ -81,9 +81,20 @@ function replaceExactly(text, replacements) {
 
 // P-A4 : la MÊME spec que la coque Angular, le magasin React construit sans
 // injecteur ni stockage.
-export function renderReactSessionNavigationSpec(routePattern, challengeApp) {
+export function renderReactSessionNavigationSpec(
+    routePattern,
+    challengeApp,
+    design,
+    experience
+) {
     return replaceExactly(
-        renderExternalSessionNavigationSpec(routePattern, challengeApp, false),
+        renderExternalSessionNavigationSpec(
+            routePattern,
+            challengeApp,
+            false,
+            design,
+            experience
+        ),
         [
             [
                 "import { TestBed } from '@angular/core/testing';\nimport { afterEach, describe, expect, it } from 'vitest';",

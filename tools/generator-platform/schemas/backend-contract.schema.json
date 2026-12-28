@@ -249,6 +249,7 @@
         "model_id": {
           "$ref": "#/$defs/id"
         },
+        "items_nullable": { "const": true },
         "items": {
           "$ref": "#/$defs/typeRef"
         }

@@ -119,8 +119,8 @@ function resolveParameters(operation, action) {
 
 // Champs du corps (L-7-3) : un primitif d'ENTRÉE à toute profondeur de
 // tableau (jamais `binary` : commit 9), puis la forme, les contraintes et les
-// valeurs admises d'un champ du graphe (aucun `pattern` : une expression du
-// contrat n'est jamais exécutée dans le produit). Les modèles imbriqués sont
+// valeurs admises d'un champ du graphe. Seul le service vérifie le motif.
+// Les modèles imbriqués sont
 // jugés par la projection du graphe du corps, aux mêmes primitifs.
 function assertRequestShape(inputModel) {
     const visitType = (type) => {
@@ -130,7 +130,7 @@ function assertRequestShape(inputModel) {
     };
     for (const field of inputModel.fields) {
         visitType(field.type);
-        projectActionGraphField(field);
+        projectActionGraphField(field, true);
     }
 }
 
@@ -163,7 +163,8 @@ function multipartBodyShape(inputModel) {
     if (multipartBodyError(multipartFields(inputModel.fields)))
         fail('AR_GRAPH_BODY');
     try {
-        for (const field of inputModel.fields) projectActionGraphField(field);
+        for (const field of inputModel.fields)
+            projectActionGraphField(field, true);
     } catch (error) {
         if (
             [
@@ -267,14 +268,20 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
                 ? 'AR_GRAPH_BODY'
                 : 'AR_GRAPH_REQUESTMEDIA'
         );
-    // L-7-5 : un corps déclaré facultatif par le contrat reste refusé.
-    if (body && body.required !== true) fail('AR_GRAPH_BODY');
     const inputModel = body
         ? contract.models.find((model) => model.id === body.model_id)
         : { id: null, kind: 'object', fields: [] };
     // Le corps est un objet fermé (un tableau ou des clés libres : refus
     // nommé du corps) ; le budget de ses champs est celui de 2.1.0.
     if (inputModel?.kind !== 'object' || inputModel.additional_properties)
+        fail('AR_GRAPH_BODY');
+    if (
+        body &&
+        body.required !== true &&
+        (body.required !== false ||
+            multipart ||
+            inputModel.fields.some((field) => field.required !== false))
+    )
         fail('AR_GRAPH_BODY');
     const requestGraph = multipart
         ? multipartBodyShape(inputModel)

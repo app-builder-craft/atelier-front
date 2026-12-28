@@ -1,150 +1,28 @@
-# Workspace et shells extérieurs — EXT-01, premier point de relecture
+# Contrats et protections des produits extérieurs
 
-Ce changement vise les contrôles T1 à T18 du contrat approuvé. Les preuves
-doivent être exécutées avant de conclure à l'autonomie. Les contrôles de
-production T19 à T28 sont reportés, ainsi que la configuration Git/GitHub et
-l'évolution du produit, par la décision du propriétaire du 2026-10-15 à 10:49.
-La qualification du socle reste distincte de la livraison d'une application.
+Référence technique. Pour construire, suis le [parcours correspondant à la demande](../../LLM_APP_BUILDER.md).
 
-## Lecture après le lot 2 de l'atelier 2
+## Entrées et sorties
 
-Ce document retrace les étapes EXT et X de la création d'un produit extérieur.
-Le lot 2 de l'atelier 2 en change les faits suivants, qui priment sur les
-sections plus bas :
+L’atelier fournit les outils et les schémas. Le produit possède son installation,
+ses sources et sa configuration. Sa racine physique est extérieure à l’atelier.
+Les commandes lisent les chemins déclarés depuis cette racine et refusent
+traversées, liens et collisions avec les fichiers réservés.
 
-- **Disposition** : une appli a trois racines, la coque `apps/<app>`, le socle
-  `libs/<app>-socle` (la session et tout le code publié par l'atelier) et
-  l'interface `libs/<app>-interface` (zone libre de l'IA)
-  ([ADR 0105](../adr/0105-socle-separe-et-frontieres-natives.md)). Les fichiers
-  de session cités plus bas sous `src/app/session/` vivent désormais dans
-  `libs/<app>-socle/src/session/`.
-- **React n'est plus « coque seulement »** : en mode extérieur, une conception
-  avec session est admise en `react-spa`
-  ([ADR 0112](../adr/0112-socle-react.md)). Session, lectures, commandes,
-  fichiers, plans et compositions de page, client, politique de sécurité et
-  relais existent dans les deux piles. `APP_SESSION_REACT_UNSUPPORTED` ne vaut
-  plus qu'en mode atelier.
-- **Refus des commandes qui publient** : chaque outil tient une table fermée
-  profil → renderer. Une appli d'un autre profil est refusée
-  (`… requires an angular-pwa or react-spa app`), une appli sans module de
-  session aussi (`application has no session module`).
-- **Session gardée dans l'onglet**
-  ([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)) : F5 garde
-  l'utilisateur connecté ; « aucun stockage persistant » ne vaut plus.
-- **Évolution** : `update-app` met un produit à jour sous plan
-  ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)) ; le client du
-  socle couvre tout le contrat
-  ([ADR 0111](../adr/0111-client-sur-tout-le-contrat.md)).
-
-Le catalogue de textes fait partie des sources de la conception extérieure.
-`create-app` et `update-app` vérifient sa présence et ses traductions. Les
-diagnostics `TEXTS_*`, `MESSAGE_*` et `DOCUMENT_TITLE_*` orientent la correction
-vers la conception, le message ou le titre concerné.
-[Langues du produit](./langues-du-produit.md).
-
-## Deux racines
-
-L'atelier possède les outils, schémas et versions qualifiées. Le produit possède
-ses configurations Nx/Bun, dépendances, entrées et applications. `--target-root`
-est absolu, physique et explicite. Aucune destination n'est déduite du
-répertoire courant. Les dépôts, worktrees, ancêtres, descendants et liens sont
-refusés ; un produit possédé peut être repris après son propre `git init`. Les
-outils ne créent ni Git ni remote.
-
-## Préparation et plan
-
-Consulter `bun run prepare:application-workspace --explain`.
-
-```sh
-bun run prepare:application-workspace --target-root /chemin/absolu/produit --profiles angular-pwa,react-spa --github-repository equipe/produit --review-owner relecteur --dry-run
-bun run prepare:application-workspace --target-root /chemin/absolu/produit --profiles angular-pwa,react-spa --github-repository equipe/produit --review-owner relecteur --apply <plan_id>
-```
-
-Ces exemples ne sont pas des commandes PRÊTES. L'opérateur autorisé utilise les
-plans et commandes relus pour son projet.
-
-Le preview n'écrit ni destination, ni verrou, ni candidat. Le plan lie les
-racines, profils, identités publiques, sources des outils, versions exactes et
-fichiers. Les références `catalog:` sont résolues depuis le verrou et les
-paquets matérialisés de la base. Le runtime Architect de Nx est explicitement
-déclaré depuis le paquet transitif déjà présent dans cette base.
-
-Apply publie uniquement les fichiers techniques, sous verrou commun. Le marqueur
-`.atelier/application-workspace.json` contient leur inventaire exact et les
-répertoires `apps` et `descriptions`. Il ne déclare pas une compilation réussie.
-Les répertoires vides n'ajoutent aucun fichier `.gitkeep` implicite. Un marqueur
-seul ne permet pas d'adopter un arbre : les octets des fichiers possédés sont
-comparés à son inventaire initial. La provenance de l'outil courant appartient
-au plan et au reçu, sans devenir une condition de propriété.
-
-Ce marqueur contient une identité portable, sans racine physique. Deux lieux
-gardent les mêmes fichiers et la même identité, mais des plans de destination
-distincts. Déplacer un produit impose donc un nouveau plan. Aucun marqueur ne
-peut autoriser une écriture dans la racine des outils, ses parents ou enfants.
-
-Le préparateur fournit un verrou candidat complet depuis la fermeture du verrou
-source, avec ses records intacts et les surcharges actives du manifeste. Les
-surcharges absentes de la fermeture ne sont pas recopiées. Les références de
-catalogues et les workspaces de l'atelier n'entrent pas dans ce verrou.
-
-L'opérateur autorisé installe avec
-`bun install --frozen-lockfile --ignore-scripts`. Aucun install n'est déclenché
-par prepare ou create-app. Le candidat doit être accepté par Bun deux fois sans
-changement d'octets, sur les trois profils Angular, React et union, sur Mac et
-Linux. Un rejet bloque ; aucune résolution libre de repli. La preuve native
-reste à exécuter après revue.
-
-La fermeture réutilise dependencyClosureState sans modifier le résolveur
-partagé. Une vue en mémoire applique les surcharges plates de Bun. Le seul pair
-optionnel résiduel autorisé, @nx/vitest vers vitest, est décrit par ses
-identités exactes et ses empreintes source dans le plan. Aucune version ni
-empreinte globale de verrou n'est codée en dur. La qualification vérifie le
-snapshot sémantique initial du produit, ses exécutables et sa fermeture
-complète. Les contre-tests retirent les surcharges et l'exception pour vérifier
-le refus.
-
-Les écarts hérités de nanoid/postcss, undici/jsdom, fast-uri/ajv et Nx/Vitest ne
-sont pas une preuve de compatibilité. Leur qualification et le futur lot
-ATELIER-DEPS-COMPAT-01 restent distincts. Une mise à jour technique du produit
-exigera UPDATE-WORKSPACE-01 : plan relu et transaction. L'évolution n'est pas
-implémentée dans ce premier point.
-
-Le job de preuve Linux `External application shells` s'exécute dans la CI. Les
-tests, l'image et le relais tournent dans le job parallèle
-`External application shells (paths, plans and relay config)`. Les deux
-contextes sont déclarés obligatoires dans `.github/branch-protection.main.json`.
-Ce fichier ne modifie pas à lui seul la protection réelle de GitHub : son
-application reste un acte séparé du propriétaire.
-
-## Entrées du produit et shells
-
-### Compiler les sources fournies — EXT-03a
-
-Un projet peut fournir directement une définition backend structurée, une
-description OpenAPI ou une collection Postman admissible. Aucune capture HAR,
-qualification Redocly ou connexion à un exemple particulier n'est nécessaire.
-Les champs, accès, permissions, réponses et statuts proviennent de ces sources ;
-une source incomplète est refusée, jamais complétée par supposition.
-
-Les deux compilateurs acceptent `--target-root <absolu-canonique>`. L'espace
-doit déjà être possédé par EXT-01. Les schémas et outils viennent de l'atelier ;
-définitions, briefs, snapshots et sorties sont relatifs à l'espace choisi.
-`descriptions/` est une convention, sans recherche de secours dans l'atelier.
-Une valeur absente, une option répétée, une traversée, un lien ou une collision
-avec le namespace technique provoque un refus.
-
-```sh
-node tools/compile-backend-contract.mjs --target-root /chemin/absolu/produit --definition descriptions/api.definition.json --out descriptions/api.backend-contract.json --adapter structured --dry-run
-node tools/compile-backend-contract.mjs --target-root /chemin/absolu/produit --definition descriptions/api.definition.json --out descriptions/api.backend-contract.json --adapter structured --apply <plan_id_backend>
-node tools/compile-application-design.mjs --target-root /chemin/absolu/produit --source descriptions/app.source.json --out descriptions/app.json --dry-run
-node tools/compile-application-design.mjs --target-root /chemin/absolu/produit --source descriptions/app.source.json --out descriptions/app.json --apply <plan_id_design>
-```
-
-Le Node utilisé est celui de la base qualifiée. Pour une source OpenAPI ou
-Postman, choisir explicitement `--adapter openapi` ou `--adapter postman`. Le
-design référence les contrats publiés et leurs empreintes exactes. Les rôles
-reference et target restent distincts ; un contrat reference ne pilote pas la
-réalisation, et planned ne devient pas implemented ou verified-live.
+- `prepare:application-workspace` scelle l’espace dans
+  `.atelier/application-workspace.json`. Un marqueur seul ne suffit pas,
+  les fichiers inventoriés doivent correspondre. Le produit peut ensuite avoir
+  son propre dépôt Git.
+- Chaque application choisit Angular ou React et possède une coque
+  `apps/<app>`, un socle généré `libs/<app>-socle` et une interface dont les
+  sources libres sont sous `libs/<app>-interface/src`.
+- La conception extérieure 1.4 référence les [textes](./langues-du-produit.md),
+  la [charte et le protocole](./sources-communes-et-charte.md). Les contrats
+  cibles portent `id`, `role: target` et `snapshot_uri`. L’outil calcule leur
+  empreinte et refuse un `sha256` dans `backend_contracts[]`. Les pièces de
+  `sources[]` gardent leur empreinte explicite.
+- `--dry-run` laisse les destinations intactes. Pour enchaîner deux simulations
+  de contrat sans publier, conserve des [aperçus vérifiés](../agents/module.md#2-référence).
 
 Le plan affiche `mode`, son identifiant et les empreintes de source et de
 sortie. En extérieur, il indique aussi `workspace_id` et `context_sha256`.
@@ -153,146 +31,11 @@ fermeture des entrées ; le même contenu dans un autre espace ne réutilise pas
 plan. Une modification après preview exige un nouveau plan. Les identités
 physiques restent dans le contexte privé, pas dans le contrat canonique publié.
 
-Dry-run n'écrit ni sortie, ni candidat, ni verrou. Apply reconfronte le plan
-sous le verrou existant de génération, publie par la primitive documentaire
-exclusive et contrôle à nouveau le contexte. Une sortie étrangère est conservée
-et refusée. Un candidat exact peut être repris avec le même plan ; aucun
-écrasement forcé. Les verrous documentaires utilisent le namespace de travail
-d'EXT-01 sous apps, sans créer d'application. Sans target-root, les identifiants
-de plan et contenus canoniques du mode atelier sont conservés.
-
-Les tests de compilation utilisent deux jeux déclarés fictifs : notes (source
-Postman de référence et cible structurée publique, une page) et Sample App
-(cible structurée bearer, navigation et deux pages). Ils vérifient les CLI,
-racines, dépendances, collisions et refus sémantiques. Ils n'établissent aucune
-connexion réelle ni qualification native d'une cible.
-
-La preuve de consommation du shell garde quatre résultats distincts : notes et
-Sample App, chacun sur Angular et React. Leurs designs d'origine déclarent
-shell-only : React les refuse. Les cellules communes de shell utilisent une
-variante technique explicitement déclarée avec offline_policy none, et publient
-ce changement dans leur reçu. Aucun support PWA React ni adaptation silencieuse
-du contrat d'un projet réel n'est déduit. Les vrais
-compilateurs/build/lint/tests doivent réussir sur des installations déjà
-qualifiées ; les fixtures de seules métadonnées ne prouvent pas ces cellules.
-Aucun install n'est implicite.
-
-Le lot compile des documents et les fait consommer par des shells. Il ne livre
-pas à lui seul une page métier, une session, une API vivante ou la chaîne
-d'acquisition d'observations privées d'EXT-03b.
-
-### Inspecter les projections structurelles — premier incrément EXT-03b
-
-L’inspection lit une sélection explicite et des projections locales déjà
-assainies. Elle ne contacte aucun service et ne compile aucun contrat. La
-capacité générique fonctionne avec des données fictives indépendantes ; une
-acquisition propre à un projet garde ses prérequis et son autorisation séparés.
-
-```sh
-node tools/inspect-runtime-observations.mjs --target-root /chemin/absolu/produit --selection descriptions/inspection.selection.json
-```
-
-Cet exemple exige une revue et une admission avant exécution. Le produit doit
-porter un marqueur EXT-01 cohérent et les fichiers possédés doivent encore
-correspondre à son inventaire. La racine absolue et physique reste extérieure à
-l’atelier, hors ancêtres Git ; son propre Git est admis. L’inspection n’adopte
-ni ne modifie le produit. Les chemins techniques, traversées, liens et fichiers
-spéciaux sont refusés. Aucune installation, recherche de secours, écriture ou
-option de publication n’est proposée.
-
-Le schéma `observation-evidence.schema.json` distingue trois documents fermés :
-
-- `observation-selection` : sources par id, chemin relatif et SHA-256 ; faits
-  par id, source, opération, cas, JSON Pointer et forme attendue ;
-- `observation-projection` : origine `fixture` ou `declared-observation`, date
-  UTC déclarée, alias de contexte, opérations avec méthode et chemin relatif,
-  cas avec statut HTTP, catégorie de contenu et forme structurelle ;
-- `observation-inventory` : empreinte de sélection, identité du workspace,
-  sources relues, faits résolus et inconnues explicites. La qualification vaut
-  uniquement `structural-only` et `network_verified` vaut toujours `false`.
-
-Les formes sont `absent`, `null`, `scalar` (type JSON), `object` (liste de
-champs nommés et de formes) ou `array` (longueur et formes des éléments). Ce ne
-sont pas les valeurs des réponses. URL d’origine, query, headers, cookies, corps
-brut, texte libre de réponse et statut `verified-live` ne font pas partie du
-contrat. Un nom de champ ou alias doit déjà être assaini : l’outil n’est pas un
-anonymiseur et ne garantit pas l’absence universelle de secrets dans un nom
-admis. L’origine et la date restent des déclarations, pas une authentification.
-
-Un fait est accepté seulement si le hash correspond aux octets lus, le pointeur
-résout un nœud propre, son opération et son cas correspondent et la forme est
-exactement égale à l’assertion. JSON Pointer suit RFC 6901 : `~1` puis `~0`,
-indices canoniques sans zéro initial, aucune normalisation Unicode, référence
-absente refusée. Les faits sélectionnent une forme sous
-`/operations/N/cases/N/shape`, puis éventuellement `items/N` ou
-`fields/N/shape`. Une absence déclarée est un nœud `absent` ; un pointeur
-inexistant n’en est jamais une preuve.
-
-Les cas restent séparés. `null` laisse le type non nul inconnu, un tableau vide
-laisse le type d’élément inconnu, `absent` ne prouve pas un champ optionnel.
-Permissions, champs requis, exhaustivité, authenticité réseau et fenêtre de
-validité ne sont pas établis par l’inspection. Réécrire de façon cohérente une
-fiction et sa sélection peut rester indétectable ; aucun reçu de réseau vivant
-n’est produit.
-
-Les plafonds sont fixes : 64 Kio par sélection ou projection, huit sources, 64
-faits, huit opérations par source, seize cas par opération, 32 champs ou
-éléments par forme, huit niveaux de formes. Les documents ont aussi un plafond
-lexical de 24 niveaux et 4 096 unités structurelles avant parsing, puis 4 096
-nœuds, 24 niveaux et 1 024 caractères par chaîne avant validation récursive. Ces
-limites se cumulent. Le marqueur est limité à 512 Kio, son inventaire à 128
-fichiers, chaque fichier possédé à 1 Mio et leur total à 8 Mio.
-
-Le préfiltre de ressources admet le flux à doubles guillemets d’un document JSON
-et refuse les constructions YAML par indentation, tags ou alias. Le parseur
-structuré existant conserve la responsabilité de la syntaxe et des clés uniques.
-Les plafonds de fichier sont contrôlés avant lecture ; la lecture sur
-descripteur ne dépasse jamais le plafond plus un octet de détection. Les
-identités physiques et les métadonnées du fichier sont confrontées avant et
-après. Les plafonds ne sont pas des valeurs métier.
-
-stdout reçoit uniquement l’inventaire complet et canonique après réussite. Un
-refus ne publie aucun inventaire partiel ; stderr reçoit un code fixe `OBS_*`,
-sans message, cause, stack ni chemin issu d’une erreur native. Les tests
-utilisent une sentinelle fictive dans des entrées rejetées pour vérifier cette
-frontière, notamment les erreurs détaillées du parseur.
-
-Les deux jeux structurels fictifs et la CLI sont exercés par
-`runtime-observation-evidence.test.mjs`, découvert par la suite native
-existante. Ils ne prouvent ni capture, ni backend, ni provenance réseau.
-L’inventaire reste incompatible avec les entrées des compilateurs historiques.
-Reçu indépendant, validité, liaison privée et sous-ensemble compilable restent
-des incréments ultérieurs ; ce premier mécanisme ne clôt pas EXT-03 ni sa voie
-d’acquisition.
-
-### Générer le shell depuis les documents compilés
-
-Les designs, sources et snapshots restent à leurs chemins relatifs déclarés dans
-le produit. `descriptions/` est une convention, pas un emplacement de secours.
-Traversée, lien, empreinte fausse ou collision avec un fichier technique réservé
-sont refusés. Aucun fichier manquant n'est cherché dans l'atelier. Les entrées
-ne sont ni recopiées ni réécrites par la création.
-
-```sh
-bun run create-app --target-root /chemin/absolu/produit --design descriptions/app.json --experience web --app produit-angular --profile angular-pwa --dry-run
-bun run create-app --target-root /chemin/absolu/produit --design descriptions/app.json --experience web --app produit-angular --profile angular-pwa --expect-plan <plan_id>
-```
-
-Le mode extérieur exige le plan revu. Chaque profil conserve son rendu natif,
-son routing, sa garde et ses contrats de page. Ses configurations TS, lint,
-test, Vite, caches et dist sont locales au produit. Angular utilise OnPush et
-Angular ESLint ; React utilise React/Vite/Vitest et ses hooks. Aucune couche UI,
-état ou traduction commune n'est introduite.
-
 La compilation emploie les fichiers exécutables réellement installés dans le
 produit, appelés par Node absolu ; aucun `bunx`/`npx` ne télécharge un manque.
 Le résultat `created` exige compilation native, build production, lint zéro
 warning, tests et revérification de l'arbre. Le résultat ne certifie aucune
 session, règle métier, API vivante, exploitation ou protection GitHub.
-
-Sans `--target-root`, le rendu et les identifiants historiques restent
-inchangés. Le test T16 compare les deux renderers au code du commit
-`3f5922287a6bda7c477e9b304136f14b9ae4c177` ; le commit doit être disponible.
 
 ## Ownership et reprise
 
@@ -310,7 +53,7 @@ commentaire dans l'outil ne retire pas la propriété du produit : un nouveau pl
 vérifie son snapshot intact, sans réécrire les fichiers selon un renderer plus
 récent. Aucune migration ou adoption silencieuse n'est autorisée.
 
-Depuis X1, une publication dans une application existante utilise deux autres
+Une publication dans une application existante utilise deux autres
 répertoires de travail : le candidat
 `apps/.<app>.publication-candidate-<plan_id>/` et l'arbre mis de côté
 `apps/.<app>.previous-candidate-<plan_id>/`. Sa reprise est propre à
@@ -356,198 +99,143 @@ Marche à suivre quand une commande répond `interrupted publication pending` :
 4. Ne jamais supprimer à la main un répertoire de travail sans avoir compris son
    état : l'un d'eux peut contenir le seul exemplaire de l'application relue.
 
-Une création de coque (`create-app`, X0) interrompue après sa publication ne
+Une création de coque (`create-app`) interrompue après sa publication ne
 laisse aucun répertoire de travail : l'application est en place mais ses
 contrôles natifs peuvent ne pas avoir fini. Relancer le même
 `create-app --expect-plan <plan_id>` les termine. Cette fenêtre est une limite
 connue de l'inventaire scellé.
 
-## Qualification séparée des tests de fichiers
+## Inspecter les projections structurelles
 
-`test:external-application-shells` teste plans, chemins, marqueurs, refus,
-exclusivité, rollback et interruption réelle d'un processus. Certains tests
-négatifs utilisent seulement les métadonnées des dépendances et un runner
-injecté : ils ne prouvent aucune compilation.
+L’inspection lit une sélection explicite et des projections locales déjà
+assainies. Elle ne contacte aucun service et ne compile aucun contrat. La
+capacité générique fonctionne avec des données fictives indépendantes ; une
+acquisition propre à un projet garde ses prérequis et son autorisation séparés.
 
-`check:external-application-shells` exige une racine de laboratoire neuve,
-durable et hors dépôt. Il installe réellement ses paquets et son navigateur
-épinglé, puis exécute les outils de chaque produit via `runConfined` :
+```sh
+node tools/inspect-runtime-observations.mjs --target-root /chemin/absolu/produit --selection descriptions/inspection.selection.json
+```
 
-- Mac : backend `macos`, Node/Bun extérieurs, HOME et cache possédés ;
-- Linux CI : backend `docker` et images de la politique par digest ;
-- execution : aucun accès atelier, aucun montage de ses dépendances, réseau
-  fermé ; seuls serveur et navigateur partagent leur loopback de rendu ;
-- résolution : phase distincte, registre de paquets explicite ;
-- deux produits fictifs A et B, chacun installé indépendamment ;
-- compilation réelle des contrats backend puis de la conception par les CLI avec
-  `--target-root`, sans injection de conception compilée ;
-- quatre cellules A/B × Angular/React, avec compilation, build, lint, tests,
-  arbre généré et déclarations de routes vérifiés ;
-- les deux apps du produit B sont ensuite reprises ;
-- mutations de type, template, any, console, warning, test, configuration,
-  paquet, entrée, poids, titre visible et garde ; rouge puis vert restauré.
+Cet exemple exige une revue et une admission avant exécution. Le produit doit
+porter un marqueur d’espace cohérent et les fichiers possédés doivent encore
+correspondre à son inventaire. La racine absolue et physique reste extérieure à
+l’atelier, hors ancêtres Git ; son propre Git est admis. L’inspection n’adopte
+ni ne modifie le produit. Les chemins techniques, traversées, liens et fichiers
+spéciaux sont refusés. Aucune installation, recherche de secours, écriture ou
+option de publication n’est proposée.
 
-Les sondes tentent réellement lecture/résolution depuis l'atelier et écriture
-hors candidat. Le navigateur observe titre, route publique et refus de route
-protégée, sans requête extérieure. Son oracle désactive le service worker : il
-ne prouve pas le fonctionnement offline. Les contrôles trois moteurs et
-accessibilité restent à T25.
+Le schéma `observation-evidence.schema.json` distingue trois documents fermés :
 
-Les données viennent de fixtures déclarées fictives. L'instrumentation est
-inventoriée/hashée puis retirée uniquement si ses octets sont encore exacts. Le
-laboratoire reste disponible. Le rapport est `report.txt`, sans copie
-d'environnement, HAR, trace ou JSON de test. En cas de défaut inattendu, arrêter
-et analyser ; ne pas relancer ni assouplir le contrôle.
+- `observation-selection` : sources par id, chemin relatif et SHA-256 ; faits
+  par id, source, opération, cas, JSON Pointer et forme attendue ;
+- `observation-projection` : origine `fixture` ou `declared-observation`, date
+  UTC déclarée, alias de contexte, opérations avec méthode et chemin relatif,
+  cas avec statut HTTP, catégorie de contenu et forme structurelle ;
+- `observation-inventory` : empreinte de sélection, identité du workspace,
+  sources relues, faits résolus et inconnues explicites. La qualification vaut
+  uniquement `structural-only` et `network_verified` vaut toujours `false`.
 
-Les cellules utilisent `ATELIER_EXT03A_NATIVE_CELL` et
-`ATELIER_EXT03A_NATIVE_ROOT`. Le job leur fournit un contexte de preuve pour
-employer le confinement natif ; le mode autonome reste disponible sur un produit
-possédé et installé. Le rapport conserve l’empreinte et la durée de chaque
-cellule. Les contrats A (Postman et définition structurée) et B (définition
-structurée indépendante) restent déclaratifs ; aucun backend réel n’est appelé.
-La variante technique `offline_policy: none` est explicite, sans qualification
-PWA.
+Les formes sont `absent`, `null`, `scalar` (type JSON), `object` (liste de
+champs nommés et de formes) ou `array` (longueur et formes des éléments). Ce ne
+sont pas les valeurs des réponses. URL d’origine, query, headers, cookies, corps
+brut, texte libre de réponse et statut `verified-live` ne font pas partie du
+contrat. Un nom de champ ou alias doit déjà être assaini : l’outil n’est pas un
+anonymiseur et ne garantit pas l’absence universelle de secrets dans un nom
+admis. L’origine et la date restent des déclarations, pas une authentification.
 
-La CI contient une exécution Linux dédiée, limitée à 45 minutes, et un reçu
-texte limité. Ce câblage n'est pas une CI exécutée. La preuve Mac reste
-distincte. Toute page montrée au propriétaire nécessite ensuite les
-builds/serveurs lancés par lui et une revue visuelle avant/après dans son
-navigateur.
+Un fait est accepté seulement si le hash correspond aux octets lus, le pointeur
+résout un nœud propre, son opération et son cas correspondent et la forme est
+exactement égale à l’assertion. JSON Pointer suit RFC 6901 : `~1` puis `~0`,
+indices canoniques sans zéro initial, aucune normalisation Unicode, référence
+absente refusée. Les faits sélectionnent une forme sous
+`/operations/N/cases/N/shape`, puis éventuellement `items/N` ou
+`fields/N/shape`. Une absence déclarée est un nœud `absent` ; un pointeur
+inexistant n’en est jamais une preuve.
+
+Les cas restent séparés. `null` laisse le type non nul inconnu, un tableau vide
+laisse le type d’élément inconnu, `absent` ne prouve pas un champ optionnel.
+Permissions, champs requis, exhaustivité, authenticité réseau et fenêtre de
+validité ne sont pas établis par l’inspection. Réécrire de façon cohérente une
+fiction et sa sélection peut rester indétectable ; aucun reçu de réseau vivant
+n’est produit.
+
+Les [budgets de ressources](../adr/0116-aucune-limite-de-taille.md)
+s’appliquent aussi aux observations.
+
+Le préfiltre de ressources admet le flux à doubles guillemets d’un document JSON
+et refuse les constructions YAML par indentation, tags ou alias. Le parseur
+structuré existant conserve la responsabilité de la syntaxe et des clés uniques.
+Les plafonds de fichier sont contrôlés avant lecture ; la lecture sur
+descripteur ne dépasse jamais le plafond plus un octet de détection. Les
+identités physiques et les métadonnées du fichier sont confrontées avant et
+après. Les plafonds ne sont pas des valeurs métier.
+
+stdout reçoit uniquement l’inventaire complet et canonique après réussite. Un
+refus ne publie aucun inventaire partiel ; stderr reçoit un code fixe `OBS_*`,
+sans reprendre les détails du parseur.
 
 ## Réponses observées : modèles candidats R1
 
-`compileRuntimeObservationModels({ targetRoot, mappingPath })`, exporté par
-`adapters/runtime-observation-adapter.mjs`, réutilise l'inspecteur structurel et
-les projections de requêtes OpenAPI. Il retourne un
-`observation-model-candidate` **reference / structural-only**, avec
-`network_verified:false`. Il ne publie pas un contrat backend complet.
+`compileRuntimeObservationModels({ targetRoot, mappingPath })` dans
+`adapters/runtime-observation-adapter.mjs` produit un candidat
+`observation-model-candidate` (`reference`, `structural-only`,
+`network_verified:false`), sans publier de contrat.
 
-Le mapping est une `observation-model-selection` version1.1.0, dans le schéma
-`observation-evidence.schema.json`. Il référence, par chemins relatifs et
-SHA-256, une sélection d'observations v1, un sous-ensemble OpenAPI et un
-complément `observation-model-annotations` v1.1. Ce complément contient les
-modèles déclarés, avec required/nullable explicites pour chaque champ, et les
-références privées de provenance. Le fragment source est lu sous borne,
-empreinte et lignes contrôlées, sans interprétation du langage. Ces références
-établissent une identité de déclaration, pas sa véracité ni une authenticité
-réseau.
+Dans `observation-evidence.schema.json`, suis `observation-model-selection`
+1.1.0. Épingle par chemins relatifs et SHA-256 les observations v1, l’extrait
+OpenAPI et les `observation-model-annotations` v1.1. Déclare modèles, champs,
+`required`, `nullable` et provenance privée. Le contrôle vérifie les lignes
+et l’empreinte du fragment sans interpréter son langage.
 
-L'adaptateur vérifie les formes observées contre ces déclarations : présence,
-nullabilité, types et items. Un null ou tableau vide sans complément n'est pas
-compilable. Les cas sont liés par méthode, chemin d'opération, identifiant,
-statut et média ; le base-path est explicite et distinct d'une origine privée.
-Chaque modèle/champ conserve ses preuves déclarées et les observations
-effectivement disponibles. Les seuls modèles atteignables sont sélectionnés ;
-une dépendance absente ou cyclique et un conflit refusent la compilation
-entière.
-
-Sous-ensemble R1 : types primitifs string/integer/number/boolean, objets et
-tableaux via modèles déclarés, requêtes OpenAPI à composants locaux simples. Les
-descriptions de sortie sont fixes ; ni examples/default, enum ou pattern des
-requêtes, ni servers, métadonnées privées ou contenu capturé ne sont recopiés.
-Une contrainte non supportée est refusée, jamais supprimée silencieusement. La
-nouvelle voie exige une déclaration explicite de sécurité : une absence de
-security ne devient pas un accès public. Les requirements explicitement vides
-restent publics ; l'application effective des permissions reste inconnue. Les
-conventions historiques du compilateur OpenAPI complet restent inchangées.
-
-Tous les fichiers de données passent par les bornes de l'inspecteur avant
-parsing, les chemins physiques et les pointeurs propres RFC6901. Les diagnostics
-sont des codes OBS_* fermés, sans message du parseur ni valeur de source. Deux
-corpus synthétiques distincts sont exercés par
-`runtime-observation-adapter.test.mjs`, découvert par la gate core existante.
-Ces tests n'établissent aucune observation d'un réseau vivant.
-
-R2 devra raccorder ce candidat au compilateur complet et à une origine privée
-injectée au runtime, puis vérifier application-design séparément. R3 devra
-qualifier l'acquisition réelle, sa portée et sa validité, et la consommation des
-sorties CAPTURE. Ni une étiquette declared-code, ni une image/date/empreinte
-déclarée, ni une fixture ne permettent à R1 de produire verified-live. Une page
-réelle attend son contrat complet, ses compléments déclarés relus et ses
-preuves.
-
-Les tables à clés dynamiques sont hors du sous-ensemble R1. Leur nature doit
-être fournie par la source complémentaire ; les noms aperçus dans un échantillon
-ne deviennent pas des propriétés fixes. Une déclaration map/additionalProperties
-est refusée par R1 et exige un raccord ultérieur expressément revu.
-
-La nouvelle voie refuse aussi les contraintes OpenAPI non représentées (par
-exemple format email, exclusiveMinimum), incompatibles avec le type ou
-contradictoires. Les formats date/date-time/uuid/binary restent projetés par la
-primitive native. Ce refus de perte s'applique à R1 ; il ne modifie pas le
-comportement historique du compilateur complet.
+- Relie méthode, chemin, identifiant, statut et média. Distingue base-path
+  explicite et origine privée. Déclare la sécurité, même publique (liste vide).
+- Vérifie présence, nullabilité, types et éléments. Un tableau vide ou
+  `null` seul ne suffit pas. Sélectionne les modèles atteignables avec
+  leurs preuves, sans cycle, conflit ni dépendance absente.
+- Utilise string/integer/number/boolean, objets et tableaux déclarés,
+  composants locaux simples, formats date/date-time/uuid/binary.
+  R1 refuse les contraintes incompatibles, contradictoires ou non projetées
+  (email, exclusiveMinimum) et les tables dynamiques (`additionalProperties`).
+  Ne fige jamais les clés observées.
+- Respecte les bornes, chemins physiques et pointeurs RFC 6901.
+  Les diagnostics `OBS_*` taisent les valeurs. La sortie omet captures,
+  serveurs, métadonnées privées, examples/default, enum et pattern des requêtes.
 
 ## R2 — contrat depuis des observations et compléments sourcés
 
-L'adaptateur `runtime-observation` de `compile-backend-contract.mjs` reçoit une
-sélection explicite `observed-backend-definition` 1.2.0, un `--target-root`
-détenu par l'application et un `--private-root` physique, distinct et de
-mode 0700. Il n'acquiert aucune réponse et n'appelle aucun service. La sélection
-épingle les empreintes de l'OpenAPI privé, d'une liaison runtime, des témoins
-structurels et des déclarations avec fragments de code. Chaque réponse
-sélectionne exactement une opération, un statut, un cas et un pointeur de
-structure.
+Pour `compile-backend-contract.mjs` avec `runtime-observation`, prépare
+`--target-root` côté application et `--private-root` physique distinct en
+0700. La sélection `observed-backend-definition` 1.2.0 épingle OpenAPI privé,
+liaison runtime, témoins structurels et déclarations avec fragments de code.
+Indique opération, statut, cas et pointeur par réponse. L’extrait conserve les
+composants de requête et sécurité atteignables, pointeurs RFC 6901 et
+empreinte complète. Aucun appel réseau.
 
-La source OpenAPI complète est lue sous un plafond de 1 Mio, après contrôle du
-volume déclaré, puis précontrôle de 131072 tokens, 32768 nœuds et profondeur32.
-Le parseur natif est utilisé ; aucun parsing streaming n'est revendiqué. Seules
-les opérations sélectionnées et leurs composants de requête/sécurité
-atteignables sont extraits. L'extrait conserve les pointeurs RFC6901 et
-l'empreinte de la source complète. Il est limité à64Kio,8opérations,32modèles.
-Deux sources réelles, de 229287 et 483822 octets, ont motivé cette séparation
-des budgets ; leur volume ne devient pas un quota de routes dans l'IR. Une
-nouvelle source hors plafond exige une revue, pas une hausse implicite. Les
-limites de données des versions R1 1.0/1.1 restent inchangées. Seule la lecture
-des schémas installés dispose de son budget propre de32768nœuds.
+Publie quatre plans successifs, chacun par `--dry-run` puis `--apply <pin>` :
 
-Publication en quatre plans distincts, recalculés sous le verrou existant :
+1. `--snapshot openapi --out <snapshots.openapi>`
+2. Idem pour `observations`
+3. Idem pour `declarations`
+4. Contrat sans `--snapshot`
 
-1. `--snapshot openapi --out <snapshots.openapi> --dry-run`, puis
-   `--apply <pin>` ;
-2. même procédure pour `observations` ;
-3. même procédure pour `declarations` ;
-4. sans `--snapshot`, plan puis publication du contrat backend.
+Chaque publication recalcule sous verrou sans écraser un contenu différent.
+Le dernier plan exige les trois capsules intactes. Les quatre publications
+ne sont pas atomiques. Le plan public masque chemins privés et origine.
 
-Le quatrième plan vérifie physiquement les trois capsules publiées. Leur absence
-ou leur dérive bloque la compilation. Aucun répertoire partiellement publié
-n'est déclaré consommable et aucune atomicité entre les quatre publications
-n'est revendiquée. Les empreintes privées et leurs identités ferment le contexte
-recalculé ; le plan public ne donne ni chemin privé ni origine. La publication
-emploie les mêmes primitives de documents, sans écrasement d'un contenu
-différent.
+Les témoins 1.2 couvrent chaque élément, champs optionnels observés et
+tableaux vides compris. Même pour un graphe récursif, le contrôle suit le
+témoin borné. Déduis required/nullable/items des déclarations sourcées.
 
-Le contrat backend1.1 conserve le format1.0. Une propriété `format: email` exige
-un champ string ; le binding action-request doit porter la règle native email.
-Un modèle object peut déclarer `additional_properties` avec un type canonique,
-notamment array<string> pour une table dynamique. Les clés observées ne
-deviennent pas des champs fixes. L'ouverture d'une requête OpenAPI n'est pas
-transformée en fermeture : une absence de `additionalProperties` reste
-explicitement ouverte. La primitive `null` représente null seul ; les
-consommateurs action-request qui ne savent pas l'exploiter refusent au lieu de
-produire unknown/json.
-
-Les témoins version1.2 donnent une couverture complète de leurs éléments, avec
-les propriétés optionnelles observées et les tableaux vides explicites. Leurs
-required/nullable/items viennent toujours des déclarations sourcées. La
-vérification suit le témoin fini et borné, même avec un graphe de modèles
-récursif. Une map a au plus128entrées et conserve des types de valeurs, sans
-recopier ses clés.
-
-Le résultat est un contrat `reference`, avec sources au même statut, et une
-qualification structurelle seulement. Une fixture ne prouve aucun réseau, un
-complément ne qualifie pas toutes les branches et un hash n'interprète pas le
-code. La compilation application-design reste distincte ; un backend reference
-ne peut pas piloter une implémentation cible par promotion implicite. La
-qualification vivante et la décision de cycle de vie restent des étapes relues.
+En contrat 1.1, `format: email` exige string et la règle email côté
+action-request. Type les valeurs dynamiques avec `additional_properties`
+(par exemple `array<string>`). Sans `additionalProperties`, la requête reste
+ouverte. La primitive `null` ne représente que null et bloque les consommateurs
+incompatibles. Le résultat `reference` reste structurel.
 
 ## Adoption explicite d'un contrat de référence
 
-Un contrat observé `reference` ne devient pas implicitement une cible de
-`application-design`, même pour une conception en brouillon. L'option
-`--adapter structured --adopt-reference` permet une déclaration distincte :
-l'application prévoit de consommer le graphe exact d'une référence, au statut
-`planned`. Elle ne prouve ni l'implémentation ni un backend vivant. La voie
-structured 1.0 historique et l'adaptateur runtime-observation restent inchangés.
+Pour utiliser une référence en conception, même en brouillon, déclare une
+cible `planned` avec `--adapter structured --adopt-reference`.
 
 La définition d'adoption est un `backend-contract-definition` 1.1 fermé à six
 clés : `schema_version`, `kind`, `contract`, `source`, `basis`, `decision`.
@@ -560,22 +248,6 @@ La décision est un document source JSON non vide, versionné et épinglé ; son
 contenu ne déclenche aucune approbation automatique. La définition déclarée et
 la revue explicite du plan portent la décision d'adoption.
 
-Exemple de séquence, dans une racine de compilation privée déjà préparée :
-
-```sh
-node tools/compile-backend-contract.mjs \
-  --adapter structured --adopt-reference --target-root "$racine_privee" \
-  --definition descriptions/auth.adoption.json \
-  --out descriptions/auth.target.backend.json --dry-run
-```
-
-Après revue du plan, reprendre les mêmes arguments avec `--apply <plan_id>`. La
-sortie est un nouveau fichier ; elle ne remplace ni la référence, ni la
-définition, ni la décision, ni une capsule. La reprise du même plan est
-idempotente par le protocole natif de publication. Sans `--adopt-reference`, la
-nouvelle variante est refusée. Le mode exige une racine externe et refuse les
-options privées ou de snapshot de runtime-observation.
-
 Le delta canonique est fermé : identité et version déclarées, statut `planned`
 des entités, nouvelle source `manual / declared / planned`, preuves d'adoption
 résolvant `/basis` et `/decision` dans la définition. Méthodes, routes, types,
@@ -583,34 +255,20 @@ nullabilité, maps typées, format email, permissions, réponses et alias runtim
 restent ceux de la base. Toutes les sources et preuves observées sont conservées
 ; aucune ne devient `implemented` ou `verified-live`.
 
-Le mode est choisi avant toute lecture de la définition. Le lecteur borné
-existant limite la définition et la décision à 64 Kio chacune, la base à 1 Mio,
-les capsules à 64 Kio chacune, au plus 16 sources de référence et 2 Mio
-d'intrants uniques au total. Le précontrôle structurel du lecteur R2 précède le
-parseur natif ; ses budgets ne sont pas relevés. Les capsules sont hashées comme
-sources, sans interprétation de leur contenu. Les tables du schéma sont chargées
-par la primitive native sans prototype. Les rejets sont des diagnostics `OBS_*`
-fixes, sans message de parseur ou valeur de source.
+Les diagnostics `OBS_*` ne reprennent pas les valeurs de la source. Vérifie
+les chemins et empreintes de la base, de la décision, de la définition et des
+pièces. Si un fichier change, refais le plan. Voir les
+[budgets d’entrée](../proprietaire/produit.md#protections-en-vigueur).
 
-Le contexte de compilation ferme les empreintes et identités de la base, de la
-décision, de la définition, des capsules et du code et des schémas natifs. Il
-est recalculé sous le verrou existant avant publication. Une dérive rend le plan
-relu périmé ; elle ne permet ni de remplacer la source ni de poursuivre une
-publication sur un plan ancien. Le design doit ensuite référencer le nouveau
-fichier `planned` et son empreinte réelle. Les preuves d'usage, d'interface et
-de réseau vivant demeurent des étapes distinctes.
+## Session et droits
 
-## Session déclarée, actions typées et coque Angular
-
-L’option `application-design` 1.1 ajoute une session explicite à une expérience
-web. Les conceptions 1.0 restent valides avec leurs limites. Le producteur de
-session référence une page, son action backend, son statut de succès et le
-modèle canonique exact. Les pointeurs RFC6901 désignent le jeton, le sujet, le
-menu, les chemins permis et, si nécessaire, une source textuelle de permissions.
-Un nom de champ, un rôle, un booléen `is_admin` ou un item de menu n’invente
-aucune autorisation. Les opérations protégées déclarent leurs identités,
-méthodes, chemins et schémas de sécurité ; la validation les confronte au
-backend ciblé et vérifie leur couverture.
+Le protocole commun porte la projection et les opérations protégées.
+Le producteur référence page, action backend, statut de succès et modèle
+canonique. Les pointeurs RFC 6901 désignent jeton, sujet, menu, chemins permis
+et droits éventuels. Voir les [droits du menu](../agents/module.md#droits-du-menu).
+Un rôle ou un booléen `is_admin` ne confère aucun droit. Vérifie la couverture
+des opérations protégées, leurs identités, méthodes, chemins et schémas de
+sécurité contre la cible.
 
 Les étapes ordonnées déclarent un prédicat `is-null` ou `is-true`, une page et
 un producteur de complétion. Acquitter une étape ne modifie pas la valeur
@@ -622,7 +280,7 @@ champs d’étape sont requis dans ce sujet décodé. Une réponse 200 sans ces
 valeurs n’établit aucune session. Cette forme conserve la connexion directe. La
 commande qui ouvre une session directe ne juge que ce que la session lit : le
 jeton, le sujet, les chemins, les droits, les étapes, et dans le menu le
-libellé, le chemin et les enfants. Un autre champ, absent, en trop ou d’un autre
+libellé, le chemin, les enfants et les actions configurées. Un autre champ, absent, en trop ou d’un autre
 type, n’empêche pas d’entrer et n’est pas gardé. Son modèle publié le dit par
 `response_reading: "session"`. Une commande de connexion déjà publiée prend
 cette règle à sa prochaine publication par `generate:action-request`. Une
@@ -854,20 +512,12 @@ navigateur sur les deux piles, sans Docker, par
 réponse à deux formes se lit aussi
 [depuis OpenAPI](./openapi-lecture-tolerante.md#la-réponse-à-deux-issues).
 
+## Écritures et session
+
 `action-request` 2.1 produit un modèle d’exécution 1.1. Cette variante autorise
 les graphes de résultats finis : objets fermés, tableaux, maps typées, champs
 optionnels ou nullables et primitive `null`. Le corps absent est explicite et
-n’envoie ni objet vide ni en-tête de contenu. Les anciennes variantes 2.0/1.0
-conservent leurs règles. Les budgets de modèles, champs, profondeur, octets et
-parcours sont appliqués avant lecture ou décodage récursif. Le téléchargement
-réseau avant réception n’est pas borné par cette capacité.
-
-Le chargeur CLI applique une borne commune de **65 536 octets (64 Kio)** aux
-définitions d’action 1.0, 2.0 et 2.1, avant parsing. Au-delà, le fichier est
-refusé avec un code fixe, sans recopier son contenu dans les diagnostics. Cette
-borne de lecture s’ajoute aux règles historiques ; leur compatibilité est
-vérifiée séparément par les suites existantes. Un test CLI permanent couvre la
-frontière de lecture et l’absence de fuite pour les trois versions.
+n’envoie ni objet vide ni en-tête de contenu.
 
 Les réponses d’erreur sont celles déclarées sur chaque opération du contrat
 backend. La sélection observée 1.3 est un opt-in : un 400 absent d’OpenAPI exige
@@ -885,16 +535,12 @@ Un binding Angular 1.1 fournit explicitement le module et le jeton
 `APPLICATION_SESSION`. Le résultat d’un producteur de session est consommé après
 décodage ; il n’est pas exposé comme état public de la composition.
 
-La coque Angular produit un store mémoire à signaux readonly, une garde
-fonctionnelle, un intercepteur HttpClient, un menu et la navigation. Les URL des
-services sont liées par `SESSION_ENDPOINTS`, sans URL de banc embarquée. Les
-contextes natifs, dont l’unique `SKIP_AUTH`, sont copiés avec leurs sources et
-empreintes. Le Bearer est limité aux origines, méthodes et chemins déclarés. Les
-requêtes protégées interdisent cache et redirection ; 401 courant efface la
-session, 403 la conserve. Les générations de session et de façade empêchent
-qu’une réponse tardive restaure des données d’un ancien sujet. Aucun stockage
-persistant n’est utilisé ; un rechargement nécessite une reconnexion (lot 2 de
-l'atelier 2 : la session est gardée dans l'onglet, ADR 0106).
+La session survit à un rechargement dans l’onglet
+([ADR 0106](../adr/0106-session-gardee-dans-l-onglet.md)). Le Bearer reste
+limité aux origines, méthodes et chemins déclarés. Les requêtes protégées
+interdisent cache et redirection. Un 401 courant efface la session, un 403 la
+conserve. Une réponse tardive ne doit jamais restaurer les données d’un ancien
+utilisateur.
 
 Le menu intersecte les chemins serveur et les routes générées, applique la
 politique de permission déclarée et retire les groupes vides. Les chemins
@@ -904,76 +550,7 @@ cible de focus après navigation. Les libellés sont interpolés comme texte. La
 réalisation des pages métier doit consommer la composition et les erreurs par
 champ ; une façade isolée ne prouve pas cette consommation.
 
-Les nouveaux tests sont découverts par les gates core et Angular existantes.
-Deux domaines de fixture portent des noms et ordres d’étapes différents. Leurs
-formulaires consommateurs montent les fichiers produits et le catalogue passe
-par la composition de lecture native. Ces fixtures ne constituent aucune preuve
-réseau, aucune promotion `verified-live` et aucune application métier livrée.
-Les résultats de tests, le build de la sortie, le clavier et le reflow en
-navigateur ainsi que la revue visuelle restent des preuves distinctes à exécuter
-sur les images relues. Les nouvelles capacités sont explicitement refusées dans
-les trois rendus React ; la régression React historique reste requise et aucune
-parité n’est revendiquée (lot 2 de l'atelier 2 : en mode extérieur, le socle
-React les porte, ADR 0112).
-
-## Coque Angular avec session en extérieur — X0
-
-Une conception `application-design` 1.1 avec session passe par le même
-`create-app --target-root` que les autres coques : plan revu, verrou, candidat,
-compilation `ngc`, build production, lint, tests et `check-workspace` avec les
-seuls exécutables installés dans le produit. Aucune option, aucun schéma et
-aucun rendu de page nouveaux ne sont introduits ; seul le test de garde décrit
-ci-dessous s'ajoute à la coque, en mode extérieur.
-
-En mode extérieur seulement, la coque avec session porte
-`src/app/session/session.guard.spec.ts`. La cible native `test` du produit exige
-au moins un test, et la coque avec session retire `access.guard.spec.ts`. Ce
-test vérifie que les pages publiques restent ouvertes et que les autres pages,
-comme une donnée de route inconnue, redirigent vers la reconnexion sans session.
-Le mode atelier ne lance pas cette cible ; son rendu reste inchangé.
-
-Les entrées restent dans le produit, ici sous `descriptions/` : source déclarée,
-contrat backend, brief et conception. La fermeture du plan contient exactement
-ces fichiers. Les modèles d’exécution, plans de page et contrats du fixture en
-mémoire ne sont pas copiés : la coque produit ses propres contrats de page.
-
-`test:external-application-shells` couvre, sur les deux domaines fictifs
-`observatory` et `equipment-hire` :
-
-- le plan, sa fermeture d’entrées, l’absence de tout module `@atelier/` (`from`,
-  import nu, `import()` ou `require`) et d’URL de service du contrat dans les
-  fichiers produits ;
-- la garde de session sur chaque route et la redirection par défaut vers la
-  reconnexion ;
-- `create-app --dry-run` puis la publication du plan relu, sans écriture pendant
-  la prévisualisation et avec les binaires du produit seulement ;
-- le test de garde présent en mode extérieur et absent en mode atelier.
-
-Quatre contre-tests ne tournent que sur un domaine, le refus ne dépendant pas du
-domaine :
-
-- `observatory` : refus d’un plan transféré à un produit aux entrées identiques,
-  puis d’une entrée modifiée après relecture ;
-- `equipment-hire` : depuis le lot 2 de l'atelier 2, une coque React avec
-  session est planifiée, même plan en API et en CLI, sans écriture (le refus
-  `APP_SESSION_REACT_UNSUPPORTED` ne reste qu'en mode atelier) ; puis état
-  d’entrée du modèle de propriété : un fichier ajouté à la main dans la coque
-  bloque toute commande suivante.
-
-Ces tests utilisent un runner injecté et ne prouvent aucune compilation.
-`check:external-application-shells` ajoute une coque avec session dans chacun
-des produits A et B déjà installés, puis exécute réellement la chaîne native. Le
-navigateur vérifie la page d’entrée publique, le titre, le refus de la page
-d’arrivée sans session, la redirection vers la connexion, celle d’une route
-inconnue et l’absence de requête extérieure. La mutation qui retire la garde
-doit rendre ce contrôle rouge, puis vert après restauration exacte.
-
-Limites : aucune page métier réalisée, aucun appel backend, aucune connexion
-réussie, aucune étape d’authentification parcourue et aucune parité React. Le
-service worker est bloqué pendant l’oracle ; aucune qualification hors ligne
-n’est revendiquée.
-
-## Inventaire scellé et publications sous plan — X1
+## Inventaire scellé et publications
 
 L'inventaire scellé étend la propriété d’une application extérieure au-delà de
 la coque. Le registre reste `apps/<app>/.atelier/app-manifest.json`. En mode
@@ -985,19 +562,13 @@ Chaque commande extérieure vérifie, pour chaque application, que le sceau est
 présent, lié au produit et égal au recalcul. Elle vérifie aussi qu’en annulant
 les publications on retrouve exactement la coque, que chaque publication est
 restée dans ses zones et que l’arbre est égal à l’inventaire, octet pour octet.
-Une application extérieure créée avant X1 n’a pas de sceau : elle est refusée et
-doit être recréée.
 
-`planApplicationPublication` puis `publishApplicationPublication` sont la seule
-voie pour changer cet inventaire :
-
-- ajout sous `src/app/generated/`, ou dans le dossier d’une page dont le contrat
-  `.atelier/pages/<page>.json` existe ;
-- remplacement d’un fichier de page de la coque ou d’un fichier déjà publié,
-  avec l’empreinte d’avant ;
-- aucun autre chemin, aucune suppression, aucun outil hors de la liste fermée
-  (`compile:page-execution-plan`, `generate:action-request`,
-  `generate:list-query`, `generate:page-composition`).
+Les générateurs publient les lectures sous `libs/<app>-socle/src/queries/`,
+les commandes sous `actions/` et les plans puis compositions sous `pages/`
+dans le même socle. Les opérations et la composition exigent une session sur
+les deux profils. Le contrat de page reste dans
+`apps/<app>/.atelier/pages/<page>.json`. Une application sans sceau est
+refusée. Ne supprime jamais une application pour contourner ce contrôle.
 
 La publication exige le plan relu. Elle recalcule ce plan sous verrou et prépare
 un candidat complet à côté de l’application. Elle le compile avec les binaires
@@ -1011,41 +582,9 @@ et reprise »). La reprise l’annule si l’état interrompu est exact ; sinon 
 la refuse et conserve tout. Rejouer un plan déjà publié ne change rien et le dit
 (`replayed`).
 
-`external-application-publication.test.mjs` couvre, sur les deux domaines
-fictifs, le sceau de création, l’ajout et le remplacement acceptés et une
-seconde publication enchaînée. Il couvre aussi les refus : plan absent, périmé
-ou rejoué, zones non déclarées, fichier ajouté à la main, octet modifié, dossier
-racine non déclaré, registre falsifié (inventaire édité, sceau retiré, sceau
-recalculé sans publication, publication inventée hors zone, autre produit),
-échec à chaque phase, échec entre les deux renommages, arbre altéré après
-l’échange, octet modifié à longueur égale, reprise d’une interruption, blocage
-des autres commandes tant qu’elle n’est pas reprise et application non scellée.
-Un test nommé « limite connue » montre qu’une forge complète, sceau recalculé,
-passe. Le runner injecté ne prouve aucune compilation.
-`check:external-application-shells` publie, dans chaque coque avec session des
-produits A et B, une sortie sous `generated/` puis sa republication déclarée
-(`replaced`, empreinte d’avant liée à la première). Il exécute réellement la
-chaîne native et rejoue les refus « fichier ajouté à la main » et « registre
-falsifié » sur le produit installé.
-
-Limites :
-
-- le sceau n’utilise aucun secret. `computeOwnershipSeal` est une fonction
-  exportée de l’atelier : une forge complète coûte quelques lignes et passe ;
-- `tool` et `plan_id` d’une publication sont déclaratifs. Le registre prouve
-  quels octets ont été publiés, pas quel outil les a produits ;
-- la forge n’est visible que si le Git du produit est versionné et relu, ce que
-  l’atelier ne vérifie pas. Le `check-workspace` du produit contrôle les
-  empreintes de l’inventaire, pas le sceau ;
-- la primitive publie du texte UTF-8 seulement ; un actif binaire exigera une
-  extension ;
-- une commande à la fois par produit est supposée : le verrou est par
-  application ;
-- une application créée avant X1 se recrée : supprimer `apps/<app>` dans le
-  produit (le marqueur ne liste pas les applications), puis relancer
-  `create-app --target-root` ;
-- les contenus publiés par la preuve X1 sont fictifs. Le premier générateur
-  branché sur cette primitive est `generate:action-request` (X2).
+Le sceau permet de détecter une dérive accidentelle. La revue du diff Git
+reste nécessaire pour vérifier qui a modifié quoi. Travaille sur une seule
+publication à la fois.
 
 ## Avant de publier une lecture ou une action
 
@@ -1058,181 +597,15 @@ En React, déclarer les textes dans le catalogue. Dans les deux cas, appliquer
 `update-app` après relecture du plan, puis refaire le plan de la lecture ou
 de l’action avant de la publier. Voir les [commandes du guide des langues](./langues-du-produit.md).
 
-## Commande extérieure sous plan — X2
+Les opérations doivent correspondre au contrat lié et au service de session.
+L’outil vérifie `service-endpoints.ts` et refuse une empreinte différente,
+même pour un contrat du même nom. Une publication remplace son modèle
+`execution-model.json`. Pour chaque page dans `dependent_pages`, republie
+le plan puis la composition. Celle-ci recompile le plan et compare les
+opérations publiées aux fichiers attendus. En cas d’écart, reprends la
+[chaîne de publication](../agents/module.md#6-publier-dans-le-socle).
 
-`generate:action-request --target-root` génère une commande `action-request` 2.1
-depuis les entrées du produit et la publie dans une de ses applications Angular
-avec session, par la primitive de l’inventaire scellé :
-
-```sh
-bun run generate:action-request --target-root /chemin/absolu/produit --app <app> --definition descriptions/<…>.json --dry-run
-bun run generate:action-request --target-root /chemin/absolu/produit --app <app> --definition descriptions/<…>.json --apply <plan_id>
-```
-
-Le mode est fermé : `--dry-run` ou `--apply <plan_id>` est obligatoire ;
-`--out`, `--artifact-root`, `--host-bindings` et toute cible autre qu’`angular`
-sont refusés. La définition, son contrat backend et les sources de ce contrat
-sont lus dans le produit, à des chemins relatifs confinés hors de `apps/`. Une
-définition 2.0 ou 1.0 est refusée, car son rendu importe des bibliothèques de
-l’atelier. Une application sans module de session est refusée (depuis le lot 2
-de l'atelier 2, une application React avec session est admise, ADR 0112).
-
-La sortie est écrite sous `src/app/generated/actions/<action>/` : les sources
-TypeScript du rendu Angular 2.1 et son `generation-manifest.json`. Les liaisons
-d’hôte ne sont pas fournies par l’utilisateur. Elles sont déduites de la coque :
-module `src/app/session`, jeton `<SERVICE>_API_URL` que la coque a généré pour
-le service de l’opération. La commande lit la déclaration de ce jeton dans
-`service-endpoints.ts` (syntaxe TypeScript, indépendante du formatage) et
-vérifie que la coque le lie au même service et au contrat de la définition : un
-jeton absent est refusé (`service endpoint is not declared…`), un jeton lié à un
-autre service ou à un autre contrat aussi
-(`…bound to another service or contract…`), car l’URL résolue serait celle de
-cet autre service ou contrat. Le contrat est comparé par identifiant, vérifié
-contre ses octets par le compilateur. Deux fichiers de contrat de même
-identifiant mais d’octets différents sont distingués par l’empreinte que les
-pages de l’application déclarent pour ce contrat : la commande refuse un contrat
-dont l’empreinte diffère
-(`backend contract differs from the contract declared by the application pages`).
-
-Le plan lie, en plus de la publication, l’empreinte de la définition, du contrat
-et de ses sources. Ces empreintes sont relues à chaque recalcul, donc aussi sous
-verrou : une dérive après relecture périme le plan, et une dérive pendant la
-publication la fait échouer avec retour à l’état relu. L’atelier ne type-check
-pas cette sortie. Le compilateur installé du produit la compile sur le candidat
-(`tsconfig.app.json` inclut `src/**/*.ts`), puis build, lint, tests et
-`check-workspace` passent par les binaires du produit.
-
-Une régénération ne republie que les fichiers modifiés, déclarés `replaced`.
-Elle couvre tout son répertoire de sortie : si un fichier déjà possédé sous ce
-répertoire n’est plus produit, elle est refusée, puisqu’aucune suppression n’est
-possible. Rejouer un plan déjà publié ne change rien (`already-published`). Pour
-la même raison, une commande renommée (identifiant d’action changé) est publiée
-dans un nouveau répertoire et l’ancien reste, avec ses entrées de registre ; une
-suppression sous plan reste à décider.
-
-Le mode atelier de `generate:action-request` est retiré : sans `--target-root`,
-la commande refuse avec un message fermé. L’oracle Angular lance Nx sans démon
-(`NX_DAEMON=false`).
-
-`external-action-request.test.mjs` couvre, sur les deux domaines fictifs :
-
-- la publication et le registre ;
-- T4 : un plan relu pour un produit ne publie pas dans un autre ;
-- T5 : la définition, le contrat ou une source modifiés, y compris sous verrou ;
-- T7 : un arrêt réel du processus après l’échange, le refus des autres
-  commandes, puis la reprise par la même commande relue ;
-- T8 : deux publications concurrentes ;
-- la régénération partielle et les refus de périmètre ;
-- la CLI fermée.
-
-`external-action-request-guards.test.mjs` couvre le jeton absent, lié à un autre
-contrat ou défini comme alias, un faux filtre en commentaire, le contrat de même
-identifiant mais d’octets différents et chaque moitié de la garde « coque avec
-session ».
-
-Le contrôle T11 vérifie que la sortie n’importe que `@angular/*`, `rxjs` et des
-fichiers possédés de l’application, sans module ni chemin de l’atelier.
-`check:external-application-shells` publie la commande de connexion dans chaque
-coque avec session des produits A et B. Il l’exécute avec les binaires du
-produit, vérifie T11 et rejoue le refus d’un plan périmé.
-
-Depuis X3, la commande publie aussi son modèle d’exécution
-(`execution-model.json`), référencé par le plan de page.
-
-Une commande peut être consommée par des pages. Son plan et son résultat les
-nomment dans `dependent_pages` : chaque page dont le plan publié référence ce
-modèle, avec `composition: true` si sa composition est publiée. La CLI les
-rappelle sur la sortie d’erreur (`⚠ Pages qui consomment cette commande…`).
-**Après toute republication d’une commande, relancer
-`compile:page-execution-plan` puis `generate:page-composition` pour chacune de
-ces pages.** Tant que ce n’est pas fait, les commandes X3 refusent la page comme
-périmée. La republication n’est pas refusée : le plan de page ne peut être
-recompilé qu’après elle (commande, puis plan, puis composition), et une option
-pour forcer serait contraire au plan relu obligatoire.
-
-Limites : aucun backend n’est appelé ; la sortie n’est pas exécutée en
-navigateur. Seule la variante 2.1 Angular est publiable en extérieur (lot 2 de
-l'atelier 2 : la variante React aussi, ADR 0112).
-
-## Plan de page et composition extérieurs — X3
-
-Deux commandes fermées, toutes deux sous plan relu et par la primitive de
-l’inventaire scellé, pour une application avec session (Angular, puis React
-depuis le lot 2 de l'atelier 2) :
-
-```sh
-bun run compile:page-execution-plan --target-root /chemin/absolu/produit --app <app> --page <page_id> --dry-run
-bun run compile:page-execution-plan --target-root /chemin/absolu/produit --app <app> --page <page_id> --apply <plan_id>
-bun run generate:page-composition --target-root /chemin/absolu/produit --app <app> --page <page_id> --dry-run
-bun run generate:page-composition --target-root /chemin/absolu/produit --app <app> --page <page_id> --apply <plan_id>
-```
-
-`compile:page-execution-plan` compile le plan d’exécution de la page depuis les
-seuls fichiers possédés de l’application : le contrat de page
-`.atelier/pages/<page>.json` de la coque et les modèles `execution-model.json`
-publiés par `generate:action-request`. Chaque action backend de la page doit
-avoir exactement une commande publiée : sans commande, le refus nomme l’action
-et la commande à lancer ; avec plusieurs commandes pour la même opération, il
-les nomme (`several published commands (…); keep one`). Les commandes que la
-page n’utilise pas ne changent pas son plan. Le plan est écrit sous
-`src/app/generated/pages/<page>/plan/`. Ses références sont des chemins
-`apps/<app>/…` du produit. La compilation est déterministe : le même état de
-l’application ne produit rien de neuf (`publication without change`). Une page
-avec lectures est refusée jusqu’à X5.
-
-`generate:page-composition --target-root` lit ce plan dans le registre et refuse
-toute référence hors des fichiers possédés de l’application : chemin hors du
-produit, autre application, fichier non inscrit. Il **recompile** le plan depuis
-l’état courant et exige les mêmes octets : une commande régénérée après coup
-périme le plan (`page execution plan is stale`), qu’il faut recompiler. Les
-liaisons d’hôte viennent de la coque : module `src/app/session`, jeton
-`APPLICATION_SESSION`, et jeton de service vérifié comme en X2 (même service,
-même contrat).
-
-La composition **consomme** la commande publiée par X2 au lieu d’en rendre une
-copie. Elle rend d’abord le nœud comme la composition le ferait et exige que
-chaque fichier soit identique au fichier publié de la commande ; sinon elle
-refuse (`differs from its published command`). Elle publie seulement ses propres
-fichiers sous `src/app/generated/pages/<page>/composition/`, qui importent la
-commande par un chemin relatif. Son `generation-manifest.json` est relatif à
-`src/app/generated/` et lie aussi les empreintes des fichiers de la commande
-consommée. Le compilateur du produit la type-checke sur le candidat, puis build,
-lint, tests et `check-workspace` passent par ses binaires.
-
-`generate:page-composition` n’a plus de mode atelier : sans `--target-root`, la
-commande refuse avec un message fermé.
-
-`external-page-composition.test.mjs` couvre, sur les deux domaines fictifs : le
-plan et la composition publiés, la recompilation déterministe, le rejeu, le plan
-périmé après régénération de la commande, les refus (commande ou plan absent,
-page inconnue ou à lectures, coque sans session (et React, avant le lot 2 de
-l'atelier 2), références hors application ou non textuelles, commande consommée
-différente, modèle attribué à un autre outil, deux commandes pour la même
-action), les pages dépendantes nommées par une commande republiée et les deux
-CLI fermées. `check:external-application-shells` publie le plan et la
-composition de la page Connexion dans chaque coque avec session des produits A
-et B, avec les binaires du produit, et vérifie T11.
-
-Limites : la composition n’est montée dans aucune page (la page réalisée de X4
-est retirée, [ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)) ; aucun
-backend n’est appelé. Une page avec lectures attend X5. Une page retirée ou
-renommée laisse son plan et sa composition, faute de suppression.
-
-## Réalisation de page extérieure — X4 (retirée)
-
-Le bon de travail, la vérification et la publication d’une page réalisée, leurs
-règles et la page Connexion réalisée de la preuve native sont retirés :
-[ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md), « Retrait de la
-grammaire héritée ». Le contrat de page `.atelier/pages/<page>.json` reste une
-entrée du plan d’exécution ; la fourniture des adresses de service est l’objet
-de X4-config.
-
-## Sécurité de la coque — X4-sécurité
-
-Deux barrières du socle restent après le retrait de la grammaire
-([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)) : les commandes du
-produit tournent confinées, et le navigateur applique la politique de sécurité
-de contenu de la coque.
+## Sécurité de la coque
 
 **Commandes du produit confinées.** Toute commande que l’atelier lance dans un
 produit extérieur (compilateur, build, lint, tests, contrôle d’espace) passe par
@@ -1306,25 +679,13 @@ majuscule.
   critique ajoute un gestionnaire `onload`, refusé) et `fonts: false` (aucun
   réseau au build).
 
-La coque ne se republie pas : un produit déjà créé ne reçoit la politique qu’en
-recréant son application (`create-app --target-root`). Les produits fictifs et
-le banc sont recréés à chaque preuve. La mesure de la politique dans le
-navigateur est `check:nginx-relay-browser` (X4-config).
+## Relais de même origine
 
-**Limites.**
-
-- Le chemin Docker du confinement est écrit, pas exécuté sur ce poste (démon
-  Docker arrêté) : la CI Linux sera sa première exécution.
-- Les mesures sont faites dans Chromium seulement.
-
-## Relais de même origine et configuration d'exécution — X4-config
-
-Topologie A (décision du propriétaire) : l'application et ses services sont
+L’application et ses services sont
 joints depuis une seule origine. Le navigateur ne connaît que des chemins
 `/api/<service_id>/` ; les adresses des services ne vivent que dans les
 variables de l'opérateur `<P>_UPSTREAM_<SERVICE>`, lues par nginx au démarrage.
-Il n'y a pas d'`env.js` dans la coque extérieure (portée : produits extérieurs,
-topologie A).
+Il n'y a pas d'`env.js` dans la coque extérieure.
 
 **Une seule table de chemins**, générée depuis les services de la session de la
 conception, est lue à l'identique par :
@@ -1341,7 +702,7 @@ conception, est lue à l'identique par :
 **Gabarit nginx** (rendu par l'image officielle, `/etc/nginx/templates`,
 `NGINX_ENVSUBST_FILTER=^<P>_`) :
 
-- un seul niveau d'en-têtes : CSP et COOP (X4-sécurité), `nosniff`, CORP,
+- un seul niveau d'en-têtes : CSP et COOP, `nosniff`, CORP,
   `Referrer-Policy`, XFO, `Permissions-Policy`, tous `always`, et
   `Cache-Control` par une `map` ; aucune `location` n'a d'`add_header` ;
 - `map $uri` : `no-cache` pour le document, `sw.js` et le manifeste ; immuable
@@ -1379,121 +740,20 @@ existant refuse la présence de `proxy.local.json`, `.env` ou `.env.*` sous sa
 racine ou sous `apps/<app>/`, avec ou sans Git. Cette liste est la portée de T3
 ; un secret au nom arbitraire relève du balayage anti-fuite général.
 
-**Image.** `tools/generator-platform/nginx-harness/Dockerfile`
-(`FROM nginx:<tag>@sha256:<digest>`) en est la seule source, lue par un seul
-analyseur, `pinnedNginxImage` (`check-nginx-image.mjs`), que le relais et les
-deux contrôles consomment. `check:nginx-image` (a) en vérifie la forme dans la
-CI des PR et de `main`, sans réseau, et refuse tout autre épinglage de nginx
-dans le dépôt. Dependabot (écosystème `docker`, groupe `nginx-relay`, tous les
-jours à heure fixe UTC) met à jour l'empreinte, même à tag inchangé : c'est la
-source normale des mises à jour. `check:nginx-digest` (b) n'est que son chien de
-garde : le workflow quotidien `nginx-digest-freshness.yml` le lance au moins
-deux heures après Dependabot, jamais dans la CI des PR. Il compare l'empreinte
-au registre : concordance, empreinte périmée ou vérification impossible
-(registre injoignable), jamais de vert par défaut. En échec, le run reste rouge
-et une issue unique est ouverte ou actualisée. (b) peut être rouge sans PR
-Dependabot : index multi-architecture changé à manifestes de plate-forme
-identiques, suppression des PR d'empreinte seule activée par GitHub, ou registre
-muet pour Dependabot ; la mise à jour se fait alors à la main
-(`docs/proprietaire/atelier.md`, § 8.2). Risque accepté : une empreinte bien
-formée mais publiée pour un autre tag passe (a) et le relais ; seule (b) la
-voit, au plus tard le lendemain.
+Le contrôle `check:nginx-relay` vérifie le relais. En cas d’écart d’image,
+consulte [la procédure de mise à jour](../proprietaire/atelier.md#82-mettre-à-jour-lempreinte-de-limage-nginx).
+Vérifie dans le navigateur qu’aucune réponse de `/api/` ne se retrouve en
+cache. Avec session, conserve `offline_policy: none`. La présence d’un service
+worker ne garantit aucun fonctionnement hors ligne. Prévois un déploiement
+à la racine du site (`/sw.js`, `<base href="/">`).
 
-**Preuves.** `external-relay.test.mjs` (table unique, gabarit et invariant,
-script de validation par `sh`, proxy de développement sur chemins réels, mode
-des fichiers, refus de présence avec et sans Git) ; `check:nginx-relay` sur
-l'image épinglée (matrice d'en-têtes sur onze chemins, ce que reçoit l'amont,
-redirection et cookie, arrêt en code non nul de chaque cas d'échec sans valeur
-écrite, `nginx -t` par l'entrypoint, invariant sur la configuration rendue,
-contre-mutations) ; seule la CI Linux prouve nginx. `check:nginx-relay-browser`
-ouvre la coque construite par la preuve native, servie par le relais, dans son
-Chromium, pour chaque coque Angular avec service worker (avec et sans session) :
-politique exacte en en-tête et en `meta`, aucune violation, service worker
-enregistré et actif (URL et portée), nouveau document au rechargement,
-`socle-sw` fermée (doublon et nom hors liste refusés), `innerHTML` et
-`new Worker` par chaîne toujours bloqués, cache conforme à la variante déclarée,
-document servi relais arrêté ; une soumission native de même origine bloquée et
-signalée par chaque politique qui porte `form-action 'none'`, document inchangé,
-et un `<form method="dialog">` fermé sans violation. Ses vérifications forment
-une liste statique, dont le compte attendu dérive ; trois contre-mutations de
-`form-action` (en-tête, `meta`, les deux) sont tuées chacune par sa vérification
-nommée. Garde des deux variantes : la page appelle le relais (fetch GET, fetch
-POST, image GET) et le cache ne contient jamais `/api/`, jamais une requête
-autre que GET, jamais une autre origine ; la contre-mutation d'un service worker
-qui met `/api/` en cache doit la rendre rouge.
-
-**Service worker sans session.** Celui de l'atelier met en cache, réseau
-d'abord, toute requête de même origine de destination document, script, style,
-image ou police, `/api/` compris. La coque extérieure ignore `/api` et `/api/…`
-; la coque d’atelier est inchangée. Le cache contient la coque et ses ressources
-de même origine ; l'application démarre hors ligne.
-
-**Limites.** Une expérience avec session est en `offline_policy: none` : son
-service worker ne met en cache que le document, le manifeste et l'icône ; aucun
-fonctionnement hors ligne n'est revendiqué. Défaut possédé : `offline_policy`
-n'est pas lu par le moteur Angular pour choisir le service worker, et `none`
-produit deux comportements selon la variante ; la sémantique des valeurs n'est
-pas définie (lot séparé). Un déploiement sous un sous-chemin n'est pas pris en
-charge (`/sw.js`, `<base href="/">`). Firefox et WebKit ne sont pas mesurés dans
-ce lot ; seul Chromium l'est.
-
-La coque ne se republie pas : un produit créé avant X4-config ne reçoit ces
-fichiers qu'en recréant son application.
-
-## Composition bornée — X4-sécurité-3
-
-La grammaire fermée de la page (O-G, O-C), l’obligation de soumission (O-S), le
-bon de travail qui les publiait, la mesure de la page réalisée et les témoins de
-soumission sont retirés
-([ADR 0104](../adr/0104-retrait-de-la-grammaire-heritee.md)). Restent, au socle
-:
-
-- **O-A, capacité de la composition.** La composition extérieure est rendue
-  depuis une table `api` fermée : `online`, et par commande des signaux en
-  lecture seule (genre `signal` de la table, vérifié par `IsDataSignal`), une
-  constante et une commande froide (un seul `defer`). Sa seule navigation va
-  vers la destination rendue par la session, qui n’est qu’un `routes[].path`.
-  `page-composition.api.ts` publie la table et une assertion de type compilée
-  par le produit ; `page-composition.contract.spec.ts` la vérifie sous
-  `<app>:test`.
-- **Noms de prototype.** Les noms propres d’`Object.prototype` et de
-  `Function.prototype` sont refusés comme noms de champ lus, sauf `length` et
-  `name` (`core/prototype-names.mjs`, refus `LIST_QUERY_EXTERNAL_READ_NAME`).
-- **Coque.** Les produits créés après ce changement reçoivent
-  `src/app/session/connectivity.ts` (`online`, d’après `navigator.onLine` puis
-  les événements `online` et `offline`) et deux specs scellées (connectivité,
-  navigation de session bornée aux routes déclarées). La coque ne se republie
-  pas : un produit plus ancien ne les reçoit qu’en recréant son application.
-
-**Limites.** Le scénario « adresse du service absente de la configuration »
-n’est pas reproductible dans un produit construit depuis X4-config, où l’adresse
-est toujours dérivée de la même origine ;
-`apps/<app>/src/app/generated/pages/<page>/composition/src/page-composition.contract.spec.ts`
-le couvre (la commande échoue sans requête).
-
-## Lecture extérieure sous plan — X5
-
-`generate:list-query --target-root` génère une lecture `list-query` v2 depuis
-les entrées du produit et la publie dans une de ses applications Angular avec
-session, par la primitive de l’inventaire scellé, sur le modèle exact de la
-commande extérieure (X2) :
-
-```sh
-bun run generate:list-query --target-root /chemin/absolu/produit --app <app> --definition descriptions/<…>.json --dry-run
-bun run generate:list-query --target-root /chemin/absolu/produit --app <app> --definition descriptions/<…>.json --apply <plan_id>
-```
-
-Le mode est fermé : `--dry-run` ou `--apply <plan_id>` est obligatoire, et toute
-autre option est refusée. La définition (version `2.0.0`), son contrat et les
-sources du contrat sont lus dans le produit. La sortie est écrite sous
-`src/app/generated/queries/<lecture>/`. Les liaisons d’hôte sont déduites de la
-coque, comme pour une commande.
+## Lectures et composition
 
 ### Profil extérieur d’une lecture
 
 - **Décodage des seuls champs lus.** Le décodeur décode strictement les champs
   que la page lit (type, requis, nullable, contraintes) et ignore les autres. Un
-  champ non lu d’un type que l’atelier ne décode pas (modèle imbriqué, booléen)
+  champ non lu d’un type que l’atelier ne décode pas
   ne bloque donc pas la page.
 - **Aucun cache.** La définition déclare `cache: { mode: 'bypass' }`. Une
   déclaration `host` est refusée, avec le refus nommé
@@ -1517,31 +777,10 @@ installé du produit. Il vérifie trois choses :
   sortie ;
 - un champ lu de mauvais type est refusé.
 
-La fixture est **synthétisée depuis les types du contrat**. Rien n’est inventé :
-
-- une chaîne respecte ses longueurs ; un entier ou un nombre respecte ses bornes
-  ; un booléen vaut `false` ;
-- une valeur permise du contrat est prise telle quelle ;
-- un tableau a son nombre minimal d’éléments ;
-- un modèle imbriqué est synthétisé récursivement, et un objet sans champ vaut
-  `{}` ;
-- `date`, `datetime` et `uuid` prennent une forme canonique de syntaxe
-  (`2000-01-01`, `2000-01-01T00:00:00Z`,
-  `00000000-0000-4000-8000-000000000000`), qui n’est pas une donnée métier.
-
-**Limite.** Ce que l’atelier ne sait pas synthétiser est un refus nommé
-`LIST_QUERY_CONFORMANCE_UNSYNTHESIZABLE`, qui dit quel champ et pourquoi :
-
-- une contrainte `pattern`, ou toute contrainte inconnue ;
-- un type `json` ou `binary` ;
-- un intervalle vide ;
-- un cycle de modèles ;
-- un modèle non résolu.
-
-**Un contrat qui porte une contrainte `pattern` ne passe donc pas**, tant
-qu’aucune valeur d’exemple fournie par le propriétaire du produit
-(`conformance_sample`) n’existe. Ce champ n’est pas encore au schéma : il sera
-ajouté, avec son propre circuit, quand un contrat réel en aura besoin.
+Si la synthèse de données de test échoue, le diagnostic
+`LIST_QUERY_CONFORMANCE_UNSYNTHESIZABLE` indique le champ en cause. Vérifie
+les types et contraintes, les cycles et les références non résolues. Ne
+supprime pas de contrainte pour obtenir une donnée de test.
 
 ### Page à écriture : d’où viennent les valeurs envoyées
 
@@ -1558,14 +797,10 @@ La conception vérifie que la valeur existe, qu’elle ne peut pas manquer si le
 service l’exige, et que son type convient ; toute valeur simple s’écrit en
 texte. Un champ facultatif sans liaison n’est jamais envoyé.
 
-Une action nomme dans `invalidates_load_ids` les lectures de la page qu’elle
-rend périmées, et sa commande déclare
-`execution.invalidation: { "mode": "caller-declared" }`. Après un succès, le
-moteur les relit avec leurs mêmes paramètres ; la page n’a rien à appeler. Un
-refus ne relit rien.
-
-Quand le service refuse une écriture, le statut décide. Son corps ne fait que
-l’expliquer : un membre annoncé et absent ne fait pas perdre le message.
+Si le statut suffit, associe `invalidates_load_ids` aux lectures à relire
+et `execution.invalidation.mode` à `caller-declared`. Le succès les relance
+avec les mêmes paramètres. Si un refus métier peut arriver en HTTP 200,
+[sépare succès HTTP et métier](../agents/module.md#lecture-et-relecture).
 
 ### Page à lecture : plan et composition
 
@@ -1598,11 +833,11 @@ message dit quoi écrire. Seul un `absent_text` manquant attend le plan, car
 c’est la lecture publiée qui choisit les champs lus.
 
 `generate:page-composition --target-root` consomme la lecture publiée telle
-quelle. Elle la rend de nouveau et la compare à l’octet ; un écart est refusé («
-republish it with generate:list-query »). Chaque lecture publie six membres
-fermés dans la table `api` de la composition :
+quelle. Elle vérifie les octets et refuse tout écart. Une liste expose ces
+membres en Angular. Pour une fiche, `record` remplace `items` et il n’y a pas
+de pagination. React expose les valeurs et des commandes qui rendent une promesse.
 
-| Membre       | Genre    | Contenu                                                                                                  |
+| Membre | Genre | Contenu |
 | ------------ | -------- | -------------------------------------------------------------------------------------------------------- |
 | `items`      | signal   | lignes lues, gelées                                                                                      |
 | `state`      | signal   | `idle`, `loading`, `success`, `empty`, `error`, `reloading`                                              |
@@ -1617,26 +852,6 @@ fermés dans la table `api` de la composition :
       aucun paramètre n’est envoyé, et la page renvoyée est celle que le service
       choisit par défaut. L’atelier n’envoie pas `page=1`, car le contrat ne dit
       pas ce que signifie ce paramètre.
-    - Une lecture `page-enter` **avec** des liaisons d’entrée est, pour
-      l’instant, un refus nommé.
-- **Données gelées.** Les lignes et la pagination naissent gelées dans le
-  décodeur et la façade. La composition ne gèle rien elle-même.
-- **Spec de contrat des lectures.** `page-composition.queries.spec.ts` est lancé
-  par le vitest du produit. Il vérifie :
-    - la lecture initiale, sans rien appeler ;
-    - aucune requête avant `subscribe` ;
-    - l’annulation de la lecture précédente ;
-    - l’annulation à la destruction ;
-    - l’adresse de service absente, qui donne une erreur 0 sans requête ;
-    - les Données gelées ;
-    - l’échec sans lignes ;
-    - pour une lecture protégée par la session, la session déconnectée : `load`
-      est accepté, mais aucune requête ne part, l’état reste `idle` et les
-      lignes restent vides et gelées.
-    - Une page de lectures seules n’a pas de spec de commandes. Ses contrôles
-      généraux (table `api` exacte, gestion asynchrone des erreurs de rxjs) sont
-      dans la spec des lectures.
-
-Pour déclarer la charte, comprendre ses refus et la mettre à jour avec le
-protocole de session, voir le
-[guide des sources communes et de la charte](./sources-communes-et-charte.md).
+    - Une liaison de route peut initialiser un paramètre de chemin de même
+      type. Une constante de requête n’est pas prise en charge à l’ouverture.
+      Voir les [pages paramétrées](../adr/0110-pages-parametrees.md).

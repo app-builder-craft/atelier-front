@@ -8,7 +8,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { validateApplicationDesign } from './core/application-design.mjs';
-import { canonicalOperationPath } from './core/application-design-session.mjs';
+import {
+    canonicalOperationPath,
+    validateExperienceGraph,
+} from './core/application-design-session.mjs';
 import { compileChallenge } from './core/session-challenge.mjs';
 import {
     bindSessionProtocols,
@@ -23,6 +26,7 @@ import {
     NESTED_PAGES,
     REPORT,
 } from './test-support/own-pages.mjs';
+import { frameService } from './proof-support/frame-service.mjs';
 import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
 import { openRuntime } from './test-support/session-challenge-runtime.mjs';
 import { renderSessionFiles } from './test-support/session-legacy-digest.mjs';
@@ -292,13 +296,27 @@ function withChild(f) {
     return addChildPage(f.design, '/bilan');
 }
 
-test('conception : la liste rend sa fille atteignable, jamais l’inverse', async () => {
+test('conception : le menu peut ouvrir la liste, la fiche seule ne suffit pas', async () => {
     const f = await bound({}, withChild);
     assert.deepEqual(f.errors, []);
     const landing = page(f, f.design.experiences[0].session.landing_page_id);
     const link = landing.actions.find((a) => a.destination_page_id === REPORT);
     link.destination_page_id = DETAIL;
-    const errors = validateApplicationDesign(f.design, schema, f.contracts);
+    assert.deepEqual(
+        validateApplicationDesign(f.design, schema, f.contracts),
+        []
+    );
+    // Sans menu de session, le lien inverse reste insuffisant.
+    const errors = [];
+    validateExperienceGraph(
+        {
+            ...f.design.experiences[0],
+            session: undefined,
+            entry_page_id: landing.id,
+        },
+        new Map(f.design.pages.map((p) => [p.id, p])),
+        errors
+    );
     assert.ok(
         errors.some((error) => error.endsWith('unreachable page ' + REPORT))
     );
@@ -493,3 +511,215 @@ for (const stack of ['angular', 'react'])
         );
         assert.equal(store.destination(DETAIL), null);
     });
+
+test('le menu ne fournit ni page locale, ni adresse paramétrée, ni étape', () => {
+    const ids = [
+        'start',
+        'local',
+        'public',
+        'child',
+        'variable',
+        'stage',
+        'menu',
+    ];
+    const pages = new Map(
+        ids.map((id) => [
+            id,
+            { id, path: '/' + id, access: { mode: 'authenticated' } },
+        ])
+    );
+    pages.get('local').access.any_signed_in_user = true;
+    pages.get('public').access.mode = 'public';
+    pages.get('child').access.path_from_page_id = 'local';
+    pages.get('variable').path += '/:id';
+    const errors = [];
+    validateExperienceGraph(
+        {
+            id: 'test',
+            entry_page_id: 'start',
+            offline_policy: 'none',
+            page_ids: ids,
+            session: {
+                producer: { page_id: 'other' },
+                stages: [{ page_id: 'stage' }],
+            },
+        },
+        pages,
+        errors
+    );
+    assert.deepEqual(
+        errors,
+        ids
+            .slice(1, -1)
+            .map((id) => '$.experiences[test]: unreachable page ' + id)
+    );
+});
+
+function withMenuActions(f) {
+    f.protocol.menu.actions_pointer = '/verbs';
+    delete f.protocol.projection.permissions_pointer;
+    page(f, REPORT).access = {
+        mode: 'authorized',
+        permissions: ['/bilan#read'],
+    };
+    for (const model of f.contract.models.filter(({ id }) =>
+        /-leaf(-bis)?$/.test(id)
+    )) {
+        model.fields.push({
+            ...model.fields[0],
+            name: 'verbs',
+            required: false,
+            type: {
+                kind: 'array',
+                items: { kind: 'primitive', name: 'string' },
+            },
+        });
+    }
+}
+
+async function menuRuntime(t, stack, f, session) {
+    const files = await renderSessionFiles(
+        stack,
+        f.design,
+        compileChallenge(session, f.design, f.contracts, canonicalOperationPath)
+    );
+    return openRuntime(t, files, stack, session.protected_operations[0]);
+}
+
+for (const stack of ['angular', 'react'])
+    test(
+        stack + ' : mêmes droits du menu à la connexion et après le code',
+        async (t) => {
+            const f = await bound({}, withMenuActions);
+            assert.deepEqual(f.errors, []);
+            const session = composedSession(f.design.experiences[0].session);
+            const runtime = await menuRuntime(t, stack, f, session);
+            const n = f.names;
+            const answer = structuredClone(f.accepted);
+            const person = personOf(answer, f);
+            person[n.paths] = ['/dashboard', '/bilan'];
+            const entry = (path, verbs) => ({
+                [n.label]: 'Item',
+                [n.path]: path,
+                verbs,
+            });
+            person[n.menu] = [
+                {
+                    [n.label]: 'Group',
+                    [n.path]: null,
+                    [n.children]: [
+                        entry('/bilan', ['read']),
+                        entry('/dashboard', ['edit']),
+                        entry('/bilan', ['edit', null]),
+                        entry('/bilan', 'edit'),
+                        entry('/absent', ['edit']),
+                        entry('/bilan#fake', ['edit']),
+                    ],
+                },
+            ];
+            let reply;
+            t.mock.method(globalThis, 'fetch', async () =>
+                Response.json(reply)
+            );
+            const store = runtime.create();
+            for (const code of [false, true]) {
+                const flow = store.signIn();
+                reply = code ? f.challenge : answer;
+                await flow.login(f.account('visitor'), 'fixture');
+                if (code) {
+                    assert.equal(store.connected(), false);
+                    reply = answer;
+                    await flow.verify(f.code);
+                }
+                assert.equal(store.destination(REPORT), null);
+                assert.equal(store.hasPermission('/bilan#read'), true);
+                assert.equal(store.hasPermission('/dashboard#edit'), true);
+                assert.equal(store.hasPermission('/bilan#edit'), false);
+                assert.equal(store.hasPermission('/absent#edit'), false);
+                assert.equal(store.hasPermission('/bilan#fake#edit'), false);
+                flow.cancel();
+                store.clear(store.epoch());
+                assert.equal(store.hasPermission('/bilan#read'), false);
+            }
+        }
+    );
+
+test('le pointeur des actions vise une liste de textes déclarée', async () => {
+    for (const pointer of ['/unknown', '/active']) {
+        const f = await bound({}, (f) => {
+            withMenuActions(f);
+            f.protocol.menu.actions_pointer = pointer;
+        });
+        assert.match(f.errors.join(' '), /menu.actions_pointer/);
+    }
+});
+
+for (const stack of ['angular', 'react'])
+    test(
+        stack + ' : le service du cadre retire un seul droit du menu',
+        async (t) => {
+            const f = await bound({}, (value) => {
+                withMenuActions(value);
+                const child = addChildPage(value.design, '/bilan');
+                child.access.permissions = ['/bilan#edit'];
+            });
+            assert.deepEqual(f.errors, []);
+            const session = composedSession(f.design.experiences[0].session);
+            const landing = page(f, session.landing_page_id);
+            const runtime = await menuRuntime(t, stack, f, session);
+            // Même verbe à l'accueil, autre verbe demandé par la seule commande.
+            landing.actions.push({
+                authorization: {
+                    mode: 'required',
+                    permissions: [
+                        landing.path + '#edit',
+                        '/bilan#print',
+                        '/bilan#edit',
+                    ],
+                },
+            });
+            const service = frameService({
+                ...f,
+                session,
+                landing,
+                pages: f.design.pages,
+            });
+            const menu = [
+                {
+                    label: 'Groupe',
+                    children: [
+                        { label: 'Liste', path: '/bilan' },
+                        { label: 'Accueil', path: landing.path },
+                    ],
+                },
+            ];
+            let reply;
+            t.mock.method(globalThis, 'fetch', async () =>
+                Response.json(reply)
+            );
+            for (const without of [undefined, '/bilan#edit']) {
+                // D8 part du menu vide ; D9 fournit son groupe.
+                reply = service.opened({
+                    menu: without ? undefined : menu,
+                    paths: ['/bilan'],
+                    without,
+                });
+                const store = runtime.create();
+                const flow = store.signIn();
+                await flow.login(f.account('visitor'), 'fixture');
+                assert.equal(store.destination(REPORT), null);
+                assert.equal(store.hasPermission('/bilan#print'), true);
+                assert.equal(
+                    store.hasPermission(landing.path + '#print'),
+                    false
+                );
+                assert.equal(store.hasPermission(landing.path + '#edit'), true);
+                assert.equal(
+                    store.destination(DETAIL),
+                    without ? landing.path : null
+                );
+                flow.cancel();
+                store.clear(store.epoch());
+            }
+        }
+    );

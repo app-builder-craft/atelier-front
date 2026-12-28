@@ -4,6 +4,7 @@
 // une limite, qui exclut l'opération dont une réponse l'atteint. Un champ dont le
 // type ne se représente pas est laissé de côté dans une réponse, jamais dans une
 // requête.
+import { multipartSchemas } from './openapi-multipart.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { selectedOpenApiPrimitives as api } from './openapi-adapter.mjs';
 import {
@@ -40,6 +41,7 @@ const typedMap = ({ additionalProperties: values }) =>
 const filled = (value) => record(value) && Object.keys(value).length > 0;
 
 export function schemaReader(document) {
+    const form = multipartSchemas(document, api.localReferenceName);
     const legacy = /^3\.0\./.test(document.openapi ?? '');
     const raw = document.components?.schemas ?? {};
     const notes = [];
@@ -278,7 +280,10 @@ export function schemaReader(document) {
         const projected = ['type', 'nullable'];
         if (['field', 'parameter'].includes(role))
             projected.push(...Object.keys(schema).filter(constrained));
-        if (role === 'field' && Array.isArray(schema.enum))
+        if (
+            ['field', 'text items'].includes(role) &&
+            Array.isArray(schema.enum)
+        )
             projected.push('enum');
         if (projectedFormat(type, schema.format)) projected.push('format');
         const result = { ...schema };
@@ -290,7 +295,11 @@ export function schemaReader(document) {
                 at: at + '/items',
                 words: itemWords(words),
             };
-            result.items = reduce(schema.items, items, 'array items');
+            result.items = reduce(
+                schema.items,
+                items,
+                role === 'field' ? 'field items' : 'array items'
+            );
         }
         if (type === 'object' && schema.additionalProperties !== false)
             projected.push('additionalProperties');
@@ -315,6 +324,19 @@ export function schemaReader(document) {
         const read = readable(source, place.at);
         if (!read) return source;
         const { schema, type, nullable } = read;
+        if (role === 'field items') {
+            if (
+                type === 'string' &&
+                !schema.$ref &&
+                !projectedFormat(type, schema.format)
+            ) {
+                const item = simple(schema, type, place, 'text items');
+                if (nullable && !admitsNull(source))
+                    return { ...item, type, nullable: false };
+                return item;
+            }
+            role = 'array items';
+        }
         if (Object.hasOwn(schema, '$ref'))
             return reference(source, read, place, role);
         if (nullable) nullability(source, schema, place.at, role);
@@ -329,7 +351,8 @@ export function schemaReader(document) {
     }
 
     // Un composant ou un corps écrit en ligne : le contrat en fait un modèle.
-    function model(source, place) {
+    function model(rawModel, place) {
+        const source = form(rawModel);
         const key = unionKey(source);
         if (key) return outcomes(source, key, place);
         const read = readable(source, place.at);
@@ -376,7 +399,7 @@ export function schemaReader(document) {
 
     // Un formulaire ne sait pas porter la valeur nulle.
     function unsentNulls(source, at) {
-        const { properties } = target(source.$ref) ?? source;
+        const { properties } = form(target(source.$ref) ?? source);
         for (const [field, value] of Object.entries(properties ?? {}))
             if (admitsNull(value))
                 note(

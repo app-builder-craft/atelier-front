@@ -3,6 +3,7 @@
 // corps est synthétisé en entier depuis son modèle, puis reçoit les seules
 // valeurs que la session lit. Ce qu'il ne sait pas fabriquer est un refus
 // nommé : aucun essai n'est compté vert sans avoir été joué.
+import { at, exampleRights, put, tokens } from '../core/session-example.mjs';
 import { externalFailure } from '../core/external-application-paths.mjs';
 import { synthesizeObject } from '../core/list-query-conformance.mjs';
 
@@ -16,25 +17,7 @@ const SAID = 'Compte bloqué par le service';
 const NUMBERS = '0048291537';
 const LETTERS = '0T27K9M4XZ';
 
-const tokens = (pointer) =>
-    pointer
-        .split('/')
-        .slice(1)
-        .map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
-
-// Pose une valeur, en créant ce qui manque sur le chemin.
-export function put(document, pointer, value) {
-    const path = tokens(pointer);
-    let node = document;
-    for (const name of path.slice(0, -1)) {
-        if (node[name] === null || typeof node[name] !== 'object')
-            node[name] = {};
-        node = node[name];
-    }
-    node[path.at(-1)] = value;
-}
-const at = (document, pointer) =>
-    tokens(pointer).reduce((node, name) => node?.[name], document);
+export { put };
 
 function drop(document, pointer) {
     const parent = pointer.slice(0, pointer.lastIndexOf('/'));
@@ -187,20 +170,21 @@ export function frameService(subject) {
             put(item, children_pointer, children.map(menuItem));
         return item;
     };
-    const permissions = [
+    const rights = exampleRights(session, subject.pages);
+    const permissions = rights?.permissions ?? [
         ...new Set(design.pages.flatMap(({ access }) => access.permissions)),
     ];
     // La session ouverte : `menu` et `paths` du service, étape `due` ou aucune.
-    function opened({ menu = [], paths = [], due, edit } = {}) {
+    function opened({ menu = [], paths = [], due, edit, without } = {}) {
         const response = success(login, session.producer.response_status);
         let body = complete(sessionModel);
         const { projection } = session;
         put(body, projection.token_pointer, TOKEN);
-        put(body, projection.menu_pointer, menu.map(menuItem));
-        put(body, projection.allowed_paths_pointer, [
-            subject.landing.path,
-            ...paths,
-        ]);
+        const allowed = [subject.landing.path, ...paths];
+        const items = menu.map(menuItem);
+        rights?.fill(items, allowed, without);
+        put(body, projection.menu_pointer, items);
+        put(body, projection.allowed_paths_pointer, allowed);
         if (projection.permissions_pointer)
             put(body, projection.permissions_pointer, permissions);
         for (const { id, predicate } of session.stages) {
@@ -337,6 +321,7 @@ export function frameService(subject) {
     }
     return {
         ...{ other, steps, address, opened, deviant, broken },
+        actionPaths: rights?.paths ?? [],
         ...{ denied, limited, pending, code, account, secret, said: SAID },
         closes: Boolean(steps.close),
         ...{ closed, sent },

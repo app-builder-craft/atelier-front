@@ -509,6 +509,22 @@ const CASES = {
             await reaches(target, s.signIn);
         await j.ready();
         await j.closed();
+        // Même chemin admis, mais il manque une action exigée par la page.
+        if (s.session.menu.actions_pointer) {
+            const paths = [...s.served, ...s.sheets].map(
+                (p) => p.pattern ?? p.path
+            );
+            for (const gated of [...s.children, ...s.served, ...s.sheets]) {
+                const without = gated.access.permissions.find((name) =>
+                    /^\/[^#]*#/.test(name)
+                );
+                if (!without) continue;
+                await j.enter({ paths, without });
+                await reaches(gated, s.landing);
+                await j.logout();
+                break;
+            }
+        }
         // Connecté, le service n'envoie que l'accueil.
         await j.enter();
         if (open) {
@@ -528,7 +544,9 @@ const CASES = {
         if (child) await reaches(child);
         if (orphan) await reaches(orphan, s.landing);
         await reaches(s.signIn, s.landing);
-        await j.shows([]);
+        await j.shows(
+            j.service.actionPaths.filter((path) => path === s.landing.path)
+        );
         // Fermée depuis une page publique, la session mène à la connexion ; le
         // retour arrière ne rouvre aucune page réservée.
         if (mine) await reaches(mine);

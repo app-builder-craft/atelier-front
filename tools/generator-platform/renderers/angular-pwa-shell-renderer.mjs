@@ -688,7 +688,10 @@ self.addEventListener('fetch', (event) => {
                     applicationRoutePattern(
                         router.parameters ? 'page13' : 'page'
                     ).source,
-                    client?.challenge ? appName : undefined
+                    client?.challenge ? appName : undefined,
+                    true,
+                    design,
+                    experience
                 );
         }
     }

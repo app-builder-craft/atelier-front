@@ -339,6 +339,7 @@ function compileAction(definitionAction, backendContract, graphMode = false) {
             id: requestWireModel.id,
             unknown_fields: 'reject',
             fields: requestFields,
+            ...(requestBody?.required === false ? { optional: true } : {}),
         },
         response_wire_model: noResult
             ? null
@@ -467,6 +468,7 @@ export function validateActionRequestV2ExecutionModel(model) {
                 ...optional(action.transport, 'response_reading'),
             ]) ||
             !exactKeys(action.request_model, [
+                ...optional(action.request_model, 'optional'),
                 'id',
                 'unknown_fields',
                 'fields',

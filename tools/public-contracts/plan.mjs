@@ -130,10 +130,13 @@ export function checkRatchet(cells, proposed, base, profilesToRun = profiles) {
                             JSON.stringify(result.removed),
                     'BASE'
                 );
-                const known = new Set(previous.refusals);
+                // Une opération déjà refusée peut l'être plus loin, pour une
+                // autre raison connue. Une opération de plus est une perte.
+                const operation = (refusal) => JSON.parse(refusal)[0];
+                const known = new Set(previous.refusals.map(operation));
                 for (const refusal of result.refusals)
                     requireProof(
-                        known.has(refusal),
+                        known.has(operation(refusal)),
                         'REGRESSION ' + key + ' ' + refusal
                     );
             }

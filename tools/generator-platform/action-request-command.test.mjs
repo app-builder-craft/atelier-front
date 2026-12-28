@@ -336,21 +336,6 @@ const REFUSALS = [
         },
     },
     {
-        code: 'AR_GRAPH_BODY',
-        label: 'motif au corps (expression du contrat)',
-        role: 'modify',
-        contract: (contract, domain) => {
-            const body = modelOf(contract, `${domain}-entity-update`);
-            const field = body.fields.find(
-                (entry) =>
-                    entry.type.kind === 'primitive' &&
-                    entry.type.name === 'string' &&
-                    !entry.allowed_values
-            );
-            field.constraints = { ...field.constraints, pattern: '^x$' };
-        },
-    },
-    {
         code: 'AR_GRAPH_BACKEND',
         label: 'champ binaire dans un modèle imbriqué du corps JSON',
         role: 'modify',
@@ -492,5 +477,42 @@ test('validateur du modèle : falsifications refusées et nommées', () => {
         mutate(changed.actions[0]);
         const errors = validateActionRequestV2ExecutionModel(changed);
         assert.ok(errors.includes(code), `${label} : ${errors.join(', ')}`);
+    }
+});
+
+test('un corps JSON facultatif exige des champs tous facultatifs', () => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const { backend, definitions } = fixture(domain, (contract) => {
+            const { body } = operationOf(contract, domain, 'modify').request;
+            body.required = false;
+            for (const field of modelOf(contract, body.model_id).fields)
+                field.required = false;
+        });
+        const model = compile(backend, definitions.modify);
+        assert.equal(model.actions[0].request_model.optional, true);
+        model.actions[0].request_model.fields[0].required = true;
+        assert.match(
+            validateActionRequestV2ExecutionModel(model).join(' '),
+            /AR_GRAPH_BODY/
+        );
+    }
+});
+
+test('le service vérifie le motif du corps, qui reste lisible', () => {
+    for (const domain of SESSION_FIXTURE_DOMAINS) {
+        const pattern = '^x$';
+        const { backend, definitions } = fixture(domain, (contract) => {
+            const body = modelOf(contract, domain + '-entity-update');
+            const field = body.fields.find(
+                (entry) => entry.type.name === 'string' && !entry.allowed_values
+            );
+            field.constraints = { ...field.constraints, pattern };
+        });
+        const [action] = compile(backend, definitions.modify).actions;
+        assert.ok(
+            action.request_model.fields.some(
+                (field) => field.constraints?.pattern === pattern
+            )
+        );
     }
 });

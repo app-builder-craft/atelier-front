@@ -1,7 +1,7 @@
 import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
 import { readBySession, sessionReading } from './session-producer-reading.mjs';
-import { pascalCase } from './shared.mjs';
+import { pascalCase, sourceText } from './shared.mjs';
 
 const property = (name) => JSON.stringify(name);
 const graphName = (id) => pascalCase(id.replaceAll('.', '-'));
@@ -394,6 +394,12 @@ function decodeType(type, value = 'value', budget = 'budget') {
 function constraints(field) {
     const checks = [];
     for (const [key, bound] of Object.entries(field.constraints ?? {})) {
+        if (key === 'pattern') {
+            checks.push(
+                '    // Le service vérifie le motif déclaré dans le contrat.'
+            );
+            continue;
+        }
         // Lot 2, commit 9 : la longueur d'un fichier est sa taille.
         const operand = [
             'min_length',
@@ -416,10 +422,14 @@ function constraints(field) {
         checks.push(
             `    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(decoded)) invalid();`
         );
-    if (field.allowed_values)
+    if (field.allowed_values) {
+        const values = sourceText(field.allowed_values);
         checks.push(
-            `    if (!${JSON.stringify(field.allowed_values)}.some((allowed) => Object.is(allowed, decoded))) invalid();`
+            field.type.kind === 'array'
+                ? `    if (decoded.some((item) => !${values}.some((allowed) => Object.is(allowed, item)))) invalid();`
+                : `    if (!${values}.some((allowed) => Object.is(allowed, decoded))) invalid();`
         );
+    }
     return checks.join('\n');
 }
 

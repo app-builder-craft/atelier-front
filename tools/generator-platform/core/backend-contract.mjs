@@ -65,7 +65,13 @@ function duplicateValueErrors(values, path, keyOf = (value) => value) {
 
 function validateType(type, path, modelIds, errors) {
     if (!type || typeof type !== 'object' || Array.isArray(type)) return;
-    const keys = TYPE_KEYS[type.kind];
+    const keys =
+        type.kind === 'array' &&
+        type.items_nullable === true &&
+        type.items?.kind === 'primitive' &&
+        type.items.name === 'string'
+            ? ['items', 'items_nullable', 'kind']
+            : TYPE_KEYS[type.kind];
     if (!keys || !exactKeys(type, keys)) {
         errors.push(
             `${path}: invalid closed type shape for ${type.kind ?? 'unknown'}`

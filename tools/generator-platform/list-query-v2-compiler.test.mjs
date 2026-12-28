@@ -582,7 +582,7 @@ test('refuse les objets et tableaux récursifs au-delà du cas imbriqué prouvé
     delete objectArray.models[0].fields[2].allowed_values;
     assert.throws(
         () => compileParameterized({ backendContract: objectArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 
     const nestedArray = structuredClone(parameterizedBackend);
@@ -593,14 +593,14 @@ test('refuse les objets et tableaux récursifs au-delà du cas imbriqué prouvé
     delete nestedArray.models[0].fields[2].allowed_values;
     assert.throws(
         () => compileParameterized({ backendContract: nestedArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 
     const openStringArray = structuredClone(parameterizedBackend);
-    delete openStringArray.models[0].fields[2].allowed_values;
+    openStringArray.models[0].fields[2].allowed_values = [];
     assert.throws(
         () => compileParameterized({ backendContract: openStringArray }),
-        /requires the proven enum string-array shape/
+        /requires a string array/
     );
 });
 
@@ -632,7 +632,7 @@ test('le validateur tue les mutants de binding path et de tableau enum', () => {
     );
 
     const openArray = structuredClone(model);
-    delete openArray.queries[0].wire_model.fields[2].allowed_values;
+    openArray.queries[0].wire_model.fields[2].allowed_values = [1];
     assert.match(
         validateListQueryV2ExecutionModel(openArray).join('\n'),
         /unsupported nested decoder shape/
@@ -771,4 +771,28 @@ test('le validateur tue les mutants de contrôleur, mapping et décodage', () =>
         validateListQueryV2ExecutionModel(permissiveDecoder).join('\n'),
         /decoder must reject unknown fields/
     );
+});
+
+test('seuls les filtres liés font partie de la lecture', () => {
+    const backendContract = structuredClone(usersBackend);
+    const parameters = backendContract.operations[0].request.parameters;
+    parameters[1].type.name = 'datetime';
+    parameters[2].type.name = 'number';
+    const definition = structuredClone(usersDefinition);
+    const [operation] = definition.operations;
+    const fields = operation.input.fields;
+    fields.splice(1, 3);
+    const read = () => compileUsers({ definition, backendContract }).queries[0];
+    assert.deepEqual(
+        read().transport.parameters.map(({ name }) => name),
+        ['page', 'is_active']
+    );
+    fields.push({ ...fields[1], name: 'again' });
+    assert.throws(read, /duplicate|exactly one/);
+    fields.pop();
+    delete operation.input;
+    assert.throws(read, /query:page requires exactly one/);
+    parameters[0].required = false;
+    assert.deepEqual(read().port.input, { kind: 'none' });
+    assert.deepEqual(read().transport.parameters, []);
 });

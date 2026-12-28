@@ -725,6 +725,7 @@
       "additionalProperties": false,
       "required": ["configuration_sha256", "effects"],
       "properties": {
+        "menu_actions": { "const": true },
         "configuration_sha256": {
           "$ref": "#/$defs/sha256"
         },
