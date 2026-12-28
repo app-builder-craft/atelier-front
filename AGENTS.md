@@ -58,10 +58,9 @@ des services externes et conserve les dépendances verrouillées.
 
 ## Dessiner un écran
 
-Avant de dessiner, lis et applique les
-[règles d’écran](./conventions/references/regles-ecran.md). Dans ta remise,
-indique les règles appliquées par leur identifiant, avec les vérifications
-et les écarts.
+Avant de dessiner, lis les
+[règles d’écran](./conventions/references/regles-ecran.md) et adapte-les à
+l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.
 
 ## Invariants non négociables
 

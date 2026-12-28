@@ -77,7 +77,7 @@ test('T1 : preview pur sur source, destination et voisins', async (t) => {
     assert.equal(await pathExists(options.targetRoot), false);
 });
 
-test('le plan livre les 39 règles datées et oblige leur lecture au dessin', async (t) => {
+test('le plan livre les 39 règles datées, à lire et à adapter au dessin', async (t) => {
     const parent = await fixtureParent(t);
     const plan = await planApplicationWorkspace(
         workspaceOptions(join(parent, 'product'))
@@ -99,7 +99,9 @@ test('le plan livre les 39 règles datées et oblige leur lecture au dessin', as
     );
     assert.ok(plan.manifest.files.some((file) => file.path === path));
     assert.ok(plan.files['AGENTS.md'].includes(path));
-    assert.match(plan.files['AGENTS.md'], /règles appliquées/);
+    // Des repères : l’application garde son dessin et dit ses écarts.
+    assert.match(plan.files['AGENTS.md'], /repères dont tu t’écartes/);
+    assert.match(guide, /l’atelier\s+n’en fait pas un refus/);
 });
 
 test('T4 : un plan approuvé pour A ne prépare pas B', async (t) => {

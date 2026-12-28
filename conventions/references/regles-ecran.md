@@ -1,11 +1,15 @@
 # Règles d’écran
 
-Lis ces règles avant de dessiner un écran et indique dans ta remise les
-identifiants des règles appliquées, les vérifications effectuées et les écarts
-constatés. Appuie-toi d’abord sur la charte et les références validées du
-produit, puis sur Material 3 et la bibliothèque qualifiée, puis sur les autres
-guides. Respecte les exigences d’accessibilité dans tous les cas. Le choix des
-composants, du style et de la disposition revient à l’application.
+Chaque application a ses propres écrans. Lis ces règles avant d’en dessiner un
+et adapte-les à ce que la personne doit y faire. Ce sont des repères : l’atelier
+n’en fait pas un refus, et le choix des composants, du style et de la disposition
+revient à l’application. Seules les exigences d’accessibilité (sources WCAG)
+valent partout. Dans ta remise, indique seulement les repères dont tu t’écartes
+et pourquoi.
+
+En cas de désaccord entre sources, suis d’abord la charte et les références
+validées du produit, puis Material 3 et la bibliothèque qualifiée, puis les
+autres guides.
 
 | Règle | Consigne                                                                                                                                                                                                                                    | Source et date de consultation                                                                                                                                                                                                                                                    |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

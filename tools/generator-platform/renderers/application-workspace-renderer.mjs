@@ -525,7 +525,7 @@ export default [
         'AGENTS.md':
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n\n' +
             renderOfficialGuides(profiles, packages) +
-            `\n## Dessiner un écran\n\nLis et applique les [règles d’écran](./${screenGuide}) avant de dessiner. Indique les règles appliquées par leur identifiant dans ta remise, avec les vérifications et les écarts.\n`,
+            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n`,
         [screenGuide]: readFileSync(
             new URL(
                 '../../../conventions/references/regles-ecran.md',
