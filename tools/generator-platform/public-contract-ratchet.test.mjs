@@ -76,6 +76,12 @@ test('le cliquet compare à la base même si la proposition a été relevée', (
             () => checkRatchet(changed, lock(changed), original),
             /PUBLIC_REGRESSION/
         );
+        const further = structuredClone(cells);
+        const { refusals } = further[cells.indexOf(cell)];
+        const [id, stage] = JSON.parse(refusals[0]);
+        refusals[0] = JSON.stringify([id, stage, 'CLIENT_READ_FIELDS']);
+        assert.notEqual(refusals[0], cell.refusals[0]);
+        checkRatchet(further, lock(further), original);
         const missing = cells.filter((value) => value !== cell);
         assert.throws(
             () => checkRatchet(missing, lock(missing), original),
@@ -368,6 +374,10 @@ test('D6 : chaque cause de champ et de valeur arrive séparément dans le rappor
         ],
         [{ allowed_values: [{}] }, 'ENUMSCALAR'],
         [{ allowed_values: [1] }, 'ENUMTYPE'],
+        [
+            { type: { kind: 'array', items: string }, allowed_values: [1] },
+            'ENUMTYPE',
+        ],
         [
             { type: { ...string, name: 'integer' }, allowed_values: [1.5] },
             'ENUMINTEGER',
