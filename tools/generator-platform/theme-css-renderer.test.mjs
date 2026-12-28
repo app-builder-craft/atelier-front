@@ -57,8 +57,18 @@ test('le mode compact suit la base du produit, avec le même seuil pour Material
     );
 });
 
+const referenceTheme = readReferenceTheme();
+
+function referenceRgb(role) {
+    const hex = referenceTheme.colors.light[role].hex;
+    const channels = [1, 3, 5].map((start) =>
+        Number.parseInt(hex.slice(start, start + 2), 16)
+    );
+    return `rgb(${channels.join(', ')})`;
+}
+
 for (const profile of ['angular-pwa', 'react-spa']) {
-    const css = themeZone(profile, readReferenceTheme())[
+    const css = themeZone(profile, referenceTheme)[
         SOCLE_THEME_DIR + '/theme.css'
     ];
     function focusedStyle(markup) {
@@ -71,7 +81,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
 
     test(`${profile} : seul le contenu du cadre perd le contour à l’arrivée`, () => {
         assert.equal(
-            focusedStyle('<main id="app-main" tabindex="-1"></main>').outline,
+            focusedStyle('<main id="app-main" tabindex="-1"></main>')
+                .outlineStyle,
             'none'
         );
         for (const control of [
@@ -80,7 +91,9 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             '<a href="#">Lien</a>',
         ]) {
             const style = focusedStyle(control);
-            assert.equal(style.outline, '3px solid var(--socle-color-focus)');
+            assert.equal(style.outlineStyle, 'solid');
+            assert.equal(style.outlineWidth, '3px');
+            assert.equal(style.outlineColor, referenceRgb('focus'));
             assert.equal(style.outlineOffset, '2px');
         }
     });
@@ -89,7 +102,7 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         const style = focusedStyle(
             '<button data-socle-focus="inverse"></button>'
         );
-        assert.equal(style.outlineColor, 'var(--socle-color-inverse-primary)');
+        assert.equal(style.outlineColor, referenceRgb('inverse-primary'));
         assert.equal(style.outlineOffset, '2px');
     });
 }
