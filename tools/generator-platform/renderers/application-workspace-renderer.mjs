@@ -24,7 +24,7 @@ import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
 import { renderedTextRules } from './text-lint-rules.mjs';
-import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
+import { SIGNATURE_FILES, signaturePath } from '../core/atelier-signature.mjs';
 import {
     canonicalizeGeneratedFiles,
     generatedFormat,
@@ -393,6 +393,7 @@ export async function renderApplicationWorkspace(options) {
         name: 'interfaceRules' + index,
         path: `${EXTERNAL_WORKSPACE_SIGNATURE.support}/eslint-${profile}.mjs`,
     }));
+    const screenGuide = signaturePath('guide', 'regles-ecran.md');
     const files = {
         ...Object.fromEntries(
             modules.map(({ profile, path }) => [
@@ -523,7 +524,15 @@ export default [
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
         'AGENTS.md':
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n\n' +
-            renderOfficialGuides(profiles, packages),
+            renderOfficialGuides(profiles, packages) +
+            `\n## Dessiner un écran\n\nLis et applique les [règles d’écran](./${screenGuide}) avant de dessiner. Indique les règles appliquées par leur identifiant dans ta remise, avec les vérifications et les écarts.\n`,
+        [screenGuide]: readFileSync(
+            new URL(
+                '../../../conventions/references/regles-ecran.md',
+                import.meta.url
+            ),
+            'utf8'
+        ),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:

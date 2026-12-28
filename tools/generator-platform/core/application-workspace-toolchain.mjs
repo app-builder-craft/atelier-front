@@ -20,6 +20,7 @@ const SOURCE_FILES = [
     'tools/create-app.mjs',
     'tools/prepare-application-workspace.mjs',
     'tools/official-guides.mjs',
+    'conventions/references/regles-ecran.md',
     'tools/generator-platform/core/application-shell-publication.mjs',
     'tools/generator-platform/core/application-workspace.mjs',
     'tools/generator-platform/core/application-workspace-toolchain.mjs',

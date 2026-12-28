@@ -56,6 +56,13 @@ les aides locales et leurs versions. Utilise les types et commandes installés.
 Signale toute aide manquante. Garde les données, chemins et code du projet hors
 des services externes et conserve les dépendances verrouillées.
 
+## Dessiner un écran
+
+Avant de dessiner, lis et applique les
+[règles d’écran](./conventions/references/regles-ecran.md). Dans ta remise,
+indique les règles appliquées par leur identifiant, avec les vérifications
+et les écarts.
+
 ## Invariants non négociables
 
 - La demande explicite actuelle du propriétaire et les artefacts versionnés
