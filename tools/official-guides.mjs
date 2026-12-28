@@ -138,7 +138,7 @@ export function renderOfficialGuides(profiles, packages) {
     return [
         '## Aides officielles',
         '',
-        'Travaille à la racine du produit et lance `bun run check:workspace` pour vérifier les aides locales et leurs versions.',
+        'Travaille à la racine du produit. `bun run check:workspace` vérifie que les versions installées sont celles du verrou.',
         '',
         ...help,
         '',

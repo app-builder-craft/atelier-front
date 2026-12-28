@@ -82,7 +82,7 @@ test('le plan livre les 39 règles datées, à lire et à adapter au dessin', as
     const plan = await planApplicationWorkspace(
         workspaceOptions(join(parent, 'product'))
     );
-    const path = signaturePath('guide', 'regles-ecran.md');
+    const path = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const guide = plan.files[path];
     assert.ok(guide, 'guide des écrans absent du produit');
     const rows = [

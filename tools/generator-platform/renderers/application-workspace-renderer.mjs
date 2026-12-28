@@ -24,7 +24,7 @@ import { documentTitleSupport } from './product-document-title.mjs';
 import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
 import { renderedTextRules } from './text-lint-rules.mjs';
-import { SIGNATURE_FILES, signaturePath } from '../core/atelier-signature.mjs';
+import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
 import {
     canonicalizeGeneratedFiles,
     generatedFormat,
@@ -136,7 +136,6 @@ import { builtinModules } from 'node:module';
 import { basename, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { checkOfficialGuides } from './official-guides.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -307,7 +306,6 @@ export async function checkWorkspace() {
         assert.ok(physical.startsWith(resolve(root, 'node_modules') + '/'), 'Dépendance hors produit');
         assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, 'Version installée');
     }
-    checkOfficialGuides(root, declared);
     const base = JSON.parse(await readFile(resolve(root, 'tsconfig.base.json'), 'utf8'));
     assert.equal(base.compilerOptions.strict, true);
     assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
@@ -393,7 +391,7 @@ export async function renderApplicationWorkspace(options) {
         name: 'interfaceRules' + index,
         path: `${EXTERNAL_WORKSPACE_SIGNATURE.support}/eslint-${profile}.mjs`,
     }));
-    const screenGuide = signaturePath('guide', 'regles-ecran.md');
+    const screenGuide = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const files = {
         ...Object.fromEntries(
             modules.map(({ profile, path }) => [
@@ -537,11 +535,6 @@ export default [
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:
             'export function insertDocumentTitle(html: string, titles: Record<string, string>, locale: string): string;\n',
-        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/official-guides.mjs`]:
-            readFileSync(
-                new URL('../../official-guides.mjs', import.meta.url),
-                'utf8'
-            ),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`]:
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:
