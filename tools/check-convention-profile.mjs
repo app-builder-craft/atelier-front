@@ -21,11 +21,8 @@
  *   - `typescript.strict`
  *   - `version_pin` (major du profil ↔ catalog `@angular/core`)
  *
- * Hors périmètre, assumé, pas simulé : `accessibility.axe` (nécessite un
- * outil runtime, ex. `@axe-core/playwright` — absent de ce dépôt, cf.
- * audit-workspace-2026-08-03.md) et `forms.preferred` (Signal Forms —
- * distinction sémantique, pas syntaxique, entre Reactive Forms et Signal
- * Forms non fiable par regex).
+ * Le contrôle navigateur `check:frame` exécute axe-core. Le choix entre
+ * Reactive Forms et Signal Forms demande une relecture du code.
  */
 import { readFileSync } from 'node:fs';
 import { globSync } from 'node:fs';
@@ -33,6 +30,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { checkAngularAdvice } from './generator-platform/core/interface-advice.mjs';
+import { checkOfficialGuides } from './official-guides.mjs';
 import { validateJsonSchema } from './generator-platform/validate-ir.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -285,6 +283,8 @@ function checkCatalogVersion(profile) {
 }
 
 function main() {
+    const pkg = JSON.parse(readFileSync(PACKAGE_JSON_FILE, 'utf8'));
+    checkOfficialGuides(ROOT, { ...pkg.dependencies, ...pkg.devDependencies });
     const profile = JSON.parse(readFileSync(PROFILE_FILE, 'utf8'));
     const files = listSourceFiles();
 
@@ -368,9 +368,8 @@ function main() {
     if (!catalog.ok) failed = true;
 
     console.log(
-        '\nHors périmètre de ce script (non simulé) : accessibility.axe ' +
-            '(outil runtime absent du dépôt), forms.preferred (Signal Forms ' +
-            'vs Reactive Forms — distinction sémantique, pas syntaxique).'
+        '\nAccessibilité au navigateur : check:frame. Le choix entre Signal Forms ' +
+            'et Reactive Forms se vérifie en relisant le code.'
     );
 
     if (failed) {
