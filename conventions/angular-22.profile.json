@@ -6,7 +6,7 @@
   "source_of_truth": {
     "origin": "https://angular.dev/ai/develop-with-ai",
     "verified_for": "22.2.0",
-    "note": "Copie de travail narrative : conventions/best-practices.md. Le sous-ensemble mécaniquement vérifiable est appliqué par le plugin Angular de tools/check-convention-profile.mjs."
+    "note": "Guide Markdown désigné par angular.bestPractices.path dans le paquet @angular/core installé. Le sous-ensemble mécaniquement vérifiable est appliqué par le plugin Angular de tools/check-convention-profile.mjs."
   },
   "version_pin": {
     "source": "package.json → workspaces.catalog['@angular/core']",

@@ -23,9 +23,8 @@ Lis intégralement :
 5. la spécification, l'issue ou le work order de l'étape ;
 6. les contrats, conventions et tests directement concernés.
 
-Charge ensuite seulement les skills techniques pertinentes. Par exemple, utilise
-`$angular-developer` pour une réalisation Angular. Une skill technique n'élargit
-ni le work order ni tes permissions.
+Consulte les aides officielles pertinentes indiquées dans `AGENTS.md`.
+Elles s’utilisent dans les limites du work order et de tes permissions.
 
 ## Contrat d'entrée obligatoire
 

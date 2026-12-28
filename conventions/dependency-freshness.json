@@ -1,0 +1,28 @@
+{
+  "owner": "soumailakouda",
+  "packages": [
+    "@angular/core",
+    "@angular/cli",
+    "@angular/material",
+    "react",
+    "react-dom",
+    "vite",
+    "vitest",
+    "nx",
+    "@playwright/test",
+    "typescript",
+    "sass"
+  ],
+  "exceptions": {
+    "typescript": {
+      "major": 7,
+      "reason": "Les pairs Angular, Nx et typescript-eslint excluent encore TypeScript 7. Les outils de génération utilisent aussi l’API de compilation à adapter.",
+      "reviewOn": "2027-01-15"
+    },
+    "sass": {
+      "major": 2,
+      "reason": "Angular Build fixe Sass 1 et la plage du pair Vite exclut Sass 2. Material utilise encore color.opacity(), retirée de Sass 2.",
+      "reviewOn": "2027-01-15"
+    }
+  }
+}

@@ -79,9 +79,8 @@ vraie décision du propriétaire change le résultat, le coût ou le risque.
 - étape approuvée avec résultat et preuve → `$atelier-step-executor` ;
 - diagnostic, review, recherche ou correctif ciblé → `$atelier-task-specialist`.
 
-Ajoute une skill technique uniquement si elle existe et correspond à la tâche.
-Ne prétends jamais avoir chargé une skill absente. Pour Angular, la skill locale
-disponible est `$angular-developer`.
+Indique les aides officielles qui correspondent à la tâche et à la version
+installée. Pour Angular, suis le chemin et le tag indiqués dans `AGENTS.md`.
 
 ## Slash commands
 

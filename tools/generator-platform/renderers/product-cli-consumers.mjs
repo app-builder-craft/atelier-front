@@ -4,6 +4,26 @@ import { posix, resolve } from 'node:path';
 import { interfaceRoot } from '../core/socle-names.mjs';
 import { INTERFACE_CLIS } from './library-project-targets.mjs';
 
+export function workspacePluginConsumers(plugins, declared) {
+    const consumers = new Set();
+    for (const entry of plugins ?? []) {
+        const plugin = typeof entry === 'string' ? entry : entry?.plugin;
+        if (
+            typeof plugin !== 'string' ||
+            !/^[a-zA-Z0-9@_./-]+$/.test(plugin) ||
+            plugin.split('/').some((part) => ['', '.', '..'].includes(part))
+        )
+            throw new Error('Plugin natif invalide');
+        const name = plugin.startsWith('@')
+            ? plugin.split('/').slice(0, 2).join('/')
+            : plugin.split('/')[0];
+        if (!Object.hasOwn(declared, name))
+            throw new Error('Plugin non déclaré');
+        consumers.add(name);
+    }
+    return consumers;
+}
+
 const interfaceProject = interfaceRoot('<app>');
 
 // Émise dans check-workspace.mjs, après vérification du sceau de l'application.
