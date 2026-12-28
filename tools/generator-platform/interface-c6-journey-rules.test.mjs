@@ -291,11 +291,8 @@ for (const profile of ['angular-pwa', 'react-spa']) {
             );
             assert.equal(
                 baseline.languageOptions.parserOptions.projectService,
-                false
+                true
             );
-            assert.deepEqual(baseline.languageOptions.parserOptions.project, [
-                join(root, 'tsconfig.e2e.json'),
-            ]);
             assert.equal(baseline.linterOptions.noInlineConfig, true);
             assert.equal(baseline.rules[typedRule][0], 2);
             assert.ok(!Object.hasOwn(baseline.plugins, 'vitest'));

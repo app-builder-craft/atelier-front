@@ -139,11 +139,11 @@ type Answer = {
 };
 type Fixtures = {
     page: Page;
-    connecter(options?: { paths?: string[]; due?: string; without?: string; withoutPath?: string }): Promise<void>;
-    ouvrir(page: string, params?: Record<string, string | number>): Promise<void>;
-    servir(operation: Operation, answer: Answer): void;
-    appels(operation?: Operation): { id: string; body?: unknown; params: Record<string, string>; query: Record<string, unknown>; status?: number }[];
-    refuser(operation: Operation, answer?: Answer): void;
+    connecter: (options?: { paths?: string[]; due?: string; without?: string; withoutPath?: string }) => Promise<void>;
+    ouvrir: (page: string, params?: Record<string, string | number>) => Promise<void>;
+    servir: (operation: Operation, answer: Answer) => void;
+    appels: (operation?: Operation) => { id: string; body?: unknown; params: Record<string, string>; query: Record<string, unknown>; status?: number }[];
+    refuser: (operation: Operation, answer?: Answer) => void;
 };
 export const test = journeys(${JSON.stringify(appName)}) as unknown as TestType<Fixtures, object>;
 `,

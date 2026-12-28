@@ -35,6 +35,7 @@ import {
     publishExternalPageComposition,
 } from './core/external-page-composition.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
+import { interfaceRoot } from './core/socle-names.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import {
     workspaceOptions,
@@ -152,6 +153,16 @@ export async function prepare(root, profile, domain) {
     await writeWitnessPages(input, profile, app, data, Boolean(challenge));
     run(root, 'run', 'check:workspace');
     run(root, 'x', 'tsc', '-p', 'tsconfig.e2e.json');
+    // Les parcours du témoin suivent le guide : le lint livré les accepte.
+    execFileSync(
+        process.execPath,
+        [
+            join(root, 'node_modules/eslint/bin/eslint.js'),
+            'src/essais',
+            '--max-warnings=0',
+        ],
+        { cwd: join(root, interfaceRoot(app)), stdio: 'inherit' }
+    );
     run(root, 'run', 'test:pages', '--list');
     await checkDecoders(root, app);
     run(root, 'run', 'build', '--output-style=static');

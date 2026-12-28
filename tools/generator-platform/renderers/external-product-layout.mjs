@@ -150,6 +150,10 @@ export function libraryTsconfigs({ profile, specs, root, layer }) {
     const angular = profile === 'angular-pwa';
     const rootDir = productRootDir(root);
     const references = [{ path: './tsconfig.lib.json' }];
+    // Les parcours ont le projet racine que lit Playwright. Cette référence
+    // le donne aussi à l'éditeur et au lint, qui partent du dossier.
+    if (layer === 'interface')
+        references.push({ path: posix.join(rootDir, 'tsconfig.e2e.json') });
     if (specs) references.push({ path: './tsconfig.spec.json' });
     const files = {
         'tsconfig.json': json(
