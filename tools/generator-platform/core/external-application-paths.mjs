@@ -333,8 +333,10 @@ const EXECUTABLE_OWNED = new RegExp(
         PREFIX_PATTERN.source.slice(1, -1)
     )}$`
 );
+export const PRODUCT_HOOKS = SIGNATURE_FILES.support + '/hooks';
+export const PRODUCT_PRE_PUSH = PRODUCT_HOOKS + '/pre-push';
 export const ownedFileMode = (path) =>
-    EXECUTABLE_OWNED.test(path) ? 0o755 : 0o644;
+    path === PRODUCT_PRE_PUSH || EXECUTABLE_OWNED.test(path) ? 0o755 : 0o644;
 
 // X4-config : les fichiers de configuration locale vivent hors du produit.
 // Leur présence sous la racine est refusée, indépendamment de Git.

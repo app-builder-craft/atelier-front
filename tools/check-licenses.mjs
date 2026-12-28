@@ -117,6 +117,17 @@ export function checkLicenses(directory, allowed = PERMISSIVE) {
     return { production, full, failures };
 }
 
+export function assertProductLicenses(directory) {
+    try {
+        const { failures } = checkLicenses(directory);
+        if (failures.length) throw new Error(failures.join('\n'));
+    } catch (error) {
+        throw new Error(`LICENCES_PRODUIT : ${error.message}`, {
+            cause: error,
+        });
+    }
+}
+
 if (
     process.argv[1] &&
     resolve(process.argv[1]) === fileURLToPath(import.meta.url)

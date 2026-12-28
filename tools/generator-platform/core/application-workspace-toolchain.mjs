@@ -5,6 +5,7 @@ import semver from 'semver';
 import { parseJsonc } from '../../check-library-setup-deps.mjs';
 import { dependencyClosureState } from '../../library-setup/dependency-resolution.mjs';
 import { PAGES_SOURCES } from '../renderers/pages-produit.mjs';
+import { PRODUCT_PLAYWRIGHT_VERSION } from '../renderers/product-protection.mjs';
 import { SHELL_PACKAGES } from '../renderers/application-workspace-renderer.mjs';
 import {
     assertPhysicalPath,
@@ -18,6 +19,11 @@ import { sha256, stableStringify } from './generation-manifest.mjs';
 
 const SOURCE_FILES = [
     ...PAGES_SOURCES,
+    '.nvmrc',
+    'tools/check-secrets.mjs',
+    'tools/gitleaks-release.json',
+    'tools/generator-platform/product-support/verify.mjs',
+    'tools/generator-platform/renderers/product-protection.mjs',
     '.prettierrc.json',
     'tools/create-app.mjs',
     'tools/prepare-application-workspace.mjs',
@@ -469,6 +475,10 @@ export async function sourceToolchain(toolsRoot, profiles) {
             }
         }
     }
+    if (packages['@playwright/test'].version !== PRODUCT_PLAYWRIGHT_VERSION)
+        externalFailure(
+            'actualisez ensemble la version et l’empreinte de l’image Playwright du produit'
+        );
     const productOverrides = projectProductOverrides(overrides, packages);
     const closure = productDependencyClosure(lock, packages, lock, {
         overrides: productOverrides.ranges,

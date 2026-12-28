@@ -20,6 +20,7 @@ import { publishApplicationUpdate } from './generator-platform/core/application-
 import { pagePlanLines } from './generator-platform/core/page-plan-freshness.mjs';
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 import { repositoryRoot } from './generator-platform/validate-ir.mjs';
+import { assertProductLicenses } from './check-licenses.mjs';
 
 // Code d'erreur d'usage de la ligne de commande.
 const CLI_USAGE = toolEnv('CLI_USAGE');
@@ -89,7 +90,9 @@ async function runCommand(options) {
                 );
         return;
     }
-    const result = await publishApplicationUpdate(common);
+    const result = await publishApplicationUpdate(common, {
+        checkInstallation: assertProductLicenses,
+    });
     if (result.kind === 'workspace') {
         process.stdout.write(
             `${JSON.stringify(
@@ -155,7 +158,8 @@ if (
         const known =
             error.code === CLI_USAGE ||
             /^INPUT_TOO_(DEEP|LARGE)/.test(error.message) ||
-            error.message.startsWith('external application:');
+            error.message.startsWith('external application:') ||
+            error.message.startsWith('LICENCES_PRODUIT :');
         const locked = error.message.startsWith('another generation owns');
         process.stderr.write(
             `${known ? error.message : locked ? 'Une autre commande tient le verrou de ce produit ; relancer quand elle est terminée.' : 'Mise à jour refusée ; inspecter le produit localement.'}\n`

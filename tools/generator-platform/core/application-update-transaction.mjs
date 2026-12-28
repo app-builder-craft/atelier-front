@@ -499,6 +499,7 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
             if (plan.plan_id !== options.expectedPlanId)
                 externalFailure('reviewed update plan is stale');
             const space = plan.kind === 'workspace';
+            if (!space) dependencies.checkInstallation?.(plan.productRoot);
             const internal = { transaction: plan.plan_id };
             const recheck = async () => {
                 const current = await planApplicationUpdate(

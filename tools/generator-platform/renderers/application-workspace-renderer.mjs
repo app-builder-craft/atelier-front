@@ -24,6 +24,7 @@ import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
 import { renderedTextRules } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
+import { PRODUCT_HOOKS } from '../core/external-application-paths.mjs';
 import {
     canonicalizeGeneratedFiles,
     generatedFormat,
@@ -51,6 +52,10 @@ import {
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
 import { PAGES_DEV_PACKAGES, renderPagesWorkspace } from './pages-produit.mjs';
+import {
+    renderProductProtection,
+    VERIFY_COMMAND,
+} from './product-protection.mjs';
 import { cliConsumerSupport } from './product-cli-consumers.mjs';
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
@@ -399,6 +404,7 @@ export async function renderApplicationWorkspace(options) {
     }));
     const files = {
         ...(await renderPagesWorkspace(profiles)),
+        ...(await renderProductProtection(options)),
         ...Object.fromEntries(
             modules.map(({ profile, path }) => [
                 path,
@@ -415,6 +421,7 @@ export async function renderApplicationWorkspace(options) {
             overrides: options.packageOverrides,
             workspaces: ['apps/*'],
             scripts: {
+                verify: VERIFY_COMMAND,
                 'check:workspace': `node ${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`,
                 build: 'node node_modules/nx/dist/bin/nx.js run-many -t build --configuration=production --skipNxCache',
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
@@ -529,9 +536,9 @@ export default [
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n# Entrées liées par leur empreinte : les remettre en forme casserait le lien.\ndescriptions/\n',
         '.gitignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
-        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
+        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n`,
         'AGENTS.md':
-            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n',
+            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n',
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:

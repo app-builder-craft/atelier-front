@@ -34,6 +34,7 @@ import {
     planExternalPageComposition,
     publishExternalPageComposition,
 } from './core/external-page-composition.mjs';
+import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { sha256 } from './core/generation-manifest.mjs';
 import { interfaceRoot } from './core/socle-names.mjs';
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
@@ -178,9 +179,9 @@ export async function checkDecoders(root, app) {
     await writeFile(
         join(path, 'decodeurs.spec.ts'),
         `import { test, expect } from '@playwright/test';
-import { readSubject } from '../../.atelier/support/pages/product.mjs';
-import { readExamples, exampleDecoder } from '../../.atelier/support/pages/read-plan.mjs';
-import { validateExample } from '../../.atelier/support/pages/read-data.mjs';
+import { readSubject } from '../../${SIGNATURE_FILES.support}/pages/product.mjs';
+import { readExamples, exampleDecoder } from '../../${SIGNATURE_FILES.support}/pages/read-plan.mjs';
+import { validateExample } from '../../${SIGNATURE_FILES.support}/pages/read-data.mjs';
 
 test('Exemples valides et rejet localisé par les décodeurs du produit', async () => {
     const subject = readSubject('${app}');

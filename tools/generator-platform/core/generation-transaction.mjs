@@ -77,11 +77,12 @@ function safeOutputPath(root, path) {
     return output;
 }
 
-export async function writeDocument(path, content) {
+export async function writeDocument(path, content, mode) {
     await mkdir(dirname(path), { recursive: true });
-    const handle = await open(path, 'wx');
+    const handle = await open(path, 'wx', mode);
     try {
         await handle.writeFile(content);
+        if (mode !== undefined) await handle.chmod(mode);
         await handle.sync();
     } finally {
         await handle.close();
