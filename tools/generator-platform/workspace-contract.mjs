@@ -11,9 +11,8 @@
 // Sans argument, la commande compare et nomme chaque fichier qui diffère.
 // Tout changement d'un fichier d'espace fait donc échouer le test
 // `workspace-contract.test.mjs` tant que l'empreinte n'est pas réécrite dans
-// le même commit, avec son lot : le changement devient VISIBLE en revue, et
-// la règle « le produit réel naît après le dernier lot qui change l'espace »
-// devient vérifiable (`UPDATE_REQUIRES_WORKSPACE_CHANGE` sinon).
+// le même commit, avec son lot : le changement devient VISIBLE en revue. Les
+// produits existants le reçoivent par le plan d'espace d'`update-app`.
 //
 // Décision « 2 B » du propriétaire (2026-12-07, correction 8 de l'étape D,
 // PR Dependabot) : le contrat garde la STRUCTURE de l'espace (tout fichier
