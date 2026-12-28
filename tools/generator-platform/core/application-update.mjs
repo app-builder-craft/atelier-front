@@ -8,8 +8,7 @@ import { inputBudget } from './input-budget-options.mjs';
 // 1. intégrité d'abord, inchangée (`readOwnedWorkspace`, classe `update` :
 //    la fraîcheur est rapportée, jamais refusée) ; un fichier possédé
 //    retouché est refusé avant toute lecture de source ;
-// 2. espace re-rendu par le générateur courant : un écart est un refus
-//    nommé `UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>`, hors § 20 ;
+// 2. un écart de la racine donne un plan d’espace, avant le rendu des applis ;
 // 3. chaque appli rendue depuis ses sources PRÉSENTES, par les renderers de
 //    `create-app` ; une conception que la validation refuse arrête le plan
 //    entier (`UPDATE_APP_REJECTED`, toutes les applis en cause, triées) ;
@@ -33,7 +32,15 @@ import {
     UPDATE_TOOL,
     updatedManifest,
 } from './application-ownership.mjs';
-import { ownedAppNames, ownedFiles } from './application-workspace-root.mjs';
+import {
+    ownedAppNames,
+    ownedFiles,
+    verifyApplicationInterface,
+} from './application-workspace-root.mjs';
+import {
+    planWorkspaceEvolution,
+    publicWorkspaceEvolution,
+} from './application-workspace-update.mjs';
 import { renderApplicationWorkspace } from '../renderers/application-workspace-renderer.mjs';
 import {
     qualifyProductInstallation,
@@ -41,6 +48,7 @@ import {
     renderProductShell,
 } from './application-workspace.mjs';
 import { sourceToolchain } from './application-workspace-toolchain.mjs';
+import { normalizeWorkspaceOptions } from './application-workspace-options.mjs';
 import { filesUnder } from './application-transaction.mjs';
 import { planFrameSeeds } from './application-update-frame.mjs';
 import { escapeRegExp, SIGNATURE_FILES } from './atelier-signature.mjs';
@@ -97,43 +105,18 @@ export async function renderApplicationForUpdate(workspace, manifest) {
 
 // Fichiers de l'espace d'un produit existant, rendus par le générateur
 // COURANT depuis les champs de son manifeste (v3 V3.6 point 2).
-export async function renderWorkspaceFiles(workspace) {
-    const toolchain = await sourceToolchain(
-        workspace.toolsRoot,
-        workspace.profiles
-    );
+export async function renderWorkspaceFiles(workspace, toolchain, destination) {
     return renderApplicationWorkspace({
         workspaceRoot: workspace.toolsRoot,
         targetRoot: workspace.productRoot,
         githubRepository: workspace.manifest.github_repository,
         reviewOwner: workspace.manifest.review_owner,
+        ...destination,
         prefix: workspace.manifest.identity.prefix,
-        ...toolchain,
+        ...(toolchain ??
+            (await sourceToolchain(workspace.toolsRoot, workspace.profiles))),
         profiles: workspace.profiles,
     });
-}
-
-// Espace rendu par le générateur courant, comparé aux fichiers que son
-// manifeste inscrit (hors `bun.lock` et manifeste d'espace : v3 V3.6 point 2).
-async function assertWorkspaceRendered(workspace, render) {
-    const files = await render(workspace);
-    const recorded = new Map(
-        workspace.manifest.files.map((entry) => [entry.path, entry])
-    );
-    const paths = [...new Set([...Object.keys(files), ...recorded.keys()])]
-        .filter((path) => path !== 'bun.lock' && path !== WORKSPACE_MANIFEST)
-        .sort();
-    for (const path of paths) {
-        const entry = recorded.get(path);
-        const content = files[path];
-        if (
-            !entry ||
-            content === undefined ||
-            sha256(content) !== entry.sha256 ||
-            Buffer.byteLength(content) !== entry.bytes
-        )
-            externalFailure(`UPDATE_REQUIRES_WORKSPACE_CHANGE ${path}`);
-    }
 }
 
 function ownedByPublication(app, path, writer) {
@@ -395,15 +378,45 @@ export async function planApplicationUpdate(
         { ...options, command: 'update-app' },
         internal
     );
-    const installation = await qualifyProductInstallation(workspace);
-    await assertWorkspaceRendered(
-        workspace,
-        dependencies.renderWorkspace ?? renderWorkspaceFiles
+    const destination = {
+        githubRepository:
+            options.githubRepository ?? workspace.manifest.github_repository,
+        reviewOwner: options.reviewOwner ?? workspace.manifest.review_owner,
+    };
+    normalizeWorkspaceOptions({ profiles: workspace.profiles, ...destination });
+    const toolchain = await (dependencies.sourceToolchain ?? sourceToolchain)(
+        workspace.toolsRoot,
+        workspace.profiles
     );
+    const files = await (dependencies.renderWorkspace ?? renderWorkspaceFiles)(
+        workspace,
+        toolchain,
+        destination
+    );
+    const evolution = await planWorkspaceEvolution(
+        workspace,
+        files,
+        toolchain,
+        destination
+    );
+    if (evolution) return evolution;
+    if (
+        options.githubRepository !== undefined ||
+        options.reviewOwner !== undefined
+    )
+        externalFailure('UPDATE_DESTINATION_REQUIRES_WORKSPACE_PLAN');
+    const installation = await qualifyProductInstallation(workspace);
+    const names = await ownedAppNames(workspace.productRoot);
+    for (const name of names) {
+        const manifest = JSON.parse(
+            await readProductFile(workspace.productRoot, appManifestPath(name))
+        );
+        await verifyApplicationInterface(workspace.productRoot, manifest);
+    }
     const render = dependencies.renderShell ?? renderApplicationForUpdate;
     const apps = [];
     const rejected = [];
-    for (const name of await ownedAppNames(workspace.productRoot)) {
+    for (const name of names) {
         const manifest = JSON.parse(
             (
                 await readProductFile(
@@ -489,6 +502,7 @@ export const frameLines = (apps) =>
 // Ce que le `--dry-run` montre (v2 R2.1.2) : rien de local, chemins relatifs
 // au produit.
 export function publicApplicationUpdatePlan(plan) {
+    if (plan.kind === 'workspace') return publicWorkspaceEvolution(plan);
     return {
         schema_version: '1.0.0',
         plan_id: plan.plan_id,

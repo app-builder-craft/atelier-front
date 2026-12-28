@@ -6,7 +6,7 @@
 // - N11 : rien à changer → `update without change` ;
 // - N2, N3 : un fichier possédé retouché est refusé par l'intégrité, même
 //   si une source a changé ;
-// - N9 : `UPDATE_REQUIRES_WORKSPACE_CHANGE <fichier>` ;
+// - N9 : une racine différente donne un plan d’espace ;
 // - P6 : montée du générateur simulée, sources inchangées → `generator` ;
 // - N8 : `UPDATE_PATH_OWNED_BY_PUBLICATION <app> <chemin> <outil>` ;
 // - N13 : `UPDATE_APP_REJECTED`, toutes les applis en cause, triées ; N13
@@ -24,7 +24,6 @@ import {
     planApplicationUpdate,
     publicApplicationUpdatePlan,
     renderApplicationForUpdate,
-    renderWorkspaceFiles,
 } from './core/application-update.mjs';
 import {
     planApplicationPublication,
@@ -127,7 +126,7 @@ test('N2, N3 : un fichier du socle retouché est refusé par l’intégrité, m�
     await writeFile(socle, `${await readFile(socle, 'utf8')}// retouche\n`);
     await assert.rejects(
         planApplicationUpdate(updateOptions(fixture)),
-        exactly('workspace ownership drift')
+        exactly(`workspace ownership drift: libs/${APP}-socle/src/index.ts`)
     );
     // La source change à la main (l'auteur, lui, est refusé par l'intégrité,
     // N12) : l'intégrité reste la première refusée.
@@ -135,27 +134,7 @@ test('N2, N3 : un fichier du socle retouché est refusé par l’intégrité, m�
     await writeFile(definition, `${await readFile(definition, 'utf8')}\n`);
     await assert.rejects(
         planApplicationUpdate(updateOptions(fixture)),
-        exactly('workspace ownership drift')
-    );
-});
-
-test('N9 : un fichier d’espace que le générateur courant rend autrement est un refus nommé', async (t) => {
-    const { fixture, request } = await updateProduct(t);
-    await recompileContract(fixture, request);
-    // Témoin : sans injection, le plan passe.
-    await planApplicationUpdate(updateOptions(fixture));
-    await assert.rejects(
-        planApplicationUpdate(
-            updateOptions(fixture),
-            {},
-            {
-                renderWorkspace: async (workspace) => {
-                    const files = await renderWorkspaceFiles(workspace);
-                    return { ...files, 'nx.json': `${files['nx.json']} ` };
-                },
-            }
-        ),
-        exactly('UPDATE_REQUIRES_WORKSPACE_CHANGE nx.json')
+        exactly(`workspace ownership drift: libs/${APP}-socle/src/index.ts`)
     );
 });
 

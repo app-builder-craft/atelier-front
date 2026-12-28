@@ -421,7 +421,7 @@ Sur macOS, si `sandbox-exec` échoue avec le code 71 dans un bac à sable
 imbriqué, demande la relance autorisée de la commande concernée (par exemple
 `extract:messages`) hors du bac parent. Garde la protection interne.
 
-Même la simulation exige les dépendances du produit.
+Le plan des applications exige les dépendances du produit.
 Si nécessaire, lance `(cd "$P" && bun install --frozen-lockfile --ignore-scripts)`.
 Si le verrou est refusé, vérifie les versions du produit. Conserve le verrou.
 
@@ -459,9 +459,12 @@ Après revue du plan
 "${maj[@]}" --expect-plan "$(plan_id_lu maj)"
 ```
 
-- `update without change` : aucune publication à faire si les sources attendues
-  sont déjà liées. `UPDATE_REQUIRES_WORKSPACE_CHANGE` : l’espace lui-même
-  diffère. Conserve la version compatible et signale le fichier à migrer.
+- Si le plan affiche `kind: workspace`, relis la racine, les versions, le verrou
+  et les applis rattachées. Après application, lance
+  `(cd "$P" && bun install --frozen-lockfile --ignore-scripts)`, puis rejoue
+  `"${maj[@]}" --dry-run`. Pour changer la destination dans le plan d’espace,
+  ajoute `--github-repository org/depot` ou `--review-owner compte` aux deux appels.
+- `update without change` signifie que le produit est à jour.
 - Lis aussi la sortie d’erreur, **même si le code vaut 0**. Attends
   `RAPPORT_INTERFACE: VERT`. Rouge `interface` : corrige la page indiquée.
   Rouge `coque` ou `socle` : signale le diagnostic exact, ne retouche pas

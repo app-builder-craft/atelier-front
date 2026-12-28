@@ -25,29 +25,27 @@ import {
     socleRoot,
 } from './socle-names.mjs';
 
-// Version du sceau, DÉRIVÉE de l'historique (lot 2, commit 6c, v3 V3.5 d) :
-// 1.0.0 tant qu'il ne porte que des publications ; 1.1.0 dès qu'il porte un
-// renommage du préfixe (lot MARQUE, commit 3) ; 1.2.0 dès qu'il porte une
-// mise à jour (`update-app`), avec ou sans renommage. Un manifeste sans
-// renommage ni mise à jour ne change donc pas d'un octet.
+import {
+    assertWorkspaceRecord,
+    verifyWorkspaceHistory,
+    WORKSPACE_OWNERSHIP_VERSION,
+    WORKSPACE_UPDATE_TOOL,
+    workspaceRecord,
+} from './application-workspace-history.mjs';
+
 export const OWNERSHIP_SCHEMA_VERSION = '1.0.0';
 export const OWNERSHIP_RENAMED_SCHEMA_VERSION = '1.1.0';
 export const OWNERSHIP_UPDATED_SCHEMA_VERSION = '1.2.0';
-// Renommage du préfixe : un genre d'enregistrement à part, hors des outils de
-// publication.
 export const RENAME_TOOL = 'rename-product-prefix';
-// Mise à jour d'une appli sous plan (cadrage § 20, lot 2, commit 6c) : un
-// genre d'enregistrement à part, qui lie aussi les sources (`sources_before`,
-// `sources_after`).
 export const UPDATE_TOOL = 'update-app';
-// Derniers écrivains DÉRIVÉS, un seul ensemble partagé par le renommage et la
-// mise à jour (v2 R2.1.5) : la coque, un renommage, une mise à jour. Un
-// fichier écrit en dernier par une publication (composition comprise : v5
-// C-B3, page conservée) n'est re-rendu ni par l'un ni par l'autre.
+// Un rendu dérivé laisse chaque publication maîtresse de ses fichiers.
 export const DERIVED_WRITERS = Object.freeze(
     new Set(['shell', RENAME_TOOL, UPDATE_TOOL])
 );
+// Le format le plus récent utilisé dans l’historique fixe la version du sceau.
 export function ownershipSchemaVersion(publications) {
+    if (publications.some((record) => record?.tool === WORKSPACE_UPDATE_TOOL))
+        return WORKSPACE_OWNERSHIP_VERSION;
     if (publications.some((record) => record?.tool === UPDATE_TOOL))
         return OWNERSHIP_UPDATED_SCHEMA_VERSION;
     if (publications.some((record) => record?.tool === RENAME_TOOL))
@@ -208,10 +206,16 @@ function validRenameRecord(record, appName) {
             'prefix_before',
             'prefix_after',
             'workspace_id_before',
+            ...(Object.hasOwn(record, 'workspace_id_after')
+                ? ['workspace_id_after']
+                : []),
             'files',
         ]) ||
         !HEX.test(record.plan_id) ||
         !HEX.test(record.workspace_id_before) ||
+        (Object.hasOwn(record, 'workspace_id_after') &&
+            (!HEX.test(record.workspace_id_after) ||
+                record.workspace_id_after === record.workspace_id_before)) ||
         typeof record.prefix_before !== 'string' ||
         typeof record.prefix_after !== 'string' ||
         !PREFIX_PATTERN.test(record.prefix_before) ||
@@ -339,6 +343,8 @@ function validUpdateRecord(record) {
 }
 
 function validRecord(record, appName) {
+    if (record?.tool === WORKSPACE_UPDATE_TOOL)
+        return assertWorkspaceRecord(record);
     if (record?.tool === RENAME_TOOL) return validRenameRecord(record, appName);
     if (record?.tool === UPDATE_TOOL) return validUpdateRecord(record);
     if (
@@ -620,13 +626,8 @@ export function verifyApplicationOwnership(manifest, workspaceId) {
         ownership.shell_tree_sha256
     )
         externalFailure('app inventory not explained by sealed publications');
-    // Rejeu dans l'ordre : chaque enregistrement respecte ses zones ; le
-    // dernier écrivain de chaque chemin en découle. Les renommages forment une
-    // chaîne : chacun part du préfixe auquel le précédent est arrivé.
-    // Les mises à jour forment la chaîne des sources (v2 R2.1.4) : la première
-    // part de la liaison de création (`shell_sources`), chacune des suivantes
-    // de la liaison à laquelle la précédente est arrivée, et la dernière
-    // arrive à la liaison du manifeste.
+    verifyWorkspaceHistory(ownership.publications, workspaceId, RENAME_TOOL);
+    // Le rejeu valide les zones et suit les chaînes du préfixe et des sources.
     let state = { inventory: shell, published: new Set(), writers: new Map() };
     let prefix;
     let sources = updated
@@ -679,7 +680,7 @@ export function lastWriters(manifest, workspaceId) {
 export function publishedManifest(manifest, record, workspaceId) {
     if (record?.tool === RENAME_TOOL)
         externalFailure('a rename is not a publication');
-    if (record?.tool === UPDATE_TOOL)
+    if ([UPDATE_TOOL, WORKSPACE_UPDATE_TOOL].includes(record?.tool))
         externalFailure('an update is not a publication');
     const { published, writers } = verifyApplicationOwnership(
         manifest,
@@ -693,30 +694,13 @@ export function publishedManifest(manifest, record, workspaceId) {
         manifest.app_name
     );
     const generated = inventoryEntries(inventory);
-    const next = {
-        ...manifest,
+    return bindWorkspace(manifest, record, workspaceId, {
         generated_files: generated,
         tree_sha256: inventoryTreeSha(generated),
-        ownership: {
-            ...manifest.ownership,
-            schema_version: ownershipSchemaVersion([
-                ...manifest.ownership.publications,
-                record,
-            ]),
-            publications: [...manifest.ownership.publications, record],
-        },
-    };
-    next.ownership.seal_sha256 = computeOwnershipSeal(next);
-    verifyApplicationOwnership(next, workspaceId);
-    return next;
+    });
 }
 
-// Manifeste après une mise à jour relue (lot 2, commit 6c) : l'enregistrement
-// est ajouté à l'historique ; les champs de la coque (`fields` : conception,
-// liaison `sources`, expérience…, hors inventaire et sceau) sont ceux du
-// rendu ; l'inventaire suit l'enregistrement ; la version est dérivée. La
-// première mise à jour pose la liaison de création (`shell_sources` : la
-// liaison scellée du manifeste qu'elle prolonge, jamais réécrite ensuite).
+// La première mise à jour conserve la liaison des sources de la coque.
 export function updatedManifest(manifest, record, workspaceId, fields) {
     if (record?.tool !== UPDATE_TOOL)
         externalFailure('update record is invalid');
@@ -751,10 +735,32 @@ export function updatedManifest(manifest, record, workspaceId, fields) {
     return next;
 }
 
-// Manifeste après un renommage du préfixe : l'enregistrement est ajouté à
-// l'historique, l'appli est rattachée à la nouvelle identité d'espace, le
-// sceau est recalculé, et la version est dérivée de l'historique (1.1.0, ou
-// 1.2.0 si une mise à jour le précède : v3 V3.5 d).
+function bindWorkspace(manifest, record, workspaceId, fields = {}) {
+    const publications = [...manifest.ownership.publications, record];
+    const next = {
+        ...manifest,
+        ...fields,
+        ownership: {
+            ...manifest.ownership,
+            schema_version: ownershipSchemaVersion(publications),
+            workspace_id: workspaceId,
+            publications,
+        },
+    };
+    next.ownership.seal_sha256 = computeOwnershipSeal(next);
+    verifyApplicationOwnership(next, workspaceId);
+    return next;
+}
+
+export function workspaceReboundManifest(manifest, planId, ids) {
+    verifyApplicationOwnership(manifest, ids.before);
+    return bindWorkspace(
+        manifest,
+        workspaceRecord(planId, ids, manifest.ownership.publications),
+        ids.after
+    );
+}
+
 export function renamedManifest(manifest, record, workspaceIdAfter) {
     if (record?.tool !== RENAME_TOOL)
         externalFailure('rename record is invalid');
@@ -774,21 +780,12 @@ export function renamedManifest(manifest, record, workspaceIdAfter) {
         manifest.app_name
     );
     const generated = inventoryEntries(inventory);
-    const next = {
-        ...manifest,
-        generated_files: generated,
-        tree_sha256: inventoryTreeSha(generated),
-        ownership: {
-            ...manifest.ownership,
-            schema_version: ownershipSchemaVersion([
-                ...manifest.ownership.publications,
-                record,
-            ]),
-            workspace_id: workspaceIdAfter,
-            publications: [...manifest.ownership.publications, record],
-        },
-    };
-    next.ownership.seal_sha256 = computeOwnershipSeal(next);
-    verifyApplicationOwnership(next, workspaceIdAfter);
-    return next;
+    const chained =
+        manifest.ownership.schema_version === WORKSPACE_OWNERSHIP_VERSION;
+    return bindWorkspace(
+        manifest,
+        chained ? { ...record, workspace_id_after: workspaceIdAfter } : record,
+        workspaceIdAfter,
+        { generated_files: generated, tree_sha256: inventoryTreeSha(generated) }
+    );
 }

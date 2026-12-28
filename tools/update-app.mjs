@@ -44,6 +44,8 @@ function parseCommandArgs(argv) {
     const names = new Map([
         ['--target-root', 'targetRoot'],
         ['--expect-plan', 'expectedPlanId'],
+        ['--github-repository', 'githubRepository'],
+        ['--review-owner', 'reviewOwner'],
     ]);
     const seen = new Set();
     for (let index = 0; index < argv.length; index += 1) {
@@ -80,9 +82,35 @@ async function runCommand(options) {
         process.stdout.write(
             `${JSON.stringify(publicApplicationUpdatePlan(plan), null, 2)}\n`
         );
+        if (plan.kind === 'workspace')
+            for (const { package: name, before, after } of plan.downgrades)
+                process.stderr.write(
+                    `Version directe en baisse : ${name} ${before} → ${after}\n`
+                );
         return;
     }
     const result = await publishApplicationUpdate(common);
+    if (result.kind === 'workspace') {
+        process.stdout.write(
+            `${JSON.stringify(
+                {
+                    schema_version: '1.0.0',
+                    kind: result.kind,
+                    plan_id: result.plan_id,
+                    replayed: result.replayed,
+                    ...(result.plan
+                        ? { workspace_id: result.plan.workspace_id.after }
+                        : {}),
+                },
+                null,
+                2
+            )}\n`
+        );
+        process.stderr.write(
+            'Dans le produit, lancez bun install --frozen-lockfile --ignore-scripts, puis relancez update-app avec --dry-run.\n'
+        );
+        return;
+    }
     process.stdout.write(
         `${JSON.stringify(
             {
