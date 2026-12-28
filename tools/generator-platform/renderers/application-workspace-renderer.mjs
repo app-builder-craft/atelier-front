@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { renderOfficialGuides } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
@@ -49,7 +51,11 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-import { cliConsumerSupport } from './product-cli-consumers.mjs';
+import {
+    cliConsumerSupport,
+    workspacePluginConsumers,
+} from './product-cli-consumers.mjs';
+export { workspacePluginConsumers };
 
 // Disposition unique du produit extérieur, consommée aussi par ses preuves et gardes.
 export const EXTERNAL_WORKSPACE_SIGNATURE = Object.freeze({
@@ -122,26 +128,6 @@ export const SHELL_PACKAGES = Object.freeze({
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-export function workspacePluginConsumers(plugins, declared) {
-    const consumers = new Set();
-    for (const entry of plugins ?? []) {
-        const plugin = typeof entry === 'string' ? entry : entry?.plugin;
-        if (
-            typeof plugin !== 'string' ||
-            !/^[a-zA-Z0-9@_./-]+$/.test(plugin) ||
-            plugin.split('/').some((part) => ['', '.', '..'].includes(part))
-        )
-            throw new Error('Plugin natif invalide');
-        const name = plugin.startsWith('@')
-            ? plugin.split('/').slice(0, 2).join('/')
-            : plugin.split('/')[0];
-        if (!Object.hasOwn(declared, name))
-            throw new Error('Plugin non déclaré');
-        consumers.add(name);
-    }
-    return consumers;
-}
-
 function productCheck() {
     return `import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -150,6 +136,7 @@ import { builtinModules } from 'node:module';
 import { basename, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { checkOfficialGuides } from './official-guides.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -320,6 +307,7 @@ export async function checkWorkspace() {
         assert.ok(physical.startsWith(resolve(root, 'node_modules') + '/'), 'Dépendance hors produit');
         assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, 'Version installée');
     }
+    checkOfficialGuides(root, declared);
     const base = JSON.parse(await readFile(resolve(root, 'tsconfig.base.json'), 'utf8'));
     assert.equal(base.compilerOptions.strict, true);
     assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
@@ -534,11 +522,17 @@ export default [
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
         'AGENTS.md':
-            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n',
+            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n\n' +
+            renderOfficialGuides(profiles, packages),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:
             'export function insertDocumentTitle(html: string, titles: Record<string, string>, locale: string): string;\n',
+        [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/official-guides.mjs`]:
+            readFileSync(
+                new URL('../../official-guides.mjs', import.meta.url),
+                'utf8'
+            ),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`]:
             productCheck(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-socle.mjs`]:

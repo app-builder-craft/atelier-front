@@ -32,9 +32,29 @@ s'auto-attribue jamais un rôle plus large pour avancer.
 - `$atelier-orchestrator` : aider le propriétaire à choisir, lancer et contrôler
   les autres rôles en français simple. Aucune implémentation par défaut.
 
-Les skills de rôle fixent l'autorité. Les skills techniques, par exemple
-`$angular-developer`, complètent l'expertise mais n'élargissent jamais le
-périmètre ni les permissions.
+Les skills de rôle fixent l’autorité. Les aides techniques complètent
+l’expertise dans le périmètre du rôle.
+
+## Aides officielles
+
+Pars de `bun.lock` et lance `bun run check:convention-profile` pour vérifier
+les aides locales et leurs versions. Utilise les types et commandes installés.
+
+- Angular. Lis le Markdown désigné par `angular.bestPractices.path` dans
+  `node_modules/@angular/core/package.json`, puis [la skill officielle](https://github.com/angular/angular/tags)
+  dans `skills/dev-skills/angular-developer` au tag `v<version de @angular/core>`. Pour Material, lis [les composants](https://github.com/angular/components)
+  au tag `v<version de @angular/material>`.
+- React. Choisis la documentation de la majeure installée dans [React Versions](https://react.dev/versions)
+  et vérifie les API dans [les sources](https://github.com/facebook/react) au tag `v<version de react>`.
+- Pour [Vite](https://github.com/vitejs/vite) et [Vitest](https://github.com/vitest-dev/vitest),
+  lis `docs/` au tag `v<version>`. Pour [Nx](https://github.com/nrwl/nx), lis
+  les sources au tag `<version>`. Pour [TypeScript](https://www.typescriptlang.org/docs/handbook/release-notes/overview.html),
+  lis les notes de la mineure installée.
+- Playwright. Lis les skills sous `lib/tools/skills` dans le `playwright-core`
+  résolu par `@playwright/test → playwright → playwright-core`.
+
+Signale toute aide manquante. Garde les données, chemins et code du projet hors
+des services externes et conserve les dépendances verrouillées.
 
 ## Invariants non négociables
 

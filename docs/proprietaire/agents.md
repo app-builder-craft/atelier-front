@@ -63,7 +63,7 @@ Pour une interface, une primitive ou une migration qui a déjà un identifiant e
 des critères de fin. Dans un nouveau chat et un worktree isolé : `/status`, puis
 le rôle, puis `/plan`.
 
-- Étape Angular : `$atelier-step-executor $angular-developer`.
+- Étape Angular avec `$atelier-step-executor`, puis les aides indiquées dans [AGENTS.md](../../AGENTS.md).
 - Étape React : `$atelier-step-executor` seul. Le dépôt n'a pas encore de skill
   React qualifiée : l'agent vérifie la version installée, la documentation
   officielle de React et le profil React du dépôt. Il ne doit pas prétendre
