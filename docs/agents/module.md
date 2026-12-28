@@ -579,6 +579,11 @@ Sans couverture compatible, garde le droit et signale le blocage.
 
 ## 7 Dessiner et essayer
 
+Avant de dessiner, lis les
+[règles d’écran](../../conventions/references/regles-ecran.md), aussi livrées
+avec le produit, et adapte-les à l’écran. Dans ta remise, indique les repères
+dont tu t’écartes et pourquoi.
+
 Si tu arrives directement ici, initialise [les variables](#0-repérer-les-entrées)
 avec l’identifiant de la page. Travaille dans `libs/$APP-interface/src/pages/$PAGE/`. Pour corriger un écran,
 reproduis d’abord le défaut et conserve un test. Repère la page par son chemin

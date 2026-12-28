@@ -77,6 +77,33 @@ test('T1 : preview pur sur source, destination et voisins', async (t) => {
     assert.equal(await pathExists(options.targetRoot), false);
 });
 
+test('le plan livre les 39 règles datées, à lire et à adapter au dessin', async (t) => {
+    const parent = await fixtureParent(t);
+    const plan = await planApplicationWorkspace(
+        workspaceOptions(join(parent, 'product'))
+    );
+    const path = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
+    const guide = plan.files[path];
+    assert.ok(guide, 'guide des écrans absent du produit');
+    const rows = [
+        ...guide.matchAll(
+            /^\| (R\d{2})\s+\| .+ \| .+https:\/\/.+· \d{4}-\d{2}-\d{2}\s+\|$/gm
+        ),
+    ];
+    assert.deepEqual(
+        rows.map(([, id]) => id),
+        Array.from(
+            { length: 39 },
+            (_, index) => 'R' + String(index + 1).padStart(2, '0')
+        )
+    );
+    assert.ok(plan.manifest.files.some((file) => file.path === path));
+    assert.ok(plan.files['AGENTS.md'].includes(path));
+    // Des repères : l’application garde son dessin et dit ses écarts.
+    assert.match(plan.files['AGENTS.md'], /repères dont tu t’écartes/);
+    assert.match(guide, /l’atelier\s+n’en fait pas un refus/);
+});
+
 test('T4 : un plan approuvé pour A ne prépare pas B', async (t) => {
     const parent = await fixtureParent(t);
     const a = workspaceOptions(join(parent, 'a'));
