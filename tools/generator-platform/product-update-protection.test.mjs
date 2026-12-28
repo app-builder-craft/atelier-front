@@ -88,7 +88,6 @@ function commands(root) {
 async function legacy(workspace, toolchain, destination) {
     const files = await renderWorkspaceFiles(workspace, toolchain, destination);
     const shields = await renderProductProtection({
-        packageManager: toolchain.packageManager,
         reviewOwner: workspace.manifest.review_owner,
     });
     for (const path of Object.keys(shields)) delete files[path];

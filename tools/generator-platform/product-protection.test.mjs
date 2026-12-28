@@ -19,7 +19,6 @@ import {
 const workflowPath = '.github/workflows/verify.yml';
 const render = () =>
     renderProductProtection({
-        packageManager: 'bun@1.4.4',
         reviewOwner: 'fixture-reviewer',
     });
 

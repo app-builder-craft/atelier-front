@@ -8,8 +8,7 @@ const source = (path) =>
     readFile(new URL('../../../' + path, import.meta.url), 'utf8');
 export const VERIFY_COMMAND = `node ${support}/verify.mjs`;
 
-function workflow(bun) {
-    return `name: Verify
+const WORKFLOW = `name: Verify
 on:
   pull_request:
     branches: [main]
@@ -78,7 +77,7 @@ jobs:
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version: '${bun}'
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
       # Un miroir Ubuntu muet bloquerait l’installation plus de vingt minutes.
       - name: Borner les attentes réseau d’APT
@@ -91,9 +90,8 @@ jobs:
       - run: bunx playwright install chromium --with-deps
       - run: bun run verify
 `;
-}
 
-export async function renderProductProtection({ packageManager, reviewOwner }) {
+export async function renderProductProtection({ reviewOwner }) {
     const [nodeVersion, release, scanner, verify] = await Promise.all([
         source('.nvmrc'),
         source('tools/gitleaks-release.json'),
@@ -102,7 +100,7 @@ export async function renderProductProtection({ packageManager, reviewOwner }) {
     ]);
     return {
         '.nvmrc': nodeVersion,
-        '.github/workflows/verify.yml': workflow(packageManager.split('@')[1]),
+        '.github/workflows/verify.yml': WORKFLOW,
         '.github/CODEOWNERS': `* @${reviewOwner}\n`,
         '.gitleaks.toml': '[extend]\nuseDefault = true\n',
         [PRODUCT_PRE_PUSH]: `#!/bin/sh\nset -eu\nexport PATH="$HOME/.bun/bin:$PATH"\nexec node ${support}/scan-history.mjs --pre-push\n`,
