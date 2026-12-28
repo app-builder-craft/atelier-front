@@ -106,6 +106,8 @@ export async function witnessTexts(input, fields) {
         ['pages.fixture.wait', 'Chargement du catalogue', 'Loading catalogue'],
         ['pages.fixture.empty', 'Aucun objet', 'No item'],
         ['pages.fixture.error', 'Lecture en panne', 'Read unavailable'],
+        ['pages.fixture.choose', 'Choisir le catalogue', 'Choose items'],
+        ['pages.fixture.modify', 'Modifier', 'Edit'],
         [
             'pages.fixture.question',
             'Quels objets sont disponibles ?',
@@ -135,7 +137,14 @@ function reactReading(page, app, detail, command) {
         : 'feed.items.map((row) => row.label).join(", ")';
     return `import { m, ${page.id} } from '@socle/${app}';
 ${detail ? `import { use${command.symbol}Facade } from '@socle-client/${app}/${command.path}';` : ''}
-
+${
+    detail
+        ? `
+const date = (value: string) =>
+    new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
+`
+        : ''
+}
 export function Page() {
     const { ${field}: feed } = ${page.id}.usePageComposition();
     ${detail ? `const change = use${command.symbol}Facade();` : ''}
@@ -147,10 +156,10 @@ export function Page() {
         {feed.state === 'success' ? <p>{${data}}</p> : null}
         ${
             detail
-                ? `<p>{feed.record && new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(feed.record.startsAtRead))}</p>
-        <button type="button" onClick={() => { void change.submit({}).catch(() => undefined); }}>Modifier</button>
+                ? `<p>{feed.record ? date(feed.record.startsAtRead) : null}</p>
+        <button type="button" onClick={() => { void change.submit({}).catch(() => undefined); }}>{${text('pages.fixture.modify')}}</button>
         <p>{change.getSnapshot().state}</p>`
-                : `<button type="button" onClick={() => feed.reload({})}>Choisir le catalogue</button>`
+                : `<button type="button" onClick={() => { void feed.reload({}); }}>{${text('pages.fixture.choose')}}</button>`
         }
     </section>;
 }
@@ -166,7 +175,7 @@ function angularReading(page, app, detail, command) {
         'page.component.ts': `import { Component, inject${detail ? ', signal' : ''} } from '@angular/core';
 import { ${page.id} } from '@socle/${app}';
 ${detail ? `import { ${command.symbol}Facade, ${command.symbol}Source } from '@socle-client/${app}/${command.path}';` : ''}
-@Component({ selector: 'witness-page', templateUrl: './page.component.html', providers: [...${page.id}.PAGE_COMPOSITION_PROVIDERS${detail ? `, ${command.symbol}Facade, ${command.symbol}Source` : ''}] })
+@Component({ selector: 'app-witness-page', templateUrl: './page.component.html', providers: [...${page.id}.PAGE_COMPOSITION_PROVIDERS${detail ? `, ${command.symbol}Facade, ${command.symbol}Source` : ''}] })
 export class PageComponent {
     protected readonly feed = inject(${page.id}.PageComposition).${field};
     ${
@@ -184,18 +193,18 @@ export class PageComponent {
 }
 `,
         'page.component.html': `<section>
-<h1 i18n="@@${page.id}.title">${page.title}</h1>
+<h1 i18n="Témoin@@${page.id}.title">${page.title}</h1>
 @switch (feed.state()) {
-    @case ('loading') { <p role="status" i18n="@@pages.fixture.wait">Chargement du catalogue</p> }
-    @case ('empty') { <p role="status" i18n="@@pages.fixture.empty">Aucun objet</p> }
-    @case ('error') { @if (feed.error() === 404) { <p role="status" i18n="@@pages.fixture.empty">Aucun objet</p> } @else { <p role="alert" i18n="@@pages.fixture.error">Lecture en panne</p> } }
+    @case ('loading') { <p role="status" i18n="Témoin@@pages.fixture.wait">Chargement du catalogue</p> }
+    @case ('empty') { <p role="status" i18n="Témoin@@pages.fixture.empty">Aucun objet</p> }
+    @case ('error') { @if (feed.error() === 404) { <p role="status" i18n="Témoin@@pages.fixture.empty">Aucun objet</p> } @else { <p role="alert" i18n="Témoin@@pages.fixture.error">Lecture en panne</p> } }
     @case ('success') { <p>${data}</p> }
 }
 ${
     detail
         ? `@if (feed.record(); as record) { <p>{{ date(record.commissionedAtRead) }}</p> }
-<button type="button" (click)="submit()">Modifier</button><p>{{ result() }}</p>`
-        : `<button type="button" (click)="choose()">Choisir le catalogue</button>`
+<button type="button" (click)="submit()" i18n="Témoin@@pages.fixture.modify">Modifier</button><p>{{ result() }}</p>`
+        : `<button type="button" (click)="choose()" i18n="Témoin@@pages.fixture.choose">Choisir le catalogue</button>`
 }
 </section>
 `,
@@ -283,10 +292,10 @@ export async function writeWitnessPages(input, profile, app, data, challenge) {
         await write(
             faq + 'page.component.html',
             `<section>
-<h1 i18n="@@${ids('faq')}.title">Questions fréquentes</h1>
+<h1 i18n="Témoin@@${ids('faq')}.title">Questions fréquentes</h1>
 <details>
-    <summary i18n="@@pages.fixture.question">Quels objets sont disponibles ?</summary>
-    <p i18n="@@pages.fixture.answer">Les objets du catalogue.</p>
+    <summary i18n="Témoin@@pages.fixture.question">Quels objets sont disponibles ?</summary>
+    <p i18n="Témoin@@pages.fixture.answer">Les objets du catalogue.</p>
 </details>
 </section>
 `

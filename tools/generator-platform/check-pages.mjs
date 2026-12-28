@@ -49,6 +49,7 @@ import {
     writeExternalSessionDesign,
 } from './test-support/external-session-fixture.mjs';
 import { prepareAppCatalogs } from './test-support/message-catalog-fixture.mjs';
+import { fixtureGit, initFixtureRepo } from '../test-support/fixture-git.mjs';
 import { challengeFixture } from './test-support/session-challenge-fixture.mjs';
 import { entityReadDefinitions } from './test-support/session-entity-read-fixture.mjs';
 import {
@@ -154,12 +155,15 @@ export async function prepare(root, profile, domain) {
     await writeWitnessPages(input, profile, app, data, Boolean(challenge));
     run(root, 'run', 'check:workspace');
     run(root, 'x', 'tsc', '-p', 'tsconfig.e2e.json');
-    // Les parcours du témoin suivent le guide : le lint livré les accepte.
+    // Le témoin suit le guide : format et lint livrés acceptent ses sources.
+    // Prettier ne stabilise certaines chaînes JSX qu'au second passage.
+    for (let pass = 0; pass < 2; pass++)
+        run(root, 'x', 'prettier', '--write', interfaceRoot(app) + '/src');
     execFileSync(
         process.execPath,
         [
             join(root, 'node_modules/eslint/bin/eslint.js'),
-            'src/essais',
+            'src',
             '--max-warnings=0',
         ],
         { cwd: join(root, interfaceRoot(app)), stdio: 'inherit' }
@@ -174,7 +178,7 @@ export async function checkDecoders(root, app) {
     await mkdir(path, { recursive: true });
     await writeFile(
         join(path, 'playwright.config.ts'),
-        "export default { testDir: '.', workers: 1 };"
+        "export default { testDir: '.', outputDir: 'resultats', workers: 1 };"
     );
     await writeFile(
         join(path, 'decodeurs.spec.ts'),
@@ -386,9 +390,12 @@ async function refuseSources(root, profile) {
     }
 }
 
+// La restauration passe par la commande unique livrée au produit (lot 9).
 async function restored(root) {
-    run(root, 'run', 'build', '--output-style=static');
-    run(root, 'run', 'test:pages');
+    initFixtureRepo(root);
+    fixtureGit(root, ['add', '-A']);
+    fixtureGit(root, ['commit', '--allow-empty', '-qm', 'test: témoin']);
+    run(root, 'run', 'verify');
     const { ok, states } = await outcome(root);
     assert.ok(ok && states > 0, 'RESTAURATION_INCOMPLETE');
     return { states };
