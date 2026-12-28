@@ -8,7 +8,14 @@ export function validateExample(example, decode, label) {
                 !Object.hasOwn(example, 'decoded'),
             'CORPS_EXEMPLE_ABSENT ' + label
         );
-        return;
+        return { warning: 'EXEMPLE_NON_DECODE ' + label };
+    }
+    if (!decode) {
+        assert.ok(
+            !example.reject && !Object.hasOwn(example, 'decoded'),
+            'DECODEUR_EXEMPLE_ABSENT ' + label
+        );
+        return { warning: 'EXEMPLE_NON_DECODE ' + label };
     }
     const wire = JSON.parse(JSON.stringify(example.body));
     if (example.reject) {

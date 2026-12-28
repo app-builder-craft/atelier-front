@@ -5,6 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
+import { routeValue } from './matrix.mjs';
 import { productRoot } from './product.mjs';
 
 const socle = (app) => 'libs/' + app + '-socle/src/';
@@ -59,7 +60,30 @@ const decoderName = (id) =>
         .join('') +
     'Response';
 
+const jsonPointer = (path) =>
+    '/' +
+    path
+        .map((name) => name.replaceAll('~', '~0').replaceAll('/', '~1'))
+        .join('/');
+
 export function operationsOf(subject) {
+    const bindings =
+        subject.pages?.flatMap(({ data_bindings }) => data_bindings ?? []) ??
+        [];
+    const outcomes = new Map();
+    for (const { completion } of subject.stages ?? []) {
+        if (!completion?.result_condition) continue;
+        const { page_id, action_id } = completion.producer;
+        const action = subject.pages
+            .find(({ id }) => id === page_id)
+            ?.actions.find(({ id }) => id === action_id);
+        if (!action?.operation_ref) continue;
+        const id = idOf(action.operation_ref);
+        outcomes.set(id, [
+            ...(outcomes.get(id) ?? []),
+            completion.result_condition,
+        ]);
+    }
     return [...subject.contracts].flatMap(([contract, reference]) =>
         reference.contract.operations.map((operation) => {
             const response = operation.responses.find(
@@ -68,17 +92,170 @@ export function operationsOf(subject) {
             const model = reference.contract.models.find(
                 ({ id }) => id === response?.body?.model_id
             );
+            const ref = contract + '/' + operation.id;
+            const path = bindings.find(
+                ({ operation_ref, source_path }) =>
+                    source_path?.length && idOf(operation_ref) === ref
+            )?.source_path;
+            const items =
+                path &&
+                modelAt(reference.contract.models, model, path)?.kind ===
+                    'array'
+                    ? jsonPointer(path)
+                    : undefined;
             return {
                 ...operation,
-                id: contract + '/' + operation.id,
+                id: ref,
                 path: '/api/' + operation.service_id + operation.path,
                 contract: reference.contract,
-                list:
-                    model?.kind === 'array' ||
-                    model?.fields?.some(({ type }) => type.kind === 'array'),
+                list: items !== undefined || model?.kind === 'array',
+                items,
+                conditions: outcomes.get(ref),
             };
         })
     );
+}
+
+function modelAt(models, model, path) {
+    const field = path.reduce((entry, name) => {
+        const current =
+            entry?.kind === 'model'
+                ? models.find(({ id }) => id === entry.model_id)
+                : entry;
+        return current?.fields?.find((item) => item.name === name)?.type;
+    }, model);
+    return field?.kind === 'model'
+        ? models.find(({ id }) => id === field.model_id)
+        : field;
+}
+
+const operationsCache = new WeakMap();
+export function readOperations(subject) {
+    if (!operationsCache.has(subject))
+        operationsCache.set(subject, boundOperations(subject));
+    return operationsCache.get(subject);
+}
+
+async function boundOperations(subject) {
+    const operations = operationsOf(subject);
+    const byId = new Map(
+        operations.map((operation) => [operation.id, operation])
+    );
+    for (const { path } of subject.manifest.generated_files) {
+        if (
+            !path.startsWith(socle(subject.app) + 'queries/') ||
+            !path.endsWith('/execution-model.json')
+        )
+            continue;
+        const model = JSON.parse(await generated(subject, path));
+        for (const { transport } of model.queries) {
+            const operation = byId.get(
+                model.backend_contract.id + '/' + transport.operation_id
+            );
+            if (operation) applyResult(operation, transport.result);
+        }
+    }
+    return operations;
+}
+
+export function applyResult(operation, result) {
+    if (result.kind === 'object') operation.record ??= result.record_pointer;
+    if (!['list', 'page'].includes(result.kind)) return;
+    operation.list = true;
+    operation.items =
+        result.items_pointer ??
+        (result.items_field
+            ? jsonPointer([result.items_field])
+            : operation.items);
+}
+
+export function validateSelectors(
+    subject,
+    target,
+    { screen, params, pathParams, request },
+    label
+) {
+    const valid = (keys, isValid, kind) => {
+        if (keys === undefined) return;
+        assert.ok(
+            keys &&
+                Object.getPrototypeOf(keys) === Object.prototype &&
+                Object.entries(keys).every(([name, value]) =>
+                    isValid(name, value)
+                ),
+            'EXEMPLE_SELECTEUR_INCONNU ' + label + ' ' + kind
+        );
+    };
+    const pages =
+        screen !== undefined
+            ? subject.pages.filter(({ id }) => id === screen)
+            : subject.pages.filter(({ loads }) =>
+                  loads.some(
+                      ({ operation_ref }) => idOf(operation_ref) === target.id
+                  )
+              );
+    assert.ok(
+        screen === undefined || pages.length,
+        'EXEMPLE_SELECTEUR_INCONNU ' + label + ' page'
+    );
+    valid(
+        params,
+        (name, value) =>
+            pages.some((page) =>
+                page.parameters?.some(
+                    (entry) =>
+                        entry.name === name && routeValue(entry.type, value)
+                )
+            ),
+        'parametres'
+    );
+    const allows = (location) => (name, value) =>
+        target.request?.parameters?.some(
+            (entry) =>
+                entry.in === location &&
+                entry.name === name &&
+                (['number', 'string', 'boolean'].includes(typeof value) ||
+                    (location === 'query' &&
+                        Array.isArray(value) &&
+                        value.every((item) =>
+                            ['number', 'string', 'boolean'].includes(
+                                typeof item
+                            )
+                        )))
+        );
+    valid(pathParams, allows('path'), 'chemin');
+    valid(request, allows('query'), 'requete');
+    const translated = { ...pathParams };
+    for (const page of pages) {
+        for (const load of page.loads ?? []) {
+            if (idOf(load.operation_ref) !== target.id) continue;
+            for (const binding of load.parameter_bindings ?? []) {
+                const {
+                    source_kind,
+                    parameter_in,
+                    source_ref,
+                    parameter_name,
+                } = binding;
+                if (
+                    source_kind !== 'route' ||
+                    parameter_in !== 'path' ||
+                    !Object.hasOwn(params ?? {}, source_ref)
+                )
+                    continue;
+                const value = params[source_ref];
+                assert.ok(
+                    !Object.hasOwn(translated, parameter_name) ||
+                        String(translated[parameter_name]) === String(value),
+                    'EXEMPLE_SELECTEUR_INCONNU ' +
+                        label +
+                        ' chemin/' +
+                        parameter_name
+                );
+                translated[parameter_name] = value;
+            }
+        }
+    }
+    return translated;
 }
 
 async function decoderExports(subject, module, id) {
@@ -116,6 +293,7 @@ async function loadExamples(subject) {
         if (error.code === 'ENOENT') return [];
         throw error;
     });
+    const operations = operationsOf(subject);
     return Promise.all(
         files
             .filter(({ name }) => name.endsWith('.exemple.json'))
@@ -136,15 +314,24 @@ async function loadExamples(subject) {
                     page,
                 } = JSON.parse(await bytesAt(path));
                 const id = contrat + '/' + operation;
-                const target = operationsOf(subject).find(
-                    (entry) => entry.id === id
-                );
+                const target = operations.find((entry) => entry.id === id);
                 assert.ok(
                     target?.responses.some(({ status }) => status === statut) &&
                         (rejet === undefined ||
                             (typeof rejet === 'string' && rejet.length)) &&
                         !(rejet && projection !== undefined),
                     'EXEMPLE_INVALIDE ' + path
+                );
+                const pathParams = validateSelectors(
+                    subject,
+                    target,
+                    {
+                        screen: page,
+                        params: parametres,
+                        pathParams: chemin,
+                        request: requete,
+                    },
+                    path
                 );
                 return {
                     id,
@@ -158,7 +345,7 @@ async function loadExamples(subject) {
                         : { decoded: projection }),
                     params: parametres,
                     screen: page,
-                    pathParams: chemin,
+                    pathParams,
                     request: requete,
                     decoder: decodeur,
                 };
@@ -194,9 +381,21 @@ export async function exampleDecoder(subject, example) {
             example.decoder
         );
     } else {
-        decoder = await operationDecoder(subject, example.id);
+        decoder = await operationDecoder(subject, example.id).catch((error) => {
+            if (
+                !example.reject &&
+                !Object.hasOwn(example, 'decoded') &&
+                error.message.startsWith('DECODEUR_OPERATION_ABSENT ')
+            )
+                return undefined;
+            throw error;
+        });
     }
-    if (example.status < 400 || !decoder.failure) return decoder.response;
+    if (!decoder) return undefined;
+    if (example.status < 400) return decoder.response;
+    // Le diagnostic de refus peut être déterminé par le seul statut.
+    if (!example.reject && !Object.hasOwn(example, 'decoded')) return undefined;
+    if (!decoder.failure) return undefined;
     return (body) => {
         const diagnostic = decoder.failure(example.status, body);
         if (diagnostic.kind === 'invalid-response')
@@ -219,23 +418,26 @@ export async function operationDecoder(subject, id) {
             root + 'client/' + entry.module + '.ts',
             entry.client_id
         );
-    for (const { path } of subject.manifest.generated_files) {
-        if (
-            !path.startsWith(root + 'actions/') ||
-            !path.endsWith('/execution-model.json')
-        )
-            continue;
-        const model = JSON.parse(await generated(subject, path));
-        const action = model.actions.find(
-            ({ transport }) =>
-                model.backend_contract.id + '/' + transport.operation_id === id
-        );
-        if (action)
-            return decoderExports(
-                subject,
-                dirname(path) + '/src/' + action.id + '.decoder.ts',
-                action.id
+    for (const group of ['actions', 'queries']) {
+        for (const { path } of subject.manifest.generated_files) {
+            if (
+                !path.startsWith(root + group + '/') ||
+                !path.endsWith('/execution-model.json')
+            )
+                continue;
+            const model = JSON.parse(await generated(subject, path));
+            const binding = model[group].find(
+                ({ transport }) =>
+                    model.backend_contract.id + '/' + transport.operation_id ===
+                    id
             );
+            if (binding)
+                return decoderExports(
+                    subject,
+                    dirname(path) + '/src/' + binding.id + '.decoder.ts',
+                    binding.id
+                );
+        }
     }
     throw new Error('DECODEUR_OPERATION_ABSENT ' + id);
 }

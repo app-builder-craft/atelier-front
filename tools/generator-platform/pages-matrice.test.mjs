@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { matrix, concretePath } from './pages-support/matrix.mjs';
+import { pageAddress } from './pages-support/matrix-browser.mjs';
 
 const publicAccess = { mode: 'public', permissions: [] };
 const page = (id, path, extra = {}) => ({
@@ -78,9 +79,10 @@ test('chaque écran a un succès, les refus applicables et deux modes dus', () =
             ['sans-droit', 'lecture', 2],
         ]
     );
+    assert.equal(concretePath(pages[2]), '/outils/1');
     assert.throws(
-        () => concretePath(pages[2]),
-        /PARAMETRE_SANS_EXEMPLE fiche\/id/
+        () => concretePath(pages[2], { id: 'faux' }),
+        /PARAMETRE_INVALIDE/
     );
 });
 
@@ -140,4 +142,59 @@ test('les exceptions, violations CSP et erreurs console remontent au contrôle',
         emit(state);
         await assert.rejects(inspect, new RegExp(expected));
     }
+});
+
+test('un exemple de chemin et une borne contractuelle règlent l’identifiant de page', () => {
+    const operation_ref = {
+        contract_id: 'atelier-fictif',
+        operation_id: 'lire',
+    };
+    const detail = page('detail', '/outils/:id', {
+        parameters: [{ name: 'id', type: 'integer' }],
+        loads: [
+            {
+                operation_ref,
+                parameter_bindings: [
+                    {
+                        source_kind: 'route',
+                        source_ref: 'id',
+                        parameter_in: 'path',
+                        parameter_name: 'ref',
+                    },
+                ],
+            },
+        ],
+    });
+    const operation = {
+        id: 'atelier-fictif/lire',
+        request: {
+            parameters: [
+                { in: 'path', name: 'ref', constraints: { minimum: 15 } },
+            ],
+        },
+    };
+    assert.equal(pageAddress(detail, [], [operation]), '/outils/15');
+    assert.equal(
+        pageAddress(
+            detail,
+            [
+                {
+                    id: operation.id,
+                    status: 200,
+                    pathParams: { ref: 19 },
+                },
+            ],
+            [operation]
+        ),
+        '/outils/19'
+    );
+    assert.equal(
+        pageAddress(detail, [], [operation], { id: 21 }),
+        '/outils/21'
+    );
+    operation.request.parameters[0].constraints.maximum = 2;
+    assert.throws(
+        () => pageAddress(detail, [], [operation]),
+        /PARAMETRE_SANS_EXEMPLE detail\/id/
+    );
 });

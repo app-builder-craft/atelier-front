@@ -2,12 +2,81 @@ import assert from 'node:assert/strict';
 
 export const MODES = ['light', 'dark'];
 
-export function concretePath(page, supplied = {}) {
+const examples = {
+    integer: 1,
+    string: 'essai',
+    uuid: '00000000-0000-4000-8000-000000000001',
+};
+
+export function routeValue(type, value) {
+    if (type === 'integer')
+        return (
+            (typeof value === 'number' || typeof value === 'string') &&
+            /^-?(?:0|[1-9][0-9]*)$/.test(String(value)) &&
+            Number.isSafeInteger(Number(value))
+        );
+    if (type === 'uuid')
+        return (
+            typeof value === 'string' &&
+            /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+        );
+    if (
+        type !== 'string' ||
+        typeof value !== 'string' ||
+        !value.length ||
+        !value.isWellFormed()
+    )
+        return false;
+    const folded = value.normalize('NFKC');
+    return (
+        !['.', '..'].includes(folded) &&
+        !/[/\\%;]/.test(folded) &&
+        [...value].every(
+            (char) => char >= ' ' && (char < '\u007f' || char > '\u009f')
+        )
+    );
+}
+
+function candidate(type, constraints) {
+    if (type === 'integer') {
+        const min = Math.max(
+            ...constraints.map(({ minimum }) => Math.ceil(minimum ?? -Infinity))
+        );
+        const max = Math.min(
+            ...constraints.map(({ maximum }) => Math.floor(maximum ?? Infinity))
+        );
+        if (min > max) return undefined;
+        return Math.min(max, Math.max(min, examples.integer));
+    }
+    if (type === 'string') {
+        const min = Math.max(
+            1,
+            ...constraints.map(({ min_length }) => min_length ?? 1)
+        );
+        const max = Math.min(
+            ...constraints.map(({ max_length }) => max_length ?? Infinity)
+        );
+        if (min > max) return undefined;
+        return examples.string.padEnd(min, 'x').slice(0, max);
+    }
+    return examples[type];
+}
+
+export function concretePath(page, supplied = {}, constraints = new Map()) {
     return page.path.replace(/:([^/]+)/g, (_, name) => {
-        const value = supplied[name];
+        const type = page.parameters?.find(
+            (entry) => entry.name === name
+        )?.type;
+        const provided = Object.hasOwn(supplied, name);
+        const value = provided
+            ? supplied[name]
+            : candidate(type, constraints.get(name) ?? []);
         assert.ok(
-            ['string', 'number'].includes(typeof value) && String(value).length,
-            'PARAMETRE_SANS_EXEMPLE ' + page.id + '/' + name
+            routeValue(type, value),
+            (provided ? 'PARAMETRE_INVALIDE ' : 'PARAMETRE_SANS_EXEMPLE ') +
+                page.id +
+                '/' +
+                name
         );
         return encodeURIComponent(value);
     });

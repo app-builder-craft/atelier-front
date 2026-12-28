@@ -650,7 +650,85 @@ bun run check:frame --target-root "$P" --app "$APP" --details
 
 Attends des contrôles verts et une construction de production fraîche.
 `check:frame` joue le cadre avec un service simulé. S’il refuse une construction
-ancienne, reconstruis après la dernière modification. Pour le test métier,
+ancienne, reconstruis après la dernière modification.
+
+### Jouer toutes les pages dans le produit
+
+Depuis la racine du produit, installe Chromium avec
+`bunx playwright install chromium`, construis avec `bun run build`, puis lance
+`bun run test:pages`. `bunx tsc -p tsconfig.e2e.json` vérifie les types des
+parcours. `tmp/pages/bilan.json` indique les essais dus et terminés.
+`bun run test:pages --list` affiche la découverte.
+
+**Ce que l’atelier contrôle.** Le navigateur ouvre chaque page dans les langues
+déclarées, à 360, 768 et 1280 pixels, en clair puis en sombre. Il vérifie la
+navigation, les droits de route, les erreurs, la politique de sécurité, le
+trafic, le débordement, l’accessibilité et le repère clavier. En réussite, le
+simulateur prend un exemple du projet ou fabrique une réponse depuis le contrat.
+S’il ne peut pas la fabriquer, il indique l’opération et le champ à renseigner.
+
+**Ce que l’application éprouve.** Écris des essais `*.e2e.ts` sous
+`libs/<app>-interface/src/`. Importe `test` et `expect` depuis
+`@socle-testing/<app>`. Choisis les gestes et leurs effets visibles, par exemple
+une liste filtrée, une date formatée, une liste vide ou une erreur après un
+choix.
+
+```ts
+import { test, expect } from '@socle-testing/mon-app';
+
+test('Une adhésion refusée reste à terminer', async ({
+    page,
+    connecter,
+    ouvrir,
+    servir,
+    refuser,
+}) => {
+    await connecter({ due: 'adhesion', paths: ['/catalogue'] });
+    const valider = page.getByRole('button', { name: 'Valider mon adhésion' });
+
+    refuser('club/valider-adhesion', { statut: 422 });
+    await valider.click();
+    await expect(page.getByText('Adhésion refusée')).toBeVisible();
+
+    servir('club/valider-adhesion', { exemple: 'adhesion.exemple.json' });
+    await valider.click();
+    await expect(page.getByRole('heading', { name: 'Bienvenue' })).toBeVisible();
+
+    await ouvrir('page_0000000000000002');
+    await expect(page.getByRole('heading', { name: 'Fiche du club' })).toBeVisible();
+});
+```
+
+Dans cet exemple fictif, la page fille hérite du chemin `/catalogue`.
+L’opération annonce un refus HTTP 422 et l’exemple de réussite est dans
+`libs/mon-app-interface/src/essais/adhesion.exemple.json` :
+
+```json
+{
+    "contrat": "club",
+    "operation": "valider-adhesion",
+    "statut": 200,
+    "corps": { "adhesionValidee": true }
+}
+```
+
+Pour un refus métier renvoyé en HTTP 200, utilise le corps attendu par le
+produit. Le simulateur applique la condition de réussite déclarée dans la
+liaison, si elle existe. Sinon, ajoute `issue: 'refus'` à l’appel à `servir`.
+Chaque écriture utilisée doit être réellement envoyée avec les deux issues.
+Une assertion doit réussir après chaque réponse, même si son attente commence
+avant. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
+des avertissements nommés.
+
+Garde un fichier par exemple, avec des données fictives. Le simulateur fabrique
+les identifiants d’adresse et reprend ceux des exemples quand ils sont fournis.
+`parametres` règle l’adresse d’une page paramétrée. `requete` et `chemin` ciblent
+une requête particulière. Un ancien nom de paramètre fait échouer l’exemple.
+`decodeur` peut désigner une lecture publiée, `projection` la valeur décodée
+attendue et `rejet` le champ que le décodeur doit refuser.
+`EXEMPLE_NON_DECODE` indique qu’aucun décodeur n’a contrôlé le corps.
+
+Pour le test métier,
 reprends `apps/$APP/proxy.local.example.json` dans un fichier **hors produit**.
 Renseigne tous les services avec leurs adresses de test autorisées
 (`http://hôte:port/chemin/`, barre finale obligatoire). Pour le préfixe `ob`,

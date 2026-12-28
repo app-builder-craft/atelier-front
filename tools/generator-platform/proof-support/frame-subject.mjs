@@ -32,6 +32,45 @@ import { resolve } from 'node:path';
 
 import { frameData } from './frame-data.mjs';
 
+// Une fiche : son adresse porte une valeur. `pattern` : le chemin que le service
+// autorise.
+const VALUES = { uuid: '00000000-0000-4000-8000-000000000000', integer: '1' };
+const sheet = (page) => ({
+    ...page,
+    pattern: page.path,
+    path: page.path.replace(
+        /:([^/]+)/g,
+        (_, name) =>
+            VALUES[page.parameters.find((p) => p.name === name).type] ?? 'essai'
+    ),
+});
+
+function workshopPages(subject) {
+    if (!subject.session) return subject;
+    const { pages, signIn, landing, stages } = subject;
+    const own = [signIn, landing, ...stages.map(({ page }) => page)];
+    const kept = pages.filter((page) => !own.includes(page));
+    const isChild = ({ access }) => access.path_from_page_id !== undefined;
+    const regular = kept.filter(
+        ({ path, access }) =>
+            !isChild({ access }) &&
+            !path.split('/').some((part) => part.startsWith(':'))
+    );
+    return {
+        ...subject,
+        open: regular.filter(({ access }) => access.mode === 'public'),
+        signedIn: regular.filter(({ access }) => access.any_signed_in_user),
+        children: kept.filter(isChild).map(sheet),
+        sheets: kept
+            .filter(
+                (page) =>
+                    page.path.split('/').some((part) => part.startsWith(':')) &&
+                    page.access.mode !== 'public'
+            )
+            .map(sheet),
+    };
+}
+
 // Les sources de la description, telles que l'application les a scellées. Une
 // source retouchée depuis se dit ici, avec la commande qui la reprend.
 async function sealedSources(productRoot, app) {
@@ -75,35 +114,37 @@ export async function frameSubject({ productRoot, app }) {
     const session = composedSession(experience.session);
     const root = interfaceRoot(app);
     const folder = (id) => `${root}/${INTERFACE_PAGES_DIR}/${id}/`;
-    return frameData({
-        app,
-        react: manifest.profile === 'react-spa',
-        design,
-        designPath,
-        experience,
-        catalog,
-        contracts,
-        session,
-        challenge:
-            session &&
-            compileChallenge(
-                session,
-                design,
-                contracts,
-                canonicalOperationPath
-            ),
-        links: session?.challenge
-            ? signInContent(design, experience.session).links
-            : [],
-        interfaceFolder: `${root}/src/`,
-        frameFolder: `${root}/${INTERFACE_FRAME_DIR}/`,
-        pagesFolder: `${root}/${INTERFACE_PAGES_DIR}/`,
-        signInFolder: session && folder(session.reconnect_page_id),
-        build: resolve(
-            productRoot,
-            'dist/apps',
+    return workshopPages(
+        frameData({
             app,
-            ...(manifest.profile === 'react-spa' ? [] : ['browser'])
-        ),
-    });
+            react: manifest.profile === 'react-spa',
+            design,
+            designPath,
+            experience,
+            catalog,
+            contracts,
+            session,
+            challenge:
+                session &&
+                compileChallenge(
+                    session,
+                    design,
+                    contracts,
+                    canonicalOperationPath
+                ),
+            links: session?.challenge
+                ? signInContent(design, experience.session).links
+                : [],
+            interfaceFolder: `${root}/src/`,
+            frameFolder: `${root}/${INTERFACE_FRAME_DIR}/`,
+            pagesFolder: `${root}/${INTERFACE_PAGES_DIR}/`,
+            signInFolder: session && folder(session.reconnect_page_id),
+            build: resolve(
+                productRoot,
+                'dist/apps',
+                app,
+                ...(manifest.profile === 'react-spa' ? [] : ['browser'])
+            ),
+        })
+    );
 }

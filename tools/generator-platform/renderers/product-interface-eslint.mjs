@@ -87,7 +87,12 @@ function journeyTests(code, syntax) {
     return `
     {
         files: ${JSON.stringify(groups.P)},
+        plugins: { playwright },
+        languageOptions: {
+            parserOptions: { projectService: false, project: [fileURLToPath(new URL('../../tsconfig.e2e.json', import.meta.url))] },
+        },
         rules: {
+            'playwright/no-page-pause': 'error',
             'no-restricted-properties': [
                 ...${code}.rules['no-restricted-properties'],
                 ...${JSON.stringify(options['no-restricted-properties'])},
@@ -156,7 +161,7 @@ export function projectEslint({ profile, layer, appName, root }) {
           )
         : '';
     const interfaceImports = interfaceLayer
-        ? "import globals from 'globals';\nimport vitest from '@vitest/eslint-plugin';\n"
+        ? "import { fileURLToPath } from 'node:url';\nimport globals from 'globals';\nimport vitest from '@vitest/eslint-plugin';\nimport playwright from 'eslint-plugin-playwright';\n"
         : '';
     const typed = interfaceLayer
         ? `

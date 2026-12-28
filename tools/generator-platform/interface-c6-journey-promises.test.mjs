@@ -49,7 +49,13 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         const lint = new ESLint(options);
         await checkBoundary(root, cwd, lint, log);
         const config = await lint.calculateConfigForFile(faulty);
-        assert.equal(config.languageOptions.parserOptions.projectService, true);
+        assert.equal(
+            config.languageOptions.parserOptions.projectService,
+            false
+        );
+        assert.deepEqual(config.languageOptions.parserOptions.project, [
+            join(root, 'tsconfig.e2e.json'),
+        ]);
         assert.equal(config.rules[rule][0], 2);
         assert.deepEqual(await messages(lint, healthy), []);
         assert.deepEqual(

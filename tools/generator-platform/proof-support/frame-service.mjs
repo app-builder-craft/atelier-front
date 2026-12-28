@@ -5,7 +5,6 @@
 // nommé : aucun essai n'est compté vert sans avoir été joué.
 import { at, exampleRights, put, tokens } from '../core/session-example.mjs';
 import { synthesizeObject } from '../core/synthesize-contract.mjs';
-import { matchOperation } from '../pages-support/simulator.mjs';
 
 // Ce que le service ajoute sans l'annoncer : la page ne doit jamais le montrer.
 export const UNKNOWN = 'ne-pas-garder';
@@ -115,21 +114,7 @@ export function frameService(subject) {
         operations.find(({ id }) => id === contract_id + '/' + operation_id)
             ?.operation;
 
-    // Une lecture ou une commande d'une page, hors de la session.
-    function other(method, path) {
-        if (method !== 'GET') return undefined;
-        const found = matchOperation(operations, { method, path });
-        if (!found) return undefined;
-        const response = success(found.operation);
-        const id = found.operation.id;
-        try {
-            const body = models(found.contract).wire(response);
-            return { id, status: response.status, body };
-        } catch (error) {
-            return { id, status: 500, reason: String(error.message) };
-        }
-    }
-    if (!session) return { other, assertPlayable: () => undefined };
+    if (!session) return { assertPlayable: () => undefined };
 
     const reference = design.pages
         .find(({ id }) => id === session.producer.page_id)
@@ -338,7 +323,7 @@ export function frameService(subject) {
             }
     }
     return {
-        ...{ other, steps, address, opened, deviant, broken },
+        ...{ steps, address, opened, deviant, broken },
         actionPaths: rights?.paths ?? [],
         ...{ denied, limited, pending, code, account, secret, said: SAID },
         closes: Boolean(steps.close),

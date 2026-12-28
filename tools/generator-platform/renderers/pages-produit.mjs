@@ -22,6 +22,10 @@ const SUPPORT_FILES = [
     'pages-support/frame.mjs',
     'pages-support/session.mjs',
     'pages-support/fixture.mjs',
+    'pages-support/journey.mjs',
+    'pages-support/journey-policy.mjs',
+    'pages-support/writing.mjs',
+    'pages-support/writing-inventory.mjs',
     'pages-support/matrix.mjs',
     'pages-support/matrix-browser.mjs',
     'pages-support/product.mjs',
@@ -119,6 +123,30 @@ export function renderPagesApp({
     const session = composedSession(experience.session);
     const folder = socleRoot(appName) + '/testing/';
     return {
+        [folder + 'index.ts']:
+            `import type { Page, TestType } from '@playwright/test';
+import { journeys } from '../../../${SUPPORT}/journey.mjs';
+export { expect } from '../../../${SUPPORT}/journey.mjs';
+
+type Operation = string | { contract_id: string; operation_id: string };
+type Answer = {
+    exemple?: string;
+    statut?: number;
+    corps?: unknown;
+    envoi?: unknown;
+    issue?: 'refus';
+    retenir?: Promise<unknown>;
+};
+type Fixtures = {
+    page: Page;
+    connecter(options?: { paths?: string[]; due?: string; without?: string; withoutPath?: string }): Promise<void>;
+    ouvrir(page: string, params?: Record<string, string | number>): Promise<void>;
+    servir(operation: Operation, answer: Answer): void;
+    appels(operation?: Operation): { id: string; body?: unknown; params: Record<string, string>; query: Record<string, unknown>; status?: number }[];
+    refuser(operation: Operation, answer?: Answer): void;
+};
+export const test = journeys(${JSON.stringify(appName)}) as unknown as TestType<Fixtures, object>;
+`,
         [folder + 'cadre.json']: JSON.stringify({
             session,
             challenge,
@@ -138,10 +166,12 @@ const app = ${JSON.stringify(appName)};
 const subject = readSubject(app);
 const cases = matrix(subject, subject.experience.page_ids);
 
-test('Exemples de données', async () => {
+test('Exemples de données', async ({}, info) => {
     for (const example of await readExamples(subject)) {
         const decode = example.body === undefined ? undefined : await exampleDecoder(subject, example);
-        validateExample(example, decode!, example.path);
+        const validation = validateExample(example, decode, example.path);
+        if (!decode && validation?.warning)
+            info.annotations.push({ type: 'pages-warning', description: validation.warning });
     }
 });
 

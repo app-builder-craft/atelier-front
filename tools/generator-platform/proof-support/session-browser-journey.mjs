@@ -10,6 +10,7 @@ import { expect } from '@playwright/test';
 import axe from 'axe-core';
 import FRENCH from 'axe-core/locales/fr.json' with { type: 'json' };
 
+import { frameOther } from './frame-other.mjs';
 import { watchFaults } from './frame-faults.mjs';
 import { REFERENCE, TOKEN, UNKNOWN } from './frame-service.mjs';
 
@@ -49,6 +50,7 @@ async function serve(
     context,
     { subject, service, expected, calls, blame, gaps, page, pageApi }
 ) {
+    const other = frameOther(subject);
     const steps = Object.entries(service.steps ?? {}).filter(
         ([, step]) => step
     );
@@ -64,7 +66,7 @@ async function serve(
             if (pageApi) return pageApi(route, request, url, origin);
             let found;
             try {
-                found = service.other(request.method(), url.pathname);
+                found = other(request.method(), url.pathname);
             } catch (error) {
                 blame('undeclared', error.message);
                 return route.abort();

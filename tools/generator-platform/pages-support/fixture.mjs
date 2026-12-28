@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 
-import { strictBrowser } from './browser-checks.mjs';
+import { expect } from '@playwright/test';
+import { at } from '../core/session-example.mjs';
+import { stable, strictBrowser } from './browser-checks.mjs';
 import {
     frameService,
     models,
@@ -8,7 +10,7 @@ import {
     TOKEN,
 } from '../proof-support/frame-service.mjs';
 import { openSession } from './session.mjs';
-import { operationDecoder, operationsOf } from './read-plan.mjs';
+import { operationDecoder, readOperations } from './read-plan.mjs';
 import { matchOperation, simulate } from './simulator.mjs';
 
 async function sentRead(origin, url, request) {
@@ -77,7 +79,12 @@ export function fallback(examples, automatic) {
         if (ordered.length) return ordered[0];
         try {
             assert.ok(response, 'statut de succès');
-            const body = models(operation.contract).wire(response);
+            const body = withIdentifiers(
+                operation,
+                response,
+                models(operation.contract).wire(response),
+                call.params
+            );
             if (
                 response.body?.media_type &&
                 !response.body.media_type.includes('json')
@@ -93,29 +100,68 @@ export function fallback(examples, automatic) {
     };
 }
 
-function outcome(operation, status, body) {
-    const successResponse = success(operation, status);
-    const errorField = successResponse?.body?.envelope?.error_field;
-    if (errorField && body?.[errorField] === true) return 'refused';
-    if (successResponse) return 'success';
-    return status >= 400 &&
-        operation.responses.some((entry) => entry.status === status)
-        ? 'refused'
-        : undefined;
+function responseData(response, body) {
+    const envelope = response?.body?.envelope;
+    return envelope?.kind === 'object' ? body?.[envelope.data_field] : body;
 }
 
-function emptyList(operation, status, body) {
-    const model = success(operation, status)?.body;
-    if (!model) return false;
-    const data =
-        model.envelope?.kind === 'object'
-            ? body?.[model.envelope.data_field]
-            : body;
-    return Array.isArray(data)
-        ? !data.length
-        : Object.values(data ?? {}).some(
-              (value) => Array.isArray(value) && !value.length
-          );
+function withIdentifiers(operation, response, body, params) {
+    const data = responseData(response, body);
+    const record = operation.record ? at(data, operation.record) : data;
+    for (const [name, value] of Object.entries(params ?? {})) {
+        if (typeof record?.[name] === 'string') record[name] = value;
+        if (typeof record?.[name] === 'number' && !Number.isNaN(Number(value)))
+            record[name] = Number(value);
+    }
+    return body;
+}
+
+export function outcome(
+    operation,
+    status,
+    body,
+    issue,
+    conditions = operation.conditions,
+    decoded
+) {
+    const response = success(operation, status);
+    if (response) {
+        const errorField = response.body?.envelope?.error_field;
+        if (errorField && body?.[errorField] === true) return 'refused';
+        if (
+            conditions?.some(
+                ({ pointer, equals }) =>
+                    !Object.is(
+                        at(decoded ?? responseData(response, body), pointer),
+                        equals
+                    )
+            )
+        )
+            return 'refused';
+        return !conditions?.length && issue === 'refus' ? 'refused' : 'success';
+    }
+    if (
+        status >= 400 &&
+        operation.responses.some((entry) => entry.status === status)
+    )
+        return 'refused';
+    return undefined;
+}
+
+export function emptyList(operation, status, body) {
+    const response = success(operation, status);
+    if (!response || (!operation.list && operation.items === undefined))
+        return false;
+    const data = responseData(response, body);
+    const items =
+        typeof operation.items === 'string' ? at(data, operation.items) : data;
+    return Array.isArray(items) && !items.length;
+}
+
+export async function waitForDelivery(page, pending) {
+    await page.waitForLoadState('networkidle');
+    await expect.poll(pending).toBe(false);
+    await stable(page);
 }
 
 export async function openFixture(
@@ -124,7 +170,7 @@ export async function openFixture(
     examples,
     { width = 1280, automatic = false } = {}
 ) {
-    const operations = operationsOf(subject);
+    const operations = await readOperations(subject);
     const service = frameService(subject);
     const simulator = simulate(operations, fallback(examples, automatic));
     const failures = [];
@@ -151,12 +197,13 @@ export async function openFixture(
                     bearer,
                     'AUTHENTIFICATION ' + operation.id
                 );
-                const { status, body, call } = await simulator.answer(sent);
+                const { status, body, call, issue } =
+                    await simulator.answer(sent);
                 assert.ok(
                     Number.isInteger(status),
                     'STATUT_INVALIDE ' + operation.id
                 );
-                let result = outcome(operation, status, body);
+                let result = outcome(operation, status, body, undefined, []);
                 if (
                     !automatic &&
                     operation.method !== 'GET' &&
@@ -166,7 +213,15 @@ export async function openFixture(
                         await operationDecoder(subject, operation.id)
                     ).response;
                     try {
-                        decode(body ?? null);
+                        const decoded = decode(body ?? null);
+                        result = outcome(
+                            operation,
+                            status,
+                            body,
+                            issue,
+                            operation.conditions,
+                            decoded
+                        );
                     } catch (error) {
                         if (error.diagnostic?.kind === 'request')
                             result = 'refused';
@@ -177,6 +232,11 @@ export async function openFixture(
                             );
                     }
                 }
+                if (
+                    result === 'success' &&
+                    (automatic || operation.method === 'GET')
+                )
+                    result = outcome(operation, status, body, issue);
                 deliveries.set(request, {
                     id: call.id,
                     outcome: result,
@@ -192,6 +252,13 @@ export async function openFixture(
         },
     });
     const { page } = journey;
+    const inFlight = new Set();
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/api/'))
+            inFlight.add(request);
+    });
+    page.on('requestfinished', (request) => inFlight.delete(request));
+    page.on('requestfailed', (request) => inFlight.delete(request));
     page.on('response', (response) => {
         const delivery = deliveries.get(response.request());
         if (delivery) journal.push({ ...delivery, time: Date.now() });
@@ -203,6 +270,11 @@ export async function openFixture(
         simulator,
         operations,
         journal,
+        settle: () =>
+            waitForDelivery(
+                page,
+                () => inFlight.size > 0 || simulator.pending > 0
+            ),
         async finish() {
             assert.deepEqual(failures, [], 'TRAFIC_INATTENDU');
             await inspect();

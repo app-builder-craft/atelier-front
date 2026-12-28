@@ -95,6 +95,7 @@ export function simulate(operations, fallback) {
                     : {
                           status: entry.status,
                           body: entry.body,
+                          issue: entry.issue,
                           fault: entry.fault,
                       };
                 call.status = response.status;
