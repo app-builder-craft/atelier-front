@@ -129,9 +129,11 @@ export async function controlPage(
     warnings.push(...result.incomplete.map(({ id }) => 'AXE_A_REVOIR ' + id));
 }
 
-export async function strictBrowser(page) {
+export async function strictBrowser(page, cuts = new WeakSet()) {
     const issues = [];
     const network = new Set();
+    const cutErrors = new Map();
+    const cutCode = 'net::ERR_INTERNET_DISCONNECTED';
     const consoleErrors = [];
     page.on('pageerror', (error) =>
         issues.push('EXCEPTION_NAVIGATEUR ' + error.name)
@@ -142,6 +144,15 @@ export async function strictBrowser(page) {
             new URL(response.url()).pathname.startsWith('/api/')
         )
             network.add(response.url() + ':' + response.status());
+    });
+    page.on('requestfailed', (request) => {
+        if (request.failure()?.errorText !== cutCode) return;
+        if (!cuts.has(request)) {
+            issues.push('COUPURE_INATTENDUE');
+            return;
+        }
+        const url = request.url();
+        cutErrors.set(url, (cutErrors.get(url) ?? 0) + 1);
     });
     page.on('console', (message) => {
         if (message.type() === 'error') consoleErrors.push(message);
@@ -157,6 +168,14 @@ export async function strictBrowser(page) {
     return async () => {
         await stable(page);
         for (const message of consoleErrors.splice(0)) {
+            if (message.text() === 'Failed to load resource: ' + cutCode) {
+                const url = message.location().url;
+                const count = cutErrors.get(url) ?? 0;
+                if (count > 0) {
+                    cutErrors.set(url, count - 1);
+                    continue;
+                }
+            }
             const status =
                 /Failed to load resource: the server responded with a status of (\d{3})/.exec(
                     message.text()

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import { expect } from '@playwright/test';
 import { at } from '../core/session-example.mjs';
+import { cutConnection } from '../proof-support/browser-network.mjs';
 import { stable, strictBrowser } from './browser-checks.mjs';
 import {
     frameService,
@@ -177,6 +178,7 @@ export async function openFixture(
     const simulator = simulate(operations, fallback(examples, automatic));
     const failures = [];
     const deliveries = new WeakMap();
+    const cuts = new WeakSet();
     const journal = [];
     const journey = await openSession(browser, {
         subject,
@@ -201,6 +203,11 @@ export async function openFixture(
                 );
                 const { status, body, call, issue } =
                     await simulator.answer(sent);
+                if (issue === 'coupure') {
+                    cuts.add(request);
+                    await cutConnection(route);
+                    return;
+                }
                 assert.ok(
                     Number.isInteger(status),
                     'STATUT_INVALIDE ' + operation.id
@@ -265,7 +272,7 @@ export async function openFixture(
         const delivery = deliveries.get(response.request());
         if (delivery) journal.push({ ...delivery, time: Date.now() });
     });
-    const inspect = await strictBrowser(page);
+    const inspect = await strictBrowser(page, cuts);
     return {
         journey,
         page,

@@ -108,6 +108,7 @@ export async function witnessTexts(input, fields) {
         ['pages.fixture.error', 'Lecture en panne', 'Read unavailable'],
         ['pages.fixture.choose', 'Choisir le catalogue', 'Choose items'],
         ['pages.fixture.modify', 'Modifier', 'Edit'],
+        ['pages.fixture.cut', 'Réponse perdue', 'Response lost'],
         [
             'pages.fixture.question',
             'Quels objets sont disponibles ?',
@@ -147,7 +148,13 @@ const date = (value: string) =>
 }
 export function Page() {
     const { ${field}: feed } = ${page.id}.usePageComposition();
-    ${detail ? `const change = use${command.symbol}Facade();` : ''}
+    ${
+        detail
+            ? `const change = use${command.symbol}Facade();
+    const { state, error } = change.getSnapshot();
+    const cut = error?.kind === 'transport';`
+            : ''
+    }
     return <section>
         <h1>{${text(page.id + '.title')}}</h1>
         {feed.state === 'loading' ? <p role="status">{${text('pages.fixture.wait')}}</p> : null}
@@ -157,8 +164,8 @@ export function Page() {
         ${
             detail
                 ? `<p>{feed.record ? date(feed.record.startsAtRead) : null}</p>
-        <button type="button" onClick={() => { void change.submit({}).catch(() => undefined); }}>{${text('pages.fixture.modify')}}</button>
-        <p>{change.getSnapshot().state}</p>`
+        <button type="button" disabled={cut} onClick={() => { void change.submit({}).catch(() => undefined); }}>{${text('pages.fixture.modify')}}</button>
+        <p>{cut ? ${text('pages.fixture.cut')} : state}</p>`
                 : `<button type="button" onClick={() => { void feed.reload({}); }}>{${text('pages.fixture.choose')}}</button>`
         }
     </section>;
@@ -183,7 +190,7 @@ export class PageComponent {
             ? `protected readonly change = inject(${command.symbol}Facade);
     protected readonly result = signal('');
     protected submit(): void {
-        this.change.submit({}).subscribe({ next: () => this.result.set('success'), error: () => this.result.set('error') });
+        this.change.submit({}).subscribe({ next: () => this.result.set('success'), error: () => this.result.set(this.change.error()?.kind === 'transport' ? 'coupure' : 'error') });
     }
     protected date(value: string): string {
         return new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
@@ -203,7 +210,8 @@ export class PageComponent {
 ${
     detail
         ? `@if (feed.record(); as record) { <p>{{ date(record.commissionedAtRead) }}</p> }
-<button type="button" (click)="submit()" i18n="Témoin@@pages.fixture.modify">Modifier</button><p>{{ result() }}</p>`
+<button type="button" [disabled]="result() === 'coupure'" (click)="submit()" i18n="Témoin@@pages.fixture.modify">Modifier</button>
+@if (result() === 'coupure') { <p i18n="Témoin@@pages.fixture.cut">Réponse perdue</p> } @else { <p>{{ result() }}</p> }`
         : `<button type="button" (click)="choose()" i18n="Témoin@@pages.fixture.choose">Choisir le catalogue</button>`
 }
 </section>
@@ -530,6 +538,15 @@ test('La fille affiche sa date et envoie par la façade', async ({ page, connect
     await response;
     await expect(page.getByText('success', { exact: true })).toBeVisible();
     expect(appels('${changeId}')).toHaveLength(2);
+
+    servir('${changeId}', { issue: 'coupure', envoi: undefined });
+    await change.click();
+    await expect(page.getByText('Réponse perdue', { exact: true })).toBeVisible();
+    await change.press('Enter');
+    await expect(change).toBeDisabled();
+    const calls = appels('${changeId}');
+    expect(calls).toHaveLength(3);
+    expect(calls.at(-1)?.status).toBeUndefined();
 });
 `
     );
@@ -601,7 +618,7 @@ export async function sourceMutants(root, profile, domain) {
             'FAQ : ouvrir sa réponse',
         ],
     ];
-    return Promise.all(
+    const mutations = await Promise.all(
         examples.map(async ([name, notice, edit, reason, title]) => {
             const page = ids(notice);
             const path = join(folder, page, source);
@@ -611,4 +628,22 @@ export async function sourceMutants(root, profile, domain) {
             return { name, page: title ?? page, path, good, bad, reason };
         })
     );
+    const path = join(
+        folder,
+        '..',
+        'cadre',
+        angular ? 'cadre.component.css' : 'cadre.css'
+    );
+    const good = await readFile(path, 'utf8');
+    mutations.push({
+        name: 'déconnexion masquée à 360 pixels',
+        page: 'Cadre D5',
+        path,
+        good,
+        bad:
+            good +
+            '\n@media (max-width: 360px) { header > button[aria-disabled] { display: none; } }\n',
+        reason: /SORTIE_INACCESSIBLE/,
+    });
+    return mutations;
 }

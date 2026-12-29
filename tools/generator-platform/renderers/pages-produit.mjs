@@ -157,7 +157,7 @@ type Answer = {
     statut?: number;
     corps?: unknown;
     envoi?: unknown;
-    issue?: 'refus';
+    issue?: 'refus' | 'coupure';
     retenir?: Promise<unknown>;
 };
 type Fixtures = {
