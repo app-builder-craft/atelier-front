@@ -43,6 +43,58 @@ export function matchOperation(operations, { method, path }) {
     return matches[0];
 }
 
+const container = (value) => value !== null && typeof value === 'object';
+
+function firstDifference(expected, actual, path = 'sent') {
+    if (
+        container(expected) &&
+        container(actual) &&
+        Array.isArray(expected) === Array.isArray(actual)
+    ) {
+        for (const key of new Set([
+            ...Object.keys(expected),
+            ...Object.keys(actual),
+        ])) {
+            const left = Object.hasOwn(expected, key);
+            const right = Object.hasOwn(actual, key);
+            if (left === right && isDeepStrictEqual(expected[key], actual[key]))
+                continue;
+            const token = key.replaceAll('~', '~0').replaceAll('/', '~1');
+            return firstDifference(
+                left ? expected[key] : undefined,
+                right ? actual[key] : undefined,
+                path + '/' + token
+            );
+        }
+    }
+    return { path, expected, actual };
+}
+
+function shortValue(value) {
+    if (value === undefined) return 'absent';
+    if (container(value)) return Array.isArray(value) ? '[tableau]' : '[objet]';
+    if (typeof value === 'string' && value.length > 48)
+        return '[valeur longue]';
+    if (typeof value === 'bigint') return '[valeur masquée]';
+    const text = JSON.stringify(value);
+    return text !== undefined && text.length <= 48 ? text : '[valeur masquée]';
+}
+
+function bodyDifference(expected, actual) {
+    const diff = firstDifference(expected, actual);
+    const presence = actual === undefined ? 'absent' : 'présent';
+    return (
+        ' corps=' +
+        presence +
+        ' écart=' +
+        JSON.stringify(diff.path) +
+        ' attendu=' +
+        shortValue(diff.expected) +
+        ' reçu=' +
+        shortValue(diff.actual)
+    );
+}
+
 export function simulate(operations, fallback) {
     const queues = new Map();
     const calls = [];
@@ -78,7 +130,15 @@ export function simulate(operations, fallback) {
                     Object.hasOwn(entry, key) &&
                     !isDeepStrictEqual(entry[key], actual)
                 )
-                    throw new Error('REQUETE_INATTENDUE ' + id + ' ' + key);
+                    throw new Error(
+                        'REQUETE_INATTENDUE ' +
+                            id +
+                            ' ' +
+                            key +
+                            (key === 'sent'
+                                ? bodyDifference(entry[key], actual)
+                                : '')
+                    );
             for (const [header, value] of Object.entries(entry.headers ?? {}))
                 if (request.headers?.[header.toLowerCase()] !== value)
                     throw new Error(

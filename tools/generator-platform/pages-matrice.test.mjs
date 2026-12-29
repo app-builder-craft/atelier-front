@@ -86,6 +86,18 @@ test('chaque écran a un succès, les refus applicables et deux modes dus', () =
     );
 });
 
+test('un paramètre invalide indique le type attendu', () => {
+    assert.throws(
+        () => concretePath(pages[3], { id: 'faux' }),
+        /PARAMETRE_INVALIDE fiche-publique\/id.*uuid/
+    );
+    assert.throws(
+        () => concretePath(pages[2], { id: 'faux' }),
+        /PARAMETRE_INVALIDE fiche\/id.*integer/
+    );
+    assert.equal(concretePath(pages[2], { id: '12' }), '/outils/12');
+});
+
 test('le focus change réellement le rendu même avec un fond seul', async () => {
     const { visualFocus } = await import('./pages-support/browser-checks.mjs');
     let focus = true;

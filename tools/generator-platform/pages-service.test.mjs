@@ -82,6 +82,45 @@ test('une écriture inattendue, un corps inversé ou une réponse restante écho
     assert.throws(() => a.finish(), /REPONSE_NON_CONSOMMEE/);
 });
 
+test('un écart de corps localise la première différence sans vider la file', async () => {
+    const fixture = simulate(operations);
+    const expected = { items: [{ 'a/b~c': 'oui', autre: true }] };
+    fixture.queue('save', { sent: expected, status: 201 });
+    const send = (body) =>
+        fixture.answer(request('POST', '/api/demo/items', body));
+    const long = 'x'.repeat(100);
+    await assert.rejects(
+        send({ items: [{ 'a/b~c': long, autre: false }] }),
+        (error) => {
+            assert.match(error.message, /REQUETE_INATTENDUE save sent/);
+            assert.match(error.message, /corps=présent/);
+            assert.match(error.message, /sent\/items\/0\/a~1b~0c/);
+            assert.match(error.message, /"oui"/);
+            assert.doesNotMatch(error.message, /autre|x{49}/);
+            return true;
+        }
+    );
+    assert.equal((await send(expected)).status, 201);
+    fixture.finish();
+});
+
+test('un corps absent diffère d’un objet vide et de null', async () => {
+    const fixture = simulate(operations);
+    const send = (body) =>
+        fixture.answer(request('POST', '/api/demo/items', body));
+    fixture.queue('save', { sent: {}, status: 201 });
+    await assert.rejects(
+        send(undefined),
+        /REQUETE_INATTENDUE save sent .*corps=absent/
+    );
+    await assert.rejects(
+        send(null),
+        /REQUETE_INATTENDUE save sent .*corps=présent.*null/
+    );
+    assert.equal((await send({})).status, 201);
+    fixture.finish();
+});
+
 test('une lecture sans file reçoit le défaut puis prend une réponse prévue', async () => {
     const a = simulate(operations, ({ operation, call }) => ({
         status: 200,

@@ -72,6 +72,12 @@ export default class PagesReporter {
                         problems.push('ASSERTION_PARCOURS_NON_JOUEE ' + key);
                     if (journalError) problems.push(journalError);
                 }
+            for (const warning of new Set(
+                [...this.finished.values()].flatMap((runs) =>
+                    runs.flatMap((run) => run.warnings)
+                )
+            ))
+                process.stderr.write(warning + '\n');
             if (problems.length) {
                 process.stderr.write(problems.join('\n') + '\n');
                 return { status: 'failed' };

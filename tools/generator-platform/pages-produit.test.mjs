@@ -6,6 +6,7 @@ import test from 'node:test';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { planExternalApplicationShell } from './core/application-workspace.mjs';
 import { playArguments } from './pages-support/product.mjs';
+import { renderPagesApp } from './renderers/pages-produit.mjs';
 import { openJourney } from './proof-support/session-browser-journey.mjs';
 import {
     fixtureParent,
@@ -31,6 +32,20 @@ test('test:pages accepte un fichier, un filtre et le mode visible', () => {
         ['--list', '--headed'],
     ])
         assert.throws(() => playArguments(args), /OPTION_PAGES_INTERDITE/);
+});
+
+test('le socle livre un contrôle visuel sans accès supplémentaire à la page', () => {
+    const files = renderPagesApp({
+        appName: 'atlas',
+        design: {},
+        experience: {},
+        prefix: 'at',
+        profile: 'angular-pwa',
+    });
+    assert.match(
+        files['libs/atlas-socle/testing/index.ts'],
+        /verifierVisuel: \(\) => Promise<void>/
+    );
 });
 
 for (const profile of ['angular-pwa', 'react-spa'])

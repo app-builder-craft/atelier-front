@@ -165,6 +165,7 @@ type Fixtures = {
     connecter: (options?: { paths?: string[]; due?: string; without?: string | string[]; withoutPath?: string; subject?: Record<string, string | number | boolean> }) => Promise<void>;
     preparerDeconnexion: () => void;
     ouvrir: (page: string, params?: Record<string, string | number>) => Promise<void>;
+    verifierVisuel: () => Promise<void>;
     servir: (operation: Operation, answer: Answer) => void;
     appels: (operation?: Operation) => { id: string; body?: unknown; params: Record<string, string>; query: Record<string, unknown>; status?: number }[];
     refuser: (operation: Operation, answer?: Answer) => void;

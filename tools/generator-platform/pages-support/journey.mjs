@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { expect, test as native } from '@playwright/test';
 
+import { controlPage, stable } from './browser-checks.mjs';
 import { openFixture } from './fixture.mjs';
 import { pageAddress } from './matrix-browser.mjs';
 import { readSubject } from './product.mjs';
@@ -77,6 +78,20 @@ export function journeys(app) {
                         (url) => url.origin + url.pathname === journey.at(path)
                     );
                 };
+                const verifierVisuel = async () => {
+                    await stable(page);
+                    const warnings = [];
+                    await controlPage(page, {
+                        locale: subject.locale,
+                        checkKeyboard: false,
+                        warnings,
+                    });
+                    for (const description of new Set(warnings))
+                        info.annotations.push({
+                            type: 'pages-warning',
+                            description,
+                        });
+                };
                 const appels = (operation) =>
                     simulator.calls
                         .filter(({ id }) => !operation || ref(operation) === id)
@@ -89,6 +104,7 @@ export function journeys(app) {
                         connecter: fixture.connect,
                         preparerDeconnexion: () => journey.prepareLogout(),
                         ouvrir,
+                        verifierVisuel,
                         servir,
                         refuser,
                         appels,
@@ -107,6 +123,8 @@ export function journeys(app) {
         preparerDeconnexion: async ({ simulation }, use) =>
             use(simulation.preparerDeconnexion),
         ouvrir: async ({ simulation }, use) => use(simulation.ouvrir),
+        verifierVisuel: async ({ simulation }, use) =>
+            use(simulation.verifierVisuel),
         servir: async ({ simulation }, use) => use(simulation.servir),
         refuser: async ({ simulation }, use) => use(simulation.refuser),
         appels: async ({ simulation }, use) => use(simulation.appels),

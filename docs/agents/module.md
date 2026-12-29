@@ -713,6 +713,10 @@ Les fichiers `.ts` d’aide suivent les interdits des parcours et peuvent import
 leur socle d’essai et d’autres aides du même arbre. Déclare les tests et garde les
 assertions qui comptent après la réponse dans le fichier `.e2e.ts`.
 
+Après avoir ouvert un menu, une fenêtre ou un état d’erreur, appelle
+`await verifierVisuel()` depuis la fixture. Il applique les mesures de débordement
+et le contrôle axe de la matrice à l’écran courant, sans déplacer le focus.
+
 Pour préparer une déconnexion depuis une étape, utilise la fixture
 `preparerDeconnexion` avant le clic. `without` peut retirer plusieurs droits et
 `subject` règle les valeurs scalaires déclarées dans le sujet de la session.

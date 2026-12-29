@@ -75,7 +75,7 @@ async function keyboard(page) {
 
 export async function controlPage(
     page,
-    { locale, current, title, warnings = [] }
+    { locale, current, title, warnings = [], checkKeyboard = true }
 ) {
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
     if (current)
@@ -92,7 +92,7 @@ export async function controlPage(
             ) - innerWidth
     );
     assert.ok(excess <= 1, 'DEBORDEMENT_HORIZONTAL ' + excess + ' px');
-    await keyboard(page);
+    if (checkKeyboard) await keyboard(page);
     await page.evaluate(axe.source);
     const result = await page.evaluate(async () => {
         const { passes, violations, incomplete } = await globalThis.axe.run(

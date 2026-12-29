@@ -39,6 +39,10 @@ succès, en vide ou en erreur. Ses parcours utilisent `connecter`, `ouvrir`,
 `servir`, `refuser`, `appels` et les assertions Playwright. `connecter` peut
 retirer plusieurs droits et fixer les champs scalaires déclarés du sujet de
 session. `preparerDeconnexion` met la réponse de session en attente du clic.
+`verifierVisuel` reprend le contrôle axe et le débordement de la matrice sur
+l’état courant et rapporte ses alertes, en conservant le focus du parcours.
+Un écart de corps indique sa présence et le premier chemin différent. Un
+paramètre de page invalide indique son type attendu.
 Des pièces `.ts` sans tests peuvent être importées par chemin relatif dans
 l’arbre `src/essais`. Elles suivent les interdits des parcours. Les contrôles
 d’intégrité refusent les parcours sautés, isolés, sans assertion exécutée ou qui

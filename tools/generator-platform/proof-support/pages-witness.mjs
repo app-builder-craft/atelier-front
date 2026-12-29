@@ -417,13 +417,15 @@ export const questionCatalogue = 'Quels objets sont disponibles ?';
 
 import { questionCatalogue } from './commun';
 
-test('FAQ : ouvrir sa réponse', async ({ page, ouvrir }) => {
+test('FAQ : ouvrir sa réponse', async ({ page, ouvrir, verifierVisuel }) => {
     await ouvrir('${ids('faq')}');
     const question = page.getByText(questionCatalogue);
     const answer = page.getByText('Les objets du catalogue.');
     await expect(answer).toBeHidden();
     await question.press('Enter');
     await expect(answer, 'FAQ_REPONSE_ABSENTE').toBeVisible();
+    await verifierVisuel();
+    await expect(question).toBeFocused();
 });
 `
     );
@@ -496,12 +498,13 @@ test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connect
     expect(appels('${listId}').at(-1)?.query).toEqual(${angular ? "{ page: '2' }" : '{}'});
 });
 
-test('Le catalogue annonce une panne du service', async ({ page, connecter, ouvrir, servir, appels }) => {
+test('Le catalogue annonce une panne du service', async ({ page, connecter, ouvrir, servir, appels, verifierVisuel }) => {
     await ouvrirSessionCatalogue(connecter);
     servir('${listId}', { statut: 503 });
     await ouvrir('${list.id}');
     await expect(page.getByRole('alert').filter({ hasText: 'Lecture en panne' })).toBeVisible();
     expect(appels('${listId}').at(-1)?.status).toBe(503);
+    await verifierVisuel();
 });
 
 test('La fiche demande et affiche une donnée synthétisée', async ({ page, connecter, ouvrir, appels }) => {
@@ -586,15 +589,26 @@ export async function sourceMutants(root, profile, domain) {
                 ),
             /target-size/,
         ],
+        [
+            'nom absent après ouverture de la FAQ',
+            'faq',
+            (text) =>
+                text.replace(
+                    '</details>',
+                    '<button type="button"></button></details>'
+                ),
+            /button-name/,
+            'FAQ : ouvrir sa réponse',
+        ],
     ];
     return Promise.all(
-        examples.map(async ([name, notice, edit, reason]) => {
+        examples.map(async ([name, notice, edit, reason, title]) => {
             const page = ids(notice);
             const path = join(folder, page, source);
             const good = await readFile(path, 'utf8');
             const bad = edit(good);
             if (bad === good) throw new Error('MUTANT_IDENTIQUE ' + name);
-            return { name, page, path, good, bad, reason };
+            return { name, page: title ?? page, path, good, bad, reason };
         })
     );
 }
