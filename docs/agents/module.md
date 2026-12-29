@@ -810,11 +810,12 @@ résultats et limites. Fais essayer la page au propriétaire.
 - Lis le bilan sous `tmp/`, puis les essais. Juge chaque faute. Le premier message peut cacher la cause, garde la sortie complète. Si deux fautes ont pu se masquer, rejoue la faute seule dans un autre passage.
 - Ajoute un essai par faute grave ou moyenne manquée. Pour une moyenne, la personne qui relit peut accepter une raison écrite de l’écarter.
 - Suis les [cinq règles d’écriture](#cinq-règles-décriture-des-parcours). Prouve chaque essai ajouté rouge avec la faute et vert sans elle.
+- Parcours existant modifié → rejoue aussi les fautes qu’il détectait déjà. En renforcer un peut en faire perdre une autre.
 - Dans la PR, joins le tableau des fautes, parcours ou manques et suites données. Le pourcentage est indicatif.
 
 ## Cinq règles d’écriture des parcours
 
-- Agis sur une autre ligne que la première. Exemple → modifie la deuxième ligne et vérifie son identifiant dans `appels`.
+- Agis sur une ligne qui en a une avant et deux après. Exemple → modifie la deuxième de quatre lignes et vérifie son identifiant dans `appels`.
 - Sélectionne au moins deux options quand l’écran le permet. Exemple → coche deux droits et vérifie que les deux partent.
 - Change d’avis après un premier choix. Exemple → change de catégorie et vérifie que l’ancien sous-choix a disparu de l’envoi.
 - Joue les limites. Exemple → envoie zéro, un nom de longueur maximale et un champ facultatif vidé, puis retire la dernière ligne de la dernière page.
