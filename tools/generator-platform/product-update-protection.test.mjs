@@ -16,7 +16,10 @@ import { workspaceId } from './core/application-workspace.mjs';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { PRODUCT_PRE_PUSH } from './core/external-application-paths.mjs';
 import { fixtureGit } from '../test-support/fixture-git.mjs';
-import { withMergeHead } from './test-support/product-workflow-fixture.mjs';
+import {
+    runWorkflowStep,
+    withMergeHead,
+} from './test-support/product-workflow-fixture.mjs';
 import { fileArtifacts } from './core/external-application-paths.mjs';
 import { renderProductProtection } from './renderers/product-protection.mjs';
 import {
@@ -62,24 +65,7 @@ function commands(root) {
             'product-verify'
         ].steps[1];
         return withMergeHead(root, base, () =>
-            run(
-                'bash',
-                [
-                    '--noprofile',
-                    '--norc',
-                    '-e',
-                    '-o',
-                    'pipefail',
-                    '-c',
-                    step.run,
-                ],
-                {
-                    env: {
-                        ...process.env,
-                        GITHUB_EVENT_NAME: 'pull_request',
-                    },
-                }
-            )
+            runWorkflowStep(root, step.run, 'pull_request')
         );
     };
     return { git, run, guard, commit };

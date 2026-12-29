@@ -5,7 +5,7 @@ import { renderAngularColorScheme } from './renderers/angular-color-scheme-rende
 test('Angular initialise les signaux et n’écrit que sur demande', () => {
     const source = renderAngularColorScheme();
     for (const signal of [
-        /providedIn: 'root'/,
+        /@Service\(\{ autoProvided: true \}\)\s+class ThemePreferences/,
         /readonly spacing = signal<Spacing>\(readSpacing\(\)\)/,
         /constructor\(\) \{\s+applySpacing\(this.spacing\(\)\)/,
         /save\(spacingKey, value\)/,
