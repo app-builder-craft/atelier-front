@@ -375,6 +375,7 @@ async function pipeline(read, operation, token, options, profile) {
           })
         : await targets.command({
               ...options,
+              clientFailureBodies: true,
               hostBindings: () => ({
                   services: {
                       [operation.service_id]: {

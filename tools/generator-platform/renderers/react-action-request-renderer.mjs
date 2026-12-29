@@ -11,6 +11,7 @@ import { withOperationAccess } from './session-operation-access.mjs';
 // n'a pas de rendu React : refus nommé.
 import { isMultipart } from '../core/action-request-files.mjs';
 import { pascalCase } from './shared.mjs';
+import { facadeDiagnostic } from './action-request-failure-renderer.mjs';
 import {
     actionGraphRequestTypeName,
     isExtendedCommand,
@@ -147,18 +148,19 @@ ${optional ? '                ...(body === undefined ? {} : { body: JSON.stringi
 function reactFacade(action, binding) {
     const base = pascalCase(action.id);
     const result = resultTypeName(action);
+    const error = facadeDiagnostic(action);
     const none = action.port.input.kind === 'none';
     return `import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSocle, type Socle } from '${binding.module}';
 import { ${base}Source } from './${action.id}.source';
-import { ActionRequestFailure, diagnostic } from './${action.id}.decoder';
-import type { ${base}Input, ${result}, ActionRequestDiagnostic } from './models';
+import { ActionRequestFailure, diagnostic${error.decoderImport} } from './${action.id}.decoder';
+import type { ${base}Input, ${result}${error.modelImport} } from './models';
 
 export type ${base}State = ${action.controller.states.map((state) => JSON.stringify(state)).join(' | ')};
 export interface ${base}Snapshot {
     readonly state: ${base}State;
     readonly result: ${result} | undefined;
-    readonly error: ActionRequestDiagnostic | undefined;
+    readonly error: ${error.type} | undefined;
 }
 export class ActionRequestPendingError extends Error {
     readonly code = 'ACTION_REQUEST_PENDING';
@@ -283,7 +285,14 @@ const LEGACY_VALIDATION_ERROR = `class InvalidPayloadError extends Error {
 // `options` : ceux de l'Angular (`deferServiceAddress` n'a pas d'effet ici :
 // la base est TOUJOURS résolue à l'appel, la forme extérieure).
 export function renderReactActionRequestV2(model, hostBindings, options = {}) {
-    const { action, binding } = validateInput(model, hostBindings, options);
+    const { action: validated, binding } = validateInput(
+        model,
+        hostBindings,
+        options
+    );
+    const action = options.clientFailureBodies
+        ? { ...validated, clientFailureBodies: true }
+        : validated;
     const extended = isExtendedCommand(action);
     const files = {
         ...renderActionGraphModels(action),
