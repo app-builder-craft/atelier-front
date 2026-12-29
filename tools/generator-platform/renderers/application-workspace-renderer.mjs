@@ -52,7 +52,11 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-import { PAGES_DEV_PACKAGES, renderPagesWorkspace } from './pages-produit.mjs';
+import {
+    PAGES_COMMAND,
+    PAGES_DEV_PACKAGES,
+    renderPagesWorkspace,
+} from './pages-produit.mjs';
 import {
     renderProductProtection,
     VERIFY_COMMAND,
@@ -412,7 +416,7 @@ export async function renderApplicationWorkspace(options) {
                 build: 'node node_modules/nx/dist/bin/nx.js run-many -t build --configuration=production --skipNxCache',
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
                 test: 'node node_modules/nx/dist/bin/nx.js run-many -t test --skipNxCache',
-                'test:pages': 'playwright test',
+                'test:pages': PAGES_COMMAND,
                 'format:check':
                     'node node_modules/prettier/bin/prettier.cjs --check .',
             },

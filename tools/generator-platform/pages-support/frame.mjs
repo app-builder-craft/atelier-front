@@ -150,6 +150,11 @@ export async function playCase(browser, name, subject, examples) {
                     await j.verify(service.opened({ edit: service.broken }));
                     await closed();
                 }
+                await page.setViewportSize({ width: 360, height: 800 });
+                await j.goto(s.signIn);
+                await j.connect({ menu });
+                await j.logout();
+                await closed();
                 break;
             }
             case 'D6': {

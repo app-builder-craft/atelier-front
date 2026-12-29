@@ -2,6 +2,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { extname, relative, resolve, sep } from 'node:path';
 
 export const ORIGIN = 'https://fixture.example';
+export const cutConnection = (route) => route.abort('internetdisconnected');
 const MIME = {
     '.css': 'text/css',
     '.html': 'text/html',

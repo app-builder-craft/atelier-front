@@ -138,6 +138,32 @@ test('un refus métier HTTP 200 ne compte pas comme une réussite', () => {
     );
 });
 
+test('une panne 5xx hors contrat crédite seulement une lecture', () => {
+    for (const status of [500, 503, 599]) {
+        assert.equal(outcome(operation, status), 'refused');
+        assert.equal(
+            outcome({ ...operation, method: 'POST' }, status),
+            undefined
+        );
+    }
+    assert.equal(outcome(operation, 499), undefined);
+    assert.equal(outcome(operation, 600), undefined);
+    assert.equal(
+        outcome(
+            {
+                ...operation,
+                method: 'POST',
+                responses: [
+                    ...operation.responses,
+                    { status: 503, outcome: 'error' },
+                ],
+            },
+            503
+        ),
+        'refused'
+    );
+});
+
 test('la liste est celle du pointeur sous l’enveloppe', () => {
     const list = {
         ...operation,

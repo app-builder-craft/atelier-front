@@ -5,11 +5,48 @@ import test from 'node:test';
 
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { planExternalApplicationShell } from './core/application-workspace.mjs';
+import { playArguments } from './pages-support/product.mjs';
+import { renderPagesApp } from './renderers/pages-produit.mjs';
 import { openJourney } from './proof-support/session-browser-journey.mjs';
 import {
     fixtureParent,
     shellFixture,
 } from './test-support/external-application-fixture.mjs';
+
+test('test:pages accepte un fichier, un filtre et le mode visible', () => {
+    for (const args of [
+        ['--grep', 'FAQ'],
+        ['-g', 'FAQ'],
+        ['--grep=FAQ'],
+        ['libs/atlas-interface/src/essais/faq.e2e.ts'],
+        ['--headed'],
+        ['faq.e2e.ts', '--grep', 'FAQ', '--headed'],
+    ])
+        assert.equal(playArguments(args), 'partial');
+    assert.equal(playArguments([]), 'full');
+    assert.equal(playArguments(['--list']), 'list');
+    for (const args of [
+        ['--config', 'autre.ts'],
+        ['--reporter=line'],
+        ['--grep'],
+        ['--list', '--headed'],
+    ])
+        assert.throws(() => playArguments(args), /OPTION_PAGES_INTERDITE/);
+});
+
+test('le socle livre un contrôle visuel sans accès supplémentaire à la page', () => {
+    const files = renderPagesApp({
+        appName: 'atlas',
+        design: {},
+        experience: {},
+        prefix: 'at',
+        profile: 'angular-pwa',
+    });
+    assert.match(
+        files['libs/atlas-socle/testing/index.ts'],
+        /verifierVisuel: \(\) => Promise<void>/
+    );
+});
 
 for (const profile of ['angular-pwa', 'react-spa'])
     test(`${profile} : Playwright et les cas du cadre appartiennent au produit`, async (t) => {
@@ -17,7 +54,10 @@ for (const profile of ['angular-pwa', 'react-spa'])
         const pkg = JSON.parse(
             await readFile(join(fixture.root, 'package.json'), 'utf8')
         );
-        assert.equal(pkg.scripts['test:pages'], 'playwright test');
+        assert.equal(
+            pkg.scripts['test:pages'],
+            'node .atelier/support/pages/run.mjs'
+        );
         assert.equal(pkg.devDependencies['axe-core'], '4.14.1');
         const config = await readFile(
             join(fixture.root, 'playwright.config.ts'),
@@ -25,10 +65,20 @@ for (const profile of ['angular-pwa', 'react-spa'])
         );
         assert.match(config, /defineConfig/);
         assert.match(config, /forbidOnly: true/);
+        const types = JSON.parse(
+            await readFile(join(fixture.root, 'tsconfig.e2e.json'), 'utf8')
+        );
+        assert.ok(
+            types.include.includes('libs/*-interface/src/essais/**/*.ts')
+        );
         const plan = await planExternalApplicationShell(fixture.shell);
         const product = `libs/${plan.app_name}-socle/testing/`;
         assert.ok(plan.files[product + 'cadre.pw.ts']);
         assert.ok(plan.files[product + 'cadre.json']);
+        assert.match(
+            plan.files[product + 'index.ts'],
+            /preparerDeconnexion: \(\) => void/
+        );
         const support = join(fixture.root, SIGNATURE_FILES.support, 'pages');
         assert.match(
             await readFile(join(support, 'frame.mjs'), 'utf8'),

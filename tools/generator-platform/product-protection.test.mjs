@@ -293,6 +293,21 @@ syncBuiltinESMExports();
     }
 });
 
+test('bun run verify refuse un filtre avant de démarrer les contrôles', async (t) => {
+    const { put, run } = await workspace(t);
+    const files = await render();
+    const verify = SIGNATURE_FILES.support + '/verify.mjs';
+    await put(verify, files[verify]);
+    await put(
+        'package.json',
+        JSON.stringify({ scripts: { verify: VERIFY_COMMAND } })
+    );
+    const result = run('bun', ['run', 'verify', '--grep', 'FAQ']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /SELECTION_PARTIELLE/);
+    assert.doesNotMatch(result.stdout, /\[verify\]/);
+});
+
 test('le crochet et verify refusent un secret supprimé par le commit suivant', async (t) => {
     const { put, git, commit, run } = await workspace(t);
     const files = await render();

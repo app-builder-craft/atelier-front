@@ -12,6 +12,7 @@ export const PAGES_DEV_PACKAGES = [
     'eslint-plugin-playwright',
 ];
 const SUPPORT = SIGNATURE_FILES.support + '/pages';
+export const PAGES_COMMAND = `node ${SUPPORT}/run.mjs`;
 const SUPPORT_FILES = [
     'core/session-example.mjs',
     'core/synthesize-contract.mjs',
@@ -66,21 +67,41 @@ export async function renderPagesWorkspace(profiles) {
     );
     return {
         ...Object.fromEntries(files),
+        [SUPPORT + '/run.mjs']:
+            `import { execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { journeysIn } from './journey-policy.mjs';
+import { applications, playArguments, productRoot, reportPath } from './product.mjs';
+
+rmSync(reportPath, { force: true });
+const args = process.argv.slice(2);
+const mode = playArguments(args);
+try {
+    if (mode === 'list')
+        for (const { app } of applications()) await journeysIn(productRoot, app);
+    execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...args], { stdio: 'inherit' });
+} catch (error) {
+    if (!error.status) console.error(error.message);
+    process.exitCode = error.status || 1;
+} finally {
+    if (mode === 'partial') console.log('Essai partiel : ne remplace pas la suite entière');
+}
+`,
         'playwright.config.ts': `import { rmSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 import { applications, playArguments, projectOf, reportPath } from './${SUPPORT}/product.mjs';
 
-let list = false;
+let mode = 'full';
 if (process.argv[2] === 'test') {
     rmSync(reportPath, { force: true });
-    list = playArguments(process.argv.slice(3));
+    mode = playArguments(process.argv.slice(3));
 }
 
 export default defineConfig({
     testDir: '.',
     tsconfig: './tsconfig.e2e.json',
     globalSetup: './${SUPPORT}/setup.mjs',
-    reporter: list ? 'list' : [['line'], ['./${SUPPORT}/reporter.mjs']],
+    reporter: mode === 'list' ? 'list' : [['line'], ['./${SUPPORT}/reporter.mjs', { partial: mode === 'partial' }]],
     outputDir: 'tmp/pages/playwright',
     fullyParallel: true,
     workers: 2,
@@ -93,6 +114,7 @@ export default defineConfig({
             extends: './tsconfig.base.json',
             compilerOptions: {
                 allowJs: true,
+                allowImportingTsExtensions: true,
                 noEmit: true,
                 types: ['node'],
                 paths: {
@@ -104,6 +126,7 @@ export default defineConfig({
                 'playwright.config.ts',
                 'libs/*-socle/testing/*.pw.ts',
                 'libs/*-interface/src/**/*.e2e.ts',
+                'libs/*-interface/src/essais/**/*.ts',
             ],
         }),
     };
@@ -134,13 +157,15 @@ type Answer = {
     statut?: number;
     corps?: unknown;
     envoi?: unknown;
-    issue?: 'refus';
+    issue?: 'refus' | 'coupure';
     retenir?: Promise<unknown>;
 };
 type Fixtures = {
     page: Page;
-    connecter: (options?: { paths?: string[]; due?: string; without?: string; withoutPath?: string }) => Promise<void>;
+    connecter: (options?: { paths?: string[]; due?: string; without?: string | string[]; withoutPath?: string; subject?: Record<string, string | number | boolean> }) => Promise<void>;
+    preparerDeconnexion: () => void;
     ouvrir: (page: string, params?: Record<string, string | number>) => Promise<void>;
+    verifierVisuel: () => Promise<void>;
     servir: (operation: Operation, answer: Answer) => void;
     appels: (operation?: Operation) => { id: string; body?: unknown; params: Record<string, string>; query: Record<string, unknown>; status?: number }[];
     refuser: (operation: Operation, answer?: Answer) => void;

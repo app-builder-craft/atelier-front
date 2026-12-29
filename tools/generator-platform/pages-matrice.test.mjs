@@ -86,6 +86,18 @@ test('chaque écran a un succès, les refus applicables et deux modes dus', () =
     );
 });
 
+test('un paramètre invalide indique le type attendu', () => {
+    assert.throws(
+        () => concretePath(pages[3], { id: 'faux' }),
+        /PARAMETRE_INVALIDE fiche-publique\/id.*uuid/
+    );
+    assert.throws(
+        () => concretePath(pages[2], { id: 'faux' }),
+        /PARAMETRE_INVALIDE fiche\/id.*integer/
+    );
+    assert.equal(concretePath(pages[2], { id: '12' }), '/outils/12');
+});
+
 test('le focus change réellement le rendu même avec un fond seul', async () => {
     const { visualFocus } = await import('./pages-support/browser-checks.mjs');
     let focus = true;
@@ -142,6 +154,36 @@ test('les exceptions, violations CSP et erreurs console remontent au contrôle',
         emit(state);
         await assert.rejects(inspect, new RegExp(expected));
     }
+});
+
+test('seule la requête prévue peut subir la coupure', async () => {
+    const { strictBrowser } =
+        await import('./pages-support/browser-checks.mjs');
+    const url = () => 'https://fixture.example/api/objets';
+    const failure = () => ({ errorText: 'net::ERR_INTERNET_DISCONNECTED' });
+    const scheduled = { url, failure };
+    const on = new Map();
+    const inspect = await strictBrowser(
+        {
+            on: (name, handler) => on.set(name, handler),
+            exposeFunction: async () => undefined,
+            addInitScript: async () => undefined,
+            waitForFunction: async () => undefined,
+        },
+        new WeakSet([scheduled])
+    );
+    const failed = (request) => {
+        on.get('requestfailed')?.(request);
+        on.get('console')({
+            type: () => 'error',
+            text: () => 'Failed to load resource: ' + failure().errorText,
+            location: () => ({ url: url() }),
+        });
+    };
+    failed(scheduled);
+    await inspect();
+    failed({ url, failure });
+    await assert.rejects(inspect, /COUPURE_INATTENDUE/);
 });
 
 test('un exemple de chemin et une borne contractuelle règlent l’identifiant de page', () => {

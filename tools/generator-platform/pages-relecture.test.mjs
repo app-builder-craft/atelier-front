@@ -5,8 +5,9 @@ import test from 'node:test';
 
 import { validateExample } from './pages-support/read-data.mjs';
 import Reporter from './pages-support/reporter.mjs';
-import { intercept } from './proof-support/browser-network.mjs';
-import { frameService } from './proof-support/frame-service.mjs';
+import { openSession } from './pages-support/session.mjs';
+import { intercept, ORIGIN } from './proof-support/browser-network.mjs';
+import { frameService, TOKEN } from './proof-support/frame-service.mjs';
 import { frameSubject } from './proof-support/frame-subject.mjs';
 import { fixtureParent } from './test-support/external-application-fixture.mjs';
 import { createChallengeProduct } from './test-support/session-challenge-product.mjs';
@@ -124,4 +125,62 @@ test('10. une maladresse de décodeur et un corps absent ne prouvent aucun rejet
             ),
         /REJET_EXEMPLE_INATTENDU/
     );
+});
+
+test('préparer la déconnexion attend le geste et vérifie la requête', async () => {
+    let interceptRoute;
+    const actions = [];
+    const leave = { or: () => leave };
+    const context = {
+        setDefaultTimeout: () => undefined,
+        on: () => undefined,
+        routeWebSocket: async () => undefined,
+        async route(_pattern, callback) {
+            interceptRoute = callback;
+        },
+        async newPage() {
+            return {
+                url: () => ORIGIN + '/fr/accord',
+                locator: () => leave,
+                getByRole: () => leave,
+            };
+        },
+    };
+    const open = () =>
+        openSession(
+            { newContext: async () => context },
+            {
+                subject: { locale: 'fr', text: (id) => id },
+                service: {
+                    closes: true,
+                    closed: () => ({ status: 204 }),
+                    steps: { close: { method: 'POST' } },
+                    address: () => '/api/sortir',
+                },
+            }
+        );
+    const click = () =>
+        interceptRoute({
+            request: () => ({
+                url: () => ORIGIN + '/api/sortir',
+                method: () => 'POST',
+                headers: () => ({ authorization: 'Bearer ' + TOKEN }),
+                postDataJSON: () => null,
+            }),
+            fulfill: (answer) => actions.push(answer),
+            abort: async () => {
+                actions.push('refus');
+            },
+        });
+    const journey = await open();
+    journey.prepareLogout();
+    assert.deepEqual(actions, []);
+    assert.throws(() => journey.finish(), /REPONSE_SESSION_NON_CONSOMMEE/);
+    await click();
+    journey.finish();
+    assert.deepEqual(actions, [{ status: 204 }]);
+
+    const unprepared = await open();
+    await click();
+    assert.throws(() => unprepared.finish(), /APPEL_SESSION_INATTENDU/);
 });

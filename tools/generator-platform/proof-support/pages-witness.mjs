@@ -108,6 +108,7 @@ export async function witnessTexts(input, fields) {
         ['pages.fixture.error', 'Lecture en panne', 'Read unavailable'],
         ['pages.fixture.choose', 'Choisir le catalogue', 'Choose items'],
         ['pages.fixture.modify', 'Modifier', 'Edit'],
+        ['pages.fixture.cut', 'Réponse perdue', 'Response lost'],
         [
             'pages.fixture.question',
             'Quels objets sont disponibles ?',
@@ -147,7 +148,13 @@ const date = (value: string) =>
 }
 export function Page() {
     const { ${field}: feed } = ${page.id}.usePageComposition();
-    ${detail ? `const change = use${command.symbol}Facade();` : ''}
+    ${
+        detail
+            ? `const change = use${command.symbol}Facade();
+    const { state, error } = change.getSnapshot();
+    const cut = error?.kind === 'transport';`
+            : ''
+    }
     return <section>
         <h1>{${text(page.id + '.title')}}</h1>
         {feed.state === 'loading' ? <p role="status">{${text('pages.fixture.wait')}}</p> : null}
@@ -157,8 +164,8 @@ export function Page() {
         ${
             detail
                 ? `<p>{feed.record ? date(feed.record.startsAtRead) : null}</p>
-        <button type="button" onClick={() => { void change.submit({}).catch(() => undefined); }}>{${text('pages.fixture.modify')}}</button>
-        <p>{change.getSnapshot().state}</p>`
+        <button type="button" disabled={cut} onClick={() => { void change.submit({}).catch(() => undefined); }}>{${text('pages.fixture.modify')}}</button>
+        <p>{cut ? ${text('pages.fixture.cut')} : state}</p>`
                 : `<button type="button" onClick={() => { void feed.reload({}); }}>{${text('pages.fixture.choose')}}</button>`
         }
     </section>;
@@ -183,7 +190,7 @@ export class PageComponent {
             ? `protected readonly change = inject(${command.symbol}Facade);
     protected readonly result = signal('');
     protected submit(): void {
-        this.change.submit({}).subscribe({ next: () => this.result.set('success'), error: () => this.result.set('error') });
+        this.change.submit({}).subscribe({ next: () => this.result.set('success'), error: () => this.result.set(this.change.error()?.kind === 'transport' ? 'coupure' : 'error') });
     }
     protected date(value: string): string {
         return new Intl.DateTimeFormat('fr', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
@@ -203,7 +210,8 @@ export class PageComponent {
 ${
     detail
         ? `@if (feed.record(); as record) { <p>{{ date(record.commissionedAtRead) }}</p> }
-<button type="button" (click)="submit()" i18n="Témoin@@pages.fixture.modify">Modifier</button><p>{{ result() }}</p>`
+<button type="button" [disabled]="result() === 'coupure'" (click)="submit()" i18n="Témoin@@pages.fixture.modify">Modifier</button>
+@if (result() === 'coupure') { <p i18n="Témoin@@pages.fixture.cut">Réponse perdue</p> } @else { <p>{{ result() }}</p> }`
         : `<button type="button" (click)="choose()" i18n="Témoin@@pages.fixture.choose">Choisir le catalogue</button>`
 }
 </section>
@@ -400,20 +408,49 @@ export function Page() {
         })
     );
     await write(
+        scope + 'essais/aides/catalogue.ts',
+        `export const chemin = '/catalogue';`
+    );
+    await write(
+        scope + 'essais/commun.ts',
+        `import { chemin } from './aides/catalogue.ts';
+export const ouvrirSessionCatalogue = (connecter: (options: { paths: string[] }) => Promise<void>) =>
+    connecter({ paths: [chemin] });
+export const questionCatalogue = 'Quels objets sont disponibles ?';
+`
+    );
+    await write(
         scope + 'essais/faq.e2e.ts',
         `import { test, expect } from '@socle-testing/${app}';
 
-test('FAQ : ouvrir sa réponse', async ({ page, ouvrir }) => {
+import { questionCatalogue } from './commun';
+
+test('FAQ : ouvrir sa réponse', async ({ page, ouvrir, verifierVisuel }) => {
     await ouvrir('${ids('faq')}');
-    const question = page.getByText('Quels objets sont disponibles ?');
+    const question = page.getByText(questionCatalogue);
     const answer = page.getByText('Les objets du catalogue.');
     await expect(answer).toBeHidden();
     await question.press('Enter');
     await expect(answer, 'FAQ_REPONSE_ABSENTE').toBeVisible();
+    await verifierVisuel();
+    await expect(question).toBeFocused();
 });
 `
     );
     const stages = input.design.experiences[0].session.stages;
+    if (challenge)
+        await write(
+            scope + 'essais/session.e2e.ts',
+            `import { test, expect } from '@socle-testing/${app}';
+
+test('Fermer la session pendant une étape', async ({ page, connecter, preparerDeconnexion }) => {
+    await connecter({ due: '${stages[0].id}' });
+    preparerDeconnexion();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('${input.reconnectPage.path}'));
+});
+`
+        );
     const stageCase = ({ id: stage, page_id }) => {
         const page = input.design.pages.find(({ id }) => id === page_id);
         const id = page.actions.find(({ operation_ref }) => operation_ref)
@@ -457,9 +494,10 @@ test('Étape ${stage} : refus, reprise et envoi unique', async ({ page, connecte
         scope + 'essais/operations.e2e.ts',
         `import { test, expect } from '@socle-testing/${app}';
 
+import { ouvrirSessionCatalogue } from './commun';
 ${stages.map(stageCase).join('')}
 test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connecter, ouvrir, servir, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${list.id}');
     await expect(page.getByText('Atlas de banc')).toBeVisible();
     servir('${listId}', { statut: 200, corps: ${JSON.stringify(empty)} });
@@ -468,8 +506,17 @@ test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connect
     expect(appels('${listId}').at(-1)?.query).toEqual(${angular ? "{ page: '2' }" : '{}'});
 });
 
+test('Le catalogue annonce une panne du service', async ({ page, connecter, ouvrir, servir, appels, verifierVisuel }) => {
+    await ouvrirSessionCatalogue(connecter);
+    servir('${listId}', { statut: 503 });
+    await ouvrir('${list.id}');
+    await expect(page.getByRole('alert').filter({ hasText: 'Lecture en panne' })).toBeVisible();
+    expect(appels('${listId}').at(-1)?.status).toBe(503);
+    await verifierVisuel();
+});
+
 test('La fiche demande et affiche une donnée synthétisée', async ({ page, connecter, ouvrir, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${detail.id}', { ${parameter.parameter.name}: ${JSON.stringify(generatedId)} });
     await expect(page.getByText('1 janvier 2000', { exact: true })).toBeVisible();
     expect(appels('${detailRef.contract_id}/${detailRef.operation_id}').at(-1)?.params).toEqual({
@@ -478,7 +525,7 @@ test('La fiche demande et affiche une donnée synthétisée', async ({ page, con
 });
 
 test('La fille affiche sa date et envoie par la façade', async ({ page, connecter, ouvrir, servir, refuser, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${detail.id}');
     await expect(page.getByText('3 janvier 2025', { exact: true })).toBeVisible();
     const change = page.getByRole('button', { name: 'Modifier' });
@@ -491,6 +538,15 @@ test('La fille affiche sa date et envoie par la façade', async ({ page, connect
     await response;
     await expect(page.getByText('success', { exact: true })).toBeVisible();
     expect(appels('${changeId}')).toHaveLength(2);
+
+    servir('${changeId}', { issue: 'coupure', envoi: undefined });
+    await change.click();
+    await expect(page.getByText('Réponse perdue', { exact: true })).toBeVisible();
+    await change.press('Enter');
+    await expect(change).toBeDisabled();
+    const calls = appels('${changeId}');
+    expect(calls).toHaveLength(3);
+    expect(calls.at(-1)?.status).toBeUndefined();
 });
 `
     );
@@ -550,15 +606,44 @@ export async function sourceMutants(root, profile, domain) {
                 ),
             /target-size/,
         ],
+        [
+            'nom absent après ouverture de la FAQ',
+            'faq',
+            (text) =>
+                text.replace(
+                    '</details>',
+                    '<button type="button"></button></details>'
+                ),
+            /button-name/,
+            'FAQ : ouvrir sa réponse',
+        ],
     ];
-    return Promise.all(
-        examples.map(async ([name, notice, edit, reason]) => {
+    const mutations = await Promise.all(
+        examples.map(async ([name, notice, edit, reason, title]) => {
             const page = ids(notice);
             const path = join(folder, page, source);
             const good = await readFile(path, 'utf8');
             const bad = edit(good);
             if (bad === good) throw new Error('MUTANT_IDENTIQUE ' + name);
-            return { name, page, path, good, bad, reason };
+            return { name, page: title ?? page, path, good, bad, reason };
         })
     );
+    const path = join(
+        folder,
+        '..',
+        'cadre',
+        angular ? 'cadre.component.css' : 'cadre.css'
+    );
+    const good = await readFile(path, 'utf8');
+    mutations.push({
+        name: 'déconnexion masquée à 360 pixels',
+        page: 'Cadre D5',
+        path,
+        good,
+        bad:
+            good +
+            '\n@media (max-width: 360px) { header > button[aria-disabled] { display: none; } }\n',
+        reason: /SORTIE_INACCESSIBLE/,
+    });
+    return mutations;
 }
