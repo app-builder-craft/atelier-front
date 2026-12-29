@@ -1,5 +1,5 @@
 import { workspaceImportPolicy } from './product-test-imports.mjs';
-import { renderOfficialGuides, screenRules } from '../../official-guides.mjs';
+import { renderProductGuides } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
@@ -54,7 +54,6 @@ import {
 import { socleCheck } from './product-socle-check.mjs';
 import {
     FAULTS_COMMAND,
-    faultGuide,
     PAGES_COMMAND,
     PAGES_DEV_PACKAGES,
     renderPagesWorkspace,
@@ -530,12 +529,7 @@ export default [
         '.gitignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
         'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n`,
-        'AGENTS.md':
-            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n\n' +
-            renderOfficialGuides(profiles, packages) +
-            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n` +
-            `\n${await faultGuide()}`,
-        [screenGuide]: screenRules(),
+        ...renderProductGuides(profiles, packages, screenGuide),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:
@@ -554,7 +548,13 @@ export default [
             messagesCheck();
         files[
             `${EXTERNAL_WORKSPACE_SIGNATURE.support}/angular-unit-test.config.mjs`
-        ] = "export default { server: { host: '127.0.0.1' } };\n";
+        ] = `import { fileURLToPath } from 'node:url';
+export default {
+    server: { host: '127.0.0.1' },
+    // Le cache Vitest reste dans le worktree qui exécute les essais.
+    test: { fsModuleCachePath: fileURLToPath(new URL('../../.angular/vitest-module-cache', import.meta.url)) },
+};
+`;
     }
     return canonicalizeGeneratedFiles(files);
 }

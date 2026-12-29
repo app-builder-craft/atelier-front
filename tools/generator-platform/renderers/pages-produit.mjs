@@ -46,14 +46,6 @@ export const PAGES_SOURCES = [
     ...SUPPORT_FILES,
 ].map((path) => 'tools/generator-platform/' + path);
 
-export async function faultGuide() {
-    const file = new URL('../../../docs/agents/module.md', import.meta.url);
-    const sections = (await readFile(file, 'utf8')).split(/(?=^## )/m);
-    const heading =
-        /^## (Fautes surprises|Cinq règles d’écriture des parcours)$/m;
-    return sections.filter((section) => heading.test(section)).join('');
-}
-
 export async function renderPagesWorkspace(profiles) {
     const files = await Promise.all(
         SUPPORT_FILES.map(async (path) => {
