@@ -21,10 +21,10 @@
       "reason": "Piste Tailwind 4 ; vérification complète requise pour chaque nouvelle version effective du framework.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "5c67e0f8c23c460b6595a22ccffec25c841fcaa2",
+        "commit": "e1245228100926f70e6760a6e3c32771c9bf2a19",
         "source_context_sha256": "aca22775c45bedfef276c985577b85b915af36e6816ee579725f56fb54322f59",
         "app": "library-qualification-angular",
-        "plan_id": "library-plan:8bba0b960f93afa49c9d1083b56258db1824818717eb8c34bc8819b96528514c",
+        "plan_id": "library-plan:94220be79d45010bc9d4427c817d5e4bfddbede67c032a8d3eed1865f904a82b",
         "change_set_id": "changes:1178ca447ade190d8bd8f16ff331e32532d4a1d44d8ed319700e2f88b12ee853",
         "app_tree_sha256": "8ea8bc5acdf87daac9ca6b1aeb5cba098d66f4d0fb272982c9e8e97b3bd7651b",
         "track_sha256": "46686f41e71e7325fb681e686ab8264ea6f20813631eb2453d629a425d1f1acc",
@@ -32,7 +32,7 @@
           "node": "26.15.1",
           "bun": "1.4.4",
           "nx": "24.0.7",
-          "framework": "22.2.4",
+          "framework": "22.3.4",
           "packages": {
             "@tailwindcss/postcss": "4.3.5",
             "tailwindcss": "4.3.5"
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "142f0872cb7c7a8410c1f26f34bda7090db331d707a68ff6b7e0f3f661cc0060",
-          "final": "247d16a6fa7faa6b210ce208abb7320cab19afac7d8319bf938a20905e90227a"
+          "final": "fe22b6d9625ff6d1fd27b03489c34596088fe6c35b0d2312495bfe149f7fd2b3"
         },
         "proofs": [
           "material-tailwind-cascade-order",
@@ -111,7 +111,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "dbdcda83e228856ceb0307826d7c1bc30469f7243ad7cd87c65417dfb2885330"
+        "evidence_sha256": "d46711bf3dbbfc739add8bd2c6efa161747939a5edb2519b6371bec8e9d0b9cf"
       }
     }
   ]

@@ -2,7 +2,7 @@
   "lot": "Lot 9b — protections du produit",
   "profiles": {
     "angular-pwa": {
-      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
@@ -45,7 +45,7 @@
       ".nvmrc": "a2e342fda451679eb902477294d81cbdaef188031853e42712fae1fb563de4d9",
       ".prettierignore": "606ccd3a0eed0a0cd27ea563c05ed4f3574ae6aa036621599f1d216627f13f66",
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
-      "AGENTS.md": "e48e5ec571fd071661d85177c3440fa1a7bf9af82ce8386d06d8203da99c3c26",
+      "AGENTS.md": "37c05802246d7448313f92ce60826a6c205cff671960f8c4d0a7625356a129f3",
       "README.md": "ee12d5c0e114fbec2b7da9bc68bc14957ad36de0afed54643227fb8c3ec2bc31",
       "eslint.config.mjs": "9afda66be1d653fca0264f46dd5168f6512350939be0ad60ea9cebd7610e3f92",
       "nx.json": "7d23c50d2f68a5d7d693b42b1e93bfb583565781dc725a3002563c58a18f23db",
@@ -106,7 +106,7 @@
       "tsconfig.e2e.json": "a719ffbcf818e6cfb9332eda4f98af75ea73652bb991a2e257fbc5a74243cd14"
     },
     "angular-pwa+react-spa": {
-      ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
+      ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
@@ -150,7 +150,7 @@
       ".nvmrc": "a2e342fda451679eb902477294d81cbdaef188031853e42712fae1fb563de4d9",
       ".prettierignore": "606ccd3a0eed0a0cd27ea563c05ed4f3574ae6aa036621599f1d216627f13f66",
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
-      "AGENTS.md": "6da70a4d3785ab154dad2de9ed9dd009e815c994ea56ab45729be738fff334f3",
+      "AGENTS.md": "b8d440842c6c27d6802f1299eeea93d793a883aa563c112c982b5e592072037e",
       "README.md": "933abb118cd96e7611a3246cee095b1b0bc0d5c77fc16d2b3b47f56b0d269f95",
       "eslint.config.mjs": "99a4f568142dd9cb92d53b033007ffa4d8558b4387f9f2299d6e740d202f5fe0",
       "nx.json": "94b9a6e89a402f3c9984e9904e5aae1931b9d75987016b8d6b4f46066bed1cfa",
@@ -163,20 +163,20 @@
   "versions": {
     "angular-pwa": {
       "dependencies": {
-        "@angular/common": "22.2.4",
-        "@angular/compiler": "22.2.4",
-        "@angular/core": "22.2.4",
-        "@angular/localize": "22.2.4",
-        "@angular/platform-browser": "22.2.4",
-        "@angular/router": "22.2.4",
+        "@angular/common": "22.3.4",
+        "@angular/compiler": "22.3.4",
+        "@angular/core": "22.3.4",
+        "@angular/localize": "22.3.4",
+        "@angular/platform-browser": "22.3.4",
+        "@angular/router": "22.3.4",
         "rxjs": "7.8.2",
         "tslib": "2.9.1"
       },
       "devDependencies": {
-        "@angular-devkit/architect": "0.2202.5",
-        "@angular-devkit/core": "22.2.5",
-        "@angular/build": "22.2.5",
-        "@angular/compiler-cli": "22.2.4",
+        "@angular-devkit/architect": "0.2203.2",
+        "@angular-devkit/core": "22.3.2",
+        "@angular/build": "22.3.2",
+        "@angular/compiler-cli": "22.3.4",
         "@eslint/js": "10.0.1",
         "@nx/eslint": "24.0.7",
         "@nx/eslint-plugin": "24.0.7",
@@ -254,12 +254,12 @@
     },
     "angular-pwa+react-spa": {
       "dependencies": {
-        "@angular/common": "22.2.4",
-        "@angular/compiler": "22.2.4",
-        "@angular/core": "22.2.4",
-        "@angular/localize": "22.2.4",
-        "@angular/platform-browser": "22.2.4",
-        "@angular/router": "22.2.4",
+        "@angular/common": "22.3.4",
+        "@angular/compiler": "22.3.4",
+        "@angular/core": "22.3.4",
+        "@angular/localize": "22.3.4",
+        "@angular/platform-browser": "22.3.4",
+        "@angular/router": "22.3.4",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "react-router": "8.5.5",
@@ -267,10 +267,10 @@
         "tslib": "2.9.1"
       },
       "devDependencies": {
-        "@angular-devkit/architect": "0.2202.5",
-        "@angular-devkit/core": "22.2.5",
-        "@angular/build": "22.2.5",
-        "@angular/compiler-cli": "22.2.4",
+        "@angular-devkit/architect": "0.2203.2",
+        "@angular-devkit/core": "22.3.2",
+        "@angular/build": "22.3.2",
+        "@angular/compiler-cli": "22.3.4",
         "@eslint/js": "10.0.1",
         "@nx/eslint": "24.0.7",
         "@nx/eslint-plugin": "24.0.7",

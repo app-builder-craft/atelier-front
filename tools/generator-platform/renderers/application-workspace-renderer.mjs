@@ -546,7 +546,13 @@ export default [
             messagesCheck();
         files[
             `${EXTERNAL_WORKSPACE_SIGNATURE.support}/angular-unit-test.config.mjs`
-        ] = "export default { server: { host: '127.0.0.1' } };\n";
+        ] = `import { fileURLToPath } from 'node:url';
+export default {
+    server: { host: '127.0.0.1' },
+    // Le cache Vitest reste dans le worktree qui exécute les essais.
+    test: { fsModuleCachePath: fileURLToPath(new URL('../../.angular/vitest-module-cache', import.meta.url)) },
+};
+`;
     }
     return canonicalizeGeneratedFiles(files);
 }
