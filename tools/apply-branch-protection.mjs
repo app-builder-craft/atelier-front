@@ -148,15 +148,28 @@ try {
 }
 
 const repo = product ?? resolveRepo();
-if (
-    product &&
-    gh(['api', `repos/${repo}`, '--jq', '.private']).trim() !== 'true'
-)
-    throw new Error('La cible produit doit être un dépôt privé.');
+// Public ou privé, au choix de l'application. L'atelier, lui, n'a pas ce
+// workflow : ses propres contrôles requis ne peuvent pas être remplacés ici.
+const workflow = `repos/${repo}/contents/.github/workflows/verify.yml?ref=main`;
+if (product && !gh(['api', workflow, '--jq', '.sha'], { ignoreFail: true }))
+    throw new Error(
+        `${repo} : .github/workflows/verify.yml illisible sur main. Poussez d'abord l'application, ou vérifiez l'accès au dépôt.`
+    );
 console.log(`Repo     : ${repo}`);
 
 const body = JSON.stringify(payload);
-gh(
+const protect = (args, options) => {
+    try {
+        gh(args, options);
+    } catch (error) {
+        if (!/Upgrade to GitHub/.test(error.message)) throw error;
+        throw new Error(
+            `${repo} : GitHub ne protège un dépôt privé qu'avec une offre payante (Pro ou Team). Un dépôt public n'en a pas besoin.`,
+            { cause: error }
+        );
+    }
+};
+protect(
     [
         'api',
         '--method',

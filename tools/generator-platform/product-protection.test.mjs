@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -371,13 +371,9 @@ test('la simulation explicite protège main par le job Actions et la revue indé
     const missing = run('--product', '--dry-run');
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, /owner\/name/);
-    const result = run(
-        '--product',
-        'fixture-laboratory/private-product',
-        '--dry-run'
-    );
+    const result = run('--product', 'fixture-laboratory/product', '--dry-run');
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /fixture-laboratory\/private-product/);
+    assert.match(result.stdout, /fixture-laboratory\/product/);
     const payload = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
     assert.deepEqual(payload.required_status_checks, {
         strict: true,
@@ -392,4 +388,54 @@ test('la simulation explicite protège main par le job Actions et la revue indé
     assert.equal(payload.enforce_admins, true);
     assert.equal(payload.allow_force_pushes, false);
     assert.equal(payload.allow_deletions, false);
+});
+
+test('la protection accepte un dépôt public, refuse un autre dépôt et explique l’offre requise', async (t) => {
+    const { root, put } = await workspace(t);
+    const tool = new URL('../apply-branch-protection.mjs', import.meta.url);
+    // Faux gh : il note chaque appel et répond selon le cas joué.
+    await put(
+        'bin/gh',
+        `#!${process.execPath}
+const args = process.argv.slice(2).join(' ');
+require('node:fs').appendFileSync(process.env.JOURNAL, args + '\\n');
+if (args.includes('contents/')) {
+    if (process.env.CAS === 'autre') process.exit(1);
+    console.log('0123abc');
+}
+if (args.includes('PUT') && process.env.CAS === 'gratuit') {
+    console.error('gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)');
+    process.exit(1);
+}
+`,
+        0o755
+    );
+    const journal = join(root, 'appels.txt');
+    const run = (CAS) =>
+        spawnSync(
+            process.execPath,
+            [tool.pathname, '--product', 'fixture-laboratory/product'],
+            {
+                encoding: 'utf8',
+                env: {
+                    ...process.env,
+                    CAS,
+                    JOURNAL: journal,
+                    PATH: join(root, 'bin') + ':' + process.env.PATH,
+                },
+            }
+        );
+    const other = run('autre');
+    assert.notEqual(other.status, 0);
+    assert.match(other.stderr, /verify\.yml illisible sur main/);
+    assert.doesNotMatch(await readFile(journal, 'utf8'), /PUT/);
+    const good = run('public');
+    assert.equal(good.status, 0, good.stderr);
+    assert.match(
+        await readFile(journal, 'utf8'),
+        /PUT.*branches\/main\/protection/
+    );
+    const free = run('gratuit');
+    assert.notEqual(free.status, 0);
+    assert.match(free.stderr, /offre payante \(Pro ou Team\)/);
 });
