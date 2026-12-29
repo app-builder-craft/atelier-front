@@ -110,6 +110,58 @@ test('le faux service répond d’après le contrat de chaque témoin', async (t
         }
 });
 
+test('une session peut garder seulement la modification et porter une identité de compte', async (t) => {
+    const { subject } = await witness(t, 'account');
+    const { projection, menu } = subject.session;
+    menu.actions_pointer = '/verbs';
+    const path = '/objets';
+    subject.pages = [
+        {
+            access: { permissions: ['audit', 'supprimer'] },
+            actions: [
+                {
+                    authorization: {
+                        permissions: [
+                            'creer',
+                            path + '#add',
+                            path + '#edit',
+                            path + '#disable',
+                        ],
+                    },
+                },
+            ],
+        },
+    ];
+    const service = frameService(subject);
+    const options = {
+        paths: [path],
+        without: ['creer', 'supprimer', path + '#add', path + '#disable'],
+        subject: { courriel: 'membre@example.test', telephone: '0123456789' },
+    };
+    const actionsOf = (body) => {
+        const entry = at(body, projection.menu_pointer).find(
+            (item) => at(item, menu.path_pointer) === path
+        );
+        return at(entry, menu.actions_pointer);
+    };
+    const body = service.opened(options);
+    assert.deepEqual(actionsOf(body), ['edit']);
+    assert.deepEqual(at(body, projection.permissions_pointer), ['audit']);
+
+    // Le produit peut distinguer la ligne de la personne connectée tout
+    // en lui laissant le droit de désactiver les autres comptes.
+    const capable = service.opened({ ...options, without: [] });
+    assert.ok(actionsOf(capable).includes('disable'));
+    const person = at(capable, projection.subject_pointer);
+    const ownRow = { courriel: 'membre@example.test' };
+    assert.equal(person.courriel, ownRow.courriel);
+    assert.equal(person.telephone, '0123456789');
+    assert.throws(
+        () => service.opened({ subject: { inconnu: 'membre' } }),
+        /CHAMP_IDENTITE_INCONNU inconnu/
+    );
+});
+
 test('une page fille suit sa source : le service ne l’envoie jamais', async (t) => {
     const { subject } = await witness(t, 'account');
     const { landing, served, children } = subject;

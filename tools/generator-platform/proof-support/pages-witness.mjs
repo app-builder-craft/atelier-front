@@ -428,6 +428,19 @@ test('FAQ : ouvrir sa réponse', async ({ page, ouvrir }) => {
 `
     );
     const stages = input.design.experiences[0].session.stages;
+    if (challenge)
+        await write(
+            scope + 'essais/session.e2e.ts',
+            `import { test, expect } from '@socle-testing/${app}';
+
+test('Fermer la session pendant une étape', async ({ page, connecter, preparerDeconnexion }) => {
+    await connecter({ due: '${stages[0].id}' });
+    preparerDeconnexion();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('${input.reconnectPage.path}'));
+});
+`
+        );
     const stageCase = ({ id: stage, page_id }) => {
         const page = input.design.pages.find(({ id }) => id === page_id);
         const id = page.actions.find(({ operation_ref }) => operation_ref)
@@ -481,6 +494,14 @@ test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connect
     await page.getByRole('button', { name: 'Choisir le catalogue' }).click();
     await expect(page.getByText('Aucun objet')).toBeVisible();
     expect(appels('${listId}').at(-1)?.query).toEqual(${angular ? "{ page: '2' }" : '{}'});
+});
+
+test('Le catalogue annonce une panne du service', async ({ page, connecter, ouvrir, servir, appels }) => {
+    await ouvrirSessionCatalogue(connecter);
+    servir('${listId}', { statut: 503 });
+    await ouvrir('${list.id}');
+    await expect(page.getByRole('alert').filter({ hasText: 'Lecture en panne' })).toBeVisible();
+    expect(appels('${listId}').at(-1)?.status).toBe(503);
 });
 
 test('La fiche demande et affiche une donnée synthétisée', async ({ page, connecter, ouvrir, appels }) => {

@@ -87,6 +87,7 @@ export function journeys(app) {
                     await use({
                         page,
                         connecter: fixture.connect,
+                        preparerDeconnexion: () => journey.prepareLogout(),
                         ouvrir,
                         servir,
                         refuser,
@@ -103,6 +104,8 @@ export function journeys(app) {
         ],
         page: async ({ simulation }, use) => use(simulation.page),
         connecter: async ({ simulation }, use) => use(simulation.connecter),
+        preparerDeconnexion: async ({ simulation }, use) =>
+            use(simulation.preparerDeconnexion),
         ouvrir: async ({ simulation }, use) => use(simulation.ouvrir),
         servir: async ({ simulation }, use) => use(simulation.servir),
         refuser: async ({ simulation }, use) => use(simulation.refuser),

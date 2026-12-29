@@ -3,6 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+if (process.argv.length > 2) {
+    console.error('SELECTION_PARTIELLE : verify joue la suite entière');
+    process.exit(1);
+}
+
 const node = process.execPath;
 const env = { ...process.env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' };
 const run = (command, ...args) =>

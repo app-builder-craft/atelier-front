@@ -664,7 +664,10 @@ Depuis la racine du produit, installe Chromium avec
 `bunx playwright install chromium`, construis avec `bun run build`, puis lance
 `bun run test:pages`. `bunx tsc -p tsconfig.e2e.json` vérifie les types des
 parcours. `tmp/pages/bilan.json` indique les essais dus et terminés.
-`bun run test:pages --list` affiche la découverte.
+`bun run test:pages --list` affiche la découverte. Pendant l’écriture,
+`bun run test:pages faq.e2e.ts --grep 'ouvrir sa réponse'` joue la sélection.
+Ajoute `--headed` pour voir Chromium. Ces essais partiels ne produisent pas de
+bilan. `bun run verify` et la CI requièrent la suite entière.
 
 **Ce que l’atelier contrôle.** Le navigateur ouvre chaque page dans les langues
 déclarées, à 360, 768 et 1280 pixels, en clair puis en sombre. Il vérifie la
@@ -705,6 +708,22 @@ test('Une adhésion refusée reste à terminer', async ({
 });
 ```
 
+Sous `src/essais/`, partage une aide avec `import { remplir } from './commun';`.
+Les fichiers `.ts` d’aide suivent les interdits des parcours et peuvent importer
+leur socle d’essai et d’autres aides du même arbre. Déclare les tests et garde les
+assertions qui comptent après la réponse dans le fichier `.e2e.ts`.
+
+Pour préparer une déconnexion depuis une étape, utilise la fixture
+`preparerDeconnexion` avant le clic. `without` peut retirer plusieurs droits et
+`subject` règle les valeurs scalaires déclarées dans le sujet de la session.
+
+```ts
+await connecter({ due: 'adhesion', without: ['ajouter', 'retirer'], subject: { id: 12 } });
+preparerDeconnexion();
+await page.getByRole('button', { name: 'Se déconnecter' }).click();
+await expect(page).toHaveURL(/\/connexion$/);
+```
+
 Dans cet exemple fictif, la page fille hérite du chemin `/catalogue`.
 L’opération annonce un refus HTTP 422 et l’exemple de réussite est dans
 `libs/mon-app-interface/src/essais/adhesion.exemple.json` :
@@ -723,7 +742,8 @@ produit. Le simulateur applique la condition de réussite déclarée dans la
 liaison, si elle existe. Sinon, ajoute `issue: 'refus'` à l’appel à `servir`.
 Chaque écriture utilisée doit être réellement envoyée avec les deux issues.
 Une assertion doit réussir après chaque réponse, même si son attente commence
-avant. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
+avant. Une lecture en HTTP 5xx compte comme une erreur éprouvée, même hors
+contrat. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
 des avertissements nommés.
 
 Garde un fichier par exemple, avec des données fictives. Le simulateur fabrique

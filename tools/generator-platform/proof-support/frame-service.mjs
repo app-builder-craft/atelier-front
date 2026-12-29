@@ -3,6 +3,7 @@
 // corps est synthétisé en entier depuis son modèle, puis reçoit les seules
 // valeurs que la session lit. Ce qu'il ne sait pas fabriquer est un refus
 // nommé : aucun essai n'est compté vert sans avoir été joué.
+import assert from 'node:assert/strict';
 import { at, exampleRights, put, tokens } from '../core/session-example.mjs';
 import { synthesizeObject } from '../core/synthesize-contract.mjs';
 
@@ -171,23 +172,40 @@ export function frameService(subject) {
         edit,
         without,
         withoutPath,
+        subject: identity = {},
+        ...unknown
     } = {}) {
+        assert.deepEqual(Object.keys(unknown), [], 'OPTION_SESSION_INCONNUE');
         const response = success(login, session.producer.response_status);
         let body = complete(sessionModel);
         const { projection } = session;
+        const person = at(body, projection.subject_pointer);
+        for (const [name, value] of Object.entries(identity)) {
+            assert.ok(
+                person && Object.hasOwn(person, name),
+                'CHAMP_IDENTITE_INCONNU ' + name
+            );
+            assert.ok(
+                ['string', 'number', 'boolean'].includes(typeof value) &&
+                    typeof value === typeof person[name],
+                'VALEUR_IDENTITE_INVALIDE ' + name
+            );
+            person[name] = value;
+        }
+        const removed = new Set(Array.isArray(without) ? without : [without]);
         put(body, projection.token_pointer, TOKEN);
         const allowed = [...new Set([subject.landing.path, ...paths])].filter(
             (path) => path !== withoutPath
         );
         const items = menu.map(menuItem);
-        rights?.fill(items, allowed, without);
+        rights?.fill(items, allowed, removed);
         put(body, projection.menu_pointer, items);
         put(body, projection.allowed_paths_pointer, allowed);
         if (projection.permissions_pointer)
             put(
                 body,
                 projection.permissions_pointer,
-                permissions.filter((name) => name !== without)
+                permissions.filter((name) => !removed.has(name))
             );
         for (const { id, predicate } of session.stages) {
             const waiting = id === due;

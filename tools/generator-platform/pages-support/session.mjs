@@ -114,25 +114,25 @@ export async function openSession(
 
     async function connect(options = {}) {
         assert.ok(s.session, 'SESSION_NON_DECLAREE ' + s.app);
+        const body = service.opened(options);
         if (page.url() !== at(s.signIn.path)) await goto(s.signIn);
         if (s.form === 'code') {
             await ask();
-            await verify(service.opened(options));
-        } else
-            await submit(
-                service.opened(options),
-                s.session.producer.response_status
-            );
+            await verify(body);
+        } else await submit(body, s.session.producer.response_status);
         await waits(
             s.stages.find(({ id }) => id === options.due)?.page ?? s.landing
         );
     }
 
     const leave = button('app.logout').or(named('menuitem', 'app.logout'));
-    async function logout(
+    function prepareLogout(
         answer = service.closes ? service.closed() : undefined
     ) {
         if (answer) respond('close', null, answer.body, answer.status);
+    }
+    async function logout(answer) {
+        prepareLogout(answer);
         // Le cadre peut se dessiner après l'adresse. La sortie est directe, ou
         // derrière un bouton visible à cette largeur.
         const openers = page
@@ -169,6 +169,7 @@ export async function openSession(
         ask,
         verify,
         connect,
+        prepareLogout,
         logout,
         finish() {
             assert.deepEqual(faults, [], 'TRAFIC_NAVIGATEUR');

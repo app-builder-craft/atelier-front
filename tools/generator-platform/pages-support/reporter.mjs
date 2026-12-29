@@ -21,6 +21,10 @@ export default class PagesReporter {
     discovered = [];
     finished = new Map();
 
+    constructor({ partial = false } = {}) {
+        this.partial = partial;
+    }
+
     onBegin(_config, suite) {
         this.discovered = suite.allTests().map(keyOf);
     }
@@ -61,6 +65,19 @@ export default class PagesReporter {
         const due = [];
         const problems = [];
         const warnings = [];
+        if (this.partial) {
+            for (const [key, runs] of this.finished)
+                for (const { journey, hasExpect, journalError } of runs) {
+                    if (journey && !hasExpect)
+                        problems.push('ASSERTION_PARCOURS_NON_JOUEE ' + key);
+                    if (journalError) problems.push(journalError);
+                }
+            if (problems.length) {
+                process.stderr.write(problems.join('\n') + '\n');
+                return { status: 'failed' };
+            }
+            return;
+        }
         try {
             for (const { app } of applications()) {
                 const subject = readSubject(app);

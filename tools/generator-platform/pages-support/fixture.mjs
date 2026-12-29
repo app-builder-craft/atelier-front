@@ -124,6 +124,8 @@ export function outcome(
     conditions = operation.conditions,
     decoded
 ) {
+    if (operation.method === 'GET' && status >= 500 && status < 600)
+        return 'refused';
     const response = success(operation, status);
     if (response) {
         const errorField = response.body?.envelope?.error_field;

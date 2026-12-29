@@ -153,10 +153,23 @@ export async function assertBuilt(root, { app, build, languages }) {
 }
 
 export function playArguments(args) {
-    if (args.length === 1 && args[0] === '--list') return true;
-    if (args.length)
-        throw new Error('SELECTION_PARTIELLE : lancer bun run test:pages');
-    return false;
+    if (!args.length) return 'full';
+    if (args.length === 1 && args[0] === '--list') return 'list';
+    for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+        if (arg === '--headed' || /^(--grep(?:-invert)?=.+|[^-].*)$/.test(arg))
+            continue;
+        if (
+            ['-g', '--grep', '--grep-invert'].includes(arg) &&
+            args[index + 1] &&
+            !args[index + 1].startsWith('-')
+        ) {
+            index++;
+            continue;
+        }
+        throw new Error('OPTION_PAGES_INTERDITE ' + arg);
+    }
+    return 'partial';
 }
 
 /** @returns {import('@playwright/test').Project} */

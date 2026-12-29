@@ -368,6 +368,13 @@ export function assertRefusals(mutations, output, finished) {
 }
 
 async function refuseSources(root, profile) {
+    const partial = execFileSync(
+        'bun',
+        ['run', 'test:pages', 'faq.e2e.ts', '--grep', 'FAQ'],
+        { cwd: root, encoding: 'utf8' }
+    );
+    assert.match(partial, /Essai partiel : ne remplace pas la suite entière/);
+    await assert.rejects(outcome(root), { code: 'ENOENT' });
     const mutations = await sourceMutants(root, profile, profiles.get(profile));
     try {
         for (const { path, bad } of mutations) await writeFile(path, bad);
