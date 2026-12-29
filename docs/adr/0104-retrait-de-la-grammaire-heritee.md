@@ -80,8 +80,8 @@ contrôle »). Section rendue depuis le tableau de décisions du corpus :
 - **E7** : une faute maquillée (nom calculé, alias, détour par event.view, style
   injecté par un nom construit) dans du code qu’aucun test n’exécute : la règle
   officielle ne voit que la forme écrite. Bornée par les tests de l’IA qui
-  échouent sur une requête hors socle (lots 6 et 7), la couverture d’au moins 80
-  % par page (§27 bis, Q7 = B), la politique de sécurité de contenu et la
+  échouent sur une requête hors socle, les passages de fautes surprises sur les
+  changements concernés (ADR 0121), la politique de sécurité de contenu et la
   relecture. Sondes de l’atelier 1 de cette limite (17) : `T-sendBeacon-concat`,
   `T-cookie-indirect`, `N-ts-descriptor-defaultView`,
   `N-ts-table-proto-pollution`, `N-ts-table-proto-litteral-objet`,

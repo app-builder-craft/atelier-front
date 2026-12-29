@@ -20,6 +20,13 @@ const keyOf = (test) => test.parent.project().name + ':' + test.title;
 export default class PagesReporter {
     discovered = [];
     finished = new Map();
+    erreursBanc = [];
+
+    onError(error) {
+        this.erreursBanc.push(
+            error.message ?? error.value ?? 'Erreur Playwright'
+        );
+    }
 
     constructor({ partial = false } = {}) {
         this.partial = partial;
@@ -46,6 +53,7 @@ export default class PagesReporter {
         runs.push({
             status:
                 test.expectedStatus === 'passed' ? result.status : 'inverted',
+            premierMessage: result.error?.message ?? result.error?.value,
             duration: result.duration,
             source: test.location.file.slice(productRoot.length + 1),
             journey,
@@ -140,6 +148,7 @@ export default class PagesReporter {
         const ok = problems.length === 0 && result.status === 'passed';
         const report = {
             ok,
+            erreursBanc: this.erreursBanc,
             status: result.status,
             duration: result.duration,
             states: due.reduce((sum, { steps }) => sum + steps.length, 0),

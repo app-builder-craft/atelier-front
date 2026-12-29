@@ -12,6 +12,7 @@ export const PAGES_DEV_PACKAGES = [
     'eslint-plugin-playwright',
 ];
 const SUPPORT = SIGNATURE_FILES.support + '/pages';
+export const FAULTS_COMMAND = `node ${SUPPORT}/fautes.mjs`;
 export const PAGES_COMMAND = `node ${SUPPORT}/run.mjs`;
 const SUPPORT_FILES = [
     'core/session-example.mjs',
@@ -36,6 +37,7 @@ const SUPPORT_FILES = [
     'pages-support/setup.mjs',
     'pages-support/simulator.mjs',
     'pages-support/reporter.mjs',
+    'product-support/fautes.mjs',
 ];
 export const PAGES_SOURCES = [
     'renderers/pages-produit.mjs',
