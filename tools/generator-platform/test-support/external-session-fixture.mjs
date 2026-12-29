@@ -2,6 +2,7 @@ import {
     prepareAppCatalogs,
     writeExternalTexts,
 } from './message-catalog-fixture.mjs';
+import { bindSessionProtocols } from '../core/session-protocol.mjs';
 import { externalizeSession } from './session-protocol-fixture.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -40,7 +41,7 @@ export async function writeExternalSessionDesign(
     root,
     domain,
     edit,
-    { logos = false } = {}
+    { logos = false, challenge } = {}
 ) {
     const data = await createApplicationSessionFixture({ domain });
     try {
@@ -53,21 +54,41 @@ export async function writeExternalSessionDesign(
         };
         const sourceUri = `fixtures/${domain}.declared.json`;
         const briefUri = `fixtures/${domain}.brief.md`;
-        const sourceBytes = await readFile(join(data.root, sourceUri));
+        const sourceBytes = challenge
+            ? json(challenge.source)
+            : await readFile(join(data.root, sourceUri));
         const briefBytes = await readFile(join(data.root, briefUri));
-        const contract = structuredClone(data.contract);
+        const contract = structuredClone(challenge?.contract ?? data.contract);
         for (const source of contract.sources)
-            if (source.snapshot_uri === sourceUri)
-                source.snapshot_uri = paths.source;
-        const design = structuredClone(data.design);
+            if (source.snapshot_uri === sourceUri || challenge)
+                Object.assign(source, {
+                    snapshot_uri: paths.source,
+                    sha256: hash(sourceBytes),
+                });
+        const design = structuredClone(challenge?.design ?? data.design);
+        const session = design.experiences[0].session;
+        const extraOperations = [];
+        if (challenge) session.protected_operations = extraOperations;
         edit?.({ contract, design });
+        if (challenge) delete session.protected_operations;
         const contractBytes = json(contract);
-        design.sources[0].snapshot_uri = paths.brief;
+        Object.assign(design.sources[0], {
+            snapshot_uri: paths.brief,
+            sha256: hash(briefBytes),
+        });
         design.backend_contracts[0] = {
             ...design.backend_contracts[0],
             snapshot_uri: paths.contract,
+            sha256: hash(contractBytes),
         };
         externalDesign(design, domain);
+        if (challenge) {
+            const configuration = design.experiences[0].session;
+            configuration.protocol_ref.snapshot_uri = `${base}/session.protocol.json`;
+            await bindSessionProtocols(design, async () =>
+                Buffer.from(json(challenge.protocol))
+            );
+        }
         await writeExternalTexts(root, design, domain);
         const textPaths = [
             design.texts.catalog_uri,
@@ -94,10 +115,18 @@ export async function writeExternalSessionDesign(
                 themePaths.push(path);
             }
         }
-        const protocol = externalizeSession(
-            design,
-            `${base}/session.protocol.json`
-        );
+        const protocolPath = `${base}/session.protocol.json`;
+        const protocol = challenge
+            ? {
+                  path: protocolPath,
+                  document: structuredClone(challenge.protocol),
+              }
+            : externalizeSession(design, protocolPath);
+        if (challenge) {
+            const configuration = design.experiences[0].session;
+            configuration.protocol_ref.snapshot_uri = protocolPath;
+            protocol.document.protected_operations.push(...extraOperations);
+        }
         const files = [
             [protocol.path, json(protocol.document)],
             [paths.source, sourceBytes],

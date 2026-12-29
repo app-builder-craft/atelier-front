@@ -1,3 +1,4 @@
+import { renderPagesApp } from './pages-produit.mjs';
 import {
     angularCompiler,
     angularTemplates,
@@ -149,6 +150,10 @@ export function libraryTsconfigs({ profile, specs, root, layer }) {
     const angular = profile === 'angular-pwa';
     const rootDir = productRootDir(root);
     const references = [{ path: './tsconfig.lib.json' }];
+    // Les parcours ont le projet racine que lit Playwright. Cette référence
+    // le donne aussi à l'éditeur et au lint, qui partent du dossier.
+    if (layer === 'interface')
+        references.push({ path: posix.join(rootDir, 'tsconfig.e2e.json') });
     if (specs) references.push({ path: './tsconfig.spec.json' });
     const files = {
         'tsconfig.json': json(
@@ -646,6 +651,17 @@ export async function externalShellProduct({
         seeds,
         frame,
     });
+    Object.assign(
+        owned,
+        renderPagesApp({
+            appName,
+            design,
+            experience,
+            challenge,
+            prefix,
+            profile,
+        })
+    );
     // Lot 2, commit 11 : les fichiers du client arrivent canoniques, mis en
     // forme une fois à leur chemin du produit (`core/application-client.mjs`).
     if (theme)

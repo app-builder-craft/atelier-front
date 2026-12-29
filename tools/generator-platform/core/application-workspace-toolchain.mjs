@@ -4,6 +4,7 @@ import semver from 'semver';
 
 import { parseJsonc } from '../../check-library-setup-deps.mjs';
 import { dependencyClosureState } from '../../library-setup/dependency-resolution.mjs';
+import { PAGES_SOURCES } from '../renderers/pages-produit.mjs';
 import { SHELL_PACKAGES } from '../renderers/application-workspace-renderer.mjs';
 import {
     assertPhysicalPath,
@@ -16,6 +17,7 @@ import {
 import { sha256, stableStringify } from './generation-manifest.mjs';
 
 const SOURCE_FILES = [
+    ...PAGES_SOURCES,
     '.prettierrc.json',
     'tools/create-app.mjs',
     'tools/prepare-application-workspace.mjs',

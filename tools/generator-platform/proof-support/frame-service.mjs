@@ -4,8 +4,7 @@
 // valeurs que la session lit. Ce qu'il ne sait pas fabriquer est un refus
 // nommé : aucun essai n'est compté vert sans avoir été joué.
 import { at, exampleRights, put, tokens } from '../core/session-example.mjs';
-import { externalFailure } from '../core/external-application-paths.mjs';
-import { synthesizeObject } from '../core/list-query-conformance.mjs';
+import { synthesizeObject } from '../core/synthesize-contract.mjs';
 
 // Ce que le service ajoute sans l'annoncer : la page ne doit jamais le montrer.
 export const UNKNOWN = 'ne-pas-garder';
@@ -39,7 +38,7 @@ function textFor(field, wanted) {
         : address;
 }
 
-function models(contract) {
+export function models(contract) {
     const resolveModel = (id) => contract.models.find((m) => m.id === id);
     // Le synthétiseur part d'un objet : un modèle d'un autre genre est lu à
     // travers un champ.
@@ -71,7 +70,7 @@ function models(contract) {
     return { complete, field, wire };
 }
 
-const success = (operation, status) =>
+export const success = (operation, status) =>
     operation.responses.find(
         (entry) =>
             entry.outcome === 'success' &&
@@ -100,39 +99,22 @@ function strange(body) {
 
 export function frameService(subject) {
     const { contracts, design, session } = subject;
-    const operations = [...contracts.values()].flatMap(({ contract }) =>
-        contract.operations.map((operation) => ({ contract, operation }))
+    const address = ({ service_id, path }) => `/api/${service_id}${path}`;
+    const operations = [...contracts.entries()].flatMap(
+        ([contractId, { contract }]) =>
+            contract.operations.map((operation) => ({
+                contract,
+                operation,
+                id: contractId + '/' + operation.id,
+                method: operation.method,
+                path: address(operation),
+            }))
     );
     const operation = ({ contract_id, operation_id }) =>
-        contracts
-            .get(contract_id)
-            .contract.operations.find(({ id }) => id === operation_id);
-    const address = ({ service_id, path }) => `/api/${service_id}${path}`;
+        operations.find(({ id }) => id === contract_id + '/' + operation_id)
+            ?.operation;
 
-    // Une lecture ou une commande d'une page, hors de la session.
-    function other(method, path) {
-        const matches = (template) => {
-            const [a, b] = [template, path].map((value) => value.split('/'));
-            return (
-                a.length === b.length &&
-                a.every((part, i) => /^[:{]/.test(part) || part === b[i])
-            );
-        };
-        const found = operations.find(
-            ({ operation: entry }) =>
-                entry.method === method && matches(address(entry))
-        );
-        if (!found) return undefined;
-        const response = success(found.operation);
-        const id = found.operation.id;
-        try {
-            const body = models(found.contract).wire(response);
-            return { id, status: response.status, body };
-        } catch (error) {
-            return { id, status: 500, reason: String(error.message) };
-        }
-    }
-    if (!session) return { other, assertPlayable: () => undefined };
+    if (!session) return { assertPlayable: () => undefined };
 
     const reference = design.pages
         .find(({ id }) => id === session.producer.page_id)
@@ -172,21 +154,41 @@ export function frameService(subject) {
     };
     const rights = exampleRights(session, subject.pages);
     const permissions = rights?.permissions ?? [
-        ...new Set(design.pages.flatMap(({ access }) => access.permissions)),
+        ...new Set(
+            subject.pages.flatMap(({ access, actions }) => [
+                ...access.permissions,
+                ...actions.flatMap(
+                    ({ authorization }) => authorization?.permissions ?? []
+                ),
+            ])
+        ),
     ];
     // La session ouverte : `menu` et `paths` du service, étape `due` ou aucune.
-    function opened({ menu = [], paths = [], due, edit, without } = {}) {
+    function opened({
+        menu = [],
+        paths = [],
+        due,
+        edit,
+        without,
+        withoutPath,
+    } = {}) {
         const response = success(login, session.producer.response_status);
         let body = complete(sessionModel);
         const { projection } = session;
         put(body, projection.token_pointer, TOKEN);
-        const allowed = [subject.landing.path, ...paths];
+        const allowed = [...new Set([subject.landing.path, ...paths])].filter(
+            (path) => path !== withoutPath
+        );
         const items = menu.map(menuItem);
         rights?.fill(items, allowed, without);
         put(body, projection.menu_pointer, items);
         put(body, projection.allowed_paths_pointer, allowed);
         if (projection.permissions_pointer)
-            put(body, projection.permissions_pointer, permissions);
+            put(
+                body,
+                projection.permissions_pointer,
+                permissions.filter((name) => name !== without)
+            );
         for (const { id, predicate } of session.stages) {
             const waiting = id === due;
             if (predicate.operator === 'is-true')
@@ -314,13 +316,14 @@ export function frameService(subject) {
             try {
                 if (steps[name]) build();
             } catch (error) {
-                externalFailure(
-                    `rien n’est joué : le contrat ne permet pas de fabriquer la réponse de « ${steps[name].id} » (${error.message})`
+                throw new Error(
+                    `external application: rien n’est joué : le contrat ne permet pas de fabriquer la réponse de « ${steps[name].id} » (${error.message})`,
+                    { cause: error }
                 );
             }
     }
     return {
-        ...{ other, steps, address, opened, deviant, broken },
+        ...{ steps, address, opened, deviant, broken },
         actionPaths: rights?.paths ?? [],
         ...{ denied, limited, pending, code, account, secret, said: SAID },
         closes: Boolean(steps.close),
