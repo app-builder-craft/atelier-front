@@ -156,6 +156,36 @@ test('les exceptions, violations CSP et erreurs console remontent au contrôle',
     }
 });
 
+test('seule la requête prévue peut subir la coupure', async () => {
+    const { strictBrowser } =
+        await import('./pages-support/browser-checks.mjs');
+    const url = () => 'https://fixture.example/api/objets';
+    const failure = () => ({ errorText: 'net::ERR_INTERNET_DISCONNECTED' });
+    const scheduled = { url, failure };
+    const on = new Map();
+    const inspect = await strictBrowser(
+        {
+            on: (name, handler) => on.set(name, handler),
+            exposeFunction: async () => undefined,
+            addInitScript: async () => undefined,
+            waitForFunction: async () => undefined,
+        },
+        new WeakSet([scheduled])
+    );
+    const failed = (request) => {
+        on.get('requestfailed')?.(request);
+        on.get('console')({
+            type: () => 'error',
+            text: () => 'Failed to load resource: ' + failure().errorText,
+            location: () => ({ url: url() }),
+        });
+    };
+    failed(scheduled);
+    await inspect();
+    failed({ url, failure });
+    await assert.rejects(inspect, /COUPURE_INATTENDUE/);
+});
+
 test('un exemple de chemin et une borne contractuelle règlent l’identifiant de page', () => {
     const operation_ref = {
         contract_id: 'atelier-fictif',

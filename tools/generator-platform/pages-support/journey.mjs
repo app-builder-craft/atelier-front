@@ -32,9 +32,18 @@ export function journeys(app) {
                             'EXEMPLE_NON_LIE ' + answer.exemple
                         );
                     assert.ok(
-                        answer.issue === undefined || answer.issue === 'refus',
+                        answer.issue === undefined ||
+                            answer.issue === 'refus' ||
+                            answer.issue === 'coupure',
                         'ISSUE_INVALIDE ' + id
                     );
+                    if (answer.issue === 'coupure')
+                        assert.ok(
+                            !answer.exemple &&
+                                answer.statut === undefined &&
+                                answer.corps === undefined,
+                            'COUPURE_AVEC_REPONSE ' + id
+                        );
                     simulator.queue(id, {
                         issue: answer.issue,
                         status: example?.status ?? answer.statut,

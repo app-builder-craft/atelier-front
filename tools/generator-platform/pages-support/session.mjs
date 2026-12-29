@@ -144,11 +144,14 @@ export async function openSession(
         await expect(async () => {
             if (await leave.isVisible()) return;
             for (const opener of await openers.all()) {
+                if (!(await opener.isEnabled())) continue;
                 await opener.click({ timeout: 1000 });
                 if (await leave.isVisible()) return;
-                await opener.press('Escape');
+                await page.keyboard.press('Escape');
             }
-            await expect(leave).toBeVisible({ timeout: 1 });
+            await expect(leave, 'SORTIE_INACCESSIBLE').toBeVisible({
+                timeout: 1,
+            });
         }).toPass({ timeout: 5000 });
         await leave.click();
         await waits(s.signIn);

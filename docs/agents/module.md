@@ -719,6 +719,12 @@ Les fichiers `.ts` d’aide suivent les interdits des parcours et peuvent import
 leur socle d’essai et d’autres aides du même arbre. Déclare les tests et garde les
 assertions qui comptent après la réponse dans le fichier `.e2e.ts`.
 
+- Agis sur une autre ligne que la première. Exemple → modifie la deuxième ligne et vérifie son identifiant dans `appels`.
+- Sélectionne au moins deux options quand l’écran le permet. Exemple → coche deux droits et vérifie que les deux partent.
+- Change d’avis après un premier choix. Exemple → change de catégorie et vérifie que l’ancien sous-choix a disparu de l’envoi.
+- Joue les limites. Exemple → envoie zéro, un nom de longueur maximale et un champ facultatif vidé, puis retire la dernière ligne de la dernière page.
+- Fournis une donnée incomplète ou illisible et vérifie le blocage. Exemple → joins un fichier illisible, attends l’erreur et vérifie l’absence d’envoi.
+
 Après avoir ouvert un menu, une fenêtre ou un état d’erreur, appelle
 `await verifierVisuel()` depuis la fixture. Il applique les mesures de débordement
 et le contrôle axe de la matrice à l’écran courant, sans déplacer le focus.
@@ -755,6 +761,10 @@ Une assertion doit réussir après chaque réponse, même si son attente commenc
 avant. Une lecture en HTTP 5xx compte comme une erreur éprouvée, même hors
 contrat. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
 des avertissements nommés.
+
+`servir('club/valider-adhesion', { issue: 'coupure' })` perd la réponse après
+réception. Vérifie le blocage d’un nouvel envoi et le nombre de requêtes dans
+`appels`. La coupure ne couvre aucun des deux résultats HTTP de l’écriture.
 
 Garde un fichier par exemple, avec des données fictives. Le simulateur fabrique
 les identifiants d’adresse et reprend ceux des exemples quand ils sont fournis.
