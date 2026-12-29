@@ -1,5 +1,5 @@
 {
-  "lot": "Lot 9b — protections du produit",
+  "lot": "Parcours d'une vraie application",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -7,7 +7,7 @@
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "b97a51931404f5c702b37fd9b553db3b865f9dd9b7d58e0691b0e37403216b2c",
+      ".atelier/support/check-workspace.mjs": "211a8d327dca603a1e0b64aa5090c537710ac29442ed2be10cc584b12edab3fb",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "50b9abae8bd3cca6acafef2083be080c142990ac0927908f3c4e0a6cba6693f6",
@@ -19,11 +19,11 @@
       ".atelier/support/pages/frame-data.mjs": "b8d1f0879f5c0b41028326fbe3f1398bca68e9883c14859e887258d38ae95087",
       ".atelier/support/pages/frame-service.mjs": "dba0c65a2221c4f2e44969cb557e72f6907c68e804aca1936b8088e35278b73b",
       ".atelier/support/pages/frame.mjs": "683fb44908ed288950699cfe8199c75f3980d64d939e2a7b4c63bd47c3abf270",
-      ".atelier/support/pages/journey-policy.mjs": "a8c6151fd3524c82ac8945e36465d1b80b3614294f2227036dfa36ace68c8974",
+      ".atelier/support/pages/journey-policy.mjs": "fc0950c3f83ac5aec95f07d34819d01e4adefdade69c932c6cc8963b956d41a4",
       ".atelier/support/pages/journey.mjs": "71abf51fe6fb4230cff693244e160169cc6b63c9a63b51686da8f187f9b5d7b8",
       ".atelier/support/pages/matrix-browser.mjs": "da4e606827211a4e24741b3cb0f0883225c251dea25ab64ea894bb137a0a518d",
       ".atelier/support/pages/matrix.mjs": "0fe583ec438cbe1e0312dce60260e6ed618ba3142a3b48f10fbc0e8812e9612f",
-      ".atelier/support/pages/product.mjs": "e4fc7cfee6a62c211d16dd3f3f8f86afaf2634b2ef89e971e7d3bcd172d0d40e",
+      ".atelier/support/pages/product.mjs": "c0adf497b42fd7463ef36a617491aac4c89362b2766e587a8a1a264d9f8b052f",
       ".atelier/support/pages/read-data.mjs": "ac6740abc2924d6eefb47534e7a8e33ca3b65d1ed4984acb2e3902dc8dd32946",
       ".atelier/support/pages/read-plan.mjs": "17acba7962a66fe23e51513b11377567ce96c771e2c9d3f6e0a041abdf991abb",
       ".atelier/support/pages/reporter.mjs": "158cf0617bfa6b43c50ef159bceed92c7cf6d64a51f342a6758fcd0d6f54733e",
@@ -52,13 +52,13 @@
       "package.json": "0d25b07d53933828802d5a1747c091eec2fba09935da1f3249f1ae3e15df0355",
       "playwright.config.ts": "673a0d8db5ae53f8010c0d606433ccac4f39e6d1f1368cc6ca546e7564b879e2",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef",
-      "tsconfig.e2e.json": "a719ffbcf818e6cfb9332eda4f98af75ea73652bb991a2e257fbc5a74243cd14"
+      "tsconfig.e2e.json": "14c71d6c364d334865e1b4564f4aa7e65432be407713a5e6beeb0a7e14cbed54"
     },
     "react-spa": {
       ".atelier/support/browser-smoke.mjs": "19efb64b5246bccc49b13c33400051ae0320a7a73c04ff160385237217be1529",
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "b97a51931404f5c702b37fd9b553db3b865f9dd9b7d58e0691b0e37403216b2c",
+      ".atelier/support/check-workspace.mjs": "211a8d327dca603a1e0b64aa5090c537710ac29442ed2be10cc584b12edab3fb",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-react-spa.mjs": "0b8d794fe12b6a5887f659923e53ca7388abcaa162330c312c744151f756f13e",
@@ -70,11 +70,11 @@
       ".atelier/support/pages/frame-data.mjs": "b8d1f0879f5c0b41028326fbe3f1398bca68e9883c14859e887258d38ae95087",
       ".atelier/support/pages/frame-service.mjs": "dba0c65a2221c4f2e44969cb557e72f6907c68e804aca1936b8088e35278b73b",
       ".atelier/support/pages/frame.mjs": "683fb44908ed288950699cfe8199c75f3980d64d939e2a7b4c63bd47c3abf270",
-      ".atelier/support/pages/journey-policy.mjs": "a8c6151fd3524c82ac8945e36465d1b80b3614294f2227036dfa36ace68c8974",
+      ".atelier/support/pages/journey-policy.mjs": "fc0950c3f83ac5aec95f07d34819d01e4adefdade69c932c6cc8963b956d41a4",
       ".atelier/support/pages/journey.mjs": "71abf51fe6fb4230cff693244e160169cc6b63c9a63b51686da8f187f9b5d7b8",
       ".atelier/support/pages/matrix-browser.mjs": "da4e606827211a4e24741b3cb0f0883225c251dea25ab64ea894bb137a0a518d",
       ".atelier/support/pages/matrix.mjs": "0fe583ec438cbe1e0312dce60260e6ed618ba3142a3b48f10fbc0e8812e9612f",
-      ".atelier/support/pages/product.mjs": "e4fc7cfee6a62c211d16dd3f3f8f86afaf2634b2ef89e971e7d3bcd172d0d40e",
+      ".atelier/support/pages/product.mjs": "c0adf497b42fd7463ef36a617491aac4c89362b2766e587a8a1a264d9f8b052f",
       ".atelier/support/pages/read-data.mjs": "ac6740abc2924d6eefb47534e7a8e33ca3b65d1ed4984acb2e3902dc8dd32946",
       ".atelier/support/pages/read-plan.mjs": "dd2dcb7d03efbbe76d23d3858ff9068b28bfc1b21be8a7a498dc507f06c7d7fb",
       ".atelier/support/pages/reporter.mjs": "158cf0617bfa6b43c50ef159bceed92c7cf6d64a51f342a6758fcd0d6f54733e",
@@ -103,7 +103,7 @@
       "package.json": "717928d905c407ccab52a53f5df0eab7a76719ccabe255b4efb9b6f3515c68d0",
       "playwright.config.ts": "673a0d8db5ae53f8010c0d606433ccac4f39e6d1f1368cc6ca546e7564b879e2",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef",
-      "tsconfig.e2e.json": "a719ffbcf818e6cfb9332eda4f98af75ea73652bb991a2e257fbc5a74243cd14"
+      "tsconfig.e2e.json": "14c71d6c364d334865e1b4564f4aa7e65432be407713a5e6beeb0a7e14cbed54"
     },
     "angular-pwa+react-spa": {
       ".atelier/support/angular-unit-test.config.mjs": "e3eaacc521073015c99d9dc320204ca6c77b01de0c37ddea6d6c4a86b22c0d2d",
@@ -111,7 +111,7 @@
       ".atelier/support/check-interface-styles.mjs": "96edfe668568f0e7671ef481637de354093a684154f6275f747c3f00cee0f171",
       ".atelier/support/check-messages.mjs": "d8e50a89bb8ee8f707f47619e7c22e9fe6e5559459f74aff6ffd42678e155b3e",
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
-      ".atelier/support/check-workspace.mjs": "b97a51931404f5c702b37fd9b553db3b865f9dd9b7d58e0691b0e37403216b2c",
+      ".atelier/support/check-workspace.mjs": "211a8d327dca603a1e0b64aa5090c537710ac29442ed2be10cc584b12edab3fb",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "50b9abae8bd3cca6acafef2083be080c142990ac0927908f3c4e0a6cba6693f6",
@@ -124,11 +124,11 @@
       ".atelier/support/pages/frame-data.mjs": "b8d1f0879f5c0b41028326fbe3f1398bca68e9883c14859e887258d38ae95087",
       ".atelier/support/pages/frame-service.mjs": "dba0c65a2221c4f2e44969cb557e72f6907c68e804aca1936b8088e35278b73b",
       ".atelier/support/pages/frame.mjs": "683fb44908ed288950699cfe8199c75f3980d64d939e2a7b4c63bd47c3abf270",
-      ".atelier/support/pages/journey-policy.mjs": "a8c6151fd3524c82ac8945e36465d1b80b3614294f2227036dfa36ace68c8974",
+      ".atelier/support/pages/journey-policy.mjs": "fc0950c3f83ac5aec95f07d34819d01e4adefdade69c932c6cc8963b956d41a4",
       ".atelier/support/pages/journey.mjs": "71abf51fe6fb4230cff693244e160169cc6b63c9a63b51686da8f187f9b5d7b8",
       ".atelier/support/pages/matrix-browser.mjs": "da4e606827211a4e24741b3cb0f0883225c251dea25ab64ea894bb137a0a518d",
       ".atelier/support/pages/matrix.mjs": "0fe583ec438cbe1e0312dce60260e6ed618ba3142a3b48f10fbc0e8812e9612f",
-      ".atelier/support/pages/product.mjs": "e4fc7cfee6a62c211d16dd3f3f8f86afaf2634b2ef89e971e7d3bcd172d0d40e",
+      ".atelier/support/pages/product.mjs": "c0adf497b42fd7463ef36a617491aac4c89362b2766e587a8a1a264d9f8b052f",
       ".atelier/support/pages/read-data.mjs": "ac6740abc2924d6eefb47534e7a8e33ca3b65d1ed4984acb2e3902dc8dd32946",
       ".atelier/support/pages/read-plan.mjs": "17acba7962a66fe23e51513b11377567ce96c771e2c9d3f6e0a041abdf991abb",
       ".atelier/support/pages/reporter.mjs": "158cf0617bfa6b43c50ef159bceed92c7cf6d64a51f342a6758fcd0d6f54733e",
@@ -157,7 +157,7 @@
       "package.json": "970ab265f85559422563cc9894078ab53d5a3f84509ff1793913c55fe6e3fc8a",
       "playwright.config.ts": "673a0d8db5ae53f8010c0d606433ccac4f39e6d1f1368cc6ca546e7564b879e2",
       "tsconfig.base.json": "4035cdee0f3697d87c15805a07112527c450551986e865a6c501da15dec652ef",
-      "tsconfig.e2e.json": "a719ffbcf818e6cfb9332eda4f98af75ea73652bb991a2e257fbc5a74243cd14"
+      "tsconfig.e2e.json": "14c71d6c364d334865e1b4564f4aa7e65432be407713a5e6beeb0a7e14cbed54"
     }
   },
   "versions": {

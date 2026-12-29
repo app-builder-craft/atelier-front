@@ -400,12 +400,26 @@ export function Page() {
         })
     );
     await write(
+        scope + 'essais/aides/catalogue.ts',
+        `export const chemin = '/catalogue';`
+    );
+    await write(
+        scope + 'essais/commun.ts',
+        `import { chemin } from './aides/catalogue.ts';
+export const ouvrirSessionCatalogue = (connecter: (options: { paths: string[] }) => Promise<void>) =>
+    connecter({ paths: [chemin] });
+export const questionCatalogue = 'Quels objets sont disponibles ?';
+`
+    );
+    await write(
         scope + 'essais/faq.e2e.ts',
         `import { test, expect } from '@socle-testing/${app}';
 
+import { questionCatalogue } from './commun';
+
 test('FAQ : ouvrir sa réponse', async ({ page, ouvrir }) => {
     await ouvrir('${ids('faq')}');
-    const question = page.getByText('Quels objets sont disponibles ?');
+    const question = page.getByText(questionCatalogue);
     const answer = page.getByText('Les objets du catalogue.');
     await expect(answer).toBeHidden();
     await question.press('Enter');
@@ -457,9 +471,10 @@ test('Étape ${stage} : refus, reprise et envoi unique', async ({ page, connecte
         scope + 'essais/operations.e2e.ts',
         `import { test, expect } from '@socle-testing/${app}';
 
+import { ouvrirSessionCatalogue } from './commun';
 ${stages.map(stageCase).join('')}
 test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connecter, ouvrir, servir, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${list.id}');
     await expect(page.getByText('Atlas de banc')).toBeVisible();
     servir('${listId}', { statut: 200, corps: ${JSON.stringify(empty)} });
@@ -469,7 +484,7 @@ test('Le catalogue réagit au choix et prévoit le vide', async ({ page, connect
 });
 
 test('La fiche demande et affiche une donnée synthétisée', async ({ page, connecter, ouvrir, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${detail.id}', { ${parameter.parameter.name}: ${JSON.stringify(generatedId)} });
     await expect(page.getByText('1 janvier 2000', { exact: true })).toBeVisible();
     expect(appels('${detailRef.contract_id}/${detailRef.operation_id}').at(-1)?.params).toEqual({
@@ -478,7 +493,7 @@ test('La fiche demande et affiche une donnée synthétisée', async ({ page, con
 });
 
 test('La fille affiche sa date et envoie par la façade', async ({ page, connecter, ouvrir, servir, refuser, appels }) => {
-    await connecter({ paths: ['/catalogue'] });
+    await ouvrirSessionCatalogue(connecter);
     await ouvrir('${detail.id}');
     await expect(page.getByText('3 janvier 2025', { exact: true })).toBeVisible();
     const change = page.getByRole('button', { name: 'Modifier' });

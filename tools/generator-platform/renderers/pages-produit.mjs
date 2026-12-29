@@ -93,6 +93,7 @@ export default defineConfig({
             extends: './tsconfig.base.json',
             compilerOptions: {
                 allowJs: true,
+                allowImportingTsExtensions: true,
                 noEmit: true,
                 types: ['node'],
                 paths: {
@@ -104,6 +105,7 @@ export default defineConfig({
                 'playwright.config.ts',
                 'libs/*-socle/testing/*.pw.ts',
                 'libs/*-interface/src/**/*.e2e.ts',
+                'libs/*-interface/src/essais/**/*.ts',
             ],
         }),
     };

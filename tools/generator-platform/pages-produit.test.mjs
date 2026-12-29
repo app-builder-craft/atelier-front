@@ -25,6 +25,12 @@ for (const profile of ['angular-pwa', 'react-spa'])
         );
         assert.match(config, /defineConfig/);
         assert.match(config, /forbidOnly: true/);
+        const types = JSON.parse(
+            await readFile(join(fixture.root, 'tsconfig.e2e.json'), 'utf8')
+        );
+        assert.ok(
+            types.include.includes('libs/*-interface/src/essais/**/*.ts')
+        );
         const plan = await planExternalApplicationShell(fixture.shell);
         const product = `libs/${plan.app_name}-socle/testing/`;
         assert.ok(plan.files[product + 'cadre.pw.ts']);

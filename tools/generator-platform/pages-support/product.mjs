@@ -90,7 +90,7 @@ function loadSubject(app, locale) {
     });
 }
 
-async function newest(directory) {
+async function newest(directory, essais = false) {
     const entries = await readdir(directory, {
         withFileTypes: true,
         recursive: true,
@@ -98,11 +98,17 @@ async function newest(directory) {
         if (error.code === 'ENOENT') return [];
         throw error;
     });
+    const testDirectory = join(directory, 'essais') + sep;
     let time = 0;
     for (const entry of entries) {
         assert.ok(!entry.isSymbolicLink(), 'LIEN_DANS_SOURCE');
         if (
             entry.isFile() &&
+            !(
+                essais &&
+                entry.name.endsWith('.ts') &&
+                (entry.parentPath + sep).startsWith(testDirectory)
+            ) &&
             !entry.name.endsWith('.e2e.ts') &&
             !entry.name.endsWith('.exemple.json')
         )
@@ -122,7 +128,9 @@ export async function assertBuilt(root, { app, build, languages }) {
                 'apps/' + app + '/public',
                 'libs/' + app + '-socle/src',
                 'libs/' + app + '-interface/src',
-            ].map((path) => newest(join(root, path)))
+            ].map((path) =>
+                newest(join(root, path), path.endsWith('-interface/src'))
+            )
         ))
     );
     for (const { code } of languages) {
