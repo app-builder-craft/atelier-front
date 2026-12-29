@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { fixtureGit } from '../../test-support/fixture-git.mjs';
 
 // Le garde voit le même objet de fusion qu’Actions. Le sommet de la branche
@@ -22,4 +26,19 @@ export function withMergeHead(root, base, verify) {
     } finally {
         git('switch', '--quiet', branch);
     }
+}
+
+// Comme Actions : le bloc devient un fichier, lancé par bash avec ses options.
+export function runWorkflowStep(root, script, event) {
+    const file = join(root, '.git', 'workflow-step.sh');
+    writeFileSync(file, script);
+    return spawnSync(
+        'bash',
+        ['--noprofile', '--norc', '-e', '-o', 'pipefail', file],
+        {
+            cwd: root,
+            encoding: 'utf8',
+            env: { ...process.env, GITHUB_EVENT_NAME: event },
+        }
+    );
 }

@@ -2,7 +2,7 @@ import { SOCLE_COLOR_SCHEME_KEY } from '../core/socle-names.mjs';
 import { savePreference, spacingSource } from './spacing.mjs';
 
 export function renderAngularColorScheme() {
-    return `import { computed, DestroyRef, effect, inject, Injectable, provideAppInitializer, signal } from '@angular/core';
+    return `import { computed, DestroyRef, effect, inject, provideAppInitializer, Service, signal } from '@angular/core';
 import { applyColorScheme, themeColor, type ResolvedColorScheme } from './theme';
 
 ${spacingSource}
@@ -21,7 +21,7 @@ function readPreference(): Preference {
     return 'system';
 }
 
-@Injectable({ providedIn: 'root' })
+@Service({ autoProvided: true })
 class ThemePreferences {
     readonly spacing = signal<Spacing>(readSpacing());
     private readonly preference = signal<Preference>(readPreference());

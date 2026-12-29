@@ -67,7 +67,7 @@ reflète `platform` + version majeure ; `version_pin` dit où la version est
 
 | Profil                                                 | Plateforme | Vérifié pour |
 | ------------------------------------------------------ | ---------- | ------------ |
-| [`angular-22.profile.json`](./angular-22.profile.json) | Angular    | v22.2.0      |
+| [`angular-22.profile.json`](./angular-22.profile.json) | Angular    | v22.3.4      |
 
 Le profil dit _comment_ écrire ; il n'impose la forme d'aucune page.
 
