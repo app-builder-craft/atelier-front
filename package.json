@@ -199,7 +199,7 @@
         "@angular/compiler-cli": "22.3.4",
         "@angular/language-service": "22.3.4",
         "@schematics/angular": "22.3.2",
-        "@vitest/eslint-plugin": "1.6.28",
+        "@vitest/eslint-plugin": "1.6.29",
         "css-tree": "3.2.1",
         "globals": "17.7.0",
         "stylelint": "18.1.0",
