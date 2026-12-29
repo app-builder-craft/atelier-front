@@ -133,18 +133,23 @@ export async function openSession(
         answer = service.closes ? service.closed() : undefined
     ) {
         if (answer) respond('close', null, answer.body, answer.status);
-        if (!(await leave.isVisible())) {
-            const opener = page
-                .locator('header')
-                .locator(
-                    'summary, button[aria-expanded="false"], button[popovertarget]'
-                );
-            for (const option of await opener.all()) {
-                await option.click();
-                if (await leave.isVisible()) break;
-                await option.press('Escape');
+        // Le cadre peut se dessiner après l'adresse. La sortie est directe, ou
+        // derrière un bouton visible à cette largeur.
+        const openers = page
+            .locator('header')
+            .locator(
+                'summary, button[aria-expanded="false"], button[popovertarget]'
+            )
+            .filter({ visible: true });
+        await expect(async () => {
+            if (await leave.isVisible()) return;
+            for (const opener of await openers.all()) {
+                await opener.click({ timeout: 1000 });
+                if (await leave.isVisible()) return;
+                await opener.press('Escape');
             }
-        }
+            await expect(leave).toBeVisible({ timeout: 1 });
+        }).toPass({ timeout: 5000 });
         await leave.click();
         await waits(s.signIn);
     }

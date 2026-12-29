@@ -669,6 +669,8 @@ export async function applyQualifiedLibrary({
         });
         onProgress({ step: 5, total, id: 'install-without-scripts' });
         installWithoutScripts(candidate.workspace);
+        const { assertProductLicenses } = await import('../check-licenses.mjs');
+        assertProductLicenses(candidate.workspace);
         onProgress({ step: 6, total, id: 'targeted-checks' });
         const checks = runTargetedChecks(candidate.workspace, app);
         const changes = changeSet(root, candidate.workspace, head, app);

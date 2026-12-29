@@ -460,9 +460,10 @@ Après revue du plan
 ```
 
 - Si le plan affiche `kind: workspace`, relis la racine, les versions, le verrou
-  et les applis rattachées. Après application, lance
-  `(cd "$P" && bun install --frozen-lockfile --ignore-scripts)`, puis rejoue
-  `"${maj[@]}" --dry-run`. Pour changer la destination dans le plan d’espace,
+  et les applis rattachées. Après application, réinstalle à neuf, sinon Bun
+  garde d’anciens paquets que la suite refuse :
+  `(cd "$P" && rm -rf node_modules && bun install --frozen-lockfile --ignore-scripts)`.
+  Rejoue ensuite `"${maj[@]}" --dry-run`. Pour changer la destination dans le plan d’espace,
   ajoute `--github-repository org/depot` ou `--review-owner compte` aux deux appels.
 - `update without change` signifie que le produit est à jour.
 - Lis aussi la sortie d’erreur, **même si le code vaut 0**. Attends

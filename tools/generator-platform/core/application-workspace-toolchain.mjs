@@ -18,6 +18,11 @@ import { sha256, stableStringify } from './generation-manifest.mjs';
 
 const SOURCE_FILES = [
     ...PAGES_SOURCES,
+    '.nvmrc',
+    'tools/check-secrets.mjs',
+    'tools/gitleaks-release.json',
+    'tools/generator-platform/product-support/verify.mjs',
+    'tools/generator-platform/renderers/product-protection.mjs',
     '.prettierrc.json',
     'tools/create-app.mjs',
     'tools/prepare-application-workspace.mjs',

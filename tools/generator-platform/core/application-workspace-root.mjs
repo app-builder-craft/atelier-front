@@ -440,10 +440,16 @@ export function inputFilePath(path) {
         '.prettierrc.json',
         '.prettierignore',
         '.gitignore',
+        '.gitleaks.toml',
+        '.nvmrc',
         'README.md',
         'AGENTS.md',
     ]);
-    if (reserved.has(path) || isReservedProductPath(path))
+    if (
+        reserved.has(path) ||
+        path.split('/')[0] === '.github' ||
+        isReservedProductPath(path)
+    )
         externalFailure('input collides with reserved workspace namespace');
     return path;
 }
