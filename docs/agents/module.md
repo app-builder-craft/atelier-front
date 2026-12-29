@@ -503,6 +503,12 @@ résultat avant toute relecture. Angular fournit et injecte la source et la
 façade, puis souscrit à `submit(input)`. React utilise `use<Nom>Facade()` et
 attend `submit(input)`.
 
+Après un refus, lis `facade.error()` en Angular ou `facade.getSnapshot().error` en React.
+Un corps déclaré et valide est disponible dans `diagnostic.response`.
+Si le contrat fictif déclare `corrections.nom` pour le 422, vérifie `response?.status === 422`.
+Associe alors `response.body.corrections.nom` au champ Nom et relie son message avec `aria-describedby`.
+Garde le diagnostic générique comme message de formulaire si le corps est absent.
+
 ## 6 Publier dans le socle
 
 Saute les paires sans objet. Une page statique va directement au §7.

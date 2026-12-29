@@ -66,10 +66,11 @@ const transpile = (source) =>
 
 // Rendu React d'une commande, transpilé en modules ES dans un dossier
 // temporaire ; rend la source, la façade, l'index et le module de session.
-export async function loadReactCommand(t, model) {
+export async function loadReactCommand(t, model, options = {}) {
     const [action] = model.actions;
     const rendered = renderReactActionRequestV2(model, HOST(action), {
         deferServiceAddress: true,
+        ...options,
     });
     const root = await mkdtemp(join(tmpdir(), 'react-command-'));
     t.after(() => rm(root, { recursive: true, force: true }));

@@ -243,6 +243,7 @@ async function computeExternalActionRequestTarget(
         hostBindings,
         localized,
         opensSession,
+        clientFailureBodies,
     },
     target
 ) {
@@ -275,6 +276,7 @@ async function computeExternalActionRequestTarget(
                 renderOptions: {
                     allowCallerDeclaredInvalidation: true,
                     deferServiceAddress: true,
+                    clientFailureBodies,
                 },
                 ...target,
             }

@@ -1,6 +1,7 @@
 import { withOperationAccess } from './session-operation-access.mjs';
 import { INTERNAL } from '../core/atelier-signature.mjs';
 import { pascalCase } from './shared.mjs';
+import { facadeDiagnostic } from './action-request-failure-renderer.mjs';
 import {
     actionGraphRequestTypeName,
     isExtendedCommand,
@@ -204,7 +205,9 @@ export function renderAngularActionRequestV2(
     const { action, binding } = validateInput(model, hostBindings, options);
     if (model.schema_version === '1.1.0')
         return renderGraphAction(
-            action,
+            options.clientFailureBodies
+                ? { ...action, clientFailureBodies: true }
+                : action,
             options.deferServiceAddress
                 ? withOperationAccess(
                       binding,
@@ -307,11 +310,12 @@ function graphFacade(action) {
     const base = pascalCase(action.id);
     // Le modèle de résultat, ou `<Base>NoContent` (succès sans corps).
     const result = resultTypeName(action);
+    const error = facadeDiagnostic(action);
     return `import { Service, inject, signal } from '@angular/core';
 import { catchError, defer, tap, throwError, type Observable } from 'rxjs';
 import { ${base}Source } from './${action.id}.source';
-import { ActionRequestFailure, diagnostic } from './${action.id}.decoder';
-import type { ${base}Input, ${result}, ActionRequestDiagnostic } from './models';
+import { ActionRequestFailure, diagnostic${error.decoderImport} } from './${action.id}.decoder';
+import type { ${base}Input, ${result}${error.modelImport} } from './models';
 
 export type ${base}State = ${action.controller.states.map((state) => JSON.stringify(state)).join(' | ')};
 export class ActionRequestPendingError extends Error {
@@ -325,7 +329,7 @@ export class ${base}Facade {
     private generation = 0;
     private readonly _state = signal<${base}State>('idle');
     private readonly _result = signal<${result} | undefined>(undefined);
-    private readonly _error = signal<ActionRequestDiagnostic | undefined>(undefined);
+    private readonly _error = signal<${error.type} | undefined>(undefined);
     readonly state = this._state.asReadonly();
     readonly result = this._result.asReadonly();
     readonly error = this._error.asReadonly();

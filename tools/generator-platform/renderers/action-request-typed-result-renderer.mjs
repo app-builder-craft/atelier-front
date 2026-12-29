@@ -1,3 +1,7 @@
+import {
+    clientFailureResponses,
+    renderActionFailure,
+} from './action-request-failure-renderer.mjs';
 import { RESPONSE_DEPTH_LIMIT } from './response-limits-renderer.mjs';
 import { PRIMITIVE_DECODER_SOURCES } from './action-request-primitive-decoders.mjs';
 import { readBySession, sessionReading } from './session-producer-reading.mjs';
@@ -87,10 +91,9 @@ export function commandInputModel(action) {
     };
 }
 
-// Modèles que la réponse de succès atteint. Le corps d'un refus n'est pas
-// décodé : son statut décide, et seuls les membres que la présentation désigne
-// sont lus.
-function answerModels({ model_graph, transport }) {
+// Modèles atteints par la réponse de succès et les refus typés du client.
+function answerModels(action) {
+    const { model_graph, transport } = action;
     const reached = new Set();
     const visit = (type) => {
         if (type?.kind === 'array') return visit(type.items);
@@ -102,6 +105,8 @@ function answerModels({ model_graph, transport }) {
     };
     if (transport.response_model_id)
         visit({ kind: 'model', model_id: transport.response_model_id });
+    for (const { body_model_id } of clientFailureResponses(action))
+        visit({ kind: 'model', model_id: body_model_id });
     return model_graph.filter(({ id }) => reached.has(id));
 }
 
@@ -574,7 +579,12 @@ function primitiveDecoders(action) {
                     : model.type
             );
     }
-    if ((action.transport.envelope?.kind ?? 'none') !== 'none') {
+    if (
+        (action.transport.envelope?.kind ?? 'none') !== 'none' ||
+        clientFailureResponses(action).some(
+            ({ envelope }) => envelope.kind === 'object'
+        )
+    ) {
         used.add('boolean');
         used.add('string');
     }
@@ -613,28 +623,6 @@ export function renderActionGraphDecoder(published) {
         (entry) => entry.fields_pointer !== undefined
     );
     const fields = models.flatMap((model) => model.fields ?? []);
-    const decodeErrors = action.error_presentations.map((presentation) => {
-        const fields =
-            presentation.fields_pointer === undefined
-                ? ''
-                : `
-                const rawMap = at(payload, ${property(presentation.fields_pointer)});
-                const fieldMap = rawMap === undefined || rawMap === null ? Object.freeze(Object.create(null)) : asRecord(rawMap);
-                for (const binding of INPUT_BINDINGS) {
-                    const raw = readOwn(fieldMap, binding.wire);
-                    if (raw === undefined) continue;
-                    if (!Array.isArray(raw)) invalid();
-                    Object.defineProperty(fields, binding.input, { value: Object.freeze(raw.map((entry: unknown) => { if (typeof entry !== 'string') invalid(); return text(entry); })), enumerable: true });
-                }`;
-        return `        case ${presentation.status}: {
-            try {
-${presentation.status_pointer === undefined ? '' : `                if (at(payload, ${property(presentation.status_pointer)}) !== status) invalid();\n`}${presentation.error_flag_pointer === undefined ? '' : `                if (at(payload, ${property(presentation.error_flag_pointer)}) !== true) invalid();\n`}                const message = at(payload, ${property(presentation.message_pointer)});
-                if (message !== undefined && message !== null && typeof message !== 'string') invalid();
-                const fields: Record<string, readonly string[]> = Object.create(null);${fields}
-                return diagnostic(Object.keys(fields).length ? 'fields' : ${presentation.status === 401 ? "'unauthenticated'" : presentation.status === 403 ? "'forbidden'" : "'request'"}, status, typeof message === 'string' ? message : undefined, fields);
-            } catch { return diagnostic('invalid-response', status); }
-        }`;
-    });
     const output = (action.result_model?.fields ?? []).map((field) =>
         field.required
             ? `        [${property(field.name)}]: wire[${property(field.source_field)}],`
@@ -748,17 +736,14 @@ ${output.join('\n')}
     }
 }`
 }
-export function decode${pascalCase(action.id)}Failure(status: number, payload: unknown): ActionRequestDiagnostic {
-    if (!Number.isInteger(status) || status < 0 || status > 599) return diagnostic('invalid-response', 0);
-${action.error_presentations.length ? '' : '    void payload;\n'}    switch (status) {
-${decodeErrors.join('\n')}
-        default: return diagnostic(status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : status === 0 ? 'transport' : 'request', status);
-    }
-}
+${renderActionFailure(action, graphName)}
 `;
     const localTypes = new Set([
         resultName,
         'ActionRequestDiagnostic',
+        ...clientFailureResponses(action).map(({ body_model_id }) =>
+            graphName(body_model_id)
+        ),
         ...(noResult ? [] : [graphName(action.transport.response_model_id)]),
     ]);
     const files = {
