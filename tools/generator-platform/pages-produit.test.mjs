@@ -6,7 +6,7 @@ import test from 'node:test';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { planExternalApplicationShell } from './core/application-workspace.mjs';
 import { playArguments } from './pages-support/product.mjs';
-import { renderPagesApp } from './renderers/pages-produit.mjs';
+import { FAULTS_COMMAND, renderPagesApp } from './renderers/pages-produit.mjs';
 import { openJourney } from './proof-support/session-browser-journey.mjs';
 import {
     fixtureParent,
@@ -58,6 +58,16 @@ for (const profile of ['angular-pwa', 'react-spa'])
             pkg.scripts['test:pages'],
             'node .atelier/support/pages/run.mjs'
         );
+        assert.equal(pkg.scripts['test:fautes'], FAULTS_COMMAND);
+        const script = FAULTS_COMMAND.slice('node '.length);
+        assert.ok(
+            fixture.plan.manifest.files.some(({ path }) => path === script)
+        );
+        const agents = await readFile(join(fixture.root, 'AGENTS.md'), 'utf8');
+        const [, guide] = agents.split('## Fautes surprises\n');
+        assert.match(guide, /bun run test:fautes/);
+        const lines = guide.split('\n## ', 1)[0].trimEnd().split('\n');
+        assert.ok(lines.length + 1 <= 25);
         assert.equal(pkg.devDependencies['axe-core'], '4.14.1');
         const config = await readFile(
             join(fixture.root, 'playwright.config.ts'),

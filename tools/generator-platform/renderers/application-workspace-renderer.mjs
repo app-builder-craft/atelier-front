@@ -53,6 +53,8 @@ import {
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
 import {
+    FAULTS_COMMAND,
+    faultGuide,
     PAGES_COMMAND,
     PAGES_DEV_PACKAGES,
     renderPagesWorkspace,
@@ -417,6 +419,7 @@ export async function renderApplicationWorkspace(options) {
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
                 test: 'node node_modules/nx/dist/bin/nx.js run-many -t test --skipNxCache',
                 'test:pages': PAGES_COMMAND,
+                'test:fautes': FAULTS_COMMAND,
                 'format:check':
                     'node node_modules/prettier/bin/prettier.cjs --check .',
             },
@@ -530,7 +533,8 @@ export default [
         'AGENTS.md':
             '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n\n' +
             renderOfficialGuides(profiles, packages) +
-            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n`,
+            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n` +
+            `\n${await faultGuide()}`,
         [screenGuide]: screenRules(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),

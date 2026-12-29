@@ -12,6 +12,7 @@ export const PAGES_DEV_PACKAGES = [
     'eslint-plugin-playwright',
 ];
 const SUPPORT = SIGNATURE_FILES.support + '/pages';
+export const FAULTS_COMMAND = `node ${SUPPORT}/fautes.mjs`;
 export const PAGES_COMMAND = `node ${SUPPORT}/run.mjs`;
 const SUPPORT_FILES = [
     'core/session-example.mjs',
@@ -36,6 +37,7 @@ const SUPPORT_FILES = [
     'pages-support/setup.mjs',
     'pages-support/simulator.mjs',
     'pages-support/reporter.mjs',
+    'product-support/fautes.mjs',
 ];
 export const PAGES_SOURCES = [
     'renderers/pages-produit.mjs',
@@ -43,6 +45,14 @@ export const PAGES_SOURCES = [
     'renderers/product-test-imports.mjs',
     ...SUPPORT_FILES,
 ].map((path) => 'tools/generator-platform/' + path);
+
+export async function faultGuide() {
+    const file = new URL('../../../docs/agents/module.md', import.meta.url);
+    const sections = (await readFile(file, 'utf8')).split(/(?=^## )/m);
+    const heading =
+        /^## (Fautes surprises|Cinq règles d’écriture des parcours)$/m;
+    return sections.filter((section) => heading.test(section)).join('');
+}
 
 export async function renderPagesWorkspace(profiles) {
     const files = await Promise.all(
