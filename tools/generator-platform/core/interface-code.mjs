@@ -458,6 +458,7 @@ export function codeRules(profile) {
             'no-new-func': 'error',
             'no-script-url': 'error',
             '@typescript-eslint/no-deprecated': 'error',
+            '@typescript-eslint/no-unused-destructure-type-properties': 'error',
             '@typescript-eslint/ban-ts-comment': [
                 'error',
                 {

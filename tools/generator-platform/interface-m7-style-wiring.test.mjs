@@ -237,7 +237,10 @@ async function consumers(root, name) {
     const { devDependencies, scripts } = JSON.parse(
         await read(join(root, 'package.json'))
     );
-    assert.equal(devDependencies.stylelint, '18.1.0');
+    const source = JSON.parse(await read(join(TOOLS_ROOT, 'package.json')));
+    const stylelintVersion = source.workspaces.catalogs.tooling.stylelint;
+    assert.ok(stylelintVersion);
+    assert.equal(devDependencies.stylelint, stylelintVersion);
     assert.equal(scripts['check:workspace'], 'node ' + script);
     const { checkWorkspace, WorkspaceDrift } = await checker(root);
     const app = JSON.parse(saved);

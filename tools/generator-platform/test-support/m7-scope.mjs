@@ -113,6 +113,7 @@ export function checkTyped(config) {
     assert.equal(config.languageOptions.parserOptions.projectService, true);
     for (const rule of [
         '@typescript-eslint/no-deprecated',
+        '@typescript-eslint/no-unused-destructure-type-properties',
         '@typescript-eslint/await-thenable',
         'no-restricted-imports',
         'no-restricted-syntax',

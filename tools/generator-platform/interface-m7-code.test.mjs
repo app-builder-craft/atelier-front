@@ -118,6 +118,18 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         for (const { file, good, bad, expected } of [
             boundary,
             ...typedCases(profile),
+            {
+                file: 'src/destructuration.ts',
+                good: 'export const lire = ({ titre }: { titre: string }) => titre;\n',
+                bad: 'export const lire = ({ titre }: { titre: string; texte?: string }) => titre;\n',
+                expected: {
+                    ruleId: '@typescript-eslint/no-unused-destructure-type-properties',
+                    message:
+                        "This type declares property 'texte', but the destructuring pattern never uses it.",
+                    line: 1,
+                    column: 50,
+                },
+            },
             ...codeCases(profile),
         ]) {
             const path = join(cwd, file);

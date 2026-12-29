@@ -65,6 +65,7 @@ const records = [
     'pages|any|T|E|U305 D12|no-explicit-any et no-unsafe-*|un défaut de type disparaît|Réduire le type avant lecture.|valeur: any|unknown avec garde',
     'pages|évaluation|T|E|15.8.A U245 U246 U247|no-eval, no-new-func, no-implied-eval et import data: ou blob:|une donnée reçue devient du code exécuté|Écrire le code dans un module du projet.|eval(expression)|fonction nommée, choisie dans une table écrite',
     'pages|deprecated|T|E|P282|@typescript-eslint/no-deprecated|une mise à jour retire une API utilisée|Migrer vers le substitut publié.|appel d’une fonction déclarée @deprecated|appel de son remplacement',
+    'pages|destructuration|T|E|P282|@typescript-eslint/no-unused-destructure-type-properties|une annotation locale fait croire qu’une propriété est nécessaire|Retirer du type local les membres que la destructuration ne lit pas.|{ titre }: { titre: string; texte?: string }|{ titre }: { titre: string }',
     'pages|directives|T|E|P282|ban-ts-comment complet|le compilateur ignore une faute|Corriger la signature au lieu de masquer le diagnostic.|// @ts-nocheck|signature conforme sans directive',
     "pages|dynamic-import-computed|T|E|L2 product-import-policy:14-25 P283|importRestrictions dynamic|la destination échappe au graphe|Nommer le module à charger.|import(nom)|import('./detail')",
     'pages|meta|T|E|L2 product-import-policy:3-13|importRestrictions interface meta|un module découvre des chemins privés|Retirer import.meta de la page.|import.meta.url|import local autorisé',

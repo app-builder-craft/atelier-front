@@ -32,6 +32,11 @@ const both = [
         'any',
         'export const a = (valeur: any): string => String(valeur);\n',
     ],
+    [
+        'ts',
+        'destructuration',
+        'export const lire = ({ titre }: { titre: string; texte?: string }) => titre;\n',
+    ],
     ['ts', 'directives', '// @ts-nocheck\nexport const a = 1;\n'],
     ['ts', 'cookie', 'export const a = document.cookie;\n'],
     ['ts', 'clé-meta', "export const a = { httpEquiv: 'refresh' };\n"],
