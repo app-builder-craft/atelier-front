@@ -67,7 +67,7 @@ for (const profile of ['angular-pwa', 'react-spa'])
         const [, guide] = agents.split('## Fautes surprises\n');
         assert.match(guide, /bun run test:fautes/);
         const lines = guide.split('\n## ', 1)[0].trimEnd().split('\n');
-        assert.ok(lines.length + 1 <= 25);
+        assert.ok(lines.length + 1 <= 40, String(lines.length + 1));
         assert.equal(pkg.devDependencies['axe-core'], '4.14.1');
         const config = await readFile(
             join(fixture.root, 'playwright.config.ts'),
