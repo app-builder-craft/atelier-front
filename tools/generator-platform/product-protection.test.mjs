@@ -10,7 +10,10 @@ import { parse } from 'yaml';
 import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 import { PRODUCT_PRE_PUSH } from './core/external-application-paths.mjs';
 import { fixtureGit } from '../test-support/fixture-git.mjs';
-import { withMergeHead } from './test-support/product-workflow-fixture.mjs';
+import {
+    runWorkflowStep,
+    withMergeHead,
+} from './test-support/product-workflow-fixture.mjs';
 import {
     renderProductProtection,
     VERIFY_COMMAND,
@@ -113,7 +116,7 @@ test('le workflow conserve le contexte requis, même face aux mutations du nom o
 });
 
 test('le workflow refuse le mélange écran et contrôles, accepte les changements séparés', async (t) => {
-    const { root, put, git, commit, run } = await workspace(t);
+    const { root, put, git, commit } = await workspace(t);
     const pkg = (verify) =>
         put('package.json', JSON.stringify({ scripts: { verify } }));
     await pkg(VERIFY_COMMAND);
@@ -124,16 +127,7 @@ test('le workflow refuse le mélange écran et contrôles, accepte les changemen
     const base = commit();
     const guard = verifyWorkflow((await render())[workflowPath]);
     const check = (event = 'pull_request') =>
-        run(
-            'bash',
-            ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', guard],
-            {
-                env: {
-                    ...process.env,
-                    GITHUB_EVENT_NAME: event,
-                },
-            }
-        );
+        runWorkflowStep(root, guard, event);
 
     await put(screen, 'export const screen = 1;\n');
     await put(registry, '{"rewritten":true}\n');
