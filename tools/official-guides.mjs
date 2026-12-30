@@ -127,6 +127,8 @@ export function renderOfficialGuides(profiles, packages) {
     const help = [
         angular &&
             `- Angular. Lis d’abord le Markdown indiqué par \`angular.bestPractices.path\` dans \`node_modules/@angular/core/package.json\`, puis [la skill officielle au tag v${angular}](https://github.com/angular/angular/tree/v${angular}/skills/dev-skills/angular-developer). Si le produit utilise Material, lis ses types et [les sources des composants](https://github.com/angular/components) au tag \`v<version de @angular/material>\`.`,
+        angular &&
+            '- Dans les gabarits HTML, consulte les suggestions du [Service de langage Angular](https://angular.dev/tools/language-service) pour les entrées, sorties et composants dépréciés, et ouvre la définition d’un tube pour vérifier sa déclaration.',
         react &&
             `- React. Choisis la documentation de la majeure ${react.split('.')[0]} dans [React Versions](https://react.dev/versions) et vérifie les API dans [les sources au tag v${react}](https://github.com/facebook/react/tree/v${react}).`,
         vite &&

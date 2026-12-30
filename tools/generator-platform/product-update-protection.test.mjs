@@ -101,10 +101,15 @@ test('update-app livre le rappel et sa commande à un produit sans GitHub', asyn
                 files['README.md']
                     .split('\n## Versions de l’atelier')[0]
                     .trimEnd() + '\n';
-            files['AGENTS.md'] = files['AGENTS.md'].replace(
-                /Ta mémoire peut être dépassée\.[\s\S]*?cas d’écart\.\n\n/,
-                ''
-            );
+            files['AGENTS.md'] = files['AGENTS.md']
+                .replace(
+                    /Ta mémoire peut être dépassée\.[\s\S]*?cas d’écart\.\n\n/,
+                    ''
+                )
+                .replace(
+                    /^- Dans les gabarits HTML,[\s\S]*?vérifier\s+sa\s+déclaration\.\n/m,
+                    ''
+                );
             return files;
         },
     };
@@ -144,7 +149,9 @@ test('update-app livre le rappel et sa commande à un produit sans GitHub', asyn
     const applied = update('--expect-plan', plan.plan_id);
     assert.equal(applied.status, 0, applied.stderr);
     const read = (path) => readFile(join(root, path), 'utf8');
-    assert.match(await read('AGENTS.md'), /Ta mémoire peut être dépassée/);
+    const guide = await read('AGENTS.md');
+    assert.match(guide, /Ta mémoire peut être dépassée/);
+    assert.match(guide, /Service de langage Angular/);
     const after = JSON.parse(await read(product.manifestPath));
     assert.deepEqual(after.generated_files, JSON.parse(before).generated_files);
     await assert.rejects(stat(join(root, '.git')), { code: 'ENOENT' });
