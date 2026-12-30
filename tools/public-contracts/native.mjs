@@ -39,8 +39,10 @@ for (const [contract, raw] of documents) {
         const entry = { contract, variant, native, status: 'failed' };
         cells.push(entry);
         let stage = 'PROJECTION';
-        const mark = (name) => {
+        let reviewedShell;
+        const mark = (name, plan) => {
             stage = name;
+            reviewedShell = plan;
         };
         try {
             const transformed = projectVariant(projection.document, variant);
@@ -118,7 +120,7 @@ for (const [contract, raw] of documents) {
         } catch (error) {
             errors.push(variant);
             entry.stage = stage;
-            Object.assign(entry, failureDetails(stage, error));
+            Object.assign(entry, failureDetails(stage, error, reviewedShell));
         } finally {
             entry.duration_ms = Math.round(performance.now() - started);
             entry.peak_rss_kib = process.resourceUsage().maxRSS;

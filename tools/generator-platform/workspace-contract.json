@@ -1,5 +1,5 @@
 {
-  "lot": "Outils de qualité",
+  "lot": "Listes de valeurs",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
@@ -33,7 +33,7 @@
       ".atelier/support/pages/session.mjs": "8adf93b6c598d1bd8a3a457d76a9e35079552abe4cdd039445ad69037d6fafc4",
       ".atelier/support/pages/setup.mjs": "ab5d2d5f6489b87b216524c80323a008b0d3d0d7ecc4f30cb79746ec5ffbb5b4",
       ".atelier/support/pages/simulator.mjs": "67a39673b477caa9c887f98d87ff9bca7008bb7e3eb97b56b047861978861950",
-      ".atelier/support/pages/synthesize-contract.mjs": "cf2dae42ca4d23ffbcd8942d19630fdb1ee287c7c9e10d006407d2412aae7379",
+      ".atelier/support/pages/synthesize-contract.mjs": "27ead67aee13fab31cad7ef26f0705ad622897df4fe610f5961a02c088eeb9f1",
       ".atelier/support/pages/verdict.mjs": "e90c4d0d52a13831c960dbb4a1e3ec128f32c27bf5e196e46b6b616e172cb889",
       ".atelier/support/pages/writing-inventory.mjs": "4f5c868b4b73da54acab08e14a9ed39a15e874b756d6afa702848a3c76492ceb",
       ".atelier/support/pages/writing.mjs": "09943498c24ee27aacadf90197c782dc7c49dfb94c47b6b9f084f96fb8f3b236",
@@ -86,7 +86,7 @@
       ".atelier/support/pages/session.mjs": "8adf93b6c598d1bd8a3a457d76a9e35079552abe4cdd039445ad69037d6fafc4",
       ".atelier/support/pages/setup.mjs": "ab5d2d5f6489b87b216524c80323a008b0d3d0d7ecc4f30cb79746ec5ffbb5b4",
       ".atelier/support/pages/simulator.mjs": "67a39673b477caa9c887f98d87ff9bca7008bb7e3eb97b56b047861978861950",
-      ".atelier/support/pages/synthesize-contract.mjs": "cf2dae42ca4d23ffbcd8942d19630fdb1ee287c7c9e10d006407d2412aae7379",
+      ".atelier/support/pages/synthesize-contract.mjs": "27ead67aee13fab31cad7ef26f0705ad622897df4fe610f5961a02c088eeb9f1",
       ".atelier/support/pages/verdict.mjs": "e90c4d0d52a13831c960dbb4a1e3ec128f32c27bf5e196e46b6b616e172cb889",
       ".atelier/support/pages/writing-inventory.mjs": "4f5c868b4b73da54acab08e14a9ed39a15e874b756d6afa702848a3c76492ceb",
       ".atelier/support/pages/writing.mjs": "09943498c24ee27aacadf90197c782dc7c49dfb94c47b6b9f084f96fb8f3b236",
@@ -142,7 +142,7 @@
       ".atelier/support/pages/session.mjs": "8adf93b6c598d1bd8a3a457d76a9e35079552abe4cdd039445ad69037d6fafc4",
       ".atelier/support/pages/setup.mjs": "ab5d2d5f6489b87b216524c80323a008b0d3d0d7ecc4f30cb79746ec5ffbb5b4",
       ".atelier/support/pages/simulator.mjs": "67a39673b477caa9c887f98d87ff9bca7008bb7e3eb97b56b047861978861950",
-      ".atelier/support/pages/synthesize-contract.mjs": "cf2dae42ca4d23ffbcd8942d19630fdb1ee287c7c9e10d006407d2412aae7379",
+      ".atelier/support/pages/synthesize-contract.mjs": "27ead67aee13fab31cad7ef26f0705ad622897df4fe610f5961a02c088eeb9f1",
       ".atelier/support/pages/verdict.mjs": "e90c4d0d52a13831c960dbb4a1e3ec128f32c27bf5e196e46b6b616e172cb889",
       ".atelier/support/pages/writing-inventory.mjs": "4f5c868b4b73da54acab08e14a9ed39a15e874b756d6afa702848a3c76492ceb",
       ".atelier/support/pages/writing.mjs": "09943498c24ee27aacadf90197c782dc7c49dfb94c47b6b9f084f96fb8f3b236",

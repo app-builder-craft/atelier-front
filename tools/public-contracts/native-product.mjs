@@ -92,7 +92,7 @@ export async function createNativeProduct(
         createAppArguments(shell),
         '--expect-plan',
         plan.plan_id,
-        mark
+        (stage) => mark(stage, stage === 'SHELL_APPLY' ? plan : undefined)
     );
     assert.equal(result.status, 'created');
     mark('VERIFY_TREES');

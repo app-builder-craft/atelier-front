@@ -6,7 +6,6 @@
 // qu'il reçoit. Réseau utilisateur Docker dédié ; aucune adresse réelle.
 // Usage : node check-nginx-relay.mjs [--mutations]
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
     chmod,
@@ -26,6 +25,11 @@ import { escapeRegExp, signatureName } from './core/atelier-signature.mjs';
 import { relayEnvshPath } from './core/external-application-paths.mjs';
 import { prefixInitials, productForms } from './core/product-identity.mjs';
 import { coqueRoot } from './core/socle-names.mjs';
+import {
+    docker,
+    dockerOk,
+    ensureImage,
+} from './proof-support/relay-docker.mjs';
 import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mjs';
 import {
     EXTERNAL_CSP_HEADER_PATH,
@@ -58,21 +62,6 @@ const SECRET = signatureName('harness-secret');
 // produit : un nom neutre, sans lien avec la signature ni le préfixe.
 export const HOST_CONF = 'nginx-conf';
 const BUNDLE = '/main-ABC123.js';
-
-function docker(args, { timeout = 60_000 } = {}) {
-    const result = spawnSync('docker', args, { encoding: 'utf8', timeout });
-    return {
-        status: result.status,
-        timedOut: Boolean(result.error) || result.signal !== null,
-        output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
-    };
-}
-
-function ok(args, options) {
-    const result = docker(args, options);
-    assert.equal(result.status, 0, `docker ${args[0]} ${args[1] ?? ''}`);
-    return result.output.trim();
-}
 
 export function get(port, path, headers = {}) {
     return new Promise((done, fail) => {
@@ -304,7 +293,7 @@ export async function waitHostNetwork(known, readAddresses = hostAddresses) {
 
 // Arrêt réel du relais (preuve hors ligne du service worker).
 export function stopRelay(relay) {
-    ok(['stop', relay]);
+    dockerOk(['stop', relay]);
 }
 
 // Une session : réseau, service fictif, relais ; fermeture garantie.
@@ -317,6 +306,8 @@ export async function withRelay(
     action,
     { prefix = HARNESS_PREFIX, locale, relayArgs: extraArgs = [] } = {}
 ) {
+    const image = nginxImage();
+    await ensureImage(image);
     const id = randomBytes(4).toString('hex');
     const network = signatureName(`relay-${id}`);
     const svc = signatureName(`svc-${id}`);
@@ -325,8 +316,8 @@ export async function withRelay(
         addressEntries(await hostAddresses()).map(({ name }) => name)
     );
     try {
-        ok(['network', 'create', network]);
-        ok([
+        dockerOk(['network', 'create', network]);
+        dockerOk([
             'run',
             '-d',
             '--name',
@@ -337,9 +328,9 @@ export async function withRelay(
             'svc',
             '-v',
             `${root}/svc/default.conf:/etc/nginx/conf.d/default.conf:ro`,
-            nginxImage(),
+            image,
         ]);
-        ok([
+        dockerOk([
             'run',
             '-d',
             '--name',
@@ -357,10 +348,12 @@ export async function withRelay(
                 },
                 { prefix }
             ),
-            nginxImage(),
+            image,
         ]);
         const port = Number(
-            /:(\d+)$/.exec(ok(['port', relay, '8080/tcp']).split('\n')[0])[1]
+            /:(\d+)$/.exec(
+                dockerOk(['port', relay, '8080/tcp']).split('\n')[0]
+            )[1]
         );
         await waitReady(port, locale);
         await waitHostNetwork(known);
@@ -534,7 +527,7 @@ export async function runChecks(files, table) {
             }
         );
         await check('13-escaping-invariant-rendered', async () => {
-            const rendered = ok(
+            const rendered = dockerOk(
                 [
                     'run',
                     '--rm',

@@ -94,7 +94,7 @@ function synthesize(path, type, field, resolveModel, stack) {
         const item = synthesize(
             `${path}[]`,
             type.items,
-            undefined,
+            { allowed_values: field?.allowed_values },
             resolveModel,
             stack
         );
