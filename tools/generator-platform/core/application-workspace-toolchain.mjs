@@ -23,6 +23,7 @@ const SOURCE_FILES = [
     'tools/check-secrets.mjs',
     'tools/gitleaks-release.json',
     'tools/generator-platform/product-support/verify.mjs',
+    'tools/generator-platform/product-support/check-versions-atelier.mjs',
     'tools/generator-platform/renderers/product-protection.mjs',
     '.prettierrc.json',
     'tools/create-app.mjs',

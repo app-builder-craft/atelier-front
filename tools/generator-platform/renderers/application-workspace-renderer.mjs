@@ -60,6 +60,8 @@ import {
 } from './pages-produit.mjs';
 import {
     renderProductProtection,
+    VERSIONS_COMMAND,
+    versionsScript,
     VERIFY_COMMAND,
 } from './product-protection.mjs';
 import {
@@ -414,6 +416,7 @@ export async function renderApplicationWorkspace(options) {
             scripts: {
                 verify: VERIFY_COMMAND,
                 'check:workspace': `node ${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`,
+                [VERSIONS_COMMAND]: versionsScript,
                 build: 'node node_modules/nx/dist/bin/nx.js run-many -t build --configuration=production --skipNxCache',
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
                 test: 'node node_modules/nx/dist/bin/nx.js run-many -t test --skipNxCache',
@@ -528,7 +531,7 @@ export default [
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n# Entrées liées par leur empreinte : les remettre en forme casserait le lien.\ndescriptions/\n',
         '.gitignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
-        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n`,
+        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n\n## Versions de l’atelier\n\nChaque lundi, GitHub ouvre une issue si l’atelier a des versions plus récentes et la ferme une fois le produit à jour. Lance \`bun run ${VERSIONS_COMMAND}\` à tout moment pour la même comparaison des versions communes aux deux verrous.\n`,
         ...renderProductGuides(profiles, packages, screenGuide),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),

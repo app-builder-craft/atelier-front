@@ -7,6 +7,8 @@ const support = SIGNATURE_FILES.support;
 const source = (path) =>
     readFile(new URL('../../../' + path, import.meta.url), 'utf8');
 export const VERIFY_COMMAND = `node ${support}/verify.mjs`;
+export const VERSIONS_COMMAND = 'check:versions-atelier';
+const versionsTool = support + '/check-versions-atelier.mjs';
 
 const WORKFLOW = `name: Verify
 on:
@@ -91,16 +93,63 @@ jobs:
       - run: bun run verify
 `;
 
+const VERSIONS_WORKFLOW = `name: Versions de l’atelier
+on:
+  schedule:
+    - cron: '37 9 * * 1'
+permissions:
+  contents: read
+  issues: write
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - name: Comparer les versions qualifiées
+        run: bun run --silent ${VERSIONS_COMMAND} | tee "$RUNNER_TEMP/versions.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Une seule issue : ouverte au premier écart, mise à jour ensuite, fermée quand tout est à jour.
+      - name: Prévenir par une issue
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+          TITRE: Une mise à jour de l’atelier est prête
+        run: |
+          rapport="$RUNNER_TEMP/versions.md"
+          issue=$(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == env.TITRE) | .number' | head -n 1)
+          case "$(head -n 1 "$rapport")" in
+            Écarts*)
+              if [ -n "$issue" ]; then gh issue edit "$issue" --body-file "$rapport"
+              else gh issue create --title "$TITRE" --body-file "$rapport"; fi ;;
+            'À jour'*)
+              if [ -n "$issue" ]; then gh issue close "$issue" --comment 'Les versions sont à jour.'; fi ;;
+          esac
+`;
+
+export const versionsScript = `bun ${versionsTool}`;
+
 export async function renderProductProtection({ reviewOwner }) {
-    const [nodeVersion, release, scanner, verify] = await Promise.all([
-        source('.nvmrc'),
-        source('tools/gitleaks-release.json'),
-        source('tools/check-secrets.mjs'),
-        source('tools/generator-platform/product-support/verify.mjs'),
-    ]);
+    const [nodeVersion, release, scanner, verify, versions] = await Promise.all(
+        [
+            source('.nvmrc'),
+            source('tools/gitleaks-release.json'),
+            source('tools/check-secrets.mjs'),
+            source('tools/generator-platform/product-support/verify.mjs'),
+            source(
+                'tools/generator-platform/product-support/check-versions-atelier.mjs'
+            ),
+        ]
+    );
     return {
         '.nvmrc': nodeVersion,
         '.github/workflows/verify.yml': WORKFLOW,
+        '.github/workflows/versions-atelier.yml': VERSIONS_WORKFLOW,
         '.github/CODEOWNERS': `* @${reviewOwner}\n`,
         '.gitleaks.toml': '[extend]\nuseDefault = true\n',
         [PRODUCT_PRE_PUSH]: `#!/bin/sh\nset -eu\nexport PATH="$HOME/.bun/bin:$PATH"\nexec node ${support}/scan-history.mjs --pre-push\n`,
@@ -113,5 +162,6 @@ export async function renderProductProtection({ reviewOwner }) {
             'const PRODUCT = true;'
         ),
         [support + '/gitleaks-release.json']: release,
+        [versionsTool]: versions,
     };
 }
