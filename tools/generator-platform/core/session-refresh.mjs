@@ -1,0 +1,331 @@
+import { composedSession } from './session-protocol.mjs';
+import { canonicalOperationPath } from './application-design-session.mjs';
+import { parseStructuredSource } from './source-document.mjs';
+
+const EXTENSION = 'x-session-refresh';
+const METHODS = [
+    'get',
+    'put',
+    'post',
+    'delete',
+    'patch',
+    'head',
+    'options',
+    'trace',
+];
+const record = (value) =>
+    value && typeof value === 'object' && !Array.isArray(value);
+
+function requireBinding(valid, detail) {
+    if (!valid) throw new Error('SESSION_REFRESH_BINDING: ' + detail);
+}
+
+function dereference(document, schema, section) {
+    const prefix = '#/components/' + section + '/';
+    const seen = new Set();
+    while (record(schema) && Object.hasOwn(schema, '$ref')) {
+        const ref = schema.$ref;
+        requireBinding(
+            typeof ref === 'string' && ref.startsWith(prefix) && !seen.has(ref),
+            'invalid local reference'
+        );
+        seen.add(ref);
+        const key = ref
+            .slice(prefix.length)
+            .replaceAll('~1', '/')
+            .replaceAll('~0', '~');
+        schema = Object.hasOwn(document.components?.[section] ?? {}, key)
+            ? document.components[section][key]
+            : undefined;
+    }
+    return schema;
+}
+
+function responseOf(document, entry, status) {
+    return dereference(
+        document,
+        entry.operation.responses?.[status],
+        'responses'
+    );
+}
+
+function bearerGet(document, entry) {
+    const { method, path, item, operation } = entry;
+    requireBinding(
+        method === 'get' &&
+            path !== '/' &&
+            canonicalOperationPath(path) === path &&
+            !item.$ref &&
+            !item.servers &&
+            !operation.servers &&
+            !operation.requestBody &&
+            !operation.callbacks,
+        'expected a fixed GET on the producer service'
+    );
+    const security = operation.security ?? document.security;
+    const requirement = security?.[0];
+    const [name, ...others] = Object.keys(requirement ?? {});
+    const scheme =
+        name &&
+        dereference(
+            document,
+            document.components?.securitySchemes?.[name],
+            'securitySchemes'
+        );
+    requireBinding(
+        security?.length === 1 &&
+            !others.length &&
+            Array.isArray(requirement?.[name]) &&
+            requirement[name].length === 0 &&
+            scheme?.type === 'http' &&
+            scheme.scheme?.toLowerCase() === 'bearer',
+        'expected a single Bearer without scopes'
+    );
+    const unauthorized = responseOf(document, entry, 401);
+    requireBinding(
+        unauthorized &&
+            record(unauthorized.content?.['application/problem+json']) &&
+            header(document, unauthorized, 'www-authenticate') === 'string',
+        'expected a Bearer 401'
+    );
+    return name;
+}
+
+function header(document, response, name) {
+    const match = Object.keys(response?.headers ?? {}).filter(
+        (key) => key.toLowerCase() === name
+    );
+    if (match.length !== 1) return undefined;
+    const value = dereference(document, response.headers[match[0]], 'headers');
+    return dereference(document, value?.schema, 'schemas')?.type;
+}
+
+function parameters(document, entry) {
+    return [
+        ...(entry.item.parameters ?? []),
+        ...(entry.operation.parameters ?? []),
+    ].map((value) => dereference(document, value, 'parameters'));
+}
+
+function at(document, root, pointer) {
+    requireBinding(
+        typeof pointer === 'string' && (!pointer || pointer.startsWith('/')),
+        'invalid projection pointer'
+    );
+    let schema = dereference(document, root, 'schemas');
+    for (const segment of pointer ? pointer.slice(1).split('/') : []) {
+        const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
+        if (!Object.hasOwn(schema?.properties ?? {}, key)) return;
+        schema = dereference(document, schema.properties[key], 'schemas');
+    }
+    return schema;
+}
+
+const isType = (schema, type) =>
+    schema?.type === type ||
+    (Array.isArray(schema?.type) &&
+        schema.type.includes(type) &&
+        schema.type.every((value) => value === type || value === 'null'));
+
+function menuOf(document, menu, schema) {
+    const seen = new Set();
+    let actions = !menu.actions_pointer;
+    while (schema) {
+        requireBinding(isType(schema, 'array'), 'menu must be an array');
+        const item = dereference(document, schema.items, 'schemas');
+        requireBinding(
+            isType(item, 'object') &&
+                !seen.has(item) &&
+                isType(at(document, item, menu.label_pointer), 'string') &&
+                isType(at(document, item, menu.path_pointer), 'string'),
+            'invalid menu entry'
+        );
+        seen.add(item);
+        if (menu.actions_pointer) {
+            const field = at(document, item, menu.actions_pointer);
+            if (field) {
+                requireBinding(
+                    isType(field, 'array') &&
+                        isType(
+                            dereference(document, field.items, 'schemas'),
+                            'string'
+                        ),
+                    'menu actions must be strings'
+                );
+                actions = true;
+            }
+        }
+        schema = menu.children_pointer
+            ? at(document, item, menu.children_pointer)
+            : undefined;
+        requireBinding(
+            !menu.children_pointer || schema || seen.size > 1,
+            'menu must declare its children'
+        );
+    }
+    requireBinding(actions, 'menu must declare the available actions');
+}
+
+function projectionOf(document, root, session) {
+    const { projection, stages } = session;
+    const field = (name) => at(document, root, projection[name]);
+    const list = (name, type) => {
+        const schema = field(name);
+        const item = dereference(document, schema?.items, 'schemas');
+        return schema?.type === 'array' && item?.type === type;
+    };
+    const subject = field('subject_pointer');
+    requireBinding(
+        !field('token_pointer') &&
+            subject?.type === 'object' &&
+            list('allowed_paths_pointer', 'string') &&
+            (!projection.permissions_pointer ||
+                list('permissions_pointer', 'string')) &&
+            field('menu_pointer'),
+        '200 must declare the session projection without its token'
+    );
+    menuOf(document, session.menu, field('menu_pointer'));
+    for (const stage of stages) {
+        const schema = at(document, root, stage.predicate.pointer);
+        requireBinding(
+            schema &&
+                (stage.predicate.operator !== 'is-true' ||
+                    isType(schema, 'boolean')),
+            '200 must declare stage field ' + stage.predicate.pointer
+        );
+    }
+}
+
+// Les sources OpenAPI sont déjà liées au contrat canonique et au manifeste.
+// Le flux reste une capacité de session, sans devenir une action de page JSON.
+export async function sessionRefreshConfiguration(
+    design,
+    experience,
+    contracts,
+    read
+) {
+    const session = composedSession(experience.session);
+    const operationRef = design.pages
+        .find(({ id }) => id === session.producer.page_id)
+        ?.actions.find(
+            ({ id }) => id === session.producer.action_id
+        )?.operation_ref;
+    const contract = contracts.get(operationRef?.contract_id)?.contract;
+    const producer = contract?.operations.find(
+        ({ id }) => id === operationRef.operation_id
+    );
+    if (!producer) return;
+    const sourceIds = new Set(
+        producer.evidence.map(({ source_id }) => source_id)
+    );
+    const found = [];
+    for (const source of contract.sources) {
+        if (source.kind !== 'openapi' || !sourceIds.has(source.id)) continue;
+        const document = parseStructuredSource(
+            await read(source),
+            'OpenAPI source'
+        );
+        const entries = Object.entries(document.paths ?? {}).flatMap(
+            ([path, item]) =>
+                METHODS.filter((method) => record(item?.[method])).map(
+                    (method) => ({
+                        path,
+                        item,
+                        method,
+                        operation: item[method],
+                    })
+                )
+        );
+        for (const entry of entries)
+            if (Object.hasOwn(entry.operation, EXTENSION))
+                found.push({ document, entries, entry });
+    }
+    if (!found.length) return;
+    requireBinding(
+        found.length === 1,
+        'the producer service must declare one relecture'
+    );
+    const [{ document, entries, entry }] = found;
+    const extension = entry.operation[EXTENSION];
+    requireBinding(
+        /^3\.1\.\d+$/.test(document.openapi) &&
+            record(extension) &&
+            Object.keys(extension).every((key) =>
+                ['pollIntervalSeconds', 'signalOperationId'].includes(key)
+            ) &&
+            Number.isSafeInteger(extension.pollIntervalSeconds) &&
+            extension.pollIntervalSeconds > 0 &&
+            extension.pollIntervalSeconds <= Math.floor(2147483647 / 1000),
+        'invalid ' + EXTENSION
+    );
+    const scheme = bearerGet(document, entry);
+    const [validator, ...others] = parameters(document, entry);
+    requireBinding(
+        !others.length &&
+            validator?.in === 'header' &&
+            validator.name?.toLowerCase() === 'if-none-match' &&
+            validator.required !== true &&
+            dereference(document, validator.schema, 'schemas')?.type ===
+                'string',
+        'expected optional If-None-Match'
+    );
+    const success = responseOf(document, entry, 200);
+    const unchanged = responseOf(document, entry, 304);
+    requireBinding(
+        success &&
+            unchanged &&
+            !Object.keys(unchanged.content ?? {}).length &&
+            [success, unchanged].every(
+                (response) =>
+                    header(document, response, 'etag') === 'string' &&
+                    header(document, response, 'cache-control') === 'string'
+            ),
+        '200 and bodyless 304 must declare ETag and Cache-Control'
+    );
+    projectionOf(
+        document,
+        success.content?.['application/json']?.schema,
+        session
+    );
+
+    let signal;
+    if (Object.hasOwn(extension, 'signalOperationId')) {
+        const id = extension.signalOperationId;
+        requireBinding(
+            typeof id === 'string' && id.trim().length > 0,
+            'invalid signalOperationId'
+        );
+        const signals = entries.filter(
+            ({ operation }) => operation.operationId === id
+        );
+        requireBinding(
+            signals.length === 1 && signals[0] !== entry,
+            'signalOperationId must identify one other operation'
+        );
+        [signal] = signals;
+        const response = responseOf(document, signal, 200);
+        requireBinding(
+            bearerGet(document, signal) === scheme &&
+                !parameters(document, signal).length &&
+                dereference(
+                    document,
+                    response?.content?.['text/event-stream']?.schema,
+                    'schemas'
+                )?.type === 'string' &&
+                header(
+                    document,
+                    responseOf(document, signal, 429),
+                    'retry-after'
+                ) === 'integer' &&
+                responseOf(document, signal, 503),
+            'signal must declare SSE and its retry responses'
+        );
+    }
+    return {
+        contract_id: contract.contract.id,
+        service_id: producer.service_id,
+        path: entry.path,
+        pollSeconds: extension.pollIntervalSeconds,
+        ...(signal ? { signalPath: signal.path } : {}),
+    };
+}

@@ -1,3 +1,5 @@
+import { sessionRefreshFiles } from './session-refresh-renderer.mjs';
+import { angularRefreshStore } from './session-refresh-store.mjs';
 import { FRAME_CONTENT_ID } from '../core/socle-names.mjs';
 import {
     challengeFiles,
@@ -113,7 +115,8 @@ export function renderSessionProjection(
     localize = false,
     publicPages = false,
     direct = false,
-    actions = false
+    actions = false,
+    refresh
 ) {
     return `import type { SessionConfiguration, SessionMenuItem, SessionRoute, SessionStage } from './session.types';
 
@@ -217,19 +220,20 @@ export function holdsPage(item: SessionMenuItem, url: string): boolean {
 // reconnu (C3) et correspondance d'une opération (b′), rendus depuis
 // core/path-parameter-value.mjs.
 ${PATH_TEMPLATE_MATCH_SOURCE}
-${renderTabSessionProjection(direct, actions)}`;
+${renderTabSessionProjection(direct, actions, refresh)}`;
 }
 
-function sessionStore(config, appName, challenge) {
+function sessionStore(config, appName, challenge, refresh) {
+    const live = refresh ? angularRefreshStore() : undefined;
     const own = ownPages(config);
-    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
+    return `${live ? live.imports + '\n' : ''}${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
 import { computed, inject, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
 import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem, type SessionNotice } from './session.types';
-import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
+import { pendingStage, pointer, projectSession, snapshot, sessionMenu, ${live ? '' : 'routePermitted, '}restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
-import { operationMatches, OPERATION_ACCESS } from './operation-access';
+${live ? "import { RESPONSE_LIMIT } from './response-limits';\n" : ''}import { operationMatches, OPERATION_ACCESS } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
 // une autre configuration (étapes, pointeurs, protocole) est effacée.
@@ -252,7 +256,7 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly storage = this.key === null ? null : tabStorage(this.view);
     private readonly state = signal<TabSession | null>(null);
     private readonly generation = signal(0);
-    private readonly said = signal<SessionNotice>('');
+    private readonly said = signal<SessionNotice>('');${live?.fields ?? ''}
     readonly notice = this.said.asReadonly();
     readonly epoch = this.generation.asReadonly();
     // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
@@ -270,7 +274,7 @@ export class ApplicationSession implements ApplicationSessionPort {
     // à sa première injection, par la garde de la navigation initiale.
     constructor() {
         const restored = this.restore();
-        if (restored) this.state.set(restored);
+        if (restored) this.state.set(restored);${live?.start ?? ''}
     }
 ${
     config.menu.actions_pointer
@@ -327,14 +331,14 @@ ${
         return route.path;
     }
     nextPath(): string { return this.path(!this.connected() ? SESSION_CONFIGURATION.reconnect_page_id : this.stage()?.page_id ?? SESSION_CONFIGURATION.landing_page_id); }
-    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
+${live?.methods ?? ''}    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
         this.generation.update((value) => value + 1);
-        this.said.set('');
+        this.said.set('');${live ? '\n        this.changed.set(null);' : ''}
         this.state.set(session);
-        this.persist(session);
+        this.persist(session);${live ? '\n        this.refresh?.sync();' : ''}
         return this.nextPath();
     }
     complete(stageId: string, producer: SessionProducer, result: unknown, epoch: number): string {
@@ -361,11 +365,14 @@ ${
         this.forget();
         this.generation.update((value) => value + 1);
         this.said.set(wasConnected ? notice : '');
-        this.state.set(null);
+        this.state.set(null);${live ? '\n        this.changed.set(null);\n        this.refresh?.sync();' : ''}
         return wasConnected;
     }
     destination(pageId: string): string | null {
-        const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
+${
+    live
+        ? '        return sessionDestination(pageId, this.state(), SESSION_CONFIGURATION);'
+        : `        const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
         if (!route) return this.nextPath();
         if (route.access.mode === 'public') return this.connected()${own.signInOnly} ? this.nextPath() : null;
         if (!this.connected()) return this.nextPath();
@@ -373,7 +380,8 @@ ${
         if (stage) return pageId === stage.page_id ? null : this.path(stage.page_id);
         if (pageId === SESSION_CONFIGURATION.landing_page_id${own.opened}) return null;
         const state = this.state();
-        ${own.check}return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
+        ${own.check}return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();`
+}
     }
     authorize<T>(request: HttpRequest<T>): HttpRequest<T> | null {
         // Frontière du Bearer (décision T-C2, ADR 0108) : URL absolue dont le
@@ -389,11 +397,10 @@ ${
 `;
 }
 
-function sessionHttp() {
+function sessionHttp(refresh) {
     return `import { inject } from '@angular/core';
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
-import { Router } from '@angular/router';
-import {RESPONSE_LIMIT, limitedRequest} from './response-limits';
+${refresh ? '' : "import { Router } from '@angular/router';\n"}import {RESPONSE_LIMIT, limitedRequest} from './response-limits';
 import { SKIP_AUTH } from './auth-context.token';
 import { catchError, map, throwError } from 'rxjs';
 import { ApplicationSession } from './session.store';
@@ -401,8 +408,7 @@ import { SessionFailure } from './session.projection';
 
 export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) => {
     const session = inject(ApplicationSession);
-    const router = inject(Router);
-    const limit=inject(RESPONSE_LIMIT);
+${refresh ? '' : '    const router = inject(Router);\n'}    const limit=inject(RESPONSE_LIMIT);
     if (request.context.get(SKIP_AUTH)) return limitedRequest(request.clone({ cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false }),next,limit);
     const protectedRequest = session.authorize(request);
     if (!protectedRequest) return limitedRequest(request,next,limit);
@@ -419,8 +425,15 @@ export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) 
         }),
         catchError((error: unknown) => {
             if (session.identity() !== identity) return throwError(() => new SessionFailure('SESSION_CHANGED'));
-            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear(session.epoch(), 'expired'))
-                void router.navigateByUrl(session.nextPath(), { replaceUrl: true });
+${
+    refresh
+        ? `            if (error instanceof HttpErrorResponse) {
+                if (error.status === 401 && identity !== null) session.expire(identity);
+                if (error.status === 403) session.refreshAccess();
+            }`
+        : `            if (error instanceof HttpErrorResponse && error.status === 401 && session.clear(session.epoch(), 'expired'))
+                void router.navigateByUrl(session.nextPath(), { replaceUrl: true });`
+}
             return throwError(() => error);
         })
     );
@@ -472,7 +485,10 @@ export * from './native-errors/http/server-response.error';
 // jeton. Source des jetons de service et, en extérieur, du relais (X4-config).
 export function sessionServices(config) {
     const services = new Map();
-    for (const operation of config.protected_operations) {
+    for (const operation of [
+        ...config.protected_operations,
+        ...(config.refresh ? [config.refresh] : []),
+    ]) {
         const previous = services.get(operation.service_id);
         if (previous && previous !== operation.contract_id)
             throw new Error('APP_SESSION_ENDPOINT_COLLISION');
@@ -681,6 +697,7 @@ export async function renderAngularApplicationSession({
     challenge,
     design,
     experience,
+    refresh,
     prefix,
     appName,
     layout,
@@ -710,15 +727,22 @@ export async function renderAngularApplicationSession({
             Boolean(boundApplicationTexts(design)),
             own.public,
             !challenge,
-            actions
+            actions,
+            refresh
         ),
         'src/app/session/operation-access.ts': renderOperationAccess(true),
+        ...Object.fromEntries(
+            Object.entries(sessionRefreshFiles(refresh)).map(
+                ([path, content]) => ['src/app/session/' + path, content]
+            )
+        ),
         'src/app/session/session.store.ts': sessionStore(
             config,
             appName,
-            challenge
+            challenge,
+            refresh
         ),
-        'src/app/session/session.interceptor.ts': sessionHttp(),
+        'src/app/session/session.interceptor.ts': sessionHttp(refresh),
         'src/app/session/response-limits.ts': angularLimitSource(),
         'src/app/session/session.guard.ts': sessionGuard(),
         ...(layout

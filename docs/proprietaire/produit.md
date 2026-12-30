@@ -238,6 +238,10 @@ ou `ROUGE <couche> <chemin>` : `interface`, l'IA corrige ses pages ; `coque` ou
 `socle`, faute de l'atelier, à rapporter. `PLANS_DE_PAGE:` dit quelles pages
 republier ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
 
+La relecture déclarée par le service suit la même commande. Les écrans peuvent
+lire le changement d’accès et récupérer leur brouillon avant une sortie de
+page. [Relecture d’une session Web](../etape-b/session-relecture-web.md)
+
 ## 4. Reprendre après un échec
 
 **Règle d'or : ne jamais supprimer un journal, un verrou ou un dossier de

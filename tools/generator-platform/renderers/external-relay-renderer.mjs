@@ -111,6 +111,10 @@ export function relayServiceTable(config, prefix) {
                 contract_id: contractId,
                 path: `${RELAY_API_PREFIX}/${serviceId}/`,
                 variable: variableOf(serviceId, ENV),
+                ...(config.refresh?.service_id === serviceId &&
+                config.refresh.signalPath
+                    ? { signal_path: config.refresh.signalPath }
+                    : {}),
             };
         })
         .sort((left, right) => left.service_id.localeCompare(right.service_id));
@@ -122,10 +126,10 @@ export function relayServiceTable(config, prefix) {
 // Invariant d'échappement (§ 3.5) : seules les variables de l'opérateur, en
 // majuscules `<P>_*`, sont écrites `${…}` ; nginx garde ses variables en
 // minuscules, jamais entre accolades.
-function serviceBlock(entry, SNAKE) {
+function serviceBlock(entry, SNAKE, signal = false) {
     const prefix = entry.path.slice(0, -1);
-    return `    location ^~ ${entry.path} {
-        proxy_pass \${${entry.variable}};
+    return `    location ${signal ? '= ' + prefix + entry.signal_path : '^~ ' + entry.path} {
+        proxy_pass \${${entry.variable}}${signal ? entry.signal_path.slice(1) : ''};
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_cookie_path / ${entry.path};
@@ -134,7 +138,15 @@ function serviceBlock(entry, SNAKE) {
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Prefix ${prefix};
-        proxy_read_timeout 60s;
+        ${
+            signal
+                ? `proxy_set_header Authorization $http_authorization;
+        proxy_buffering off;
+        proxy_cache off;
+        gzip off;
+        proxy_read_timeout 45s;`
+                : 'proxy_read_timeout 60s;'
+        }
     }
 `;
 }
@@ -160,7 +172,7 @@ map $http_x_forwarded_proto $${SNAKE}forwarded_proto {
 }
 
 server {
-    listen 8080;
+    listen 8080;${table.some((entry) => entry.signal_path) ? '\n    http2 on;' : ''}
     root /usr/share/nginx/html;
     server_tokens off;
     absolute_redirect off;
@@ -174,7 +186,7 @@ server {
     include ${NGINX_DIR}security-headers.conf;
     add_header Cache-Control $${SNAKE}cache_control always;
 
-${table.map((entry) => serviceBlock(entry, SNAKE)).join('\n')}
+${table.flatMap((entry) => [serviceBlock(entry, SNAKE), ...(entry.signal_path ? [serviceBlock(entry, SNAKE, true)] : [])]).join('\n')}
     location ^~ ${RELAY_API_PREFIX}/ {
         return 404;
     }

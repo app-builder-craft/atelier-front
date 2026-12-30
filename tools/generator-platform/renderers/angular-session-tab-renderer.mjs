@@ -6,7 +6,11 @@ export const TAB_SESSION_MAX_CHARS = 2621440;
 // module `session.projection.ts` du socle (même portée : `own`, `pointer`,
 // `snapshot`, `stringList`, `sessionMenu`, `SessionFailure`) ; le magasin de
 // session les emploie, et l'atelier les éprouve sans Angular.
-export function renderTabSessionProjection(direct = false, actions = false) {
+export function renderTabSessionProjection(
+    direct = false,
+    actions = false,
+    refresh
+) {
     return `${actions ? ACTIONS : ''}${direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
@@ -33,9 +37,9 @@ export interface TabSession {
 // Ouverture de session : la projection exacte d'un résultat du producteur déjà
 // copié par snapshot (jeton, sujet présent, chemins, permissions, RÉSULTAT de
 // chaque prédicat d'étape, menu accepté), jamais la réponse elle-même.
-export function projectSession(candidate: unknown, config: SessionConfiguration): TabSession {
+export function projectSession(candidate: unknown, config: SessionConfiguration${refresh ? ', existingToken?: string' : ''}): TabSession {
     const projection = config.projection;
-    const token = sessionToken(pointer(candidate, projection.token_pointer));
+    const token = ${refresh ? 'existingToken ?? ' : ''}sessionToken(pointer(candidate, projection.token_pointer));
     const subject = pointer(candidate, projection.subject_pointer);
     if (!subject || typeof subject !== 'object' || Array.isArray(subject)) throw new SessionFailure('SESSION_RESULT');
     const paths = stringList(pointer(candidate, projection.allowed_paths_pointer));

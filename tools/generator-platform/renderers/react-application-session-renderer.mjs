@@ -1,3 +1,5 @@
+import { sessionRefreshFiles } from './session-refresh-renderer.mjs';
+import { reactRefreshStore } from './session-refresh-store.mjs';
 import {
     challengeFiles,
     challengeStore,
@@ -112,10 +114,11 @@ export interface ApplicationSessionPort {
 // de l'onglet est SYNCHRONE dans son constructeur. État gelé `{ epoch,
 // session }`, lu par `useSyncExternalStore`. Même logique, même ordre de
 // contrôles que le magasin Angular.
-function sessionStore(config, appName, challenge) {
+function sessionStore(config, appName, challenge, refresh) {
+    const live = refresh ? reactRefreshStore() : undefined;
     const own = ownPages(config);
-    return `${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
-import { pendingStage, pointer, projectSession, snapshot, sessionMenu, routePermitted, restoreTabSession, serializeTabSession, staleTabSessionKeys,
+    return `${live ? live.imports + '\n' : ''}${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
+import { pendingStage, pointer, projectSession, snapshot, sessionMenu, ${live ? '' : 'routePermitted, '}restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
 import { operationMatches, type OperationAccess } from './operation-access';
@@ -139,12 +142,12 @@ export interface ApplicationSessionOptions {
     readonly storageKey: string | null;
     readonly endpoints?: readonly SessionEndpoint[];
     // Fenêtre du document ; absente, celle du navigateur.
-    readonly view?: Window | null;
+    readonly view?: Window | null;${live ? '\n    readonly responseBytesLimit?: number;' : ''}
 }
 export interface SessionSnapshot {
     readonly epoch: number;
     readonly session: TabSession | null;
-    readonly notice: SessionNotice;
+    readonly notice: SessionNotice;${live ? '\n    readonly change: SessionChange | null;\n    readonly updateAvailable: boolean;' : ''}
 }
 export class ApplicationSession implements ApplicationSessionPort {
     readonly endpoints: readonly SessionEndpoint[];
@@ -152,23 +155,31 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly view: Window | null;
     private readonly storage: Storage | null;
     private readonly listeners = new Set<() => void>();
-    private current: SessionSnapshot;
+    private current: SessionSnapshot;${live?.fields ?? ''}
     // Reprise SYNCHRONE, avant la première décision de route.
     constructor(options: ApplicationSessionOptions) {
         this.key = options.storageKey;
         this.endpoints = Object.freeze([...(options.endpoints ?? [])]);
         this.view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
         this.storage = this.key === null ? null : tabStorage(this.view);
-        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: '' });
+        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: ''${live ? ', change: null, updateAvailable: false' : ''} });${live?.start ?? ''}
     }
     readonly subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         return () => { this.listeners.delete(listener); };
     };
     readonly getSnapshot = (): SessionSnapshot => this.current;
-    private publish(session: TabSession | null, notice: SessionNotice = ''): void {
-        this.current = Object.freeze({ epoch: this.current.epoch + 1, session, notice });
-        for (const listener of [...this.listeners]) listener();
+    private publish(session: TabSession | null, notice: SessionNotice = ''${live ? ', change: SessionChange | null = null' : ''}): void {
+        this.current = Object.freeze({ ${live ? '...this.current, ' : ''}epoch: this.current.epoch + 1, session, notice${live ? ', change' : ''} });
+${
+    live
+        ? `        this.refresh?.sync();
+        this.emit();
+    }
+    private emit(): void {
+`
+        : ''
+}        for (const listener of [...this.listeners]) listener();
     }
     epoch(): number { return this.current.epoch; }
     // IDENTITÉ de la session, son jeton ; l'époque change aussi à chaque étape acquittée.
@@ -237,7 +248,7 @@ ${
         return route.path;
     }
     nextPath(): string { return this.path(!this.connected() ? SESSION_CONFIGURATION.reconnect_page_id : this.stage()?.page_id ?? SESSION_CONFIGURATION.landing_page_id); }
-    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
+${live?.methods ?? ''}    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
         const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
@@ -270,7 +281,10 @@ ${
         return wasConnected;
     }
     destination(pageId: string): string | null {
-        const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
+${
+    live
+        ? '        return sessionDestination(pageId, this.current.session, SESSION_CONFIGURATION);'
+        : `        const route = SESSION_CONFIGURATION.routes.find((entry) => entry.page_id === pageId);
         if (!route) return this.nextPath();
         if (route.access.mode === 'public') return this.connected()${own.signInOnly} ? this.nextPath() : null;
         if (!this.connected()) return this.nextPath();
@@ -278,7 +292,8 @@ ${
         if (stage) return pageId === stage.page_id ? null : this.path(stage.page_id);
         if (pageId === SESSION_CONFIGURATION.landing_page_id${own.opened}) return null;
         const state = this.current.session;
-        ${own.check}return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();
+        ${own.check}return state && state.paths.includes(route.path) && routePermitted(route, state.permissions) ? null : this.nextPath();`
+}
     }
     // Frontière du Bearer (décision T-C2, ADR 0108) : la MÊME règle que
     // l'intercepteur Angular. \`null\` : la requête n'est pas protégée.
@@ -304,7 +319,7 @@ ${
 // arrivé après l'acquittement efface la session ; celui d'une session
 // précédente (reconnexion) n'efface pas la nouvelle. Toute autre requête
 // part telle quelle.
-function sessionTransport() {
+function sessionTransport(refresh) {
     return `import { SessionFailure } from './session.projection';
 import type { ApplicationSession } from './session.store';
 
@@ -355,15 +370,20 @@ export class SessionTransport {
             throw error;
         }
         if (this.session.identity() !== identity) throw new SessionFailure('SESSION_CHANGED');
-        if (response.status === 401) this.session.clear(this.session.epoch(), 'expired');
+${
+    refresh
+        ? `        if (response.status === 401 && identity !== null) this.session.expire(identity);
+        if (response.status === 403) this.session.refreshAccess();`
+        : "        if (response.status === 401) this.session.clear(this.session.epoch(), 'expired');"
+}
         return response;
     }
 }
 `;
 }
 
-function sessionContext() {
-    return `import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+function sessionContext(refresh) {
+    return `import { createContext, useContext, ${refresh ? 'useMemo, ' : ''}useSyncExternalStore, type ReactNode } from 'react';
 import { ApplicationConnectivity } from './connectivity';
 import { SessionFailure } from './session.projection';
 import { ApplicationSession, type ApplicationSessionOptions, type SessionSnapshot } from './session.store';
@@ -387,7 +407,13 @@ export function createSocle(options: SocleOptions): Socle {
 }
 const SocleContext = createContext<Socle | null>(null);
 export function SocleProvider({ socle, children }: { readonly socle: Socle; readonly children: ReactNode }) {
-    return <SocleContext value={socle}>{children}</SocleContext>;
+${
+    refresh
+        ? `    const projection = useSyncExternalStore(socle.session.subscribe, () => socle.session.getSnapshot().session);
+    const value = useMemo(() => projection ? { ...socle } : socle, [socle, projection]);
+    return <SocleContext value={value}>{children}</SocleContext>;`
+        : '    return <SocleContext value={socle}>{children}</SocleContext>;'
+}
 }
 export function useSocle(): Socle {
     const socle = useContext(SocleContext);
@@ -517,6 +543,7 @@ export async function renderReactApplicationSession({
     challenge,
     design,
     experience,
+    refresh,
     prefix,
     appName,
     layout,
@@ -535,12 +562,14 @@ export async function renderReactApplicationSession({
             false,
             own.public,
             !challenge,
-            actions
+            actions,
+            refresh
         ),
         'operation-access.ts': renderOperationAccess(false),
-        'session.store.ts': sessionStore(config, appName, challenge),
-        'session.transport.ts': sessionTransport(),
-        'session.context.tsx': sessionContext(),
+        ...sessionRefreshFiles(refresh),
+        'session.store.ts': sessionStore(config, appName, challenge, refresh),
+        'session.transport.ts': sessionTransport(refresh),
+        'session.context.tsx': sessionContext(refresh),
         'session.guard.tsx': sessionGuard(),
         'session.guard.spec.tsx': renderReactSessionGuardSpec(),
         'connectivity.ts': connectivity(),
