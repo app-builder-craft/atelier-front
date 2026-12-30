@@ -190,6 +190,33 @@ test('C3b : la spec de conformité générée passe contre le décodeur projeté
     );
 });
 
+test('C3b : la fixture remplit un tableau énuméré de longueur minimale', async () => {
+    const data = await contract();
+    data.models
+        .find((entry) => entry.id === ITEM)
+        .fields.push(
+            field(
+                'states',
+                { kind: 'array', items: { kind: 'primitive', name: 'string' } },
+                {
+                    constraints: { min_items: 2 },
+                    allowed_values: ['pending', 'done'],
+                }
+            )
+        );
+    const compiled = await external(data, [
+        { name: 'states', source_field: 'states' },
+    ]);
+    const rendered = generated(compiled, data);
+    const results = await runSpec(rendered);
+    assert.deepEqual(
+        results.map(([, verdict]) => verdict),
+        ['pass', 'pass', 'pass'],
+        JSON.stringify(results)
+    );
+    assert.match(rendered.spec, /"states":\["pending","pending"\]/);
+});
+
 test('C3b : la spec rougit si le décodeur refuse un champ non lu ou accepte un lu faux', async () => {
     const data = await contract();
     const rendered = generated(await external(data), data);

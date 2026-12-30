@@ -20,6 +20,47 @@ const app = 'demo-socle';
 const line = (error) => '❌ ' + error.message + commandSuffix(error) + '\n';
 const failed = 'PUBLIC_COMMAND_FAILED';
 
+test('la mesure nomme uniquement une spec du socle prévue par le plan', () => {
+    const command = new ProductCommandError(
+        ['nx', 'run', app + '-socle:test'],
+        app,
+        { status: 1 }
+    );
+    const root = 'libs/' + app + '-socle/';
+    const spec = 'src/lib/client/group/read.contract.spec.ts';
+    const plan = { app_name: app, files: { [root + spec]: '' } };
+    for (const [label, title, checks] of [
+        [spec, 'intitulé à écarter', {}],
+        [root + spec + ':25', 'intitulé à écarter', {}],
+        [
+            '|demo-socle-socle| ' + spec,
+            'conformité du contrat : nom > la fixture complète et typée est acceptée ; la sortie ne porte que les champs lus',
+            { check: 'CONTRACT_FIXTURE' },
+        ],
+    ]) {
+        const stderr = [
+            'demo-socle-socle:  FAIL  src/valeur-privee.spec.ts > valeur privée',
+            `demo-socle-socle:  \u001b[31mFAIL\u001b[0m  ${label} > ${title}`,
+            line(command),
+        ].join('\n');
+        assert.deepEqual(
+            failureDetails('SHELL_APPLY', { code: 1, stderr }, plan),
+            {
+                error: failed,
+                command: 'TEST_SOCLE',
+                exit: 'EXIT_1',
+                hint: 'NONE',
+                test: root + spec,
+                ...checks,
+            }
+        );
+        assert.equal(
+            failureDetails('SHELL_APPLY', { code: 1, stderr }).test,
+            undefined
+        );
+    }
+});
+
 test('deux sorties auparavant identiques se distinguent dans SHELL_APPLY sans exposer le produit', async (t) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'command-test-')));
     t.after(() => rm(root, { recursive: true, force: true }));
