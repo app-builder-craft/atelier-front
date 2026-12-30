@@ -95,9 +95,7 @@ for (const [profile, domain] of [
         const after = await readManifest(product);
         assert.ok(after.sources.some((file) => file.path === source));
         assert.ok(after.generated_files.some((file) => file.path === path));
-        assert.match(
-            await readFile(join(product.root, path), 'utf8'),
-            /"signalPath":\s*"\/sessions\/signal"/
-        );
+        const runtime = await readFile(join(product.root, path), 'utf8');
+        assert.ok(/^\s*signalPath: '\/sessions\/signal',$/m.test(runtime));
     });
 }
