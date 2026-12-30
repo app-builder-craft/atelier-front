@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+    mkdir,
+    mkdtemp,
+    open,
+    readFile,
+    readdir,
+    realpath,
+    rm,
+    symlink,
+    truncate,
+    writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { stringify } from 'yaml';
+import { contractReading } from './adapters/openapi-tolerant-adapter.mjs';
+import { validateBackendContract } from './core/backend-contract.mjs';
+import { sha256 } from './core/generation-manifest.mjs';
+import { INPUT_BYTES_LIMIT } from './core/input-budget-options.mjs';
+import { imperfectDocument } from './fixtures/openapi-imperfect-document.mjs';
+import { encode, keys, sample } from './fixtures/openapi-overlay.mjs';
+import { loadJson } from './validate-ir.mjs';
+
+const script = fileURLToPath(new URL('../read-service.mjs', import.meta.url));
+const schema = await loadJson(
+    new URL('./schemas/backend-contract.schema.json', import.meta.url)
+);
+
+async function fixture(t) {
+    const root = await mkdtemp(join(await realpath(tmpdir()), 'read-service-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await mkdir(join(root, 'exports'));
+    const source = join(root, 'exports', 'service fictif.yaml');
+    const output = join(root, 'contract.json');
+    const paths = ['--openapi', 'exports/service fictif.yaml', '--out', output];
+    return {
+        root,
+        source,
+        output,
+        paths,
+        run: (args = paths) =>
+            spawnSync(process.execPath, [script, ...args], {
+                cwd: root,
+                encoding: 'utf8',
+                timeout: 60000,
+            }),
+        write: (document) =>
+            writeFile(
+                source,
+                stringify(document, { aliasDuplicateObjects: false })
+            ),
+        contract: async () => JSON.parse(await readFile(output, 'utf8')),
+    };
+}
+
+test('un YAML fictif hors de l’atelier suffit, sans application', async (t) => {
+    const f = await fixture(t);
+    await f.write(imperfectDocument());
+    const original = await readFile(f.source);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    const contract = await f.contract();
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+    assert.equal(contract.contract.status, 'reference');
+    assert.equal(contract.operations.length, 3);
+    assert.equal(contract.sources[0].sha256, sha256(original));
+    assert.deepEqual(await readFile(f.source), original);
+    assert.deepEqual((await readdir(f.root)).sort(), [
+        'contract.json',
+        'exports',
+    ]);
+});
+
+test('le complément complète le brut depuis un autre dossier', async (t) => {
+    const f = await fixture(t);
+    const { raw, overlay, documents } = sample();
+    const original = encode(raw);
+    await writeFile(f.source, original);
+    const overlayRoot = join(f.root, 'complement');
+    const overlayPath = join(overlayRoot, 'overlay.json');
+    for (const [relative, bytes] of documents) {
+        const path = join(overlayRoot, relative);
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, bytes);
+    }
+    await writeFile(overlayPath, encode(overlay));
+    const result = f.run([...f.paths, '--openapi-overlay', overlayPath]);
+    assert.equal(result.status, 0, result.stderr);
+    const contract = await f.contract();
+    assert.equal(contract.services[0].id, 'service');
+    assert.equal(contract.services[0].base_urls[0].environment, 'main0');
+    assert.deepEqual(contract.models[0].fields[0].constraints, {
+        min_length: 1,
+    });
+    assert.equal(contract.sources[0].sha256, sha256(original));
+    assert.deepEqual(await readFile(f.source), original);
+    assert.deepEqual(await readFile(overlayPath), encode(overlay));
+});
+
+test('le refus d’un export sans identité donne l’aide Overlay du lecteur', async (t) => {
+    const f = await fixture(t);
+    await f.write(sample().raw);
+    const result = f.run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(
+        result.stderr,
+        /tolerant reading requires reference\. This export does not identify its contract/
+    );
+    assert.match(
+        result.stderr,
+        /--openapi-overlay <overlay\.json>.*contract_id, service_id and source_id/
+    );
+    assert.match(result.stderr, /Guide: docs\/etape-b\/openapi-overlay\.md/);
+    await assert.rejects(readFile(f.output), { code: 'ENOENT' });
+});
+
+test('le bilan et le contrat identifient l’opération exclue et sa raison', async (t) => {
+    const f = await fixture(t);
+    const document = imperfectDocument();
+    document.paths['/lost'] = {
+        get: { callbacks: { done: {} }, responses: { 204: {} } },
+    };
+    document.paths['/stations'].get.responses[200].headers = {
+        'X-Total': { schema: { type: 'integer' } },
+    };
+    await f.write(document);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(
+        result.stderr,
+        /Lecture tolérante : 3 opérations lues sur 4\. Exclues : 1\./
+    );
+    assert.match(
+        result.stderr,
+        /GET \/lost .*callbacks are not represented by the canonical contract/
+    );
+    assert.match(result.stderr, /Mots-clés ignorés : .*headers 1/);
+    const contract = await f.contract();
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+    assert.equal(
+        contract.operations.some(({ path }) => path === '/lost'),
+        false
+    );
+    const reading = contractReading(contract);
+    assert.deepEqual(reading.operations, {
+        declared: 4,
+        compiled: 3,
+        excluded: 1,
+    });
+    assert.deepEqual(reading.excluded, [
+        {
+            operation: 'GET /lost',
+            at: '#/paths//lost/get',
+            reason: 'callbacks are not represented by the canonical contract',
+        },
+    ]);
+    assert.equal(reading.ignored_keywords.headers, 1);
+});
+
+test('la lecture garde le droit de réserver au studio', async (t) => {
+    const f = await fixture(t);
+    const document = imperfectDocument();
+    document.components.securitySchemes = {
+        Studio: { type: 'http', scheme: 'bearer' },
+    };
+    document.paths['/studio'] = {
+        post: {
+            ...document.paths['/stations'].post,
+            operationId: 'reserver',
+            security: [{ Studio: ['/studio#reserver'] }],
+        },
+    };
+    await f.write(document);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    const { operations } = await f.contract();
+    const reservation = operations.find(({ path }) => path === '/studio');
+    assert.deepEqual(reservation?.access, {
+        mode: 'authorized',
+        security_scheme_ids: ['studio'],
+        permissions: ['/studio#reserver'],
+    });
+});
+
+test('deux créations et une relance donnent les mêmes octets', async (t) => {
+    const f = await fixture(t);
+    await f.write(imperfectDocument());
+    const other = join(f.root, 'other.json');
+    const first = f.run();
+    assert.equal(first.status, 0, first.stderr);
+    const bytes = await readFile(f.output);
+    const second = f.run(f.paths.with(3, other));
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(await readFile(other), bytes);
+    const replay = f.run();
+    assert.equal(replay.status, 0, replay.stderr);
+    assert.deepEqual(await readFile(f.output), bytes);
+});
+
+test('une sortie valide du même service est remplacée par un fichier complet', async (t) => {
+    const f = await fixture(t);
+    const document = imperfectDocument();
+    await f.write(document);
+    const first = f.run();
+    assert.equal(first.status, 0, first.stderr);
+    const before = await readFile(f.output);
+    const oldFile = await open(f.output);
+    try {
+        document.info.version = '2.0.0';
+        await f.write(document);
+        const next = f.run();
+        assert.equal(next.status, 0, next.stderr);
+        assert.equal((await f.contract()).contract.version, '2.0.0');
+        assert.deepEqual(await oldFile.readFile(), before);
+    } finally {
+        await oldFile.close();
+    }
+});
+
+test('ni un faux contrat ni le contrat valide d’un autre service ne sont écrasés', async (t) => {
+    const f = await fixture(t);
+    const document = imperfectDocument();
+    const other = imperfectDocument();
+    other[keys.contract].service_id = 'autre-service';
+    await f.write(other);
+    const first = f.run();
+    assert.equal(first.status, 0, first.stderr);
+    const foreign = await readFile(f.output);
+    await f.write(document);
+    for (const bytes of [
+        foreign,
+        encode({ kind: 'backend-contract', services: [{ id: 'releves' }] }),
+        Buffer.from('fichier étranger'),
+    ]) {
+        await writeFile(f.output, bytes);
+        const result = f.run();
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /contrat valide du même service/);
+        assert.deepEqual(await readFile(f.output), bytes);
+    }
+});
+
+test('un lien symbolique en entrée, dans le chemin ou en sortie est refusé', async (t) => {
+    const f = await fixture(t);
+    await f.write(imperfectDocument());
+    const link = join(f.root, 'link.yaml');
+    await symlink(f.source, link);
+    const parent = join(f.root, 'alias');
+    await symlink(dirname(f.source), parent, 'dir');
+    const target = join(f.root, 'target.json');
+    const outputLink = join(f.root, 'output-link.json');
+    await symlink(target, outputLink);
+    for (const args of [
+        f.paths.with(1, link),
+        f.paths.with(1, join(parent, 'service fictif.yaml')),
+        f.paths.with(3, outputLink),
+    ]) {
+        const result = f.run(args);
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /symbolic path/);
+    }
+    for (const path of [f.output, target])
+        await assert.rejects(readFile(path), { code: 'ENOENT' });
+});
+
+test('le budget de taille par défaut et le budget de profondeur bloquent l’écriture', async (t) => {
+    const f = await fixture(t);
+    await f.write(imperfectDocument());
+    const depth = f.run([...f.paths, '--max-input-depth', '2']);
+    assert.equal(depth.status, 1, depth.stderr);
+    assert.match(
+        depth.stderr,
+        /INPUT_TOO_DEEP OpenAPI source 3 > 2; --max-input-depth/
+    );
+    await truncate(f.source, INPUT_BYTES_LIMIT + 1);
+    const size = f.run();
+    assert.equal(size.status, 1, size.stderr);
+    assert.match(
+        size.stderr,
+        new RegExp(
+            `INPUT_TOO_LARGE .* ${INPUT_BYTES_LIMIT + 1} > ${INPUT_BYTES_LIMIT}`
+        )
+    );
+    await assert.rejects(readFile(f.output), { code: 'ENOENT' });
+});

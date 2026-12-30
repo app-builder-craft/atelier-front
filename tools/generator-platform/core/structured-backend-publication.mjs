@@ -15,7 +15,7 @@ import { basename, dirname, relative, resolve, sep } from 'node:path';
 
 import { compileOpenApiBackendContract } from '../adapters/openapi-adapter.mjs';
 import {
-    compileTolerantOpenApi,
+    compileTolerantOpenApiSource,
     contractReading,
 } from '../adapters/openapi-tolerant-adapter.mjs';
 import { compilePostmanBackendContract } from '../adapters/postman-adapter.mjs';
@@ -101,11 +101,7 @@ async function readDefinition(root, path) {
 // La lecture tolérante rend en plus ce qu'elle a toléré et exclu.
 function compileSource({ tolerant, ...options }) {
     if (!tolerant) return { contract: compileStrictSource(options) };
-    const { enriched, content, ...rest } = options;
-    return compileTolerantOpenApi({
-        ...rest,
-        document: enriched ?? parseStructuredSource(content, 'OpenAPI source'),
-    });
+    return compileTolerantOpenApiSource(options);
 }
 
 function compileStrictSource({

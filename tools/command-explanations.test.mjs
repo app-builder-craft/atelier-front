@@ -27,6 +27,7 @@ const TOP_LEVEL_KEYS = [
     'transaction',
 ];
 const EXPECTED_PHASES = {
+    'read:service': ['reading', 'publication'],
     'prepare:application-workspace': [
         'preconditions',
         'render',
@@ -60,6 +61,7 @@ test('le contrat explain est fermé, versionné et complet pour chaque commande'
         'create-app',
         'add-library',
         'prepare:application-workspace',
+        'read:service',
     ]);
     for (const command of EXPLAINED_COMMANDS) {
         const explanation = commandExplanation(command);
@@ -125,10 +127,7 @@ test('--explain fonctionne hors workspace et ne crée aucun fichier', (t) => {
     );
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     for (const command of EXPLAINED_COMMANDS) {
-        const script =
-            command === 'prepare:application-workspace'
-                ? 'prepare-application-workspace'
-                : command;
+        const script = command.replace(':', '-');
         const result = spawnSync(
             process.execPath,
             [join(ROOT, 'tools', `${script}.mjs`), '--explain'],
@@ -143,10 +142,7 @@ test('--explain fonctionne hors workspace et ne crée aucun fichier', (t) => {
 
 test('--explain refuse toute combinaison ambiguë', () => {
     for (const command of EXPLAINED_COMMANDS) {
-        const script =
-            command === 'prepare:application-workspace'
-                ? 'prepare-application-workspace'
-                : command;
+        const script = command.replace(':', '-');
         const result = spawnSync(
             process.execPath,
             [join(ROOT, 'tools', `${script}.mjs`), '--explain', '--dry-run'],

@@ -16,6 +16,32 @@ import {
 } from './openapi-overlay.mjs';
 import { requireOverlay as check } from './openapi-overlay-targets.mjs';
 
+// Le contexte appelant fournit des chemins et un budget cumulé pour les pièces.
+export function enrichOpenApiBytes(content, supplement, read, tolerant) {
+    return enrichOpenApi(
+        overlayJson(content),
+        overlayJson(supplement, 'data'),
+        sha256(content),
+        async (ref) => {
+            let bytes;
+            try {
+                bytes = await read(ref);
+            } catch (error) {
+                check(
+                    false,
+                    error instanceof InputLimitError
+                        ? 'evidence budget exceeded, raise --max-input-bytes'
+                        : 'evidence file unavailable'
+                );
+            }
+            check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
+            return overlayJson(bytes, 'data');
+        },
+        undefined,
+        tolerant
+    );
+}
+
 export async function overlayInputs(
     context,
     definition,
@@ -65,27 +91,14 @@ export async function overlayInputs(
     const supplement = await read(overlayPath, 'overlay');
     const overlayHash = sha256(supplement);
     additionalInputs.push({ snapshot_uri: overlayPath, sha256: overlayHash });
-    const enriched = await enrichOpenApi(
-        overlayJson(content),
-        overlayJson(supplement, 'data'),
-        sha256(content),
+    const enriched = await enrichOpenApiBytes(
+        content,
+        supplement,
         async (ref) => {
-            let bytes;
-            try {
-                bytes = await read(ref.snapshot_uri, 'evidence');
-            } catch (error) {
-                check(
-                    false,
-                    error instanceof InputLimitError
-                        ? 'evidence budget exceeded, raise --max-input-bytes'
-                        : 'evidence file unavailable'
-                );
-            }
-            check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
+            const bytes = await read(ref.snapshot_uri, 'evidence');
             additionalInputs.push(ref);
-            return overlayJson(bytes, 'data');
+            return bytes;
         },
-        undefined,
         tolerant
     );
     const tools = {};

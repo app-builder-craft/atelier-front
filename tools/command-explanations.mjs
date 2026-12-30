@@ -224,6 +224,55 @@ explanations['prepare:application-workspace'] = {
     },
 };
 
+explanations['read:service'] = {
+    schema_version: '1.0.0',
+    command: 'read:service',
+    summary:
+        'Lit un service OpenAPI et écrit son contrat de référence hors du parcours de génération.',
+    runbook: RUNBOOK,
+    invocations: [
+        'bun run read:service --openapi <source.yaml> --out <contrat.json>',
+        'bun run read:service --openapi <source.json> --openapi-overlay <overlay.json> --out <contrat.json>',
+    ],
+    ownership: {
+        creates: ['<contrat.json>'],
+        modifies: [
+            '<contrat.json> si le contrat existant décrit le même service',
+        ],
+        protects: [
+            'la source, le complément, ses pièces et les fichiers étrangers',
+        ],
+        temporary: ['<dossier de sortie>/.read-service-*/contract.json'],
+    },
+    phases: [
+        {
+            id: 'reading',
+            description:
+                'Lire les fichiers dans les limites du compilateur, appliquer le complément et établir le bilan.',
+        },
+        {
+            id: 'publication',
+            description:
+                'Vérifier la sortie existante, puis publier le contrat complet de façon atomique.',
+        },
+    ],
+    checks: [
+        'fichiers physiques, sans lien symbolique',
+        'budgets de taille et de profondeur',
+        'empreintes de la source et des preuves du complément',
+        'schéma du contrat canonique',
+        'identité du service avant remplacement',
+    ],
+    transaction: {
+        journal: null,
+        lock: null,
+        recovery:
+            'Relancer avec les mêmes entrées pour obtenir le même contrat.',
+        resume_command: null,
+        abort_command: null,
+    },
+};
+
 export const EXPLAINED_COMMANDS = Object.freeze(Object.keys(explanations));
 
 export function commandExplanation(command) {

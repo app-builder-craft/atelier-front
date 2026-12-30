@@ -1,5 +1,26 @@
 # Lire un export OpenAPI imparfait
 
+## Lire un service seul
+
+```sh
+bun run read:service --openapi <fichier.json-ou-yaml> --out <contrat.json>
+```
+
+Les chemins peuvent être absolus ou relatifs, sans lien symbolique. Si
+l'export manque d'identité, ajouter `--openapi-overlay <overlay.json>`.
+Avec un [complément](./openapi-overlay.md), l'export et le complément sont en
+JSON. Les pièces sont relatives au dossier du complément. Les budgets
+`--max-input-bytes` et `--max-input-depth` sont ceux du compilateur.
+
+Le bilan s'affiche sur la sortie d'erreur. Dans le contrat, la preuve du service
+dont le `locator` commence par `x-atelier-reading ` porte le bilan JSON et son
+tableau `excluded` avec `operation`, `at` et `reason`. La source conserve son
+empreinte brute et son nom adapté aux caractères admis dans `snapshot_uri`.
+La commande publie le contrat complet en une fois. Le dossier de sortie doit
+exister. Seul un contrat valide du même service peut être remplacé.
+
+## Lire dans un produit
+
 L'import refuse un export dont une description manque ou dont un schéma est
 écrit en ligne. C'est voulu pour un contrat cible. Pour prendre la mesure d'un
 service existant, ajouter `--openapi-reading tolerant` :

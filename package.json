@@ -41,6 +41,7 @@
     "promote-library-compatibility": "node tools/promote-library-compatibility.mjs",
     "retire-app": "node tools/retire-app.mjs",
     "compile:backend-contract": "node tools/compile-backend-contract.mjs",
+    "read:service": "node tools/read-service.mjs",
     "compile:application-design": "node tools/compile-application-design.mjs",
     "check:application-designs": "node tools/check-application-designs.mjs",
     "check:image-size-security": "node --test tools/check-image-size-security.test.mjs && node tools/check-image-size-security.mjs",

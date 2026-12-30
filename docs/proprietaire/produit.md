@@ -29,6 +29,7 @@ la commande ce qu'elle fait :
 bun run prepare:application-workspace --explain
 bun run create-app --explain
 bun run add-library --explain
+bun run read:service --explain
 ```
 
 La sortie JSON indique les fichiers que la commande possède, ses phases, ses
@@ -43,6 +44,12 @@ l'autre : leurs options sont décrites ci-dessous.
 
 Pour lire un échec : repère la dernière phase affichée, ne regarde que les
 fichiers que la commande possède, puis suis sa rubrique `transaction`.
+
+### Lire un service seul avec `read:service`
+
+`bun run read:service --openapi <source.yaml> --out <contrat.json>` exporte le
+contrat d'un service sans préparer de produit. Voir les chemins, le complément
+facultatif et le bilan dans le [guide de lecture](../etape-b/openapi-lecture-tolerante.md#lire-un-service-seul).
 
 ## 3. Les commandes, dans l'ordre
 
