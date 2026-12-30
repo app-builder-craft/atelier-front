@@ -127,6 +127,55 @@ test('relais : interfaces connues relevées avant Docker, réseau fixé avant le
     );
 });
 
+test('relais : seule la récupération Docker est rejouée et le refus reste lisible', async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'docker-relay-test-'));
+    const path = process.env.PATH;
+    t.after(async () => {
+        process.env.PATH = path;
+        await rm(root, { recursive: true, force: true });
+    });
+    await writeFile(
+        join(root, 'docker'),
+        `#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+printf '%s %s\\n' "$1" "$2" >> calls
+case "$1" in
+    image) exit 1 ;;
+    pull)
+        if test ! -f pulled; then
+            touch pulled
+            echo 'registry unavailable' >&2
+            exit 1
+        fi ;;
+    run)
+        printf '%s %01000d\\n' 'docker: invalid mount; https://user:valeur-fictive@registry/?token=jeton-fictif' 0 >&2
+        exit 125 ;;
+esac
+`,
+        { mode: 0o700 }
+    );
+    process.env.PATH = root + ':' + path;
+    await assert.rejects(
+        withRelay(root, 'UPSTREAM', 'http://svc:8000/', () => {
+            assert.fail('le navigateur ne doit pas démarrer');
+        }),
+        (error) => {
+            assert.match(error.message, /docker run.*125.*invalid mount/);
+            assert.doesNotMatch(error.message, /valeur-fictive|jeton-fictif/);
+            assert.ok(error.message.length < 700);
+            return true;
+        }
+    );
+    const calls = (await readFile(join(root, 'calls'), 'utf8'))
+        .trim()
+        .split('\n');
+    assert.deepEqual(
+        calls.map((line) => line.split(' ')[0]),
+        ['image', 'pull', 'pull', 'network', 'run', 'rm', 'network']
+    );
+    assert.equal(calls[4], 'run --pull=never');
+});
+
 test('listes statiques : une par profil, figées, noms uniques, gabarit <kebab> rendu au préfixe', () => {
     assert.ok(Object.isFrozen(RELAY_BROWSER_CHECKS));
     assert.deepEqual(Object.keys(RELAY_BROWSER_CHECKS), PROFILES);
