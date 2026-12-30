@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -158,18 +158,53 @@ test('update-app livre le rappel et sa commande à un produit sans GitHub', asyn
 
     const scheduled = parse(await read(versionsWorkflow));
     assert.deepEqual(scheduled.on, { schedule: [{ cron: '37 9 * * 1' }] });
-    assert.deepEqual(scheduled.permissions, { contents: 'read' });
+    assert.deepEqual(scheduled.permissions, {
+        contents: 'read',
+        issues: 'write',
+    });
     const [job] = Object.values(scheduled.jobs);
     assert.equal(job['continue-on-error'], true);
     assert.equal(job.steps[0].with['persist-credentials'], false);
     assert.match(
-        job.steps.at(-1).run,
+        job.steps.at(-2).run,
         /bun run --silent check:versions-atelier.*GITHUB_STEP_SUMMARY/
     );
-    assert.doesNotMatch(
-        await read(versionsWorkflow),
-        /secrets\.|github\.token/
+    assert.doesNotMatch(await read(versionsWorkflow), /secrets\./);
+
+    // L'étape livrée, jouée avec un faux gh qui note ses appels.
+    const warn = job.steps.at(-1);
+    const fakes = join(parent, 'faux-gh');
+    await mkdir(fakes);
+    await writeFile(
+        join(fakes, 'gh'),
+        '#!/bin/sh\nif [ "$2" = list ]; then echo "$ISSUE_OUVERTE"; else echo "$1 $2 $3" >> "$APPELS"; fi\n',
+        { mode: 0o755 }
     );
+    const calls = join(fakes, 'appels');
+    const warned = async (report, issue = '') => {
+        await writeFile(join(fakes, 'versions.md'), report);
+        await writeFile(calls, '');
+        const result = run('bash', ['-e', '-c', warn.run], {
+            env: {
+                ...process.env,
+                PATH: `${fakes}:${process.env.PATH}`,
+                RUNNER_TEMP: fakes,
+                TITRE: warn.env.TITRE,
+                ISSUE_OUVERTE: issue,
+                APPELS: calls,
+            },
+            timeout: 10_000,
+        });
+        assert.equal(result.status, 0, result.stderr);
+        return (await readFile(calls, 'utf8')).trim();
+    };
+    const lag = 'Écarts avec les versions qualifiées de l’atelier\n';
+    const fresh = 'À jour pour les versions communes aux deux verrous.\n';
+    assert.equal(await warned(lag), 'issue create --title');
+    assert.equal(await warned(lag, '7'), 'issue edit 7');
+    assert.equal(await warned(fresh, '7'), 'issue close 7');
+    assert.equal(await warned(fresh), '');
+    assert.equal(await warned('Vérification indisponible.\n', '7'), '');
 
     const preload = join(parent, 'atelier-lock.mjs');
     await writeFile(

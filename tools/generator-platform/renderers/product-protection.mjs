@@ -99,6 +99,7 @@ on:
     - cron: '37 9 * * 1'
 permissions:
   contents: read
+  issues: write
 jobs:
   versions:
     runs-on: ubuntu-24.04
@@ -112,7 +113,23 @@ jobs:
         with:
           bun-version-file: package.json
       - name: Comparer les versions qualifiées
-        run: bun run --silent ${VERSIONS_COMMAND} | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bun run --silent ${VERSIONS_COMMAND} | tee "$RUNNER_TEMP/versions.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Une seule issue : ouverte au premier écart, mise à jour ensuite, fermée quand tout est à jour.
+      - name: Prévenir par une issue
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_REPO: \${{ github.repository }}
+          TITRE: Une mise à jour de l’atelier est prête
+        run: |
+          rapport="$RUNNER_TEMP/versions.md"
+          issue=$(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == env.TITRE) | .number' | head -n 1)
+          case "$(head -n 1 "$rapport")" in
+            Écarts*)
+              if [ -n "$issue" ]; then gh issue edit "$issue" --body-file "$rapport"
+              else gh issue create --title "$TITRE" --body-file "$rapport"; fi ;;
+            'À jour'*)
+              if [ -n "$issue" ]; then gh issue close "$issue" --comment 'Les versions sont à jour.'; fi ;;
+          esac
 `;
 
 export const versionsScript = `bun ${versionsTool}`;
