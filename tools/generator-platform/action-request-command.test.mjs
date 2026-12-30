@@ -402,6 +402,32 @@ test('refus nommés : paramètre, résultat, corps (v1 § 12.14 ligne 3)', () =>
         }
 });
 
+test('le corps d’un refus accepte les types JSON, le succès exige application/json', () => {
+    const compileWith = (status, media) => {
+        const { backend, definitions } = fixture('observatory', (contract) => {
+            operationOf(contract, 'observatory', 'modify').responses.find(
+                (response) => response.status === status
+            ).body.media_type = media;
+        });
+        return compile(backend, definitions.modify);
+    };
+    for (const media of [
+        'application/json',
+        'application/problem+json',
+        'application/vnd.fixture+json',
+    ])
+        assert.deepEqual(
+            validateActionRequestV2ExecutionModel(compileWith(422, media)),
+            []
+        );
+    for (const media of ['text/plain', 'text/html', 'application/pdf'])
+        assert.throws(() => compileWith(422, media), /AR_GRAPH_ERRORMEDIA/);
+    assert.throws(
+        () => compileWith(200, 'application/problem+json'),
+        /AR_GRAPH_BINDING/
+    );
+});
+
 // Le validateur du modèle d'exécution refuse un modèle compilé falsifié,
 // chaque fois par la garde qui le nomme.
 test('validateur du modèle : falsifications refusées et nommées', () => {

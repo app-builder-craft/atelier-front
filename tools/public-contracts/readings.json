@@ -1,49 +1,47 @@
 {
   "github-3.0": {
     "declared": 1288,
-    "compiled": 800,
+    "compiled": 1004,
     "excluded": {
       "allOf is not representable without loss": 6,
       "anyOf is not representable without loss": 25,
       "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
-      "at least one success response is required": 8,
+      "at least one success response is required": 15,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
-      "exactly one response media type is required": 63,
+      "exactly one response media type is required": 69,
       "media type without a schema": 1,
       "null value inside array items": 18,
       "null value inside body": 10,
       "null value inside map values": 7,
       "oneOf is not representable without loss": 78,
       "operation-level servers are not supported": 1,
-      "response headers are not represented by the canonical contract": 217,
       "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "7117c67d3eb4d533182d42c6de4eb5790b54431388e78580656913f3889bb5c2"
+    "operations_sha256": "30dd9cf4e46313a0a21450349a29bb4774324503c780971496d69d70a0cf60c2"
   },
   "github-3.1": {
     "declared": 1288,
-    "compiled": 797,
+    "compiled": 1000,
     "excluded": {
       "allOf is not representable without loss": 6,
       "anyOf is not representable without loss": 24,
       "anyOf is not representable without loss: the outcomes cannot be told apart": 4,
-      "at least one success response is required": 8,
+      "at least one success response is required": 15,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
-      "exactly one response media type is required": 63,
+      "exactly one response media type is required": 69,
       "media type without a schema": 1,
       "null value inside array items": 23,
       "null value inside body": 10,
       "null value inside map values": 7,
       "oneOf is not representable without loss": 78,
       "operation-level servers are not supported": 1,
-      "response headers are not represented by the canonical contract": 216,
       "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "8598c7865b6b120e9e224cfce57c59d74127da0081a7f1712f07098a5438ab81"
+    "operations_sha256": "e3e1c1c8d983241c6131b71178783da054f8192fe52a95059862d4ae6a9c013a"
   },
   "stripe-3.0": {
     "declared": 612,
