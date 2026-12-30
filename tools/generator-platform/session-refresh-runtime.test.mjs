@@ -22,11 +22,12 @@ const binding = {
 const headers = { 'Content-Type': 'application/json', ETag: '"un"' };
 const requestTick = () => new Promise((resolve) => setImmediate(resolve));
 
-async function controller(t, mutant) {
+async function controller(t, mutant, pollSeconds = binding.pollSeconds) {
     const root = await mkdtemp(join(tmpdir(), 'session-relecture-'));
     t.after(() => rm(root, { recursive: true, force: true }));
+    const configuration = { ...binding, pollSeconds };
     const files = {
-        ...sessionRefreshFiles(binding),
+        ...sessionRefreshFiles(configuration),
         'operation-access.ts': renderOperationAccess(false),
         'session.projection.ts': renderSessionProjection(
             false,
@@ -37,7 +38,7 @@ async function controller(t, mutant) {
         ),
     };
     if (mutant) {
-        const source = renderSessionRefresh(binding);
+        const source = renderSessionRefresh(configuration);
         files['session.refresh.ts'] = source.replace(...mutant);
         assert.notEqual(files['session.refresh.ts'], source);
     }
@@ -103,8 +104,8 @@ async function controller(t, mutant) {
     };
 }
 
-test('une seule relecture, relance gardée et ETag lié au jeton', async (t) => {
-    const { calls, applied, player } = await controller(t);
+async function serial(t, mutant) {
+    const { calls, applied, player } = await controller(t, mutant);
     const [start, signal] = calls;
     assert.equal(start.url, 'https://service.example/api/sessions');
     assert.equal(signal.url, 'https://service.example/api/signal');
@@ -128,6 +129,14 @@ test('une seule relecture, relance gardée et ETag lié au jeton', async (t) => 
     calls[2].respond(new Response(null, { status: 304 }));
     await requestTick();
     assert.deepEqual(applied, [{ identity: 'initial', data: { menu: [] } }]);
+}
+test('une seule relecture, relance gardée et ETag lié au jeton', (t) =>
+    serial(t));
+test('le témoin refuse la perte de la file à une relecture', async (t) => {
+    await assert.rejects(
+        serial(t, ['if (this.reading) { this.pending = true; return; }', '']),
+        /la relecture garde une seule requête active/
+    );
 });
 
 async function late(t, mutant) {
@@ -160,14 +169,18 @@ test('le témoin rougit si les deux contrôles de retour sont supprimés', async
     );
 });
 
-test('le flux est coupé quand le document devient caché puis reprend au retour', async (t) => {
-    const { calls, view, player } = await controller(t);
+async function foreground(t, mutant) {
+    const { calls, view, player } = await controller(t, mutant);
     const [initial, signal] = calls;
     initial.respond(new Response(null, { status: 304 }));
     await requestTick();
     view.document.visibilityState = 'hidden';
     view.document.dispatchEvent(new Event('visibilitychange'));
-    assert.equal(signal.signal.aborted, true);
+    assert.equal(
+        signal.signal.aborted,
+        true,
+        'le flux se ferme en arrière-plan'
+    );
     player.refresh();
     assert.equal(calls.length, 2);
     view.document.visibilityState = 'visible';
@@ -175,6 +188,17 @@ test('le flux est coupé quand le document devient caché puis reprend au retour
     assert.deepEqual(
         calls.slice(2).map(({ url }) => new URL(url).pathname),
         ['/api/sessions', '/api/signal']
+    );
+}
+test('le flux est coupé quand le document devient caché puis reprend au retour', (t) =>
+    foreground(t));
+test('le témoin refuse un flux qui écoute encore en arrière-plan', async (t) => {
+    await assert.rejects(
+        foreground(t, [
+            "this.view.document.visibilityState === 'visible' && ",
+            '',
+        ]),
+        /le flux se ferme en arrière-plan/
     );
 });
 
@@ -205,4 +229,24 @@ test('les trames SSE sont relues même fragmentées et les commentaires n’inva
     await requestTick();
     assert.equal(calls.length, 3);
     stream.close();
+});
+
+async function poll(t, mutant) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.method(Math, 'random', () => 0.5);
+    const { calls } = await controller(t, mutant, 1);
+    calls[0].respond(new Response(null, { status: 304 }));
+    await requestTick();
+    t.mock.timers.tick(499);
+    assert.equal(calls.length, 2);
+    t.mock.timers.tick(1);
+    assert.equal(calls.length, 3, 'le rythme de secours relit sans signal');
+}
+
+test('le rythme annoncé continue quand le flux est silencieux', (t) => poll(t));
+test('le témoin refuse la suppression de la relecture de secours', async (t) => {
+    await assert.rejects(
+        poll(t, ['this.schedulePoll(Math.random() * POLL);', '']),
+        /le rythme de secours relit sans signal/
+    );
 });
