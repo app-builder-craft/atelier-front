@@ -5,6 +5,7 @@
 import { SIGNATURE } from '../core/atelier-signature.mjs';
 import { backendContractVersion } from '../core/backend-contract-version.mjs';
 import { validateBackendContract } from '../core/backend-contract.mjs';
+import { parseStructuredSource } from '../core/source-document.mjs';
 import {
     compileOpenApiBackendContract,
     selectedOpenApiPrimitives as api,
@@ -371,6 +372,20 @@ export function readingSummary(reading) {
     };
 }
 
+export function formatReadingSummary(summary, basis = false) {
+    const counted = (groups) =>
+        Object.entries(groups)
+            .map(([name, count]) => `${name} ${count}`)
+            .join(', ') || 'aucun';
+    const { declared, compiled, excluded } = summary.operations;
+    return [
+        `${basis ? 'Référence issue d’une lecture tolérante' : 'Lecture tolérante'} : ${compiled} opérations lues sur ${declared}. Exclues : ${excluded}.`,
+        `Tolérances : ${counted(summary.rules)}.`,
+        `Mots-clés ignorés : ${counted(summary.ignored_keywords)}.`,
+        `Accès non décrit : ${summary.access_undescribed}. Modèles inutilisés : ${summary.unused_models}.`,
+    ].join('\n');
+}
+
 // Le contrat garde la trace de sa lecture : son adoption la rappelle.
 export function contractReading(contract) {
     for (const service of contract?.services ?? [])
@@ -384,6 +399,7 @@ export function contractReading(contract) {
 export function readTolerantOpenApi({
     document: raw,
     diagnostics,
+    includeExclusions = false,
     ...options
 }) {
     const read = readDocument(raw);
@@ -493,7 +509,12 @@ export function readTolerantOpenApi({
             diagnostics?.push({ code: 'OPENAPI_30_NULL_TYPE', path: at });
     contract.services[0].evidence.push({
         source_id: contract.sources[0].id,
-        locator: READING + JSON.stringify(readingSummary(reading)),
+        locator:
+            READING +
+            JSON.stringify({
+                ...readingSummary(reading),
+                ...(includeExclusions ? { excluded: reading.excluded } : {}),
+            }),
     });
     return { contract: validated(contract), reading };
 }
@@ -506,7 +527,7 @@ export function compileTolerantOpenApi(options) {
             '#/' +
                 SIGNATURE.openapiExtension +
                 'contract/lifecycle: tolerant reading requires reference' +
-                identityHelp(options.document)
+                identityHelp(options.document, options.serviceOption)
         );
     const { contract, reading } = readTolerantOpenApi(options);
     if (contract) return { contract, reading };
@@ -520,4 +541,15 @@ export function compileTolerantOpenApi(options) {
                 .map(([reason, found]) => found.length + ' × ' + reason)
                 .join('; ') || 'none declared')
     );
+}
+
+export function compileTolerantOpenApiSource({
+    content,
+    enriched,
+    ...options
+}) {
+    return compileTolerantOpenApi({
+        ...options,
+        document: enriched ?? parseStructuredSource(content, 'OpenAPI source'),
+    });
 }

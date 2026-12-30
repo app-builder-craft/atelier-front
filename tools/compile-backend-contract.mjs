@@ -11,7 +11,10 @@ import {
     publicBackendPublicationPlan,
     publishStructuredBackendContract,
 } from './generator-platform/core/structured-backend-publication.mjs';
-import { readingSummary } from './generator-platform/adapters/openapi-tolerant-adapter.mjs';
+import {
+    formatReadingSummary,
+    readingSummary,
+} from './generator-platform/adapters/openapi-tolerant-adapter.mjs';
 import { reportSourcesToBind } from './generator-platform/core/compilation-context.mjs';
 import { loadJson, repositoryRoot } from './generator-platform/validate-ir.mjs';
 
@@ -135,24 +138,15 @@ function parseCommandArgs(argv) {
     return options;
 }
 
-const counted = (groups) =>
-    Object.entries(groups)
-        .map(([name, count]) => `${name} ${count}`)
-        .join(', ') || 'aucun';
-
 // Le plan porte le détail. La sortie d'erreur en rappelle les nombres.
 function reportReading({ reading, basis_reading: basis }) {
-    if (!reading && !basis) return;
-    const summary = basis ?? readingSummary(reading);
-    const { declared, compiled, excluded } = summary.operations;
-    console.error(
-        [
-            `${basis ? 'Référence issue d’une lecture tolérante' : 'Lecture tolérante'} : ${compiled} opérations lues sur ${declared}. Exclues : ${excluded}.`,
-            `Tolérances : ${counted(summary.rules)}.`,
-            `Mots-clés ignorés : ${counted(summary.ignored_keywords)}.`,
-            `Accès non décrit : ${summary.access_undescribed}. Modèles inutilisés : ${summary.unused_models}.`,
-        ].join('\n')
-    );
+    if (reading || basis)
+        console.error(
+            formatReadingSummary(
+                basis ?? readingSummary(reading),
+                Boolean(basis)
+            )
+        );
 }
 
 export async function main(argv = process.argv.slice(2)) {

@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { assertCompilationPaths } from './compilation-context.mjs';
 import { readProductFile } from './external-application-paths.mjs';
 import { sha256 } from './generation-manifest.mjs';
@@ -15,6 +15,40 @@ import {
     overlayProfile,
 } from './openapi-overlay.mjs';
 import { requireOverlay as check } from './openapi-overlay-targets.mjs';
+
+// Le contexte appelant fournit des chemins et un budget cumulé pour les pièces.
+export function enrichOpenApiBytes(
+    content,
+    supplement,
+    read,
+    tolerant,
+    evidenceDirectory = '.'
+) {
+    return enrichOpenApi(
+        overlayJson(content),
+        overlayJson(supplement, 'data'),
+        sha256(content),
+        async (ref) => {
+            let bytes;
+            try {
+                bytes = await read(ref);
+            } catch (error) {
+                check(
+                    false,
+                    error instanceof InputLimitError
+                        ? 'evidence budget exceeded, raise --max-input-bytes'
+                        : error.code === 'ENOENT'
+                          ? `evidence file unavailable: ${relative(evidenceDirectory, ref.snapshot_uri)} (relative to the Overlay directory)`
+                          : 'evidence file unavailable'
+                );
+            }
+            check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
+            return overlayJson(bytes, 'data');
+        },
+        undefined,
+        tolerant
+    );
+}
 
 export async function overlayInputs(
     context,
@@ -34,7 +68,8 @@ export async function overlayInputs(
         paths.add(path);
         const absolute = resolve(root, path);
         const stat = await lstat(absolute).catch((error) => {
-            check(error.code !== 'ENOENT', role + ' missing: ' + path);
+            if (role)
+                check(error.code !== 'ENOENT', role + ' missing: ' + path);
             throw error;
         });
         check(stat.isFile() && stat.nlink === 1, 'linked input');
@@ -65,28 +100,16 @@ export async function overlayInputs(
     const supplement = await read(overlayPath, 'overlay');
     const overlayHash = sha256(supplement);
     additionalInputs.push({ snapshot_uri: overlayPath, sha256: overlayHash });
-    const enriched = await enrichOpenApi(
-        overlayJson(content),
-        overlayJson(supplement, 'data'),
-        sha256(content),
+    const enriched = await enrichOpenApiBytes(
+        content,
+        supplement,
         async (ref) => {
-            let bytes;
-            try {
-                bytes = await read(ref.snapshot_uri, 'evidence');
-            } catch (error) {
-                check(
-                    false,
-                    error instanceof InputLimitError
-                        ? 'evidence budget exceeded, raise --max-input-bytes'
-                        : 'evidence file unavailable'
-                );
-            }
-            check(sha256(bytes) === ref.sha256, 'evidence digest mismatch');
+            const bytes = await read(ref.snapshot_uri);
             additionalInputs.push(ref);
-            return overlayJson(bytes, 'data');
+            return bytes;
         },
-        undefined,
-        tolerant
+        tolerant,
+        dirname(overlayPath)
     );
     const tools = {};
     for (const path of [

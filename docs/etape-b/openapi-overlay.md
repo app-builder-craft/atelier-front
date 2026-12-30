@@ -187,8 +187,9 @@ leur rang. `item` compte les éléments d’une liste, et `entry` les clés d’
 donnée ou un mot-clé inconnu.
 
 Un fichier d’entrée absent, illisible ou plus grand que `--max-input-bytes` est
-nommé par son chemin relatif au produit. Une pièce justificative est désignée
-par le rang de son action.
+nommé par son chemin relatif au produit. Pour une pièce justificative absente,
+le diagnostic indique le rang de l'action et le chemin cherché depuis le dossier
+du complément.
 
 ## Reprendre une création interrompue
 
