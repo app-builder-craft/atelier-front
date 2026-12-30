@@ -1,13 +1,49 @@
+import { stripVTControlCharacters } from 'node:util';
 import { readCommandDiagnostic } from '../generator-platform/core/product-command-error.mjs';
+import { socleRoot } from '../generator-platform/core/socle-names.mjs';
 
-export function failureDetails(stage, error) {
+const contractChecks = new Map([
+    [
+        'la fixture complète et typée est acceptée ; la sortie ne porte que les champs lus',
+        'CONTRACT_FIXTURE',
+    ],
+    [
+        'un champ non lu modifié, supprimé, ou un champ ajouté, est accepté et absent de la sortie',
+        'CONTRACT_UNREAD_FIELD',
+    ],
+    ['un champ lu de mauvais type est refusé', 'CONTRACT_WRONG_TYPE'],
+    ['un tableau à la place de l’objet est refusé', 'CONTRACT_WRONG_SHAPE'],
+]);
+
+function failedSocleTest(stderr, plan) {
+    if (!plan) return;
+    const root = socleRoot(plan.app_name) + '/';
+    // Vitest affiche le chemin relatif au projet ou au produit. Le retour
+    // provient de l'inventaire relu, sans titre, valeur ni chemin absolu.
+    const failures =
+        /^[ \t]*(?:[a-z0-9-]+:[ \t]+)?FAIL[ \t]+(?:(?:\|[a-z0-9-]+\||[a-z0-9-]+)[ \t]+)?((?:[a-z0-9_-][a-z0-9_.-]*\/)+[a-z0-9_-][a-z0-9_.-]*\.spec\.tsx?)(?::\d+)?([ \t].*)?\r?$/gim;
+    for (const [, path, title = ''] of stripVTControlCharacters(
+        stderr
+    ).matchAll(failures)) {
+        const file = path.startsWith(root) ? path : root + path;
+        if (path.length > 240 || !Object.hasOwn(plan.files, file)) continue;
+        const check = contractChecks.get(title.split(' > ').at(-1).trim());
+        return check ? { test: file, check } : { test: file };
+    }
+}
+
+export function failureDetails(stage, error, plan) {
     if (stage === 'SHELL_APPLY' && error?.code === 1 && !error.signal) {
         const details = readCommandDiagnostic(error.stderr);
         if (details) {
             const code = ['TYPESCRIPT', 'ESLINT'].includes(details.hint)
                 ? 'PUBLIC_COMMAND_' + details.hint
                 : 'PUBLIC_COMMAND_FAILED';
-            return { error: code, ...details };
+            const test =
+                details.command === 'TEST_SOCLE'
+                    ? failedSocleTest(error.stderr, plan)
+                    : undefined;
+            return { error: code, ...details, ...test };
         }
     }
     return { error: failureCode(error) };
