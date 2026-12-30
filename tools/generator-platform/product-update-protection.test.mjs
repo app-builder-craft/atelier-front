@@ -181,10 +181,13 @@ test('update-app livre le rappel et sa commande à un produit sans GitHub', asyn
         { mode: 0o755 }
     );
     const calls = join(fakes, 'appels');
+    // Comme Actions : le bloc devient un fichier, lancé par bash -e.
+    const step = join(fakes, 'etape.sh');
+    await writeFile(step, warn.run);
     const warned = async (report, issue = '') => {
         await writeFile(join(fakes, 'versions.md'), report);
         await writeFile(calls, '');
-        const result = run('bash', ['-e', '-c', warn.run], {
+        const result = run('bash', ['-e', step], {
             env: {
                 ...process.env,
                 PATH: `${fakes}:${process.env.PATH}`,
