@@ -420,6 +420,9 @@ const available = {
     '@typescript-eslint/no-implied-eval': ['évaluation'],
     '@typescript-eslint/no-explicit-any': ['any'],
     '@typescript-eslint/no-deprecated': ['deprecated'],
+    '@typescript-eslint/no-unused-destructure-type-properties': [
+        'destructuration',
+    ],
     '@typescript-eslint/ban-ts-comment': ['directives'],
     '@typescript-eslint/no-floating-promises': ['promesse'],
     'no-restricted-globals': [

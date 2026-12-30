@@ -347,6 +347,23 @@ node tools/generator-platform/interface-docs.mjs --check
 
 <!-- fin-fiche -->
 
+### destructuration
+
+- Mission `pages`
+- Groupe `T`
+- Profils `angular-pwa`, `react-spa`
+- Niveau `E`
+- Effet `error`
+- Décision `P282`
+- Mécanisme `@typescript-eslint/no-unused-destructure-type-properties`
+- Risque `une annotation locale fait croire qu’une propriété est nécessaire`
+- Message `Retirer du type local les membres que la destructuration ne lit pas.`
+- Exemple `{ titre }: { titre: string; texte?: string }`
+- Solution `{ titre }: { titre: string }`
+- Preuves [interface-m7-code.test.mjs](../../tools/generator-platform/interface-m7-code.test.mjs), [interface-rules.test.mjs](../../tools/generator-platform/interface-rules.test.mjs), [interface-corpus.test.mjs](../../tools/generator-platform/interface-corpus.test.mjs)
+
+<!-- fin-fiche -->
+
 ### directives
 
 - Mission `pages`

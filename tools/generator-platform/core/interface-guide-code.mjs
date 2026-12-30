@@ -170,6 +170,18 @@ export default [
     ],
     [
         'pages',
+        'destructuration',
+        'T',
+        'E',
+        'P282',
+        '@typescript-eslint/no-unused-destructure-type-properties',
+        'une annotation locale fait croire qu’une propriété est nécessaire',
+        'Retirer du type local les membres que la destructuration ne lit pas.',
+        '{ titre }: { titre: string; texte?: string }',
+        '{ titre }: { titre: string }',
+    ],
+    [
+        'pages',
         'directives',
         'T',
         'E',
