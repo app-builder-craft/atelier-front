@@ -3,7 +3,15 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { formatCommandExplanation } from './command-explanations.mjs';
 import {
-    compileTolerantOpenApiSource,
+    compileOpenApiBackendContract,
+    selectedOpenApiPrimitives as api,
+} from './generator-platform/adapters/openapi-adapter.mjs';
+import {
+    CONTRACT_EXTENSION,
+    ENVIRONMENT_EXTENSION,
+} from './generator-platform/adapters/openapi-identity.mjs';
+import {
+    compileTolerantOpenApi,
     formatReadingSummary,
     readingSummary,
 } from './generator-platform/adapters/openapi-tolerant-adapter.mjs';
@@ -26,6 +34,7 @@ import {
 import { enrichOpenApiBytes } from './generator-platform/core/openapi-overlay-inputs.mjs';
 import { checkProjection } from './generator-platform/core/openapi-overlay-targets.mjs';
 import { serializeCanonicalBackendContract } from './generator-platform/core/structured-backend-adapter.mjs';
+import { parseStructuredSource } from './generator-platform/core/source-document.mjs';
 import { loadJson } from './generator-platform/validate-ir.mjs';
 
 function fail(message) {
@@ -36,12 +45,16 @@ function parseArgs(args) {
     const options = new Map();
     for (let index = 0; index < args.length; index += 2) {
         const flag = args[index];
-        if (!['--openapi', '--openapi-overlay', '--out'].includes(flag))
+        if (
+            !['--openapi', '--openapi-overlay', '--out', '--service'].includes(
+                flag
+            )
+        )
             fail(`Argument inconnu : ${flag}`);
         if (options.has(flag)) fail('Une option ne peut pas être répétée.');
         const value = args[index + 1];
         if (!value || value.startsWith('--')) fail('Valeur d’option requise.');
-        options.set(flag, resolve(value));
+        options.set(flag, flag === '--service' ? value : resolve(value));
     }
     if (!options.has('--openapi') || !options.has('--out'))
         fail('--openapi <fichier> et --out <fichier> sont requis.');
@@ -105,10 +118,52 @@ async function writeContract(outputAbsolute, contract, schema) {
     }
 }
 
+function nameService(document, service) {
+    if (Object.hasOwn(document, CONTRACT_EXTENSION))
+        fail(
+            '--service est incompatible avec un export qui déclare déjà son identité.'
+        );
+    document[CONTRACT_EXTENSION] = {
+        contract_id: service,
+        service_id: service,
+        source_id: service,
+        lifecycle: 'reference',
+        authority: 'observational',
+    };
+    const servers = document.servers;
+    if (!Array.isArray(servers)) return;
+    const environments = new Set();
+    for (const [index, server] of servers.entries()) {
+        if (server?.[ENVIRONMENT_EXTENSION] !== undefined)
+            environments.add(
+                api.canonicalId(
+                    server[ENVIRONMENT_EXTENSION],
+                    `#/servers/${index}/${ENVIRONMENT_EXTENSION}`
+                )
+            );
+    }
+    let next = 1;
+    for (const server of servers) {
+        if (
+            !server ||
+            typeof server !== 'object' ||
+            server[ENVIRONMENT_EXTENSION] !== undefined
+        )
+            continue;
+        while (environments.has(`server-${next}`)) next++;
+        server[ENVIRONMENT_EXTENSION] = `server-${next++}`;
+    }
+}
+
 async function readService(options) {
     const source = options.get('--openapi');
     const overlay = options.get('--openapi-overlay');
     const output = options.get('--out');
+    const service = options.get('--service');
+    if (service && overlay)
+        fail(
+            '--service est incompatible avec un complément Overlay, qui déclare déjà l’identité.'
+        );
     const paths = new Set([output]);
     let remaining = inputBudget().bytes;
     async function read(path) {
@@ -145,20 +200,35 @@ async function readService(options) {
             import.meta.url
         )
     );
+    const document =
+        enriched?.document ?? parseStructuredSource(content, 'OpenAPI source');
+    if (service) nameService(document, service);
     const diagnostics = [];
-    const { contract, reading } = compileTolerantOpenApiSource({
-        content,
-        enriched: enriched?.document,
+    const compilation = {
+        document,
         snapshotUri: basename(source).replace(/[^A-Za-z0-9._-]/g, '_'),
         snapshotSha256,
         backendContractSchema: schema,
-        includeExclusions: true,
         diagnostics,
-    });
+    };
+    const lifecycle = document[CONTRACT_EXTENSION]?.lifecycle;
+    const { contract, reading } = ['planned', 'implemented'].includes(lifecycle)
+        ? { contract: compileOpenApiBackendContract(compilation) }
+        : compileTolerantOpenApi({
+              ...compilation,
+              includeExclusions: true,
+              serviceOption: true,
+          });
+    if (service)
+        contract.services[0].evidence.push({
+            source_id: contract.sources[0].id,
+            locator: 'read:service --service',
+        });
     if (enriched?.target) checkProjection(contract, enriched.target, reading);
     await writeContract(output, contract, schema);
     for (const diagnostic of diagnostics)
         console.error(`${diagnostic.code} ${diagnostic.path}`);
+    if (!reading) return;
     console.error(formatReadingSummary(readingSummary(reading)));
     for (const { operation, at, reason } of reading.excluded)
         console.error(`${operation} (${at}) : ${reason}`);

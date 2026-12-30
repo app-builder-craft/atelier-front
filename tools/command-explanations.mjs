@@ -228,10 +228,10 @@ explanations['read:service'] = {
     schema_version: '1.0.0',
     command: 'read:service',
     summary:
-        'Lit un service OpenAPI et écrit son contrat de référence hors du parcours de génération.',
+        'Lit un service OpenAPI et écrit son contrat hors du parcours de génération.',
     runbook: RUNBOOK,
     invocations: [
-        'bun run read:service --openapi <source.yaml> --out <contrat.json>',
+        'bun run read:service --openapi <fichier> --service <nom> --out <contrat.json>',
         'bun run read:service --openapi <source.json> --openapi-overlay <overlay.json> --out <contrat.json>',
     ],
     ownership: {
@@ -248,7 +248,7 @@ explanations['read:service'] = {
         {
             id: 'reading',
             description:
-                'Lire les fichiers dans les limites du compilateur, appliquer le complément et établir le bilan.',
+                'Lire les fichiers dans les limites du compilateur, établir l’identité et suivre le mode de lecture du contrat.',
         },
         {
             id: 'publication',

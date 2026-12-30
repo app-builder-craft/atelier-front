@@ -254,6 +254,13 @@ test('overlay stale publication', async (t) => {
         await assert.rejects(stat(join(root, outputPath)), { code: 'ENOENT' });
         await writeFile(join(root, path), original);
     }
+    const missing = 'descriptions/proof-0.json';
+    await unlink(join(root, missing));
+    await assert.rejects(
+        apply(),
+        /action 1: .*evidence file unavailable: proof-0\.json \(relative to the Overlay directory\)/
+    );
+    await writeFile(join(root, missing), files.get(missing));
     for (const overrides of [
         { adapter: 'postman' },
         { adoptReference: true },

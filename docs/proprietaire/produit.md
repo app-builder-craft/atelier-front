@@ -47,7 +47,7 @@ fichiers que la commande possède, puis suis sa rubrique `transaction`.
 
 ### Lire un service seul avec `read:service`
 
-`bun run read:service --openapi <source.yaml> --out <contrat.json>` exporte le
+`bun run read:service --openapi <fichier> --service <nom> --out <contrat.json>` exporte le
 contrat d'un service sans préparer de produit. Voir les chemins, le complément
 facultatif et le bilan dans le [guide de lecture](../etape-b/openapi-lecture-tolerante.md#lire-un-service-seul).
 

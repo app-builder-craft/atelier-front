@@ -527,7 +527,7 @@ export function compileTolerantOpenApi(options) {
             '#/' +
                 SIGNATURE.openapiExtension +
                 'contract/lifecycle: tolerant reading requires reference' +
-                identityHelp(options.document)
+                identityHelp(options.document, options.serviceOption)
         );
     const { contract, reading } = readTolerantOpenApi(options);
     if (contract) return { contract, reading };

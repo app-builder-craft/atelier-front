@@ -101,6 +101,95 @@ test('le complément complète le brut depuis un autre dossier', async (t) => {
     assert.deepEqual(await readFile(overlayPath), encode(overlay));
 });
 
+test('un export standard reçoit son identité de --service', async (t) => {
+    const f = await fixture(t);
+    const { raw, reference, overlay } = sample('reading', false, 3);
+    raw.servers[2][keys.environment] = 'server-1';
+    await f.write(raw);
+    const original = await readFile(f.source);
+    const args = [...f.paths, '--service', 'releves'];
+    const result = f.run(args);
+    assert.equal(result.status, 0, result.stderr);
+    const contract = await f.contract();
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+    assert.equal(contract.contract.id, 'releves');
+    assert.equal(contract.contract.status, 'reference');
+    assert.equal(contract.sources[0].id, 'releves');
+    assert.equal(contract.sources[0].authority, 'observational');
+    assert.equal(contract.sources[0].sha256, sha256(original));
+    const [service] = contract.services;
+    assert.equal(service.id, 'releves');
+    assert.ok(
+        service.evidence.some(
+            ({ locator }) => locator === 'read:service --service'
+        )
+    );
+    assert.deepEqual(service.base_urls, [
+        { environment: 'server-1', url: 'https://main2.example/' },
+        { environment: 'server-2', url: 'https://main0.example/' },
+        { environment: 'server-3', url: 'https://main1.example/' },
+    ]);
+    assert.deepEqual(await readFile(f.source), original);
+
+    const missing = f.run();
+    assert.match(missing.stderr, /--service <identifiant>.*--openapi-overlay/);
+    const overlayPath = join(f.root, 'overlay.json');
+    await writeFile(overlayPath, encode(overlay));
+    const conflict = f.run([...args, '--openapi-overlay', overlayPath]);
+    assert.equal(conflict.status, 1, conflict.stderr);
+    assert.match(conflict.stderr, /--service.*complément.*identité/);
+    await f.write(reference);
+    const declared = f.run(args);
+    assert.equal(declared.status, 1, declared.stderr);
+    assert.match(declared.stderr, /--service.*export.*identité/);
+
+    for (const [servers, message] of [
+        [undefined, /at least one absolute server is required/],
+        [[{ url: '/api' }], /server URL must be absolute/],
+    ]) {
+        await f.write({ ...raw, servers });
+        const rejected = f.run(args);
+        assert.equal(rejected.status, 1, rejected.stderr);
+        assert.match(rejected.stderr, message);
+    }
+});
+
+test('les états planned et implemented suivent la lecture stricte', async (t) => {
+    const f = await fixture(t);
+    const { reference } = sample();
+    for (const [lifecycle, authority] of [
+        ['planned', 'declared'],
+        ['implemented', 'authoritative'],
+    ]) {
+        Object.assign(reference[keys.contract], { lifecycle, authority });
+        await f.write(reference);
+        const result = f.run();
+        assert.equal(result.status, 0, result.stderr);
+        const contract = await f.contract();
+        assert.equal(contract.contract.status, lifecycle);
+        assert.equal(contract.sources[0].authority, authority);
+        assert.equal(contractReading(contract), undefined);
+        assert.doesNotMatch(result.stderr, /Lecture tolérante/);
+    }
+});
+
+test('une pièce absente est nommée depuis le dossier du complément', async (t) => {
+    const f = await fixture(t);
+    const { raw, overlay } = sample();
+    await writeFile(f.source, encode(raw));
+    const overlayRoot = join(f.root, 'complement');
+    const overlayPath = join(overlayRoot, 'overlay.json');
+    await mkdir(overlayRoot);
+    await writeFile(overlayPath, encode(overlay));
+    const result = f.run([...f.paths, '--openapi-overlay', overlayPath]);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(
+        result.stderr,
+        /action 1: .*evidence file unavailable: descriptions\/proof-0\.json \(relative to the Overlay directory\)/
+    );
+    assert.ok(!result.stderr.includes(f.root));
+});
+
 test('le refus d’un export sans identité donne l’aide Overlay du lecteur', async (t) => {
     const f = await fixture(t);
     await f.write(sample().raw);
