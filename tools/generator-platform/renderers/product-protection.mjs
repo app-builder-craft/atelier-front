@@ -7,6 +7,8 @@ const support = SIGNATURE_FILES.support;
 const source = (path) =>
     readFile(new URL('../../../' + path, import.meta.url), 'utf8');
 export const VERIFY_COMMAND = `node ${support}/verify.mjs`;
+export const VERSIONS_COMMAND = 'check:versions-atelier';
+const versionsTool = support + '/check-versions-atelier.mjs';
 
 const WORKFLOW = `name: Verify
 on:
@@ -91,16 +93,46 @@ jobs:
       - run: bun run verify
 `;
 
+const VERSIONS_WORKFLOW = `name: Versions de l’atelier
+on:
+  schedule:
+    - cron: '37 9 * * 1'
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - name: Comparer les versions qualifiées
+        run: bun run --silent ${VERSIONS_COMMAND} | tee -a "$GITHUB_STEP_SUMMARY"
+`;
+
+export const versionsScript = `bun ${versionsTool}`;
+
 export async function renderProductProtection({ reviewOwner }) {
-    const [nodeVersion, release, scanner, verify] = await Promise.all([
-        source('.nvmrc'),
-        source('tools/gitleaks-release.json'),
-        source('tools/check-secrets.mjs'),
-        source('tools/generator-platform/product-support/verify.mjs'),
-    ]);
+    const [nodeVersion, release, scanner, verify, versions] = await Promise.all(
+        [
+            source('.nvmrc'),
+            source('tools/gitleaks-release.json'),
+            source('tools/check-secrets.mjs'),
+            source('tools/generator-platform/product-support/verify.mjs'),
+            source(
+                'tools/generator-platform/product-support/check-versions-atelier.mjs'
+            ),
+        ]
+    );
     return {
         '.nvmrc': nodeVersion,
         '.github/workflows/verify.yml': WORKFLOW,
+        '.github/workflows/versions-atelier.yml': VERSIONS_WORKFLOW,
         '.github/CODEOWNERS': `* @${reviewOwner}\n`,
         '.gitleaks.toml': '[extend]\nuseDefault = true\n',
         [PRODUCT_PRE_PUSH]: `#!/bin/sh\nset -eu\nexport PATH="$HOME/.bun/bin:$PATH"\nexec node ${support}/scan-history.mjs --pre-push\n`,
@@ -113,5 +145,6 @@ export async function renderProductProtection({ reviewOwner }) {
             'const PRODUCT = true;'
         ),
         [support + '/gitleaks-release.json']: release,
+        [versionsTool]: versions,
     };
 }
