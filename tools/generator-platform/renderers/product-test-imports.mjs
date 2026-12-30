@@ -13,14 +13,15 @@ export function workspaceImportPolicy() {
 }
 
 function testingImport(path,name,origin) {
-    const test = path.endsWith('.e2e.ts');
+    const essais = resolve(root, origin?.project ?? '.', 'src/essais') + '/';
+    const test = path.endsWith('.e2e.ts') || (origin?.ui && path.startsWith(essais));
     if (name.startsWith('@socle-testing/')) {
         if (!(origin?.ui && test && name === '@socle-testing/' + origin.app)) drift('Alias de parcours hors de son essai');
         return true;
     }
     if (origin && (name === '@playwright/test' || name === 'playwright' || name === 'playwright-core'))
         drift('Importer Playwright depuis le socle de parcours');
-    if (origin && !test && (name.includes('/essais/') || name.endsWith('.e2e') || name.endsWith('.e2e.ts')))
+    if (origin && !test && (name.includes('/essais/') || (name.startsWith('.') && resolve(dirname(path),name).startsWith(essais)) || name.endsWith('.e2e') || name.endsWith('.e2e.ts')))
         drift('Import d’un essai dans la production');
     return false;
 }

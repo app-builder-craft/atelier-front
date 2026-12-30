@@ -153,3 +153,25 @@ export function renderOfficialGuides(profiles, packages) {
         '',
     ].join('\n');
 }
+
+function faultGuide() {
+    const file = new URL('../docs/agents/module.md', import.meta.url);
+    return readFileSync(file, 'utf8')
+        .split(/(?=^## )/m)
+        .filter((part) =>
+            /^## (Fautes surprises|Cinq règles d’écriture des parcours)$/m.test(
+                part
+            )
+        )
+        .join('');
+}
+
+/** Les consignes livrées à l'agent qui travaille dans un produit. */
+export const renderProductGuides = (profiles, packages, screenGuide) => ({
+    'AGENTS.md':
+        '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\nLors d’une grosse mise à jour d’Angular, de React ou d’une bibliothèque d’écrans, prenez des captures avant et après et faites-les regarder par une personne.\nUne PR d’écran ne touche pas aux contrôles.\n\n' +
+        renderOfficialGuides(profiles, packages) +
+        `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n` +
+        `\n${faultGuide()}`,
+    [screenGuide]: screenRules(),
+});

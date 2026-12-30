@@ -14,7 +14,7 @@ import { frameOther } from './frame-other.mjs';
 import { watchFaults } from './frame-faults.mjs';
 import { REFERENCE, TOKEN, UNKNOWN } from './frame-service.mjs';
 
-import { intercept, ORIGIN } from './browser-network.mjs';
+import { cutConnection, intercept, ORIGIN } from './browser-network.mjs';
 export const WIDE = { width: 1280, height: 800 };
 // Le réseau coupe, ou un intermédiaire répond à la place du service.
 export const CUT = Symbol('coupure');
@@ -106,7 +106,7 @@ async function serve(
         // Une demande abandonnée par la page n'attend plus de réponse.
         const answer = (options) =>
             route.fulfill(options).catch(() => undefined);
-        if (item.body === CUT) return route.abort('internetdisconnected');
+        if (item.body === CUT) return cutConnection(route);
         if (item.body === UNREADABLE)
             return answer({
                 status: item.status,

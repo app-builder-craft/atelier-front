@@ -25,6 +25,7 @@ import { basename, dirname, posix, resolve } from 'node:path';
 import {
     assertPhysicalPath,
     externalFailure,
+    ownedFileMode,
     pathExists,
     safeRelativePath,
 } from './external-application-paths.mjs';
@@ -190,7 +191,11 @@ export async function swapFiles(
         const temporary = filesTemporary(absolute, planId);
         await assertPhysicalPath(absolute, { missing: true });
         if (file.after !== null) {
-            await writeDocument(temporary, Buffer.from(files[file.path]));
+            await writeDocument(
+                temporary,
+                Buffer.from(files[file.path]),
+                ownedFileMode(path)
+            );
             await phase(`file-written:${path}`);
         }
         await assertPhysicalPath(absolute, { missing: true });
@@ -320,6 +325,7 @@ export async function planFilesRevert(
         actions.push({
             absolute,
             copy,
+            mode: ownedFileMode(atRoot(operation.root, file.path)),
             temporary: filesTemporary(absolute, planId),
         });
     }
@@ -346,7 +352,7 @@ export async function revertFiles({
     for (const action of actions)
         if (action.copy === undefined) await removeFileAndSync(action.absolute);
         else {
-            await writeDocument(action.temporary, action.copy);
+            await writeDocument(action.temporary, action.copy, action.mode);
             await renameAndSync(action.temporary, action.absolute);
         }
     for (const directory of directories)

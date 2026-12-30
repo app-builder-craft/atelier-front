@@ -51,7 +51,7 @@ export function exampleRights(session, pages) {
             }
         }
     }
-    function fill(menu, paths, without) {
+    function fill(menu, paths, removed = new Set()) {
         const missing = new Set(
             [...byPath.keys()].filter((path) => paths.includes(path))
         );
@@ -63,7 +63,7 @@ export function exampleRights(session, pages) {
                     item,
                     actions_pointer,
                     [...byPath.get(path)].filter(
-                        (action) => path + '#' + action !== without
+                        (action) => !removed.has(path + '#' + action)
                     )
                 );
             }

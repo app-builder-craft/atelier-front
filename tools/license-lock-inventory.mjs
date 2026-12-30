@@ -240,7 +240,7 @@ export function inventoryLicenses(
             );
             if (!matches && !bundled) {
                 throw new Error(
-                    `paquet installé absent de bun.lock : ${identity}`
+                    `paquet installé absent de bun.lock : ${identity} (supprimez node_modules, puis réinstallez avec bun install --frozen-lockfile --ignore-scripts)`
                 );
             }
             const license = licenseOf({

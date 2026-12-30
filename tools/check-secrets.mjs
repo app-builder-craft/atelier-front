@@ -5,10 +5,10 @@
  * Reproduit localement ce que la CI exécute (ADR-0006) : un `--no-verify`
  * local ne passe pas la forge.
  *
- * Archive épinglée, vérifiée à chaque lecture du cache sous
- * `tools/.cache/gitleaks/archives/` (gitignoré).
+ * Archive épinglée, vérifiée à chaque lecture du cache Git-ignoré.
+ * Le produit utilise ce même lanceur, sans binaire de substitution.
  *
- * Usage :
+ * Usage dans l’atelier :
  *   bun run check:secrets              # historique de HEAD (mode CI)
  *   bun run check:secrets -- --no-git  # tree fichiers uniquement
  *   bun run check:secrets -- --protect # index / staged (option pre-commit)
@@ -16,7 +16,7 @@
  *
  * Env :
  *   GITLEAKS_VERSION  si renseignée, doit correspondre à la version épinglée
- *   GITLEAKS_BIN      binaire choisi localement, interdit en CI
+ *   GITLEAKS_BIN      binaire choisi localement dans l’atelier, interdit en CI
  */
 
 import {
@@ -40,13 +40,16 @@ import { createHash } from 'node:crypto';
 // Version et SHA-256 issus du checksums.txt de la release officielle.
 import release from './gitleaks-release.json' with { type: 'json' };
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PRODUCT = false;
+const ROOT = join(
+    dirname(fileURLToPath(import.meta.url)),
+    PRODUCT ? '../..' : '..'
+);
 const VERSION = release.version;
 const CONFIG = join(ROOT, '.gitleaks.toml');
 const CACHE_DIR = join(
     ROOT,
-    'tools',
-    '.cache',
+    PRODUCT ? 'tmp' : 'tools/.cache',
     'gitleaks',
     'archives',
     VERSION
@@ -57,8 +60,10 @@ function platformAsset() {
     const checksum = release.sha256[`${platform}-${arch}`];
     if (typeof checksum !== 'string' || !/^[0-9a-f]{64}$/.test(checksum)) {
         throw new Error(
-            `plateforme non supportée ou empreinte absente : ${platform}/${arch}. ` +
-                `En local, installez gitleaks v${VERSION} et exportez GITLEAKS_BIN.`
+            `plateforme non supportée ou empreinte absente : ${platform}/${arch}.` +
+                (PRODUCT
+                    ? ''
+                    : ` En local, installez gitleaks v${VERSION} et exportez GITLEAKS_BIN.`)
         );
     }
     return {
@@ -131,7 +136,7 @@ async function withBinary(scan) {
     }
 
     const local = process.env.GITLEAKS_BIN;
-    if (local) {
+    if (local && !PRODUCT) {
         if (process.env.CI || process.env.GITHUB_ACTIONS) {
             throw new Error('GITLEAKS_BIN est interdit en CI');
         }
@@ -186,8 +191,48 @@ function run(bin, args, verbose) {
     return r.status ?? 1;
 }
 
+function productRevisions(prePush) {
+    const git = (...args) =>
+        execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+    if (git('rev-parse', '--is-shallow-repository') !== 'false')
+        throw new Error('Gitleaks exige l’historique Git complet.');
+    if (!prePush) return ['HEAD'];
+    const lines = readFileSync(0, 'utf8').trim();
+    if (!lines) return [];
+    const commits = new Set();
+    for (const line of lines.split('\n')) {
+        const sha = line.split(' ')[1];
+        if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
+            throw new Error('Référence pre-push invalide.');
+        if (!/^0+$/.test(sha))
+            commits.add(git('rev-parse', '--verify', sha + '^{commit}'));
+    }
+    return [...commits];
+}
+
 function scan(bin, opts) {
     const common = ['--config', CONFIG, '--redact', '--exit-code', '1'];
+    if (PRODUCT) {
+        for (const revision of productRevisions(opts.prePush)) {
+            const status = run(
+                bin,
+                [
+                    'detect',
+                    '--source',
+                    ROOT,
+                    ...common,
+                    '--ignore-gitleaks-allow',
+                    '--gitleaks-ignore-path',
+                    '/dev/null',
+                    '--log-opts',
+                    '--full-history -m ' + revision,
+                ],
+                opts.verbose
+            );
+            if (status !== 0) return status;
+        }
+        return 0;
+    }
 
     if (opts.protect) {
         return run(

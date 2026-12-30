@@ -460,9 +460,10 @@ Après revue du plan
 ```
 
 - Si le plan affiche `kind: workspace`, relis la racine, les versions, le verrou
-  et les applis rattachées. Après application, lance
-  `(cd "$P" && bun install --frozen-lockfile --ignore-scripts)`, puis rejoue
-  `"${maj[@]}" --dry-run`. Pour changer la destination dans le plan d’espace,
+  et les applis rattachées. Après application, réinstalle à neuf, sinon Bun
+  garde d’anciens paquets que la suite refuse :
+  `(cd "$P" && rm -rf node_modules && bun install --frozen-lockfile --ignore-scripts)`.
+  Rejoue ensuite `"${maj[@]}" --dry-run`. Pour changer la destination dans le plan d’espace,
   ajoute `--github-repository org/depot` ou `--review-owner compte` aux deux appels.
 - `update without change` signifie que le produit est à jour.
 - Lis aussi la sortie d’erreur, **même si le code vaut 0**. Attends
@@ -501,6 +502,12 @@ Avant `submit`, vérifie les droits prévus à partir de la session et traite le
 résultat avant toute relecture. Angular fournit et injecte la source et la
 façade, puis souscrit à `submit(input)`. React utilise `use<Nom>Facade()` et
 attend `submit(input)`.
+
+Après un refus, lis `facade.error()` en Angular ou `facade.getSnapshot().error` en React.
+Un corps déclaré et valide est disponible dans `diagnostic.response`.
+Si le contrat fictif déclare `corrections.nom` pour le 422, vérifie `response?.status === 422`.
+Associe alors `response.body.corrections.nom` au champ Nom et relie son message avec `aria-describedby`.
+Garde le diagnostic générique comme message de formulaire si le corps est absent.
 
 ## 6 Publier dans le socle
 
@@ -663,7 +670,10 @@ Depuis la racine du produit, installe Chromium avec
 `bunx playwright install chromium`, construis avec `bun run build`, puis lance
 `bun run test:pages`. `bunx tsc -p tsconfig.e2e.json` vérifie les types des
 parcours. `tmp/pages/bilan.json` indique les essais dus et terminés.
-`bun run test:pages --list` affiche la découverte.
+`bun run test:pages --list` affiche la découverte. Pendant l’écriture,
+`bun run test:pages faq.e2e.ts --grep 'ouvrir sa réponse'` joue la sélection.
+Ajoute `--headed` pour voir Chromium. Ces essais partiels ne produisent pas de
+bilan. `bun run verify` et la CI requièrent la suite entière.
 
 **Ce que l’atelier contrôle.** Le navigateur ouvre chaque page dans les langues
 déclarées, à 360, 768 et 1280 pixels, en clair puis en sombre. Il vérifie la
@@ -704,6 +714,28 @@ test('Une adhésion refusée reste à terminer', async ({
 });
 ```
 
+Sous `src/essais/`, partage une aide avec `import { remplir } from './commun';`.
+Les fichiers `.ts` d’aide suivent les interdits des parcours et peuvent importer
+leur socle d’essai et d’autres aides du même arbre. Déclare les tests et garde les
+assertions qui comptent après la réponse dans le fichier `.e2e.ts`.
+
+Applique les [cinq règles d’écriture des parcours](#cinq-règles-décriture-des-parcours).
+
+Après avoir ouvert un menu, une fenêtre ou un état d’erreur, appelle
+`await verifierVisuel()` depuis la fixture. Il applique les mesures de débordement
+et le contrôle axe de la matrice à l’écran courant, sans déplacer le focus.
+
+Pour préparer une déconnexion depuis une étape, utilise la fixture
+`preparerDeconnexion` avant le clic. `without` peut retirer plusieurs droits et
+`subject` règle les valeurs scalaires déclarées dans le sujet de la session.
+
+```ts
+await connecter({ due: 'adhesion', without: ['ajouter', 'retirer'], subject: { id: 12 } });
+preparerDeconnexion();
+await page.getByRole('button', { name: 'Se déconnecter' }).click();
+await expect(page).toHaveURL(/\/connexion$/);
+```
+
 Dans cet exemple fictif, la page fille hérite du chemin `/catalogue`.
 L’opération annonce un refus HTTP 422 et l’exemple de réussite est dans
 `libs/mon-app-interface/src/essais/adhesion.exemple.json` :
@@ -722,8 +754,13 @@ produit. Le simulateur applique la condition de réussite déclarée dans la
 liaison, si elle existe. Sinon, ajoute `issue: 'refus'` à l’appel à `servir`.
 Chaque écriture utilisée doit être réellement envoyée avec les deux issues.
 Une assertion doit réussir après chaque réponse, même si son attente commence
-avant. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
+avant. Une lecture en HTTP 5xx compte comme une erreur éprouvée, même hors
+contrat. Une lecture sans essai d’erreur et une liste sans essai de vide donnent
 des avertissements nommés.
+
+`servir('club/valider-adhesion', { issue: 'coupure' })` perd la réponse après
+réception. Vérifie le blocage d’un nouvel envoi et le nombre de requêtes dans
+`appels`. La coupure ne couvre aucun des deux résultats HTTP de l’écriture.
 
 Garde un fichier par exemple, avec des données fictives. Le simulateur fabrique
 les identifiants d’adresse et reprend ceux des exemples quand ils sont fournis.
@@ -758,3 +795,28 @@ après succès seulement. Essaie liste vide, échec, nouvelle tentative, refus
 de droit et session expirée. Sans chemin permis, même l’URL directe doit
 refuser l’accès. Rejoue aussi une page existante. Consigne version, scénarios,
 résultats et limites. Fais essayer la page au propriétaire.
+
+## Fautes surprises
+
+- Nouveau module ou gros changement → 24 fautes, quatre groupes de six, chacun sur six écrans distincts.
+- Droits, connexion, envoi ou suppression → 4 à 8 fautes, même pour un petit changement, sur des écrans indépendants par groupe.
+- Donne le code et la fiche à un agent neuf. Dis-lui « Sans lire les essais ni leur historique, choisis des fautes plausibles, visibles ou qui changent l’envoi. »
+- Couvre droits, cible, données, erreurs et reprises, listes et filtres, saisie, double envoi, sortie, vide/panne, clavier, téléphone et bornes.
+- Une faute qui bloque la connexion ou le cadre rougit les autres écrans. Mets-la dans un groupe où elle ne cache rien.
+- Gravité → `grave` si une donnée, une cible ou un droit est faux, montré à tort ou perdu sans que la personne le sache ; `moyenne` si elle est gênée ou mal informée mais peut s’en rendre compte ; `légère` pour le confort.
+- Gèle avant de jouer un tableau JSON sous `tmp/`. `groupe` va de 1 à 4, `origine` est unique dans le fichier. Exemple →
+  `[{ "numero": 1, "groupe": 1, "fichier": "libs/mon-app-interface/src/pages/page_1/page.component.ts", "origine": "ligne.id", "fautif": "lignes[0].id", "regle": "Modifier la ligne choisie", "effet": "Une autre fiche est modifiée", "gravite": "grave" }]`
+- Commit propre et Chromium installé. Lance `bun run test:fautes tmp/fautes.json`. Limite de 30 min, abaissable par `--limite-minutes`.
+- Lis le bilan sous `tmp/`, puis les essais. Juge chaque faute. Le premier message peut cacher la cause, garde la sortie complète. Si deux fautes ont pu se masquer, rejoue la faute seule dans un autre passage.
+- Ajoute un essai par faute grave ou moyenne manquée. Pour une moyenne, la personne qui relit peut accepter une raison écrite de l’écarter.
+- Suis les [cinq règles d’écriture](#cinq-règles-décriture-des-parcours). Prouve chaque essai ajouté rouge avec la faute et vert sans elle.
+- Parcours existant modifié → rejoue aussi les fautes qu’il détectait déjà. En renforcer un peut en faire perdre une autre.
+- Dans la PR, joins le tableau des fautes, parcours ou manques et suites données. Le pourcentage est indicatif.
+
+## Cinq règles d’écriture des parcours
+
+- Agis sur une ligne qui en a une avant et deux après. Exemple → modifie la deuxième de quatre lignes et vérifie son identifiant dans `appels`.
+- Sélectionne au moins deux options quand l’écran le permet. Exemple → coche deux droits et vérifie que les deux partent.
+- Change d’avis après un premier choix. Exemple → change de catégorie et vérifie que l’ancien sous-choix a disparu de l’envoi.
+- Joue les limites. Exemple → envoie zéro, un nom de longueur maximale et un champ facultatif vidé, puis retire la dernière ligne de la dernière page.
+- Fournis une donnée incomplète ou illisible et vérifie le blocage. Exemple → joins un fichier illisible, attends l’erreur et vérifie l’absence d’envoi.

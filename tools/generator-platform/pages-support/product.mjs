@@ -90,7 +90,7 @@ function loadSubject(app, locale) {
     });
 }
 
-async function newest(directory) {
+async function newest(directory, essais = false) {
     const entries = await readdir(directory, {
         withFileTypes: true,
         recursive: true,
@@ -98,11 +98,17 @@ async function newest(directory) {
         if (error.code === 'ENOENT') return [];
         throw error;
     });
+    const testDirectory = join(directory, 'essais') + sep;
     let time = 0;
     for (const entry of entries) {
         assert.ok(!entry.isSymbolicLink(), 'LIEN_DANS_SOURCE');
         if (
             entry.isFile() &&
+            !(
+                essais &&
+                entry.name.endsWith('.ts') &&
+                (entry.parentPath + sep).startsWith(testDirectory)
+            ) &&
             !entry.name.endsWith('.e2e.ts') &&
             !entry.name.endsWith('.exemple.json')
         )
@@ -122,7 +128,9 @@ export async function assertBuilt(root, { app, build, languages }) {
                 'apps/' + app + '/public',
                 'libs/' + app + '-socle/src',
                 'libs/' + app + '-interface/src',
-            ].map((path) => newest(join(root, path)))
+            ].map((path) =>
+                newest(join(root, path), path.endsWith('-interface/src'))
+            )
         ))
     );
     for (const { code } of languages) {
@@ -145,10 +153,23 @@ export async function assertBuilt(root, { app, build, languages }) {
 }
 
 export function playArguments(args) {
-    if (args.length === 1 && args[0] === '--list') return true;
-    if (args.length)
-        throw new Error('SELECTION_PARTIELLE : lancer bun run test:pages');
-    return false;
+    if (!args.length) return 'full';
+    if (args.length === 1 && args[0] === '--list') return 'list';
+    for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+        if (arg === '--headed' || /^(--grep(?:-invert)?=.+|[^-].*)$/.test(arg))
+            continue;
+        if (
+            ['-g', '--grep', '--grep-invert'].includes(arg) &&
+            args[index + 1] &&
+            !args[index + 1].startsWith('-')
+        ) {
+            index++;
+            continue;
+        }
+        throw new Error('OPTION_PAGES_INTERDITE ' + arg);
+    }
+    return 'partial';
 }
 
 /** @returns {import('@playwright/test').Project} */

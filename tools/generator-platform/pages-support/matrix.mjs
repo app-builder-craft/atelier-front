@@ -76,7 +76,8 @@ export function concretePath(page, supplied = {}, constraints = new Map()) {
             (provided ? 'PARAMETRE_INVALIDE ' : 'PARAMETRE_SANS_EXEMPLE ') +
                 page.id +
                 '/' +
-                name
+                name +
+                (provided ? ' type attendu=' + type : '')
         );
         return encodeURIComponent(value);
     });

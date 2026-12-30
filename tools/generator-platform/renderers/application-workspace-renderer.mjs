@@ -1,5 +1,5 @@
 import { workspaceImportPolicy } from './product-test-imports.mjs';
-import { renderOfficialGuides, screenRules } from '../../official-guides.mjs';
+import { renderProductGuides } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
 import { codeRules } from '../core/interface-code.mjs';
 import { RENAME_TREE, WORKING_TREE } from '../core/application-transaction.mjs';
@@ -25,6 +25,7 @@ import { browserSmoke } from './product-browser-smoke.mjs';
 import { reactTextRules } from './react-text-lint-rules.mjs';
 import { renderedTextRules } from './text-lint-rules.mjs';
 import { SIGNATURE_FILES } from '../core/atelier-signature.mjs';
+import { PRODUCT_HOOKS } from '../core/external-application-paths.mjs';
 import {
     canonicalizeGeneratedFiles,
     generatedFormat,
@@ -51,7 +52,16 @@ import {
     withCspMeta,
 } from './external-content-security-policy.mjs';
 import { socleCheck } from './product-socle-check.mjs';
-import { PAGES_DEV_PACKAGES, renderPagesWorkspace } from './pages-produit.mjs';
+import {
+    FAULTS_COMMAND,
+    PAGES_COMMAND,
+    PAGES_DEV_PACKAGES,
+    renderPagesWorkspace,
+} from './pages-produit.mjs';
+import {
+    renderProductProtection,
+    VERIFY_COMMAND,
+} from './product-protection.mjs';
 import {
     cliConsumerSupport,
     workspacePluginConsumers,
@@ -385,6 +395,7 @@ export async function renderApplicationWorkspace(options) {
     const screenGuide = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const files = {
         ...(await renderPagesWorkspace(profiles)),
+        ...(await renderProductProtection(options)),
         ...Object.fromEntries(
             modules.map(({ profile, path }) => [
                 path,
@@ -401,11 +412,13 @@ export async function renderApplicationWorkspace(options) {
             overrides: options.packageOverrides,
             workspaces: ['apps/*'],
             scripts: {
+                verify: VERIFY_COMMAND,
                 'check:workspace': `node ${EXTERNAL_WORKSPACE_SIGNATURE.support}/check-workspace.mjs`,
                 build: 'node node_modules/nx/dist/bin/nx.js run-many -t build --configuration=production --skipNxCache',
                 lint: 'node node_modules/nx/dist/bin/nx.js run-many -t lint --skipNxCache',
                 test: 'node node_modules/nx/dist/bin/nx.js run-many -t test --skipNxCache',
-                'test:pages': 'playwright test',
+                'test:pages': PAGES_COMMAND,
+                'test:fautes': FAULTS_COMMAND,
                 'format:check':
                     'node node_modules/prettier/bin/prettier.cjs --check .',
             },
@@ -515,12 +528,8 @@ export default [
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\nbun.lock\ntmp/\n# Entrées liées par leur empreinte : les remettre en forme casserait le lien.\ndescriptions/\n',
         '.gitignore':
             'node_modules/\ndist/\ncoverage/\n.nx/\n.angular/\ntmp/\n.env\n.env.*\n*.har\napps/.*-candidate-*/\napps/.*-previous-*/\napps/.*.generation-lock*/\nlibs/.*-candidate-*/\nlibs/.*-previous-*/\nlibs/.*.generation-lock*/\n',
-        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nLes contrôles production T19–T28 attendent leur qualification avant publication.\n`,
-        'AGENTS.md':
-            '# Règles du produit\n\nEntrées et contrats approuvés uniquement. Angular et React restent natifs et séparés.\nAucun secret, HAR, environnement réel, appel serveur implicite ni publication sans accord.\nCompiler, linter sans avertissement et tester chaque cible après modification.\n\n' +
-            renderOfficialGuides(profiles, packages) +
-            `\n## Dessiner un écran\n\nLis les [règles d’écran](./${screenGuide}) avant de dessiner et adapte-les à l’écran. Dans ta remise, indique les repères dont tu t’écartes et pourquoi.\n`,
-        [screenGuide]: screenRules(),
+        'README.md': `# Workspace applicatif\n\nProfils natifs : ${profiles.join(', ')}.\n\nDépôt : ${githubRepository}. Relecture : @${reviewOwner}.\n\nInstaller les dépendances avec bun install --frozen-lockfile --ignore-scripts depuis cette racine ; le verrou candidat attend sa qualification native.\nLes entrées approuvées vivent ici. Aucun lien vers les outils de création.\nActivez le crochet dans chaque clone avec \`git config --local core.hooksPath ${PRODUCT_HOOKS}\`, puis lancez \`bun run verify\`.\n`,
+        ...renderProductGuides(profiles, packages, screenGuide),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_MODULE}`]:
             documentTitleSupport(),
         [`${EXTERNAL_WORKSPACE_SIGNATURE.support}/${DOCUMENT_TITLE_TYPES}`]:

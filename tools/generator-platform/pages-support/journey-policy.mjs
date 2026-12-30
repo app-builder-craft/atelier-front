@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
 const forbidden = new Set([
@@ -11,6 +11,7 @@ const forbidden = new Set([
     'failIf',
     'route',
     'goto',
+    'pause',
     'getPrototypeOf',
     'constructor',
     'unroute',
@@ -47,7 +48,7 @@ const forbidden = new Set([
 const titleOf = (node) =>
     ts.isStringLiteralLike(node) ? node.text : undefined;
 
-export function inspectJourney(source, app, path) {
+export function inspectJourney(source, app, path, { piece, local } = {}) {
     const tree = ts.createSourceFile(
         path,
         source,
@@ -85,6 +86,10 @@ export function inspectJourney(source, app, path) {
         ts.forEachChild(node, visit);
         if (ts.isImportDeclaration(node)) {
             const name = node.moduleSpecifier.text;
+            if (local && /^\.\.?\//.test(name)) {
+                local(name);
+                return;
+            }
             if (
                 name !== '@socle-testing/' + app ||
                 !node.importClause?.namedBindings ||
@@ -95,10 +100,19 @@ export function inspectJourney(source, app, path) {
                 )
             )
                 fail('IMPORT_PARCOURS');
+            if (
+                piece &&
+                !node.importClause.isTypeOnly &&
+                node.importClause.namedBindings.elements.some(
+                    (item) => !item.isTypeOnly && item.name.text === 'test'
+                )
+            )
+                fail('TEST_PIECE_PARCOURS');
         }
         if (
             [
                 ts.SyntaxKind.ImportKeyword,
+                ts.SyntaxKind.ImportType,
                 ts.SyntaxKind.ImportEqualsDeclaration,
                 ts.SyntaxKind.ExportDeclaration,
                 ts.SyntaxKind.ExportAssignment,
@@ -138,6 +152,7 @@ export function inspectJourney(source, app, path) {
             ts.isIdentifier(node.expression) &&
             node.expression.text === 'test'
         ) {
+            if (piece) fail('TEST_PIECE_PARCOURS');
             const title = node.arguments[0] && titleOf(node.arguments[0]);
             if (!title?.trim()) fail('TITRE_PARCOURS_REQUIS');
             let assertion = false;
@@ -152,7 +167,7 @@ export function inspectJourney(source, app, path) {
         }
     }
     visit(tree);
-    assert.ok(cases.length, 'FICHIER_PARCOURS_VIDE ' + path);
+    if (!piece) assert.ok(cases.length, 'FICHIER_PARCOURS_VIDE ' + path);
     return cases;
 }
 
@@ -162,18 +177,65 @@ export async function journeysIn(root, app) {
         withFileTypes: true,
         recursive: true,
     });
+    const entries = new Map(
+        found.map((file) => [join(file.parentPath, file.name), file])
+    );
+    const essais = join(directory, 'essais') + sep;
+    const label = (path) => path.slice(root.length + 1);
+    const visited = new Set();
     const journeys = new Map();
-    for (const file of found.filter(({ name }) => name.endsWith('.e2e.ts'))) {
-        const path = join(file.parentPath, file.name);
-        assert.ok(file.isFile(), 'LIEN_PARCOURS ' + file.name);
-        journeys.set(
-            path,
-            inspectJourney(
-                await readFile(path, 'utf8'),
-                app,
-                path.slice(root.length + 1)
-            )
+    function piecePath(path, name) {
+        const target = resolve(dirname(path), name);
+        const refuse = (code) =>
+            new Error(code + ' ' + label(path) + ' : ' + name);
+        if (!path.startsWith(essais) || !target.startsWith(essais))
+            throw refuse('PIECE_PARCOURS_HORS_ESSAIS');
+        for (
+            let parent = dirname(target);
+            parent !== directory;
+            parent = dirname(parent)
+        )
+            if (entries.get(parent)?.isSymbolicLink())
+                throw refuse('LIEN_PIECE_PARCOURS');
+        if (/\.[cm]?jsx?$/.test(name)) throw refuse('TYPE_PIECE_PARCOURS');
+        const candidates = name.endsWith('.ts')
+            ? [target]
+            : [target, target + '.js', target + '.ts'];
+        const file = candidates.find((candidate) => {
+            const entry = entries.get(candidate);
+            return entry && !entry.isDirectory();
+        });
+        if (!file) throw refuse('PIECE_PARCOURS_ABSENTE');
+        const entry = entries.get(file);
+        if (entry.isSymbolicLink()) throw refuse('LIEN_PIECE_PARCOURS');
+        if (
+            !entry.isFile() ||
+            !file.endsWith('.ts') ||
+            /\.(?:d|test|spec|e2e|pw)\.ts$/.test(file)
+        )
+            throw refuse('TYPE_PIECE_PARCOURS');
+        return file;
+    }
+    async function inspect(path, piece) {
+        if (visited.has(path)) return;
+        visited.add(path);
+        const read = [];
+        const cases = inspectJourney(
+            await readFile(path, 'utf8'),
+            app,
+            label(path),
+            {
+                piece,
+                local: (name) => read.push(piecePath(path, name)),
+            }
         );
+        if (!piece) journeys.set(path, cases);
+        for (const dependency of read) await inspect(dependency, true);
+    }
+    for (const [path, file] of entries) {
+        if (!path.endsWith('.e2e.ts')) continue;
+        assert.ok(file.isFile(), 'LIEN_PARCOURS ' + file.name);
+        await inspect(path, false);
     }
     return journeys;
 }

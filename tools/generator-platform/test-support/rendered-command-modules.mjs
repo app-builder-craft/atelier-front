@@ -16,7 +16,7 @@ const ANGULAR_FILES = /\.(source|facade)\.ts$|^src\/index\.ts$/;
 
 // Rendu d'une commande, transpilé en modules ES dans un dossier temporaire ;
 // rend ses modules sans Angular (requête, validation, décodeur).
-export async function loadRenderedCommand(t, model) {
+export async function loadRenderedCommand(t, model, options = {}) {
     const [action] = model.actions;
     const rendered = renderAngularActionRequestV2(
         model,
@@ -28,7 +28,7 @@ export async function loadRenderedCommand(t, model) {
                 },
             },
         },
-        { deferServiceAddress: true }
+        { deferServiceAddress: true, ...options }
     );
     const root = await mkdtemp(join(tmpdir(), 'command-render-'));
     t.after(() => rm(root, { recursive: true, force: true }));

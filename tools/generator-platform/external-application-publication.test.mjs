@@ -283,12 +283,12 @@ test('X1 : fichier ajouté à la main, octet modifié et zone racine non déclar
         /workspace ownership drift/
     );
     await writeFile(store, storeBytes);
-    await mkdir(join(product.root, '.github'));
+    await mkdir(join(product.root, '.circleci'));
     await assert.rejects(
         planApplicationPublication(options),
         /unowned workspace directory/
     );
-    await rm(join(product.root, '.github'), { recursive: true });
+    await rm(join(product.root, '.circleci'), { recursive: true });
     await planApplicationPublication(options);
 });
 

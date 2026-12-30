@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { inspectJourney } from './pages-support/journey-policy.mjs';
+import { inspectJourney, journeysIn } from './pages-support/journey-policy.mjs';
 import {
     observedAfterResponse,
     operationCoverage,
@@ -60,6 +63,74 @@ test('un parcours utilise le socle d’essai de son application', () => {
         [header + "test('vide', () => {})", 'ASSERTION_PARCOURS_ABSENTE'],
     ])
         assert.throws(() => accept(source), new RegExp(reason));
+});
+
+test('les pièces communes restent confinées et suivent la politique des parcours', async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'pieces-parcours-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const essais = join(root, 'libs/atlas-interface/src/essais');
+    await mkdir(join(essais, 'aides'), { recursive: true });
+    const write = (file, source) => writeFile(join(essais, file), source);
+    const inspect = () => journeysIn(root, 'atlas');
+    const journey = "test('réponse', () => { expect(label).toBe('Atlas'); });";
+    await write(
+        'atlas.e2e.ts',
+        header + "import { label } from './aides/menu';" + journey
+    );
+    await write(
+        'aides/menu.ts',
+        "import { label as titre } from '../texte'; export const label = titre;"
+    );
+    await write(
+        'texte.ts',
+        "import { expect } from '@socle-testing/atlas'; export const label = 'Atlas';"
+    );
+    assert.deepEqual(
+        [...(await inspect())],
+        [[join(essais, 'atlas.e2e.ts'), ['réponse']]]
+    );
+
+    await write(
+        'atlas.e2e.ts',
+        header +
+            "import { label } from './aides/menu'; test('réponse', () => label);"
+    );
+    await assert.rejects(inspect, /ASSERTION_PARCOURS_ABSENTE/);
+    await write(
+        'atlas.e2e.ts',
+        header + "import { label } from './aides/menu';" + journey
+    );
+
+    await write('../texte.ts', "export const label = 'Autre';");
+    await symlink('../texte.ts', join(essais, 'lien.ts'));
+    await symlink('aides', join(essais, 'raccourci'));
+    for (const [source, reason] of [
+        ["import '../../texte';", /PIECE_PARCOURS_HORS_ESSAIS/],
+        ["import '../absent';", /PIECE_PARCOURS_ABSENTE/],
+        ["import '../lien';", /LIEN_PIECE_PARCOURS/],
+        ["import '../raccourci/menu';", /LIEN_PIECE_PARCOURS/],
+        ["import '../atlas.e2e';", /TYPE_PIECE_PARCOURS/],
+        [
+            header + "test('en trop', () => expect(true).toBe(true));",
+            /TEST_PIECE_PARCOURS/,
+        ],
+        [
+            "export const label = (page) => page.evaluate(() => 'Atlas');",
+            /API_PARCOURS_INTERDITE/,
+        ],
+        [
+            'export const suspendre = (page) => page.pause();',
+            /API_PARCOURS_INTERDITE/,
+        ],
+        ["import { test } from '@playwright/test';", /IMPORT_PARCOURS/],
+        [
+            "// eslint-disable-next-line\nexport const label = 'Atlas';",
+            /DIRECTIVE_PARCOURS/,
+        ],
+    ]) {
+        await write('aides/menu.ts', source);
+        await assert.rejects(inspect, reason);
+    }
 });
 
 test('il faut les deux issues en trafic réel et une assertion postérieure', () => {
