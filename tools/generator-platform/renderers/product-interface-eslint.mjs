@@ -139,7 +139,13 @@ export function projectEslint({ profile, layer, appName, root }) {
         (interfaceLayer
             ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ...${JSON.stringify(anchorRules(profile))}, `
             : '') +
-        '...TEXT_RULES.react';
+        '...TEXT_RULES.react, ' +
+        // La version 6.10.2 refusait la présence d'autoFocus, quelle que soit
+        // sa valeur. Le fork laisse passer false et "false".
+        JSON.stringify({
+            selector: 'JSXAttribute[name.name="autoFocus"]',
+            message: 'Ne pas employer autoFocus.',
+        });
     const units = interfaceLayer
         ? unitTests(
               angular,
@@ -231,7 +237,7 @@ export default ts.config(
 `;
     // Lot 2, étape D, commit 12 (cadrage, point 5 A ; décision du propriétaire
     // Q5) : accessibilité BLOQUANTE en React dès la naissance du socle, par la
-    // configuration RECOMMANDÉE de jsx-a11y (point 7 C) au niveau erreur, sous
+    // configuration RECOMMANDÉE de jsx-a11y-x (point 7 C) au niveau erreur, sous
     // `max-warnings 0` (cible `lint` de chaque projet).
     const viteSupport =
         layer === 'coque'
@@ -243,7 +249,7 @@ export default ts.config(
         },
     },`
             : '';
-    return `${interfaceImports}${interfaceLayer ? "import ts from 'typescript-eslint';\n" : ''}import jsxA11y from 'eslint-plugin-jsx-a11y';
+    return `${interfaceImports}${interfaceLayer ? "import ts from 'typescript-eslint';\n" : ''}import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import reactHooks from 'eslint-plugin-react-hooks';
 import baseConfig, { ${[...names, 'TEXT_RULES'].join(', ')} } from '${base}';
 
@@ -255,7 +261,7 @@ export default [
         plugins: reactHooks.configs.flat.recommended.plugins,
         rules: reactHooks.configs.flat.recommended.rules,
     },
-    { ...jsxA11y.flatConfigs.recommended, files: ['**/*.tsx'] },
+    { ...jsxA11y.configs.recommended, files: ['**/*.tsx'] },
     { files: ['**/*.tsx'], rules: ${JSON.stringify({ [FOCUS_RULE]: ['error', focusOptions] })} },${frontiers}${viteSupport}
     {
         files: ['**/*.tsx'],

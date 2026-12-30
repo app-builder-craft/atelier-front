@@ -209,7 +209,7 @@ une évolution du catalogue à la revue.
 
 Pour les applications extérieures, le socle gère la session et l’interface
 n’écrit rien dans le stockage du navigateur (Q4). React emploie
-\`eslint-plugin-jsx-a11y\` 6.10.2 (Q5). Les styles libres sont en CSS seul
+\`eslint-plugin-jsx-a11y-x\` 0.2.1 (Q5). Les styles libres sont en CSS seul
 sur les deux piles (Q6). Vérifiez les versions réellement installées, les
 contrôles résolus et le rapport du parcours sur le produit concerné.
 

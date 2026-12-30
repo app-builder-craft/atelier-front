@@ -62,7 +62,7 @@ une évolution du catalogue à la revue.
 
 Pour les applications extérieures, le socle gère la session et l’interface
 n’écrit rien dans le stockage du navigateur (Q4). React emploie
-`eslint-plugin-jsx-a11y` 6.10.2 (Q5). Les styles libres sont en CSS seul
+`eslint-plugin-jsx-a11y-x` 0.2.1 (Q5). Les styles libres sont en CSS seul
 sur les deux piles (Q6). Vérifiez les versions réellement installées, les
 contrôles résolus et le rapport du parcours sur le produit concerné.
 
@@ -697,7 +697,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `15.5.A U364`
-- Mécanisme `template/alt-text et jsx-a11y/alt-text`
+- Mécanisme `template/alt-text et jsx-a11y-x/alt-text`
 - Risque `l’image informative perd son sens`
 - Message `Fournir une alternative traduite.`
 - Exemple `image sans alt`
@@ -748,7 +748,7 @@ node tools/generator-platform/interface-docs.mjs --check
 - Niveau `E`
 - Effet `error`
 - Décision `WCAG2.1.1`
-- Mécanisme `jsx-a11y/no-noninteractive-tabindex, et la même règle en Angular`
+- Mécanisme `jsx-a11y-x/no-noninteractive-tabindex, et la même règle en Angular`
 - Risque `le clavier s’arrête sur un élément sans rôle ni nom`
 - Message `Donner un rôle de zone et un nom à l’arrêt de tabulation.`
 - Exemple `A div tabindex="0", R div tabIndex={0} seuls`

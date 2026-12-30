@@ -8,7 +8,7 @@
 // (`compile:page-execution-plan`, `generate:page-composition`). Les cibles
 // natives scellées tournent ensuite sur les dépendances de l'atelier liées :
 // `typecheck` du socle et de l'interface, `lint` des trois projets
-// (jsx-a11y et React Hooks compris), `test` du socle (specs rendues de la
+// (jsx-a11y-x et React Hooks compris), `test` du socle (specs rendues de la
 // session, de conformité du client et des compositions, sous jsdom), et la
 // construction de production de la coque.
 import assert from 'node:assert/strict';

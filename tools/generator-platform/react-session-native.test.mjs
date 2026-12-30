@@ -1,7 +1,7 @@
 // Lot 2, étape D, commit 12 (v1 § 4.6, v3 V3.9 ligne 12) : preuve NATIVE du
 // socle React à session, sur un produit fictif aux dépendances liées (aucune
 // installation) : vérification de types du socle et de l'interface, lint des
-// trois projets (frontières de Nx, React Hooks et jsx-a11y BLOQUANT, décision
+// trois projets (frontières de Nx, React Hooks et jsx-a11y-x BLOQUANT, décision
 // du propriétaire, cadrage point 5 A), specs RENDUES du socle (garde de route
 // sans session, navigation bornée aux routes déclarées, connectivité) sous
 // jsdom, et construction de production de la coque par Vite (alias résolus
@@ -31,7 +31,7 @@ const SPECS = [
 
 for (const domain of SESSION_FIXTURE_DOMAINS)
     test(
-        `socle React à session, natif : typecheck, lint (jsx-a11y), test, build : ${domain}`,
+        `socle React à session, natif : typecheck, lint (jsx-a11y-x), test, build : ${domain}`,
         { timeout: 900_000 },
         async (t) => {
             const { root, files } = await nativeProduct(t, 'react-spa', {
@@ -136,15 +136,15 @@ for (const domain of SESSION_FIXTURE_DOMAINS)
                 )
             );
             const lint = await nxTarget(root, 'app-interface', 'lint');
-            assert.notEqual(lint.code, 0, 'jsx-a11y : page fautive acceptée');
+            assert.notEqual(lint.code, 0, 'jsx-a11y-x : page fautive acceptée');
             for (const rule of [
-                'jsx-a11y/alt-text',
-                'jsx-a11y/click-events-have-key-events',
-                'jsx-a11y/no-static-element-interactions',
+                'jsx-a11y-x/alt-text',
+                'jsx-a11y-x/click-events-have-key-events',
+                'jsx-a11y-x/no-static-element-interactions',
             ])
                 assert.ok(
                     lint.output.includes(rule),
-                    `jsx-a11y : règle ${rule} absente du refus\n${lint.output.slice(-3000)}`
+                    `jsx-a11y-x : règle ${rule} absente du refus\n${lint.output.slice(-3000)}`
                 );
         }
     );
