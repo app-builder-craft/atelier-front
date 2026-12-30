@@ -25,6 +25,7 @@ import {
     REQUEST_PRIMITIVES,
     validateActionErrorPresentations,
 } from './action-request-result-graph.mjs';
+import { isJsonMediaType } from './backend-contract-files.mjs';
 import { hasTwoOutcomes } from './response-outcomes.mjs';
 
 // Codes que la validation de la définition rend tels quels (refus nommés).
@@ -356,7 +357,7 @@ export function resolveActionRequestGraphMutation(contract, operation, action) {
         (candidate) => candidate.outcome === 'error'
     )) {
         if (error.body) {
-            if (error.body.media_type !== 'application/json')
+            if (!isJsonMediaType(error.body.media_type))
                 fail('AR_GRAPH_ERRORMEDIA');
             roots.push(error.body.model_id);
         }

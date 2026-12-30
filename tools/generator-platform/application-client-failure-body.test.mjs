@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { CLIENT_REPORT } from './core/application-client.mjs';
+import { compileActionRequestV2ExecutionModel } from './core/action-request-v2-compiler.mjs';
 import { SOCLE_CLIENT_DIR, socleRoot } from './core/socle-names.mjs';
 import { pascalCase } from './renderers/shared.mjs';
 import { sessionApp } from './test-support/external-publication-fixture.mjs';
@@ -22,11 +23,47 @@ import {
     loadReactCommand,
 } from './test-support/react-command-modules.mjs';
 import { loadRenderedCommand } from './test-support/rendered-command-modules.mjs';
+import {
+    entityCommandContract,
+    entityCommandDefinitions,
+} from './test-support/session-command-fixture.mjs';
 
 for (const [profile, load, domain, notice] of [
     ['angular-pwa', loadRenderedCommand, 'observatory', 'message'],
     ['react-spa', loadReactCommand, 'equipment-hire', 'notice'],
 ]) {
+    test(
+        profile + ' : une commande publiée lit le refus problem+json',
+        async (t) => {
+            const backend = entityCommandContract(
+                domain,
+                undefined,
+                (contract) => {
+                    contract.operations
+                        .find(({ id }) => id === `${domain}-refresh`)
+                        .responses.find(
+                            ({ status }) => status === 422
+                        ).body.media_type = 'application/problem+json';
+                }
+            );
+            const model = compileActionRequestV2ExecutionModel({
+                definition: entityCommandDefinitions(backend, domain).refresh,
+                backendContractDocument: backend.document,
+                backendContractUri: backend.uri,
+            });
+            const { base, decoder } = await load(t, model);
+            const body = {
+                [notice]: 'Saisie refusée',
+                errors: { label: ['Corriger'] },
+            };
+            const diagnostic = decoder[`decode${base}Failure`](422, {
+                ...body,
+                surplus: true,
+            });
+            assert.equal(diagnostic.message, 'Saisie refusée');
+        }
+    );
+
     test(
         profile + ' : le décodeur du client publie le corps déclaré',
         async (t) => {
@@ -109,47 +146,48 @@ function facadeSpec({ profile, notice, base, module, endpoint }) {
     const facade = base + 'Facade';
     const source = base + 'Source';
     const dependencies = angular
-        ? `import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+        ? `import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { limitedRequest, RESPONSE_BYTES_LIMIT } from '../session/response-limits';
 import { SESSION_ENDPOINTS } from '../session/session.types';`
-        : '';
+        : `import { SessionTransport } from '../session/session.transport';`;
     const call = angular
         ? `TestBed.configureTestingModule({ providers: [
-        provideHttpClient(), provideHttpClientTesting(), ${facade}, ${source},
+        provideHttpClient(withInterceptors([(request, next) => limitedRequest(request, next, RESPONSE_BYTES_LIMIT)])),
+        ${facade}, ${source},
         { provide: SESSION_ENDPOINTS, useValue: [endpoint] },
     ] });
     const facade = TestBed.inject(${facade});
-    const http = TestBed.inject(HttpTestingController);
+    vi.stubGlobal('fetch', reply);
     try {
         const pending = firstValueFrom(facade.submit({}));
-        http.expectOne((req) => req.method === 'POST').flush(payload, {
-            status: 422, statusText: 'Unprocessable Content',
-        });
         await expect(pending).rejects.toMatchObject({ code: 'ACTION_REQUEST_FAILURE' });
         assertDiagnostic(facade.error());
-        http.verify();
-    } finally { TestBed.resetTestingModule(); }`
-        : `const socle = {
-        session: { endpoints: [endpoint] },
-        transport: { requestJson: async () => ({
-            response: new Response(null, { status: 422 }), payload,
-        }) },
+        expect(reply).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); TestBed.resetTestingModule(); }`
+        : `const session = { endpoints: [endpoint], authorize: () => null, identity: () => 0 };
+    const socle = {
+        session,
+        transport: new SessionTransport(session as unknown as ConstructorParameters<typeof SessionTransport>[0], reply),
     } as unknown as ConstructorParameters<typeof ${facade}>[0];
     const facade = new ${facade}(socle);
     await expect(facade.submit({})).rejects.toMatchObject({ code: 'ACTION_REQUEST_FAILURE' });
-    assertDiagnostic(facade.getSnapshot().error);`;
+    assertDiagnostic(facade.getSnapshot().error);
+    expect(reply).toHaveBeenCalledOnce();`;
     const diagnostic = angular
         ? `ReturnType<${facade}['error']>`
         : `ReturnType<${facade}['getSnapshot']>['error']`;
-    return `import { expect, it } from 'vitest';
+    return `import { expect, it, vi } from 'vitest';
 import { ${facade}${angular ? ', ' + source : ''} } from './${module}';
 ${dependencies}
 const endpoint = ${JSON.stringify(endpoint)};
 const correction = 'Choisir une autre valeur';
 const body = { ${notice}: 'Refus fictif', errors: { label: [correction] } };
 const payload = { ...body, surplus: 'À retirer' };
+const reply = vi.fn(async () => new Response(JSON.stringify(payload), {
+    status: 422, headers: { 'Content-Type': 'application/problem+json; charset=utf-8' },
+}));
 
 function assertDiagnostic(error: ${diagnostic}): void {
     if (error?.response?.status !== 422) throw new Error('Refus typé absent');
@@ -178,7 +216,14 @@ for (const [profile, domain, notice] of [
             const { root, shell } = await sessionApp(
                 t,
                 domain,
-                (context) => addAllOperations(context, domain),
+                (context) => {
+                    addAllOperations(context, domain);
+                    context.contract.operations
+                        .find(({ id }) => id === domain + '-refresh')
+                        .responses.find(
+                            ({ status }) => status === 422
+                        ).body.media_type = 'application/problem+json';
+                },
                 profile
             );
             const app = shell.appName;

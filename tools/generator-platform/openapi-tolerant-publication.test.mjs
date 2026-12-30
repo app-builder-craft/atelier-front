@@ -254,13 +254,13 @@ test('a completed response stays checked inside an imperfect export', async (t) 
     // `type: object` voisin du nouveau lien ne contredit pas son modèle.
     assert.equal(reading.ignored_keywords.type, undefined);
     raw.paths['/other'] = { get: { responses: { 204: {} } } };
-    raw.paths['/bookings'].put.responses[400].headers = { A: {} };
+    raw.paths['/bookings'].put.callbacks = { a: {} };
     refresh(fixture);
     for (const [path, bytes] of filesOf(fixture))
         await writeFile(join(options.targetRoot, path), bytes);
     await assert.rejects(
         plan(overlay),
-        /action 4: .*completed operation is excluded: response headers/
+        /action 4: .*completed operation is excluded: .*callbacks/
     );
 });
 

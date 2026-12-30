@@ -41,6 +41,8 @@ compile avec l'import habituel, puis complète le contrat.
   et le plan donne sa place, sous `unread-field`. Voir
   [plus bas](#un-champ-de-réponse-illisible).
 - **Version qui n'est pas de la forme `1.2.3`.** Le contrat porte `0.0.0`.
+- **En-têtes et liens d'une réponse.** Ils ne changent ni l'appel ni le corps lu.
+  Le plan les cite parmi les mots-clés ignorés, sous `headers` et `links`.
 
 ## Ce qui n'est pas représenté
 
@@ -51,7 +53,7 @@ réponse valide.
 Une opération exclue est nommée avec sa place et la raison du premier défaut
 trouvé. Les autres opérations restent. Les causes sont notamment : une réponse
 ou une donnée envoyée écrite en union, sauf la réponse à deux issues d'une
-connexion, en `allOf` ou sans type, des en-têtes ou des liens de réponse, un
+connexion, en `allOf` ou sans type, un
 statut non exact comme `default`, aucune réponse de succès, plusieurs types de
 média pour une réponse, un corps multipart qui n'est pas plat, un nom que le
 contrat n'admet pas, un accès à plusieurs choix, une adresse propre à

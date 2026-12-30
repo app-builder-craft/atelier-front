@@ -62,10 +62,10 @@ function readBody(reader, body, words, at) {
 }
 
 function readResponse(reader, response, words, name, at) {
-    const result = { ...response };
+    // En-têtes et liens ne changent ni l'appel ni le corps : signalés, puis laissés.
+    const { headers: _headers, links: _links, ...result } = response;
     reader.label(result, name, at);
-    // En-têtes et liens : l'import strict les refuse, avec leur raison.
-    reader.ignore(response, ['content', 'headers', 'links'], at);
+    reader.ignore(response, ['content'], at);
     if (record(response.content)) {
         const place = { at: at + '/content', words };
         result.content = reader.content(response.content, place);

@@ -586,6 +586,19 @@ test('direction keywords of OpenAPI 3.0 never make a response too strict', () =>
     assert.deepEqual(reading.ignored_keywords, { readOnly: [PROBE] });
 });
 
+test('response headers and links are announced, and the operation stays', () => {
+    const document = imperfectDocument();
+    const { get } = document.paths['/stations'];
+    const before = read(structuredClone(document)).contract;
+    get.responses[200].headers = { 'X-Total': { schema: { type: 'integer' } } };
+    get.responses[200].links = { suite: { operationId: 'stations.store' } };
+    const { contract, reading } = read(document);
+    const at = ['#/paths//stations/get/responses/200'];
+    assert.deepEqual(reading.ignored_keywords, { headers: at, links: at });
+    assert.deepEqual(contract.operations, before.operations);
+    assert.deepEqual(contract.models, before.models);
+});
+
 // ─── Exclusions ─────────────────────────────────────────────────────────────
 
 test('an operation that cannot be represented is excluded by name, the others stay', () => {
@@ -593,8 +606,6 @@ test('an operation that cannot be represented is excluded by name, the others st
     const link = '/responses/200';
     const text = { type: 'string' };
     const cases = [
-        [{ responses: { 200: { headers: { A: {} } } } }, link, /headers/],
-        [{ responses: { 200: { links: { A: {} } } } }, link, /links/],
         [{ responses: { 302: {} } }, '/responses', /success response/],
         [
             { responses: { 200: {}, default: {} } },
