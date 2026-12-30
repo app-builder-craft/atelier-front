@@ -145,6 +145,8 @@ export function renderOfficialGuides(profiles, packages) {
     return [
         '## Aides officielles',
         '',
+        'Ta mémoire peut être dépassée. Avant d’utiliser un composant ou une API, lis la page officielle de la version installée et donne-lui la priorité en cas d’écart.',
+        '',
         'Travaille à la racine du produit. `bun run check:workspace` vérifie que les versions installées sont celles du verrou.',
         '',
         ...help,

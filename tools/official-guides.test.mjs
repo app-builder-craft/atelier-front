@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -28,6 +34,15 @@ test('le produit reçoit les aides de ses seuls profils et du verrou', async () 
     const angular = (await render(['angular-pwa']))['AGENTS.md'];
     const react = (await render(['react-spa']))['AGENTS.md'];
     const mixed = (await render(['angular-pwa', 'react-spa']))['AGENTS.md'];
+    const workshop = readFileSync(
+        new URL('../AGENTS.md', import.meta.url),
+        'utf8'
+    );
+    for (const guide of [workshop, angular, react, mixed])
+        assert.match(
+            guide.replaceAll('\n', ' '),
+            /## Aides officielles\s+Ta mémoire peut être dépassée\. Avant d’utiliser un composant ou une API, lis la page officielle de la version installée et donne-lui la priorité en cas d’écart\./
+        );
     assert.match(angular, /angular\/angular\/tree\/v22\.2\.4\/skills/);
     assert.doesNotMatch(angular, /react\.dev\/versions/);
     assert.match(

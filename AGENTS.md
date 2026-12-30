@@ -37,6 +37,9 @@ l’expertise dans le périmètre du rôle.
 
 ## Aides officielles
 
+Ta mémoire peut être dépassée. Avant d’utiliser un composant ou une API, lis la
+page officielle de la version installée et donne-lui la priorité en cas d’écart.
+
 Pars de `bun.lock` et lance `bun run check:convention-profile` pour vérifier
 les aides locales et leurs versions. Utilise les types et commandes installés.
 

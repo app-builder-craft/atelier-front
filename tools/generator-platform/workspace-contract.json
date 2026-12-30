@@ -1,5 +1,5 @@
 {
-  "lot": "Outils de qualité",
+  "lot": "Aides et versions",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
@@ -47,7 +47,7 @@
       ".nvmrc": "a2e342fda451679eb902477294d81cbdaef188031853e42712fae1fb563de4d9",
       ".prettierignore": "606ccd3a0eed0a0cd27ea563c05ed4f3574ae6aa036621599f1d216627f13f66",
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
-      "AGENTS.md": "b014af626e4c0c99fa7579b9a61d8e4799402fb514a1ab8a21424979428b6d15",
+      "AGENTS.md": "1ad2b435b1c31c56eec5ae18b4efea4b46925a6271f4cd78def5f9b7fef4d78e",
       "README.md": "ee12d5c0e114fbec2b7da9bc68bc14957ad36de0afed54643227fb8c3ec2bc31",
       "eslint.config.mjs": "9afda66be1d653fca0264f46dd5168f6512350939be0ad60ea9cebd7610e3f92",
       "nx.json": "7d23c50d2f68a5d7d693b42b1e93bfb583565781dc725a3002563c58a18f23db",
@@ -100,7 +100,7 @@
       ".nvmrc": "a2e342fda451679eb902477294d81cbdaef188031853e42712fae1fb563de4d9",
       ".prettierignore": "606ccd3a0eed0a0cd27ea563c05ed4f3574ae6aa036621599f1d216627f13f66",
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
-      "AGENTS.md": "0098b9c9140a27e9cb82d1470735bbf4b5100aca3253258a70ee94b0be6f5d7b",
+      "AGENTS.md": "181824a9e8ce9b8bd29a61fdeed135866dbd89bde28aa64e672ccf813f4df878",
       "README.md": "159f577fc2e0221c3ac3979e740d4db23af4255a0ace3da17358eea1c363561d",
       "eslint.config.mjs": "6de3ff5caf2fefe7a7967733f6868940b76893336e7a47c0db5b3fcd78da5245",
       "nx.json": "d03d8b595605bedbe75cb2b15031c2286845ebc72e8a68629d2ebfd6e6f1972a",
@@ -156,7 +156,7 @@
       ".nvmrc": "a2e342fda451679eb902477294d81cbdaef188031853e42712fae1fb563de4d9",
       ".prettierignore": "606ccd3a0eed0a0cd27ea563c05ed4f3574ae6aa036621599f1d216627f13f66",
       ".prettierrc.json": "b1f3cc8d4e8e8c5d2a68f5eb1e1e5da18813b79163ecaf5fd0f04455a008f940",
-      "AGENTS.md": "b166dd3b35a5abf003b402216d9262e4254f3c77aae7a55e83873641948c2cd3",
+      "AGENTS.md": "e70188e02e4e6be491ffe1a7f1e128b5972571474401d4c291ab02d4beb3ca33",
       "README.md": "933abb118cd96e7611a3246cee095b1b0bc0d5c77fc16d2b3b47f56b0d269f95",
       "eslint.config.mjs": "99a4f568142dd9cb92d53b033007ffa4d8558b4387f9f2299d6e740d202f5fe0",
       "nx.json": "94b9a6e89a402f3c9984e9904e5aae1931b9d75987016b8d6b4f46066bed1cfa",
