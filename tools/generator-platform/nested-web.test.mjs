@@ -163,11 +163,9 @@ test('la garde imbriquée lit HEAD:web/package.json et classe aussi les workflow
         reviewOwner: 'fixture-reviewer',
         repositoryRoot: repository,
     });
-    await write(
-        'web/package.json',
-        '{"scripts":{"verify":"node .atelier/support/verify.mjs"}}'
-    );
-    await write('package.json', '{}');
+    const pkg = '{"scripts":{"verify":"node .atelier/support/verify.mjs"}}';
+    await write('web/package.json', pkg);
+    await write('package.json', pkg);
     const base = commit('Base');
     const job = parse(files['.github/workflows/verify.yml']).jobs[
         'product-verify'

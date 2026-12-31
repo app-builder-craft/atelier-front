@@ -164,18 +164,16 @@ function git(root, ...args) {
 }
 
 async function workshopWorktrees(toolsRoot) {
-    const roots = new Set([toolsRoot]);
-    for (const field of git(
+    const prefix = 'worktree ';
+    const paths = git(toolsRoot, 'worktree', 'list', '--porcelain', '-z')
+        .split('\0')
+        .filter((field) => field.startsWith(prefix));
+    return new Set([
         toolsRoot,
-        'worktree',
-        'list',
-        '--porcelain',
-        '-z'
-    ).split('\0')) {
-        if (field.startsWith('worktree '))
-            roots.add(await realpath(field.slice('worktree '.length)));
-    }
-    return roots;
+        ...(await Promise.all(
+            paths.map((field) => realpath(field.slice(prefix.length)))
+        )),
+    ]);
 }
 
 async function repositoryRoots(toolsRoot, productRoot, worktrees) {
@@ -185,7 +183,11 @@ async function repositoryRoots(toolsRoot, productRoot, worktrees) {
     for (const entry of await readdir(siblingParent, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
         const sibling = resolve(siblingParent, entry.name);
-        if (await pathExists(resolve(sibling, '.git'))) roots.add(sibling);
+        if (
+            overlaps(sibling, productRoot) &&
+            (await pathExists(resolve(sibling, '.git')))
+        )
+            roots.add(sibling);
     }
     for (let current = productRoot; ; current = dirname(current)) {
         if (await pathExists(resolve(current, '.git'))) roots.add(current);
@@ -194,6 +196,7 @@ async function repositoryRoots(toolsRoot, productRoot, worktrees) {
 }
 
 async function assertRepositoryRoot(root) {
+    await assertPhysicalPath(resolve(root, '.git'), { missing: true });
     let top;
     try {
         top = git(root, 'rev-parse', '--show-toplevel').replace(/\n$/, '');
@@ -202,7 +205,8 @@ async function assertRepositoryRoot(root) {
     }
     if (top !== root)
         externalFailure('declared repository is not the Git root');
-    await assertPhysicalPath(resolve(root, '.git'));
+    if (!(await pathExists(resolve(root, '.git'))))
+        externalFailure('existing local Git metadata required');
 }
 
 export async function externalApplicationContext({
