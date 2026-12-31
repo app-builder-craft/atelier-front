@@ -43,8 +43,8 @@ function init(root, args) {
     const reprise = stat(path);
     if (reprise && !reprise.isFile()) fail('Configuration non locale.');
     const sources = {
-        serveur: resolve(options.get('atelier-serveur') ?? join(atelier, '../atelier-backend-instantane')),
-        mobile: resolve(options.get('atelier-mobile') ?? join(atelier, '../atelier-mobile-ajour')),
+        serveur: resolve(options.get('atelier-serveur') ?? join(atelier, '../atelier-server')),
+        mobile: resolve(options.get('atelier-mobile') ?? join(atelier, '../atelier-mobile')),
     };
     const pins = reprise ? JSON.parse(read(path)) : {
         ...choices, web_revision: git(atelier, 'rev-parse', 'HEAD'),

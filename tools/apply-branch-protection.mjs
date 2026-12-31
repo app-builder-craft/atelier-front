@@ -23,6 +23,7 @@
  *   bun run protect:main
  *   bun run protect:main -- --dry-run
  *   bun run protect:main -- --product owner/name --dry-run
+ *   bun run protect:main --projet owner/name --dry-run
  *   <variable toolEnv('GITHUB_REPO')>=owner/name bun run protect:main
  */
 
@@ -34,31 +35,42 @@ import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 
 const REPOSITORY_VARIABLE = toolEnv('GITHUB_REPO');
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const ROOT = join(import.meta.dirname, '..');
 const CONFIG_PATH = join(ROOT, '.github/branch-protection.main.json');
 const REPOSITORY_CONFIG_PATH = join(ROOT, '.github/repository-settings.json');
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const targetArgs = args.filter((arg) => arg !== '--dry-run');
-const product = targetArgs[0] === '--product' ? targetArgs[1] : undefined;
+const reunited = targetArgs[0] === '--projet';
+const product =
+    targetArgs[0] === '--product' || reunited ? targetArgs[1] : undefined;
 if (
     targetArgs.length &&
     (targetArgs.length !== 2 ||
-        !/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(product ?? ''))
+        !/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(product ?? '') ||
+        /\/\.{1,2}$/.test(product))
 ) {
-    console.error('Usage : protect:main [--product owner/name] [--dry-run]');
+    console.error(
+        'Usage : protect:main [--product owner/name | --projet owner/name] [--dry-run]'
+    );
     process.exit(1);
 }
 
 function gh(args, { input, ignoreFail = false } = {}) {
     try {
-        return execFileSync('gh', args, {
-            cwd: ROOT,
-            encoding: 'utf8',
-            input,
-            stdio: ['pipe', 'pipe', 'pipe'],
-            env: process.env,
-        });
+        return execFileSync(
+            'gh',
+            reunited && args[0] === 'api'
+                ? ['api', '--hostname', 'github.com', ...args.slice(1)]
+                : args,
+            {
+                cwd: ROOT,
+                encoding: 'utf8',
+                input,
+                stdio: ['pipe', 'pipe', 'pipe'],
+                env: process.env,
+            }
+        );
     } catch (err) {
         if (ignoreFail) return null;
         const detail =
@@ -103,14 +115,21 @@ const payload = readPayload(CONFIG_PATH);
 if (product)
     payload.required_status_checks = {
         strict: payload.required_status_checks.strict,
-        checks: [{ context: 'product-verify', app_id: 15368 }], // GitHub Actions
+        checks: (reunited ? ['garde', 'Projet'] : ['product-verify']).map(
+            (context) => ({ context, app_id: 15368 }) // GitHub Actions
+        ),
     };
 const repositoryPayload = readPayload(REPOSITORY_CONFIG_PATH);
+if (reunited) {
+    delete repositoryPayload.delete_branch_on_merge;
+    repositoryPayload.has_issues = true;
+}
+const setRepository = !product || reunited;
 
 console.log(`Branche  : main`);
 console.log(`Cible    : ${product ?? CONFIG_PATH}`);
 console.log(
-    `Checks   : ${product ? payload.required_status_checks.checks[0].context : payload.required_status_checks.contexts.join(' · ')}`
+    `Checks   : ${product ? payload.required_status_checks.checks.map(({ context }) => context).join(' · ') : payload.required_status_checks.contexts.join(' · ')}`
 );
 console.log(
     `Reviews  : ${payload.required_pull_request_reviews.required_approving_review_count} approval(s), CODEOWNERS=${payload.required_pull_request_reviews.require_code_owner_reviews}`
@@ -119,7 +138,7 @@ console.log(
     `Force-push : ${payload.allow_force_pushes ? 'autorisé' : 'interdit'}`
 );
 console.log(`Admins liés : ${payload.enforce_admins}`);
-if (!product)
+if (setRepository)
     console.log(
         `Fusion   : squash=${repositoryPayload.allow_squash_merge}, merge=${repositoryPayload.allow_merge_commit}, rebase=${repositoryPayload.allow_rebase_merge}`
     );
@@ -131,15 +150,20 @@ if (!product)
 if (dryRun) {
     console.log('\n--dry-run : protection de main qui serait envoyée :\n');
     console.log(JSON.stringify(payload, null, 2));
-    if (!product) {
+    if (setRepository) {
         console.log('\n--dry-run : réglages du dépôt qui seraient envoyés :\n');
         console.log(JSON.stringify(repositoryPayload, null, 2));
     }
+    if (reunited) console.log('GitHub Actions : activées.');
     process.exit(0);
 }
 
 try {
-    gh(['auth', 'status']);
+    gh(
+        reunited
+            ? ['auth', 'status', '--hostname', 'github.com']
+            : ['auth', 'status']
+    );
 } catch {
     console.error(
         '✖ gh non authentifié. Lancez :\n\n  gh auth login\n\npuis réessayez `bun run protect:main`.'
@@ -150,11 +174,24 @@ try {
 const repo = product ?? resolveRepo();
 // Public ou privé, au choix de l'application. L'atelier, lui, n'a pas ce
 // workflow : ses propres contrôles requis ne peuvent pas être remplacés ici.
-const workflow = `repos/${repo}/contents/.github/workflows/verify.yml?ref=main`;
-if (product && !gh(['api', workflow, '--jq', '.sha'], { ignoreFail: true }))
-    throw new Error(
-        `${repo} : .github/workflows/verify.yml illisible sur main. Poussez d'abord l'application, ou vérifiez l'accès au dépôt.`
-    );
+const workflows = reunited ? ['garde.yml', 'projet.yml'] : ['verify.yml'];
+if (product)
+    for (const workflow of workflows) {
+        if (
+            !gh(
+                [
+                    'api',
+                    `repos/${repo}/contents/.github/workflows/${workflow}?ref=main`,
+                    '--jq',
+                    '.sha',
+                ],
+                { ignoreFail: true }
+            )
+        )
+            throw new Error(
+                `${repo} : ${workflow} illisible sur main. Publiez d’abord le projet, puis vérifiez l’accès au dépôt.`
+            );
+    }
 console.log(`Repo     : ${repo}`);
 
 const body = JSON.stringify(payload);
@@ -169,6 +206,25 @@ const protect = (args, options) => {
         );
     }
 };
+if (reunited) {
+    // Le mode linéaire exige une méthode de fusion compatible au moment du PUT.
+    gh(['api', '--method', 'PATCH', `repos/${repo}`, '--input', '-'], {
+        input: JSON.stringify(repositoryPayload),
+    });
+    gh(
+        [
+            'api',
+            '--method',
+            'PUT',
+            `repos/${repo}/actions/permissions`,
+            '--input',
+            '-',
+        ],
+        {
+            input: JSON.stringify({ enabled: true }),
+        }
+    );
+}
 protect(
     [
         'api',
@@ -201,6 +257,53 @@ if (!product)
         ],
         { input: JSON.stringify(repositoryPayload) }
     );
+
+if (reunited) {
+    const fetch = (path) => JSON.parse(gh(['api', `repos/${repo}${path}`]));
+    const branch = fetch('/branches/main/protection');
+    const repository = fetch('');
+    const differences = [];
+    const check = (field, actual, expected) => {
+        if (actual !== expected) differences.push(field);
+    };
+    for (const [field, expected] of Object.entries(repositoryPayload))
+        check(field, repository[field], expected);
+    for (const [field, expected] of Object.entries(payload)) {
+        if (typeof expected === 'boolean')
+            check(field, branch[field]?.enabled, expected);
+    }
+    for (const [field, expected] of Object.entries(
+        payload.required_pull_request_reviews
+    ))
+        check(field, branch.required_pull_request_reviews?.[field], expected);
+    check('restrictions', branch.restrictions ?? null, payload.restrictions);
+    const checks = branch.required_status_checks?.checks ?? [];
+    check(
+        'branche à jour',
+        branch.required_status_checks?.strict,
+        payload.required_status_checks.strict
+    );
+    check(
+        'nombre de contrôles',
+        checks.length,
+        payload.required_status_checks.checks.length
+    );
+    for (const { context, app_id } of payload.required_status_checks.checks)
+        check(
+            context,
+            checks.some(
+                (entry) => entry.context === context && entry.app_id === app_id
+            ),
+            true
+        );
+    check('Actions', fetch('/actions/permissions').enabled, true);
+    if (differences.length)
+        throw new Error(
+            `Réglages relus différents : ${differences.join(', ')}`
+        );
+    console.log('✔ Réglages du projet appliqués et vérifiés sur GitHub.');
+    process.exit(0);
+}
 
 console.log(
     product
