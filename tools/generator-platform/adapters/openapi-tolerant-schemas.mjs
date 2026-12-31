@@ -409,10 +409,19 @@ export function schemaReader(document) {
     }
 
     // Deux médias qui portent le même schéma ne donnent qu'un modèle.
-    function content(map, place) {
+    function content(map, place, response = false) {
+        const mediaTypes = Object.keys(map);
+        if (response) mediaTypes.sort();
+        const firstSchema = map[mediaTypes[0]]?.schema;
+        const distinct =
+            response &&
+            mediaTypes.some(
+                (media) => !isDeepStrictEqual(map[media]?.schema, firstSchema)
+            );
         const seen = [];
         return Object.fromEntries(
-            Object.entries(map).map(([media, value]) => {
+            mediaTypes.map((media) => {
+                const value = map[media];
                 const at = place.at + '/' + media;
                 if (!record(value)) return [media, value];
                 ignore(value, ['schema'], at);
@@ -425,7 +434,12 @@ export function schemaReader(document) {
                 );
                 const schema =
                     known?.schema ??
-                    body(value.schema, { ...place, at: at + '/schema' });
+                    body(value.schema, {
+                        at: at + '/schema',
+                        words: distinct
+                            ? place.words + ' ' + media
+                            : place.words,
+                    });
                 seen.push({ source: value.schema, schema });
                 if (media === 'multipart/form-data')
                     unsentNulls(value.schema, at + '/schema');

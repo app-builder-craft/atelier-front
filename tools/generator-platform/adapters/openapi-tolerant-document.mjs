@@ -68,7 +68,7 @@ function readResponse(reader, response, words, name, at) {
     reader.ignore(response, ['content'], at);
     if (record(response.content)) {
         const place = { at: at + '/content', words };
-        result.content = reader.content(response.content, place);
+        result.content = reader.content(response.content, place, true);
     }
     return result;
 }

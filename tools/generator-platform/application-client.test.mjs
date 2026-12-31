@@ -444,3 +444,61 @@ test('ADR 0111 § 4 : seule une Error simple sans code est un refus du pipeline 
             `${label} : remonte, n'est pas un refus`
         );
 });
+
+for (const profile of ['angular-pwa', 'react-spa']) {
+    test(`${profile} génère la coque avec un refus limité à la lecture multimédia`, async (t) => {
+        const domain = 'observatory';
+        const operationId = 'lanterne-lire-page';
+        const { plan: workspace, input } = await product(
+            t,
+            domain,
+            ({ contract }) => {
+                probeOperation(
+                    contract,
+                    `${domain}-catalogue`,
+                    operationId,
+                    (operation) => {
+                        const success = operation.responses.find(
+                            ({ outcome }) => outcome === 'success'
+                        );
+                        const { body } = success;
+                        success.bodies = [
+                            {
+                                ...structuredClone(body),
+                                media_type: 'application/a2ui+json',
+                            },
+                            body,
+                        ];
+                        delete success.body;
+                    }
+                );
+            }
+        );
+        await installMetadataOnly(workspace);
+        const shell = sessionShellOptions(input, profile);
+        const { files } = await planExternalApplicationShell(shell);
+        const dir = `${socleRoot(shell.appName)}/${SOCLE_CLIENT_DIR}`;
+        const report = JSON.parse(files[`${dir}/${CLIENT_REPORT}`]);
+        assert.deepEqual(
+            report.operations.find(
+                ({ operation_id }) => operation_id === operationId
+            ),
+            {
+                contract_id: input.design.backend_contracts[0].id,
+                operation_id: operationId,
+                client_id: operationId,
+                status: 'refused',
+                reason: `CLIENT_RESPONSE_MEDIA: ${operationId} declares multiple response media types for HTTP 200`,
+            }
+        );
+        assert.equal(
+            report.operations.find(
+                ({ operation_id }) => operation_id === `${domain}-catalogue`
+            ).status,
+            'rendered'
+        );
+        assert.ok(
+            !Object.keys(files).some((path) => path.includes(operationId))
+        );
+    });
+}

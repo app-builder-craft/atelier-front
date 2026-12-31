@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import { operationDomains } from './client-domains.mjs';
 import { clientModules } from '../renderers/client-model-modules.mjs';
 import { boundApplicationTexts } from './application-texts.mjs';
@@ -555,7 +556,11 @@ async function renderClient({
         canonicalOperationPath
     );
     for (const backend of targets) {
-        const domains = operationDomains(backend.contract.operations);
+        const domains = operationDomains(
+            backend.contract.operations.filter(
+                (operation) => !responseMediaRefusal(operation)
+            )
+        );
         const modules = clientModules(backend.contract);
         for (const operation of [...backend.contract.operations].sort(byId)) {
             const id = clientId(operation.id);
@@ -565,6 +570,8 @@ async function renderClient({
                 client_id: id,
             };
             try {
+                const mediaRefusal = responseMediaRefusal(operation);
+                if (mediaRefusal) throw new ClientRefusal(mediaRefusal);
                 const domain = domains.get(operation.id);
                 if (domain.refusal)
                     refuse(domain.refusal, operation, 'cannot derive group');

@@ -1,3 +1,5 @@
+import { responseBodyEntries } from './response-bodies.mjs';
+
 // Lot 2, étape C, commit 9 (conception v1 § 4.4 point 5, § 12.14 ligne 5) :
 // formes de FICHIERS du contrat. Un corps `multipart/form-data` est déclaré
 // seul, sur un objet fermé de champs primitifs (ou tableaux de primitifs),
@@ -72,13 +74,14 @@ export function contractFileErrors(contract) {
         for (const [position, response] of (
             operation?.responses ?? []
         ).entries())
-            if (
-                isJsonMediaType(response?.body?.media_type) &&
-                reachesBinary(models, response.body.model_id)
-            )
-                errors.push(
-                    `${path}.responses[${position}].body: CONTRACT_BINARY_IN_JSON: a JSON response cannot carry a binary value`
-                );
+            for (const [key, body] of responseBodyEntries(response))
+                if (
+                    isJsonMediaType(body?.media_type) &&
+                    reachesBinary(models, body.model_id)
+                )
+                    errors.push(
+                        `${path}.responses[${position}].${key}: CONTRACT_BINARY_IN_JSON: a JSON response cannot carry a binary value`
+                    );
     }
     return errors;
 }

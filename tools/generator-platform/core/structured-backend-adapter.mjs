@@ -125,6 +125,14 @@ function projectOperation(operation, index, sourceId, status) {
                     `${responsePointer}/body`
                 );
             }
+            if (Array.isArray(response.bodies))
+                projected.bodies = response.bodies.map((body, bodyIndex) =>
+                    withEvidence(
+                        body,
+                        sourceId,
+                        `${responsePointer}/bodies/${bodyIndex}`
+                    )
+                );
             return withEvidence(projected, sourceId, responsePointer);
         }
     );

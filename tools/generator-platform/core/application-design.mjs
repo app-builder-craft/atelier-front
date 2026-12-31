@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import {
     loadApplicationDesignDependencies,
     safeSnapshot,
@@ -89,6 +90,11 @@ function operationFor(reference, contracts, path, errors) {
         errors.push(
             `${path}.operation_id: unresolved operation ${reference?.operation_id}`
         );
+    const mediaRefusal = responseMediaRefusal(operation);
+    if (mediaRefusal) {
+        errors.push(`${path}: ${mediaRefusal}`);
+        return undefined;
+    }
     return operation;
 }
 
