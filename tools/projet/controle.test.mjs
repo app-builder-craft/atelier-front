@@ -44,11 +44,10 @@ test('la sélection lit le diff de fusion et les deux côtés d’un déplacemen
         ],
         ['absent', () => rmSync(join(root, 'mobile/verifier')), null],
     ];
-    assert.match(
-        processResult(root, [controle, 'selection']).stderr,
-        /deux parents/
-    );
-    assert.notEqual(processResult(root, [controle, 'selection']).status, 0);
+    git(root, 'commit', '--allow-empty', '-qm', 'Un seul parent');
+    const singleParent = processResult(root, [controle, 'selection']);
+    assert.notEqual(singleParent.status, 0);
+    assert.match(singleParent.stderr, /deux parents/);
     for (const [name, change, expected] of cases) {
         git(root, 'switch', '-qc', name, base);
         change();
