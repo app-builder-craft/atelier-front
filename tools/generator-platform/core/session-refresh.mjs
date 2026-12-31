@@ -265,8 +265,10 @@ export async function sessionRefreshConfiguration(
             validator?.in === 'header' &&
             validator.name?.toLowerCase() === 'if-none-match' &&
             validator.required !== true &&
-            dereference(document, validator.schema, 'schemas')?.type ===
-                'string',
+            isType(
+                dereference(document, validator.schema, 'schemas'),
+                'string'
+            ),
         'expected optional If-None-Match'
     );
     const success = responseOf(document, entry, 200);
@@ -312,11 +314,15 @@ export async function sessionRefreshConfiguration(
                     response?.content?.['text/event-stream']?.schema,
                     'schemas'
                 )?.type === 'string' &&
-                header(
-                    document,
-                    responseOf(document, signal, 429),
-                    'retry-after'
-                ) === 'integer' &&
+                // RFC 9110 : un nombre de secondes ou une date. Selon la pile,
+                // l'export natif écrit l'un ou l'autre type.
+                ['integer', 'string'].includes(
+                    header(
+                        document,
+                        responseOf(document, signal, 429),
+                        'retry-after'
+                    )
+                ) &&
                 responseOf(document, signal, 503),
             'signal must declare SSE and its retry responses'
         );

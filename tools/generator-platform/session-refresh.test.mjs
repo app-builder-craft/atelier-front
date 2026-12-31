@@ -39,6 +39,22 @@ test('la source OpenAPI scellée livre la relecture, avec ou sans signal', async
     assert.equal(await discover(openapi), undefined);
 });
 
+// Chaque pile exporte son contrat avec son outil natif : l'en-tête facultatif
+// admet parfois null, et Retry-After est une chaîne ou un entier.
+test('les formes natives des en-têtes sont lues sans règle par pile', async () => {
+    const openapi = refreshOpenApi();
+    const attendu = await discover(openapi);
+    openapi.paths['/sessions'].get.parameters[0].required = false;
+    openapi.paths['/sessions'].get.parameters[0].schema = {
+        type: ['string', 'null'],
+    };
+    const { headers } = openapi.paths['/sessions/signal'].get.responses[429];
+    headers['Retry-After'].schema = { type: 'string' };
+    assert.deepEqual(await discover(openapi), attendu);
+    headers['Retry-After'].schema = { type: 'boolean' };
+    await assert.rejects(discover(openapi), /SESSION_REFRESH_BINDING/);
+});
+
 const sabotages = {
     'signal non unique': (api) => {
         api.paths['/autre'] = api.paths['/sessions/signal'];
