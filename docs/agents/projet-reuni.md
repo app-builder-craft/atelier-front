@@ -6,10 +6,11 @@ Garde les détails du contrat et les commandes dans le dossier du projet.
 ## Créer le projet
 
 Crée un dossier neuf et dépose-y le texte confirmé dans `BESOIN.md`. La
-confirmation prend cette forme, avec la date de l’accord du propriétaire.
+confirmation suit le modèle du briefing : la date de l’accord, puis les mots du
+propriétaire.
 
 ```markdown
-**Confirmé par le propriétaire :** oui, le AAAA-MM-JJ
+**Confirmé par le propriétaire :** oui, le AAAA-MM-JJ : « je confirme »
 ```
 
 Rassemble les sept choix confirmés. Depuis atelier-web, avec son Node et son Bun

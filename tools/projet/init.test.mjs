@@ -16,7 +16,8 @@ import {
     writeModels,
 } from './fixtures.mjs';
 
-const besoin = '**Confirmé par le propriétaire :** oui, le 2026-12-31\n';
+const besoin =
+    '**Confirmé par le propriétaire :** oui, le 2026-12-31 : « je confirme »\n';
 const choices = [
     '--web',
     'angular-pwa',

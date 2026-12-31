@@ -36,8 +36,8 @@ function init(root, args) {
     const besoin = join(root, 'BESOIN.md');
     if (!stat(besoin)?.isFile()) fail('Déposez le BESOIN.md confirmé dans le dossier.');
     const confirmations = read(besoin).split(/\r?\n/).filter((line) => line.startsWith('**Confirmé par le propriétaire :**'));
-    if (confirmations.length !== 1 || !/^\*\*Confirmé par le propriétaire :\*\* oui, le \d{4}-\d{2}-\d{2}$/.test(confirmations[0]))
-        fail('Confirmation attendue : **Confirmé par le propriétaire :** oui, le AAAA-MM-JJ.');
+    if (confirmations.length !== 1 || !/^\*\*Confirmé par le propriétaire :\*\* oui, le \d{4}-\d{2}-\d{2}(?!\w)/.test(confirmations[0]))
+        fail('Confirmation attendue : **Confirmé par le propriétaire :** oui, le AAAA-MM-JJ, puis ses mots.');
     if (stat(join(root, '.github')) && !stat(join(root, '.github')).isDirectory()) fail('Dossier .github non local.');
     const path = join(root, configuration);
     const reprise = stat(path);
