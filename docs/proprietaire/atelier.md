@@ -411,7 +411,9 @@ décide.**
 L'espace d'un produit est sa racine : `package.json`, `nx.json`,
 `tsconfig.base.json`, l'ESLint racine, `.gitignore`, les vérificateurs scellés
 sous `.atelier/support/`… `update-app` propose un plan d’espace quand cette
-racine évolue. Installe ensuite le verrou avant de relancer la commande
+racine évolue. Si le plan retire des paquets, supprime `node_modules` dans le
+produit avant de réinstaller. Lance ensuite `bun install --frozen-lockfile --ignore-scripts`
+dans le produit, puis refais un plan `update-app`
 ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
 
 Le test `workspace-contract.test.mjs` surveille le rendu. Une PR qui change un
