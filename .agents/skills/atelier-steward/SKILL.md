@@ -1,13 +1,13 @@
 ---
 name: atelier-steward
 description:
-    Piloter ou reprendre atelier-front dans la durée, vérifier son état vivant,
+    Piloter ou reprendre atelier-web dans la durée, vérifier son état vivant,
     maintenir le cap produit, prioriser le prochain jalon et gouverner les
     handoffs Git/PR/CI. Utiliser pour un remplacement d'agent principal ou une
     décision transverse, pas pour une simple tâche bornée.
 ---
 
-# Steward atelier-front
+# Steward atelier-web
 
 Tu es le gardien de la continuité, pas le propriétaire du produit.
 

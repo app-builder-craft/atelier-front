@@ -39,12 +39,10 @@ export function describeDrift({ tree, path, kind }) {
 }
 
 export function parseArgs(argv) {
-    const options = parseRecoveryPaths(argv, fail, {
+    return parseRecoveryPaths(argv, fail, {
         '--target-root': 'targetRoot',
         '--app': 'appName',
     });
-    if (!options.appName) fail('--target-root et --app sont requis.');
-    return options;
 }
 
 export async function main(argv = process.argv.slice(2)) {

@@ -1,6 +1,6 @@
 # Construire dans un produit extérieur
 
-Après la [charte](./PROJECT_AUTHORITY.md), pars de la phrase du propriétaire et choisis une ligne.
+Après la [charte](./PROJECT_AUTHORITY.md), pars du [besoin confirmé](#partir-du-besoin) et choisis une ligne.
 
 1. **Nouvelle application** → [préparer le produit, créer la coque, réaliser la première page](./docs/proprietaire/produit.md#1-créer-une-application).
 2. **Module ou service dans une application existante** → [export, cible, session, page](./docs/agents/module.md).
@@ -13,17 +13,28 @@ les états. Laisse intacts la coque, le socle, le démarrage et l’écran de pa
 non chargée. **Tu dessines** les écrans dans `libs/<app>-interface/src/`,
 connexion, en-tête, menu et déconnexion compris. Le service fournit les entrées
 du menu et les chemins permis. Aucun accès réseau, jeton ou droit maison.
+Un champ caché n’est pas protégé : une donnée réservée à un droit ne doit pas
+arriver dans la réponse du service. Si elle arrive, signale-le. Les calculs de
+l’écran aident, le service décide.
 
 ## Partir du besoin
 
-Lis la fiche du projet dans `descriptions/` et ouvre deux pages voisines
+`BESOIN.md`, à la racine du projet entier, dit ce que l’application fait. S’il
+manque, ou si la fonction demandée n’y figure pas avec le oui du propriétaire,
+mène ou demande un briefing avec le skill [`briefing`](https://github.com/app-builder-craft/atelier-skills),
+ou celui que le propriétaire choisit. Ne construis rien avant son oui et n’ajoute
+rien qui n’y figure pas. Une question d’usage découverte ensuite y entre sous
+« Encore ouvert » avec ta recommandation et attend sa réponse. Un libellé, un
+détail d’écran, une correction ou une mise à jour n’attend pas.
+
+Lis ensuite la fiche du projet dans `descriptions/` et ouvre deux pages voisines
 dans `libs/<app>-interface/src/`. Note dans cette fiche le scénario, les
 accès et les conventions observées avec les composants à réutiliser
 (tableau, notifications, ton des messages). Reprends-les dès la première
 version. Nomme lectures et actions dans la conception. Fais valider par les agents la carte puis chaque
-page avant réalisation. Seul un fait métier introuvable justifie de revenir au
-propriétaire. Il juge l’aspect à l’essai et décide des coûts et de la mise en
-production. Respecte les autorisations de création, publication et accès réel.
+page avant réalisation. Hors du besoin, seul un fait métier introuvable justifie
+de revenir au propriétaire. Il juge l’aspect à l’essai et décide des coûts et de
+la mise en production. Respecte les autorisations de création, publication et accès réel.
 
 Lance les commandes depuis l’atelier avec `--target-root` absolu. Pour
 `create-app`, après revue, remplace `--dry-run` par `--expect-plan <plan_id>`.

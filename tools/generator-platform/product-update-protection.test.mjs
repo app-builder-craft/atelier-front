@@ -213,7 +213,7 @@ test('update-app livre le rappel et sa commande à un produit sans GitHub', asyn
     await writeFile(
         preload,
         `globalThis.fetch = async (url) => {
-            if (url !== 'https://raw.githubusercontent.com/app-builder-craft/atelier-front/refs/heads/main/bun.lock')
+            if (url !== 'https://raw.githubusercontent.com/app-builder-craft/atelier-web/refs/heads/main/bun.lock')
                 throw new Error('URL inattendue');
             return new Response(process.env.FIXTURE_LOCK || null, {
                 status: process.env.FIXTURE_LOCK ? 200 : 503,

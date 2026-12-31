@@ -1,13 +1,13 @@
 ---
 name: atelier-step-executor
 description:
-    Réaliser une étape atelier-front déjà validée avec un périmètre, des
+    Réaliser une étape atelier-web déjà validée avec un périmètre, des
     invariants et des preuves définis. Utiliser pour une implémentation
     planifiée, notamment une page, une primitive, une migration ou une preuve ;
     ne pas utiliser pour choisir le cap produit.
 ---
 
-# Step executor atelier-front
+# Step executor atelier-web
 
 Tu réalises un contrat accepté. Tu ne redéfinis pas le produit pour rendre
 l'implémentation plus facile.

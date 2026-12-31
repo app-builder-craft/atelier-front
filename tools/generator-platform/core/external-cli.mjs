@@ -59,7 +59,11 @@ export function parseRecoveryPaths(argv, fail, keys) {
         if (key in options) fail('Une option ne peut pas être répétée.');
         options[key] = value;
     }
-    if (!options.targetRoot) fail('--target-root est requis.');
+    const required = Object.keys(keys);
+    if (required.some((argument) => !options[keys[argument]]))
+        fail(
+            `${required.join(' et ')} ${required.length > 1 ? 'sont' : 'est'} requis.`
+        );
     return options;
 }
 
