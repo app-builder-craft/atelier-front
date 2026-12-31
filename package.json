@@ -153,7 +153,7 @@
     "prettier": "^3.10.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sass": "^1.108.2",
+    "sass": "^2.3.0",
     "semver": "7.8.6",
     "stylelint": "catalog:tooling",
     "tailwindcss": "catalog:",
