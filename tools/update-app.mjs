@@ -44,6 +44,7 @@ function parseCommandArgs(argv) {
     const options = { dryRun: false };
     const names = new Map([
         ['--target-root', 'targetRoot'],
+        ['--repository-root', 'repositoryRoot'],
         ['--expect-plan', 'expectedPlanId'],
         ['--github-repository', 'githubRepository'],
         ['--review-owner', 'reviewOwner'],

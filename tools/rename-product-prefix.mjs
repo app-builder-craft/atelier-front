@@ -23,6 +23,7 @@ export function parseArgs(argv) {
     const options = { dryRun: false };
     const names = new Map([
         ['--target-root', 'targetRoot'],
+        ['--repository-root', 'repositoryRoot'],
         ['--to', 'to'],
         ['--expect-plan', 'expectedPlanId'],
     ]);

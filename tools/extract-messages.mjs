@@ -42,6 +42,7 @@ import { coqueRoot } from './generator-platform/core/socle-names.mjs';
 export function parseExtractArguments(args) {
     const fields = {
         '--target-root': 'targetRoot',
+        '--repository-root': 'repositoryRoot',
         '--design': 'designPath',
         '--experience': 'experienceId',
         '--app': 'appName',
@@ -128,6 +129,7 @@ async function plan(options) {
     const { productRoot: root, toolsRoot } = await readOwnedWorkspace({
         workspaceRoot: repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
         command: 'extract:messages',
     });
     const installed = new Map();

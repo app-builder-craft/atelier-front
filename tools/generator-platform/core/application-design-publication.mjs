@@ -111,6 +111,7 @@ async function outputFile(root, path) {
 export async function planApplicationDesignPublication({
     workspaceRoot,
     targetRoot,
+    repositoryRoot,
     sourcePath,
     outputPath,
     applicationDesignSchema,
@@ -119,6 +120,7 @@ export async function planApplicationDesignPublication({
     const context = await beginCompilationContext({
         workspaceRoot,
         targetRoot,
+        repositoryRoot,
     });
     await assertCompilationPaths(context, sourcePath, outputPath);
     const root =

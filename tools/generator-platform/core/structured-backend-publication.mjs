@@ -174,6 +174,7 @@ async function resolveOutput(root, path) {
 export async function planStructuredBackendPublication({
     workspaceRoot,
     targetRoot,
+    repositoryRoot,
     definitionPath,
     outputPath,
     backendContractSchema,
@@ -207,6 +208,7 @@ export async function planStructuredBackendPublication({
         return planAdoptedBackendPublication({
             workspaceRoot,
             targetRoot,
+            repositoryRoot,
             definitionPath,
             outputPath,
             backendContractSchema,
@@ -219,6 +221,7 @@ export async function planStructuredBackendPublication({
         return planObservedBackendPublication({
             workspaceRoot,
             targetRoot,
+            repositoryRoot,
             definitionPath,
             outputPath,
             backendContractSchema,
@@ -232,6 +235,7 @@ export async function planStructuredBackendPublication({
         return await planSourcePublication({
             workspaceRoot,
             targetRoot,
+            repositoryRoot,
             definitionPath,
             outputPath,
             backendContractSchema,
@@ -250,6 +254,7 @@ export async function planStructuredBackendPublication({
 async function planSourcePublication({
     workspaceRoot,
     targetRoot,
+    repositoryRoot,
     definitionPath,
     outputPath,
     backendContractSchema,
@@ -261,6 +266,7 @@ async function planSourcePublication({
     const context = await beginCompilationContext({
         workspaceRoot,
         targetRoot,
+        repositoryRoot,
     });
     await assertCompilationPaths(context, definitionPath, outputPath);
     const root =
@@ -392,7 +398,10 @@ async function planAdoptedBackendPublication(options) {
             options.snapshotId
         )
             rejectObservation('OBS_ARGUMENTS');
-        const guarded = await observationIO.context(options.targetRoot);
+        const guarded = await observationIO.context(
+            options.targetRoot,
+            options.repositoryRoot
+        );
         const root = options.targetRoot;
         const limits = new Map();
         const sizes = new Map();

@@ -48,6 +48,7 @@ function parseCommandArgs(argv) {
         '--profile',
         '--expect-plan',
         '--target-root',
+        '--repository-root',
     ]);
     for (let index = 0; index < argv.length; index += 1) {
         const argument = argv[index];
@@ -68,6 +69,8 @@ function parseCommandArgs(argv) {
         else if (argument === '--profile') options.profile = argv[++index];
         else if (argument === '--target-root')
             options.targetRoot = argv[++index];
+        else if (argument === '--repository-root')
+            options.repositoryRoot = argv[++index];
         else if (argument === '--dry-run') options.dryRun = true;
         else if (argument === '--expect-plan') {
             options.expectedPlanId = argv[++index];
@@ -86,6 +89,8 @@ function parseCommandArgs(argv) {
     }
     if (!options.designPath || !options.experienceId || !options.appName)
         fail('--design, --experience et --app sont requis.');
+    if (options.repositoryRoot && !options.targetRoot)
+        fail('--repository-root exige --target-root.');
     if (options.dryRun && options.expectedPlanId)
         fail('--dry-run et --expect-plan sont exclusifs.');
     if (
@@ -129,6 +134,7 @@ async function runCommand(options) {
     const [applicationDesignSchema, backendContractSchema] = await schemas();
     const common = {
         workspaceRoot: repositoryRoot,
+        repositoryRoot: options.repositoryRoot,
         ...(options.targetRoot ? { targetRoot: options.targetRoot } : {}),
         designPath: options.designPath,
         experienceId: options.experienceId,

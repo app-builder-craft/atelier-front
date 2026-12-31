@@ -25,6 +25,7 @@ export function parseArgs(argv) {
     const options = { dryRun: false };
     const names = new Map([
         ['--target-root', 'targetRoot'],
+        ['--repository-root', 'repositoryRoot'],
         ['--profiles', 'profiles'],
         ['--github-repository', 'githubRepository'],
         ['--review-owner', 'reviewOwner'],

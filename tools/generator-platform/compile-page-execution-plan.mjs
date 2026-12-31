@@ -34,6 +34,7 @@ export async function main(argv = process.argv.slice(2)) {
     const common = {
         workspaceRoot: repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
         appName: options.appName,
         pageId: options.pageId,
     };

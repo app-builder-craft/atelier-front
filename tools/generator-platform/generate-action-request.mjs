@@ -18,6 +18,7 @@ export function parseExternalArguments(arguments_) {
     const options = {};
     const keys = {
         '--target-root': 'targetRoot',
+        '--repository-root': 'repositoryRoot',
         '--app': 'appName',
         '--definition': 'definitionPath',
         '--target': 'target',
@@ -65,6 +66,7 @@ async function mainExternal(options) {
     const common = {
         workspaceRoot: repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
         appName: options.appName,
         definitionPath: options.definitionPath,
     };

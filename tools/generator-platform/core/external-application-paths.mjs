@@ -149,38 +149,66 @@ async function ownedGitRoot(root) {
     }
 }
 
-async function knownRepositoryRoots(toolsRoot) {
+const overlaps = (a, b) => isWithin(a, b) || isWithin(b, a);
+
+function git(root, ...args) {
+    return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: Object.fromEntries(
+            Object.entries(process.env).filter(
+                ([key]) => !key.startsWith('GIT_')
+            )
+        ),
+    });
+}
+
+async function workshopWorktrees(toolsRoot) {
     const roots = new Set([toolsRoot]);
-    const listed = execFileSync(
-        'git',
-        [
-            '--no-optional-locks',
-            '-C',
-            toolsRoot,
-            'worktree',
-            'list',
-            '--porcelain',
-        ],
-        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-    );
-    for (const line of listed.split('\n')) {
-        if (line.startsWith('worktree '))
-            roots.add(await realpath(line.slice('worktree '.length)));
+    for (const field of git(
+        toolsRoot,
+        'worktree',
+        'list',
+        '--porcelain',
+        '-z'
+    ).split('\0')) {
+        if (field.startsWith('worktree '))
+            roots.add(await realpath(field.slice('worktree '.length)));
     }
-    // The principal and sibling clones have independent Git metadata.
-    for (const entry of await readdir(dirname(toolsRoot), {
-        withFileTypes: true,
-    })) {
-        if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
-        const sibling = resolve(dirname(toolsRoot), entry.name);
+    return roots;
+}
+
+async function repositoryRoots(toolsRoot, productRoot, worktrees) {
+    const roots = new Set(worktrees);
+    // Les copies voisines peuvent avoir des métadonnées Git indépendantes.
+    const siblingParent = dirname(toolsRoot);
+    for (const entry of await readdir(siblingParent, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const sibling = resolve(siblingParent, entry.name);
         if (await pathExists(resolve(sibling, '.git'))) roots.add(sibling);
     }
-    return [...roots];
+    for (let current = productRoot; ; current = dirname(current)) {
+        if (await pathExists(resolve(current, '.git'))) roots.add(current);
+        if (current === sep) return roots;
+    }
+}
+
+async function assertRepositoryRoot(root) {
+    let top;
+    try {
+        top = git(root, 'rev-parse', '--show-toplevel').replace(/\n$/, '');
+    } catch {
+        externalFailure('existing Git root required');
+    }
+    if (top !== root)
+        externalFailure('declared repository is not the Git root');
+    await assertPhysicalPath(resolve(root, '.git'));
 }
 
 export async function externalApplicationContext({
     workspaceRoot,
     targetRoot,
+    repositoryRoot,
 }) {
     if (
         typeof targetRoot !== 'string' ||
@@ -193,35 +221,51 @@ export async function externalApplicationContext({
     const toolsRoot = await realpath(resolve(workspaceRoot));
     await assertPhysicalPath(toolsRoot);
     const productRoot = await assertPhysicalPath(targetRoot, { missing: true });
-    // No marker can grant ownership of the active tools or their ancestors
-    // and descendants. This refusal precedes the owned-product exception.
-    if (isWithin(toolsRoot, productRoot) || isWithin(productRoot, toolsRoot))
+    if (overlaps(toolsRoot, productRoot))
         externalFailure('target overlaps the active workshop');
     const parent = dirname(productRoot);
+    const nested = repositoryRoot !== undefined;
+    if (
+        nested &&
+        (repositoryRoot !== parent || productRoot !== resolve(parent, 'web'))
+    )
+        externalFailure(
+            'target must be the direct child web of the declared repository'
+        );
     await assertPhysicalPath(parent);
     if (!(await lstat(parent)).isDirectory())
         externalFailure('existing target parent required');
-    const ownsGit = await ownedGitRoot(productRoot);
-    for (const protectedRoot of await knownRepositoryRoots(toolsRoot)) {
-        if (protectedRoot === productRoot && ownsGit) continue;
-        if (
-            isWithin(protectedRoot, productRoot) ||
-            isWithin(productRoot, protectedRoot)
-        )
+    if (nested) await assertRepositoryRoot(parent);
+    const ownsProduct = await ownedGitRoot(productRoot);
+    const allowedRoot = nested ? parent : ownsProduct ? productRoot : undefined;
+    const worktrees = await workshopWorktrees(toolsRoot);
+    if (
+        allowedRoot &&
+        (worktrees.has(allowedRoot) ||
+            (await pathExists(
+                resolve(
+                    allowedRoot,
+                    'tools/generator-platform/core/external-application-paths.mjs'
+                )
+            )))
+    )
+        externalFailure('target overlaps a workshop copy or worktree');
+
+    for (const root of await repositoryRoots(
+        toolsRoot,
+        productRoot,
+        worktrees
+    )) {
+        if (root !== allowedRoot && overlaps(root, productRoot))
             externalFailure('target overlaps a repository or worktree');
-    }
-    for (let current = productRoot; ; current = dirname(current)) {
-        if (await pathExists(resolve(current, '.git'))) {
-            if (current !== productRoot || !ownsGit)
-                externalFailure('target nested in an existing Git repository');
-        }
-        if (current === sep) break;
     }
     if (await pathExists(productRoot)) {
         if (!(await lstat(productRoot)).isDirectory())
             externalFailure('target must be a directory');
+        if (nested && !ownsProduct)
+            externalFailure('workspace ownership marker missing or invalid');
     }
-    return { toolsRoot, productRoot };
+    return { toolsRoot, productRoot, repositoryRoot };
 }
 
 export async function readProductFile(root, path) {

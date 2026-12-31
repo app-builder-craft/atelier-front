@@ -159,6 +159,7 @@ async function planWorkspace(options, documentSources, internal = {}) {
     const context = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     const provenance = await sourceProvenance(context.toolsRoot);
     let snapshot;
@@ -301,6 +302,7 @@ export async function publishApplicationWorkspace(options) {
             await externalApplicationContext({
                 workspaceRoot: plan.toolsRoot,
                 targetRoot: plan.productRoot,
+                repositoryRoot: plan.repositoryRoot,
             });
             await commitDirectoryTransaction({
                 outputRoot: plan.productRoot,
@@ -323,6 +325,7 @@ export async function readOwnedWorkspace(options, internal = {}) {
         {
             workspaceRoot: options.workspaceRoot ?? repositoryRoot,
             targetRoot: options.targetRoot,
+            repositoryRoot: options.repositoryRoot,
         },
         internal
     );
@@ -362,6 +365,7 @@ export async function readOwnedWorkspace(options, internal = {}) {
         {
             workspaceRoot: context.toolsRoot,
             targetRoot: context.productRoot,
+            repositoryRoot: context.repositoryRoot,
             profiles: manifest.profiles,
             githubRepository: manifest.github_repository,
             reviewOwner: manifest.review_owner,
@@ -677,6 +681,7 @@ export async function publishExternalApplicationShell(
     const { productRoot } = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     const outputs = [resolve(productRoot, 'apps', options.appName)];
     return withProductWriterLocks(productRoot, outputs, async () => {

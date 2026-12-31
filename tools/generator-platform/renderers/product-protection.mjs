@@ -10,7 +10,17 @@ export const VERIFY_COMMAND = `node ${support}/verify.mjs`;
 export const VERSIONS_COMMAND = 'check:versions-atelier';
 const versionsTool = support + '/check-versions-atelier.mjs';
 
-const WORKFLOW = `name: Verify
+const workflowDirectory = (prefix) =>
+    prefix
+        ? `    defaults:\n      run:\n        working-directory: ${prefix.slice(0, -1)}\n`
+        : '';
+const selectProductPath = `case "$path" in
+                .github/*) controls+=("$path"); continue ;;
+                "$prefix"*) path=\${path#"$prefix"} ;;
+                *) continue ;;
+              esac
+              `;
+const workflow = (prefix) => `name: Verify
 on:
   pull_request:
     branches: [main]
@@ -21,7 +31,7 @@ permissions:
 jobs:
   product-verify:
     runs-on: ubuntu-24.04
-    steps:
+${workflowDirectory(prefix)}    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
@@ -29,7 +39,7 @@ jobs:
       - name: Séparer les écrans et les contrôles
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          ${prefix ? 'prefix=$(git rev-parse --show-prefix)\n          ' : ''}if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             parents=$(git show -s --format=%P HEAD)
             read -r first second extra <<< "$parents"
             if [[ -z "$first" || -z "$second" || -n "$extra" ]]; then
@@ -38,10 +48,10 @@ jobs:
             fi
             changed=$(mktemp)
             trap 'rm -f "$changed"' EXIT
-            git diff --no-renames --name-only -z HEAD^1 HEAD -- > "$changed"
+            git diff ${prefix ? '--no-relative ' : ''}--no-renames --name-only -z HEAD^1 HEAD -- > "$changed"
             screens=() controls=()
             while IFS= read -r -d '' path; do
-              if [[ "$path" =~ ^libs/[^/]+-interface/src/ ]]; then
+              ${prefix ? selectProductPath : ''}if [[ "$path" =~ ^libs/[^/]+-interface/src/ ]]; then
                 screens+=("$path")
               fi
               case "$path" in
@@ -67,7 +77,7 @@ jobs:
               exit 1
             fi
           fi
-          git show HEAD:package.json | node -e '
+          git show ${prefix ? '"HEAD:${prefix}package.json"' : 'HEAD:package.json'} | node -e '
             const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
             if (pkg.scripts?.verify !== "${VERIFY_COMMAND}") {
               console.error("package.json : rétablissez la commande verify du produit.");
@@ -75,11 +85,11 @@ jobs:
             }'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version-file: .nvmrc
+          node-version-file: ${prefix}.nvmrc
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version-file: package.json
+          bun-version-file: ${prefix}package.json
       - run: bun install --frozen-lockfile --ignore-scripts
       # Un miroir Ubuntu muet bloquerait l’installation plus de vingt minutes.
       - name: Borner les attentes réseau d’APT
@@ -93,7 +103,7 @@ jobs:
       - run: bun run verify
 `;
 
-const VERSIONS_WORKFLOW = `name: Versions de l’atelier
+const versionsWorkflow = (prefix) => `name: Versions de l’atelier
 on:
   schedule:
     - cron: '37 9 * * 1'
@@ -105,13 +115,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
-    steps:
+${workflowDirectory(prefix)}    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version-file: package.json
+          bun-version-file: ${prefix}package.json
       - name: Comparer les versions qualifiées
         run: bun run --silent ${VERSIONS_COMMAND} | tee "$RUNNER_TEMP/versions.md" | tee -a "$GITHUB_STEP_SUMMARY"
       # Une seule issue : ouverte au premier écart, mise à jour ensuite, fermée quand tout est à jour.
@@ -134,7 +144,8 @@ jobs:
 
 export const versionsScript = `bun ${versionsTool}`;
 
-export async function renderProductProtection({ reviewOwner }) {
+export async function renderProductProtection({ reviewOwner, repositoryRoot }) {
+    const prefix = repositoryRoot ? 'web/' : '';
     const [nodeVersion, release, scanner, verify, versions] = await Promise.all(
         [
             source('.nvmrc'),
@@ -148,20 +159,29 @@ export async function renderProductProtection({ reviewOwner }) {
     );
     return {
         '.nvmrc': nodeVersion,
-        '.github/workflows/verify.yml': WORKFLOW,
-        '.github/workflows/versions-atelier.yml': VERSIONS_WORKFLOW,
+        '.github/workflows/verify.yml': workflow(prefix),
+        '.github/workflows/versions-atelier.yml': versionsWorkflow(prefix),
         '.github/CODEOWNERS': `* @${reviewOwner}\n`,
         '.gitleaks.toml': '[extend]\nuseDefault = true\n',
-        [PRODUCT_PRE_PUSH]: `#!/bin/sh\nset -eu\nexport PATH="$HOME/.bun/bin:$PATH"\nexec node ${support}/scan-history.mjs --pre-push\n`,
+        [PRODUCT_PRE_PUSH]: `#!/bin/sh\nset -eu\nexport PATH="$HOME/.bun/bin:$PATH"\nexec node ${prefix}${support}/scan-history.mjs --pre-push\n`,
         [support + '/verify.mjs']: verify.replace(
             '__APP_MANIFEST__',
             SIGNATURE_FILES.appManifest
         ),
-        [support + '/scan-history.mjs']: scanner.replace(
-            'const PRODUCT = false;',
-            'const PRODUCT = true;'
-        ),
+        [support + '/scan-history.mjs']: scanner
+            .replace('const PRODUCT = false;', 'const PRODUCT = true;')
+            .replace(
+                /('--source',\s+)ROOT(?=,)/,
+                prefix
+                    ? "$1execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: ROOT, encoding: 'utf8' }).trimEnd()"
+                    : '$1ROOT'
+            ),
         [support + '/gitleaks-release.json']: release,
-        [versionsTool]: versions,
+        [versionsTool]: prefix
+            ? versions.replace(
+                  '--target-root "<racine>"',
+                  '--repository-root "<dépôt>" --target-root "<dépôt>/web"'
+              )
+            : versions.replace('/atelier-web/', '/atelier-front/'),
     };
 }

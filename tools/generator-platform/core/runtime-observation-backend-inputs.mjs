@@ -380,11 +380,12 @@ function safeClaims(annotations, fragments) {
 
 export async function loadObservedBackendInputs({
     targetRoot,
+    repositoryRoot,
     privateRoot,
     definitionPath,
 }) {
     try {
-        const context = await io.context(targetRoot);
+        const context = await io.context(targetRoot, repositoryRoot);
         const privateContextValue = await privateContext(
             privateRoot,
             targetRoot,
@@ -545,7 +546,7 @@ export async function loadObservedBackendInputs({
         const privateDigest = sha256(
             stableStringify({ root: privateContextValue, closure })
         );
-        const after = await io.context(targetRoot);
+        const after = await io.context(targetRoot, repositoryRoot);
         if (after.markerHash !== context.markerHash) fail('OBS_ROOT');
         return {
             definition,

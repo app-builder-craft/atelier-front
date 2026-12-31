@@ -303,6 +303,7 @@ export async function recoverApplicationPublication(options) {
     const context = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     if (
         !(await pathExists(
@@ -321,6 +322,7 @@ export async function recoverApplicationPublication(options) {
                 ...options,
                 workspaceRoot: context.toolsRoot,
                 targetRoot: context.productRoot,
+                repositoryRoot: context.repositoryRoot,
                 command: 'recover:application-publication',
             });
         return { recovered: transactions.length > 0, transactions };

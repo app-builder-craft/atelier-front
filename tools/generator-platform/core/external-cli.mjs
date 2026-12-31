@@ -8,7 +8,11 @@ const ATELIER = fileURLToPath(new URL('../../../', import.meta.url));
 // l'un des deux est obligatoire.
 export function parseClosedArguments(arguments_, keys, label) {
     const options = {};
-    const all = { ...keys, '--apply': 'expectedPlanId' };
+    const all = {
+        ...keys,
+        '--apply': 'expectedPlanId',
+        '--repository-root': 'repositoryRoot',
+    };
     for (let index = 0; index < arguments_.length; index += 1) {
         const argument = arguments_[index];
         if (argument === '--help') return { help: true };
@@ -40,6 +44,27 @@ export function parseClosedArguments(arguments_, keys, label) {
     if (Boolean(options.dryRun) === Boolean(options.expectedPlanId))
         throw new Error(`${label} requires --dry-run or --apply <plan_id>`);
     return { external: true, ...options };
+}
+
+export function parseRecoveryPaths(argv, fail, extra = {}) {
+    const fields = {
+        '--target-root': 'targetRoot',
+        '--repository-root': 'repositoryRoot',
+        ...extra,
+    };
+    const options = {};
+    for (let index = 0; index < argv.length; index += 2) {
+        const argument = argv[index];
+        const value = argv[index + 1];
+        if (!Object.hasOwn(fields, argument))
+            fail(`Argument inconnu : ${argument}`);
+        if (!value || value.startsWith('--')) fail('Valeur d’option requise.');
+        const key = fields[argument];
+        if (key in options) fail('Une option ne peut pas être répétée.');
+        options[key] = value;
+    }
+    if (!options.targetRoot) fail('--target-root est requis.');
+    return options;
 }
 
 // Un refus du pipeline (une `Error` simple) dit son motif. Une erreur du

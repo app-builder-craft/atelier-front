@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 const source =
-    'https://raw.githubusercontent.com/app-builder-craft/atelier-front/refs/heads/main/bun.lock';
+    'https://raw.githubusercontent.com/app-builder-craft/atelier-web/refs/heads/main/bun.lock';
 const identity =
     /^((?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(\d+\.\d+\.\d+[a-z0-9.+-]*)$/i;
 const parse = (text) => globalThis.Bun.JSONC.parse(text).packages;

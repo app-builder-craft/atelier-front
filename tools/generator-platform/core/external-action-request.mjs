@@ -211,6 +211,7 @@ async function renderExternalActionRequest(options) {
     const context = await ownedProductContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     const root = context.productRoot;
     const app = await sessionApplication(root, options.appName);
@@ -285,6 +286,7 @@ async function renderExternalActionRequest(options) {
         publication: {
             workspaceRoot: options.workspaceRoot ?? repositoryRoot,
             targetRoot: options.targetRoot,
+            repositoryRoot: options.repositoryRoot,
             appName: options.appName,
             tool: ACTION_REQUEST_TOOL,
             files,

@@ -36,6 +36,7 @@ async function mainExternal(options) {
     const common = {
         workspaceRoot: repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
         appName: options.appName,
         definitionPath: options.definitionPath,
     };

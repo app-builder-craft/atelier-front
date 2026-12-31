@@ -32,7 +32,11 @@ const fail = (message) => {
 
 export function parseArgs(argv) {
     const options = { details: false };
-    const names = { '--target-root': 'targetRoot', '--app': 'app' };
+    const names = {
+        '--target-root': 'targetRoot',
+        '--repository-root': 'repositoryRoot',
+        '--app': 'app',
+    };
     const seen = new Set();
     for (let index = 0; index < argv.length; index += 1) {
         const argument = argv[index];
@@ -82,11 +86,17 @@ export async function assertBuilt(productRoot, { app, build, locale }) {
 }
 
 async function main(argv = process.argv.slice(2)) {
-    const { targetRoot, app, details } = parseArgs(argv);
+    const {
+        targetRoot,
+        repositoryRoot: parent,
+        app,
+        details,
+    } = parseArgs(argv);
     const productRoot = resolve(targetRoot);
     await readOwnedWorkspace({
         workspaceRoot: repositoryRoot,
         targetRoot,
+        repositoryRoot: parent,
         command: 'check:frame',
     });
     await assertBuilt(productRoot, await frameSubject({ productRoot, app }));
