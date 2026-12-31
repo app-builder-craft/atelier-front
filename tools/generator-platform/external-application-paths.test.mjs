@@ -234,6 +234,14 @@ test('EXT01 v4 T-1 : une cible contenant une copie de travail enregistrée est r
         externalApplicationContext({ workspaceRoot: toolsRoot, targetRoot }),
         /target overlaps a repository or worktree/
     );
+    await assert.rejects(
+        externalApplicationContext({
+            workspaceRoot: toolsRoot,
+            repositoryRoot: worktree,
+            targetRoot: join(worktree, 'web'),
+        }),
+        /target overlaps a workshop copy or worktree/
+    );
     assert.deepEqual(await snapshotTree(parent), before);
 });
 
