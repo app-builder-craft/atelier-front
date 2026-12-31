@@ -111,7 +111,10 @@ export function workspaceVersions(path, content) {
 
 // Rendu de l'espace, par jeu de profils : empreintes de structure par
 // chemin, et versions du `package.json`.
-export async function renderWorkspaceRecord(render = renderWorkspaceFiles) {
+export async function renderWorkspaceRecord(
+    render = renderWorkspaceFiles,
+    { includeWeb = true } = {}
+) {
     const profiles = {};
     const web = {};
     const versions = {};
@@ -134,24 +137,26 @@ export async function renderWorkspaceRecord(render = renderWorkspaceFiles) {
                     ])
             );
         profiles[key] = fingerprints(files);
-        const nested = fingerprints(
-            await render({
-                ...workspace,
-                repositoryRoot: workspace.productRoot,
-                productRoot: workspace.productRoot + '/web',
-            })
-        );
-        // Enregistrer le delta d’empreintes et les retraits, sans dupliquer les fichiers communs.
-        web[key] = Object.fromEntries(
-            [
-                ...new Set([
-                    ...Object.keys(profiles[key]),
-                    ...Object.keys(nested),
-                ]),
-            ]
-                .filter((path) => nested[path] !== profiles[key][path])
-                .map((path) => [path, nested[path] ?? null])
-        );
+        if (includeWeb) {
+            const nested = fingerprints(
+                await render({
+                    ...workspace,
+                    repositoryRoot: workspace.productRoot,
+                    productRoot: workspace.productRoot + '/web',
+                })
+            );
+            // Enregistrer le delta d’empreintes et les retraits, sans dupliquer les fichiers communs.
+            web[key] = Object.fromEntries(
+                [
+                    ...new Set([
+                        ...Object.keys(profiles[key]),
+                        ...Object.keys(nested),
+                    ]),
+                ]
+                    .filter((path) => nested[path] !== profiles[key][path])
+                    .map((path) => [path, nested[path] ?? null])
+            );
+        }
         versions[key] = workspaceVersions(
             'package.json',
             files['package.json'] ?? ''
@@ -162,7 +167,8 @@ export async function renderWorkspaceRecord(render = renderWorkspaceFiles) {
 
 // Empreintes de l'espace rendu, par jeu de profils puis par chemin.
 export async function renderWorkspaceContract(render = renderWorkspaceFiles) {
-    return (await renderWorkspaceRecord(render)).profiles;
+    return (await renderWorkspaceRecord(render, { includeWeb: false }))
+        .profiles;
 }
 
 // Écarts entre l'empreinte enregistrée et le rendu courant : une ligne par

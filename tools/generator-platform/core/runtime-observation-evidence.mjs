@@ -268,6 +268,7 @@ async function context(targetRoot, parent) {
             targetRoot,
             repositoryRoot: parent,
         });
+        await assertPhysicalPath(targetRoot);
         const bytes = await boundedFile(
             targetRoot,
             MARKER,
