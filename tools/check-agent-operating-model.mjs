@@ -25,7 +25,7 @@ const [STEWARD, EXECUTOR, SPECIALIST, ORCHESTRATOR] =
     ROLE_SUFFIXES.map(internalName);
 // Dépôt piloté par les rôles, nommé dans les descriptions des adaptateurs
 // Claude.
-const REPOSITORY = 'atelier-front';
+const REPOSITORY = 'atelier-web';
 
 export const AGENT_MODEL_FILES = Object.freeze({
     agents: 'AGENTS.md',

@@ -64,7 +64,7 @@ Doit se terminer sans ligne `E:`. `unzip` sert à l'installation de Bun.
 3. Plus tard, une fois l'atelier cloné (§ 2.6), ouvre-le depuis Ubuntu :
 
     ```sh
-    cd ~/atelier-front
+    cd ~/atelier-web
     code .
     ```
 
@@ -113,13 +113,13 @@ montages Windows sont lents et ne donnent pas les droits Linux dont les verrous
 de l'atelier ont besoin.
 
 ```sh
-git clone <adresse du dépôt> ~/atelier-front
-cd ~/atelier-front
+git clone <adresse du dépôt> ~/atelier-web
+cd ~/atelier-web
 ```
 
 L'adresse du dépôt est sur sa page GitHub, bouton « Code ». Depuis l'explorateur
 Windows, le dossier est visible à
-`\\wsl.localhost\Ubuntu\home\<utilisateur>\atelier-front`.
+`\\wsl.localhost\Ubuntu\home\<utilisateur>\atelier-web`.
 
 Écris ensuite l'identité **dans le clone**, sans `--global` :
 
@@ -148,7 +148,7 @@ le champ `packageManager` de `package.json`. Ne tape jamais un numéro de versio
 2. Installe le Node de l'atelier :
 
     ```sh
-    cd ~/atelier-front
+    cd ~/atelier-web
     nvm install
     nvm use
     nvm alias default "$(cat .nvmrc)"
@@ -171,7 +171,7 @@ le champ `packageManager` de `package.json`. Ne tape jamais un numéro de versio
 ### 2.8 Installer les dépendances et vérifier
 
 ```sh
-cd ~/atelier-front
+cd ~/atelier-web
 bun install --frozen-lockfile
 git status --short
 bun run check:engines
@@ -205,7 +205,7 @@ Les messages correspondants sont dans le dépannage (§ 8).
 
 ## 3. Les commandes de tous les jours
 
-Toutes se lancent dans `~/atelier-front`.
+Toutes se lancent dans `~/atelier-web`.
 
 | Commande                                   | À quoi elle sert                                                            |
 | ------------------------------------------ | --------------------------------------------------------------------------- |
@@ -276,7 +276,7 @@ bibliothèques. C'est l'étape la plus longue.
 
 ### 4.3 La procédure, dans une seule PR
 
-Les commandes se lancent dans `~/atelier-front`. L'exemple change Node ; pour
+Les commandes se lancent dans `~/atelier-web`. L'exemple change Node ; pour
 Bun, c'est la même chose avec `packageManager`.
 
 1. **Créer une branche depuis `main` à jour.**
@@ -913,7 +913,7 @@ ces outils.
 
 | Message affiché                                                                                                                            | Cause                                                                                                           | Que faire                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[check:secrets] plateforme non supportée: win32/x64. Installez gitleaks v… et exportez GITLEAKS_BIN.`                                     | Git lancé depuis Windows natif : le hook `pre-push` n'a pas de gitleaks pour Windows                            | Travailler dans Ubuntu (WSL2), dans `~/atelier-front` (§ 2)                                                                                                                                                     |
+| `[check:secrets] plateforme non supportée: win32/x64. Installez gitleaks v… et exportez GITLEAKS_BIN.`                                     | Git lancé depuis Windows natif : le hook `pre-push` n'a pas de gitleaks pour Windows                            | Travailler dans Ubuntu (WSL2), dans `~/atelier-web` (§ 2)                                                                                                                                                     |
 | `plateforme sans backend de confinement approuvé : win32`                                                                                  | Qualification lancée sous Windows natif : seuls macOS et Linux ont un confinement                               | Travailler dans Ubuntu (WSL2)                                                                                                                                                                                   |
 | `git commit-tree a échoué … Author identity unknown …`                                                                                     | `add-library` ignore l'identité globale ; le clone n'a pas d'identité locale                                    | `git config user.name "<prénom nom>"` et `git config user.email "<adresse>"` dans le clone, sans `--global` (le conseil `--global` de Git ne suffit pas ici), puis refaire la commande 3 depuis son `--dry-run` |
 | `Could not resolve host`                                                                                                                   | Le DNS de WSL ne répond pas                                                                                     | Relancer une fois ; sinon, dans PowerShell, `wsl --shutdown` puis rouvrir Ubuntu ; en dernier recours, § 8.1                                                                                                    |

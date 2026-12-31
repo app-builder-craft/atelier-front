@@ -182,6 +182,6 @@ export async function renderProductProtection({ reviewOwner, repositoryRoot }) {
                   '--target-root "<racine>"',
                   '--repository-root "<dépôt>" --target-root "<dépôt>/web"'
               )
-            : versions.replace('/atelier-web/', '/atelier-front/'),
+            : versions,
     };
 }

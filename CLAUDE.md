@@ -1,6 +1,6 @@
 ---
 
-# atelier-front — entrée Claude Code
+# atelier-web — entrée Claude Code
 
 @AGENTS.md @PROJECT_AUTHORITY.md
 

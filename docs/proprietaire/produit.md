@@ -9,10 +9,12 @@ Pour une création autorisée, suis les étapes 3.1 à 3.5 dans l’ordre.
    dépôt, le relecteur, la langue, les services et les accès confirmés. Prépare
    la racine extérieure et ses dépendances (3.1). Si l’espace existe déjà,
    vérifie son profil et conserve-le.
-2. Écris dans `descriptions/project-brief.md` le besoin, le public, le premier
-   résultat et les inconnues. Dans `descriptions/page-map.md`, ordonne les
-   pages, leurs chemins et leurs droits. Fais valider la carte et le scénario
-   de la première page par les agents responsables.
+2. Pars de `BESOIN.md`, à la racine du projet et confirmé par le propriétaire
+   ([partir du besoin](../../LLM_APP_BUILDER.md#partir-du-besoin)). Écris dans
+   `descriptions/project-brief.md` le scénario retenu et le premier résultat.
+   Dans `descriptions/page-map.md`, ordonne les pages, leurs chemins et leurs
+   droits. Fais valider la carte et le scénario de la première page par les
+   agents responsables.
 3. Compile les contrats (3.2). Écris la conception (3.3), puis crée la coque
    (3.4). Aucun fait métier inconnu ne doit passer en `approved`.
 4. Pour la première page, prépare ses définitions, publie les opérations,
@@ -64,7 +66,7 @@ Adopte-la avec la décision relue via `compile:backend-contract --adopt-referenc
 
 ## 3. Les commandes, dans l'ordre
 
-Toutes se lancent depuis l’atelier web et visent le produit par
+Toutes se lancent depuis l'atelier (`~/atelier-web`) et visent le produit par
 `--target-root`, un chemin **absolu**, réel (sans lien symbolique), hors de
 l'atelier. Les autres chemins sont relatifs à la racine du produit (par
 convention sous `descriptions/`).
