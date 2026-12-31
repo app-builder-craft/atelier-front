@@ -297,6 +297,69 @@ for (const stack of ['angular', 'react']) {
     );
 
     test(
+        stack + ' rejoint une page permise que le menu ne cite pas',
+        async (t) => {
+            const { store, calls, producer } = await homeFixture(t, stack);
+            const withoutMenu = projection(['agenda', 'planning'], []);
+            assert.equal(
+                store.establish(
+                    producer,
+                    { jeton: 'premier', ...withoutMenu },
+                    store.epoch()
+                ),
+                '/agenda',
+                'l’ordre est celui des chemins du service'
+            );
+            store.clear();
+            await tick();
+            store.establish(
+                producer,
+                { jeton: 'second', ...projection(['studio']) },
+                store.epoch()
+            );
+            calls
+                .filter(({ url }) => url.endsWith('/sessions'))
+                .at(-1)
+                .resolve(Response.json(withoutMenu));
+            await tick();
+            assert.equal(store.destination('studio'), '/agenda');
+            assert.equal(store.destination('agenda'), null);
+        }
+    );
+
+    test(
+        stack + ' prévient avant de quitter l’accueil gardé en dernier écran',
+        async (t) => {
+            const { store, calls, history, producer } = await homeFixture(
+                t,
+                stack
+            );
+            assert.equal(
+                store.establish(
+                    producer,
+                    { jeton: 'jeton', ...projection([]) },
+                    store.epoch()
+                ),
+                '/studio'
+            );
+            const removed = [];
+            store.beforeSessionChange(({ removedPageIds }) =>
+                removed.push({
+                    pages: [...removedPageIds],
+                    destination: store.destination('studio'),
+                })
+            );
+            calls[0].resolve(Response.json(projection(['planning'])));
+            await tick();
+            assert.deepEqual(removed, [
+                { pages: ['studio'], destination: null },
+            ]);
+            assert.equal(store.destination('studio'), '/planning');
+            if (stack === 'angular') assert.deepEqual(history, ['/planning']);
+        }
+    );
+
+    test(
         stack +
             ' conserve l’accueil déclaré accessible à toute personne connectée',
         async (t) => {

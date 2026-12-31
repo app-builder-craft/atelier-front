@@ -47,9 +47,12 @@ moteur quitte une page devenue inaccessible dès que le rappel a rendu la main.
 Avec la relecture, l’accueil suit aussi les droits du service, sauf si la
 conception le déclare accessible à toute personne connectée
 (`any_signed_in_user`). Si l’accueil est interdit, la connexion et la navigation
-choisissent la première page permise dans l’ordre du menu du service. Si le menu
-ne propose aucune destination permise, l’accueil sert de dernier écran. Son
-retrait reste signalé et le service garde la décision d’accès aux données.
+choisissent la première page permise dans l’ordre du menu du service, puis dans
+l’ordre de ses chemins, puis parmi les pages ouvertes à toute personne
+connectée. Si aucune page n’est permise, l’accueil sert de dernier écran : son
+retrait est signalé, le service refuse ses données et l’écran décide quoi
+montrer. Quand une page redevient permise, le rappel est appelé avant de quitter
+ce dernier écran.
 
 La génération vérifie les champs indispensables de la projection et indique le
 pointeur à corriger côté service si, par exemple, le libellé d’un élément peut
