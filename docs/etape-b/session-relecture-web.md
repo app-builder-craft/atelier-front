@@ -14,7 +14,8 @@ avec un délai de lecture de 45 secondes. La terminaison TLS peut proposer HTTP/
 aux navigateurs. Un statut 401 à l’ouverture du signal expire immédiatement la
 session qui a lancé l’appel. Une autre erreur ou une coupure laisse la session
 ouverte et déclenche une relecture. Le délai entre les reconnexions au flux
-augmente tant qu’aucun signal de relecture ou battement n’a été reçu.
+augmente tant qu’aucun flux n’a tenu dix secondes avec un signal ou un
+battement.
 
 Pour le déploiement, les délais d’inactivité de chaque relais intermédiaire
 doivent dépasser les 15 secondes du battement. Les déploiements où les

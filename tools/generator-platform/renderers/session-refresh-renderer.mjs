@@ -118,6 +118,9 @@ function boundUrl(path: string, access: typeof refreshAccess, endpoints: readonl
 
 const POLL = BINDING.pollSeconds * 1000;
 const REQUEST_LIMIT = 10000;
+// Le service envoie toujours un signal à l'ouverture : seul un flux encore vivant
+// après ce délai prouve qu'il tient.
+const SIGNAL_STEADY = 10000;
 
 export class SessionRefresh {
     private identity: string | null = null;
@@ -264,7 +267,8 @@ export class SessionRefresh {
                 return;
             }
             wait = retryDelay(response);
-            if (response.status === 200) await readSignal(response, controller, () => this.refresh(), () => { this.backoff = 0; });
+            const opened = Date.now();
+            if (response.status === 200) await readSignal(response, controller, () => this.refresh(), () => { if (Date.now() - opened >= SIGNAL_STEADY) this.backoff = 0; });
             else await response.body?.cancel();
         } catch {
             // Une coupure du flux reprend par une relecture.

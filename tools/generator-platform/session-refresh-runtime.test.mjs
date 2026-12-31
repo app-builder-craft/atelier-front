@@ -349,3 +349,28 @@ test('un flux muet augmente le délai et un battement reçu le réinitialise', a
         );
     }
 });
+
+test('un service qui ouvre puis coupe en boucle est rappelé de moins en moins', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    t.mock.method(Math, 'random', () => 0.5);
+    const { calls, player } = await controller(t);
+    const signals = () => calls.filter(({ url }) => url.endsWith('/signal'));
+    for (const [index, wait] of [1500, 3000, 6000].entries()) {
+        signals()[index].respond(
+            new Response('event: relis\ndata:\n\n', {
+                headers: { 'Content-Type': 'text/event-stream' },
+            })
+        );
+        await requestTick();
+        await requestTick();
+        t.mock.timers.tick(wait - 1);
+        assert.equal(
+            signals().length,
+            index + 1,
+            'le signal d’ouverture ne remet pas le délai à zéro'
+        );
+        t.mock.timers.tick(1);
+        assert.equal(signals().length, index + 2);
+    }
+    player.dispose();
+});
