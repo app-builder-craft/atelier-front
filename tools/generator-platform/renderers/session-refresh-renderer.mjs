@@ -7,8 +7,8 @@ import { SESSION_REFRESH_STREAM } from './session-refresh-stream.mjs';
 
 export function renderSessionRefresh(binding) {
     return `import { operationMatches, declareOperation } from './operation-access';
-import { projectSession, snapshot, pointer, SessionFailure, pendingStage, routePermitted, type TabSession } from './session.projection';
-import type { SessionConfiguration, SessionEndpoint } from './session.types';
+import { projectSession, snapshot, pointer, SessionFailure, pendingStage, routePermitted, sessionMenu, type TabSession } from './session.projection';
+import type { SessionConfiguration, SessionEndpoint, SessionMenuItem } from './session.types';
 import { readSignal, retryDelay, sessionRequest } from './session.signal';
 
 const BINDING = ${JSON.stringify(binding)};
@@ -34,25 +34,47 @@ export function refreshedProjection(result: unknown, before: TabSession, config:
     });
 }
 
-export function sessionDestination(pageId: string, state: TabSession | null, config: SessionConfiguration): string | null {
+function sessionAllows(pageId: string, state: TabSession | null, config: SessionConfiguration): boolean {
     const route = config.routes.find((entry) => entry.page_id === pageId);
-    const stage = state ? pendingStage(state, config) : null;
-    const next = config.routes.find((entry) => entry.page_id ===
-        (!state ? config.reconnect_page_id : stage?.page_id ?? config.landing_page_id))?.path ?? '/';
-    if (!route) return next;
+    if (!route) return false;
     if (route.access.mode === 'public') {
         const signIn = pageId === config.reconnect_page_id || !config.routes.some(
             (entry) => entry.access.mode === 'public' && entry.page_id !== config.reconnect_page_id);
-        return state && signIn ? next : null;
+        return !state || !signIn;
     }
-    if (!state) return next;
-    if (stage) return pageId === stage.page_id ? null : next;
-    if (pageId === config.landing_page_id || ('any_signed_in_user' in route.access && route.access.any_signed_in_user)) return null;
-    const source = 'path_from_page_id' in route.access
-        ? config.routes.find((entry) => entry.page_id === ('path_from_page_id' in route.access && route.access.path_from_page_id))
-        : route;
-    return source && state.paths.includes(source.path) && routePermitted(source, state.permissions) &&
-        routePermitted(route, state.permissions) ? null : next;
+    if (!state) return false;
+    const stage = pendingStage(state, config);
+    if (stage) return pageId === stage.page_id;
+    if ('any_signed_in_user' in route.access && route.access.any_signed_in_user) return true;
+    const sourceId = 'path_from_page_id' in route.access ? route.access.path_from_page_id : undefined;
+    const source = sourceId === undefined ? route : config.routes.find((entry) => entry.page_id === sourceId);
+    return source !== undefined && state.paths.includes(source.path) &&
+        routePermitted(source, state.permissions) && routePermitted(route, state.permissions);
+}
+
+function firstMenuPath(items: readonly SessionMenuItem[], allowed: ReadonlySet<string>): string | null {
+    for (const item of items) {
+        if (item.path !== null && allowed.has(item.path)) return item.path;
+        const path = firstMenuPath(item.children, allowed);
+        if (path !== null) return path;
+    }
+    return null;
+}
+
+export function sessionNextPath(state: TabSession | null, config: SessionConfiguration): string {
+    const stage = state ? pendingStage(state, config) : null;
+    const nextId = !state ? config.reconnect_page_id : stage?.page_id ?? config.landing_page_id;
+    const path = config.routes.find((route) => route.page_id === nextId)?.path ?? '/';
+    if (!state || stage || sessionAllows(nextId, state, config)) return path;
+    const allowed = new Set(config.routes.filter((route) => sessionAllows(route.page_id, state, config)).map((route) => route.path));
+    return firstMenuPath(sessionMenu(state.menu, state.paths, state.permissions, config), allowed) ?? path;
+}
+
+export function sessionDestination(pageId: string, state: TabSession | null, config: SessionConfiguration): string | null {
+    if (sessionAllows(pageId, state, config)) return null;
+    const path = sessionNextPath(state, config);
+    // L'accueil sert de dernier écran si le menu ne fournit aucune destination.
+    return config.routes.some((route) => route.page_id === pageId && route.path === path) ? null : path;
 }
 
 export function sessionChange(before: TabSession, after: TabSession | null, config: SessionConfiguration): SessionChange {
@@ -62,7 +84,7 @@ export function sessionChange(before: TabSession, after: TabSession | null, conf
         removedPaths: Object.freeze(before.paths.filter((path) => !paths.has(path))),
         removedPermissions: Object.freeze(before.permissions.filter((name) => !permissions.has(name))),
         removedPageIds: Object.freeze(config.routes.map((route) => route.page_id).filter(
-            (id) => sessionDestination(id, before, config) === null && sessionDestination(id, after, config) !== null)),
+            (id) => sessionAllows(id, before, config) && !sessionAllows(id, after, config))),
         expired: after === null,
     });
 }

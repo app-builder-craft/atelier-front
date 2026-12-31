@@ -1,5 +1,5 @@
 const bindingImport =
-    "import { SessionChanges, SessionRefresh, refreshedProjection, sessionChange, sessionDestination, type SessionChange } from './session.refresh';";
+    "import { SessionChanges, SessionRefresh, refreshedProjection, sessionChange, sessionDestination, sessionNextPath, type SessionChange } from './session.refresh';";
 const viewImport = "import { SiteVersion } from './site-version';";
 
 export function angularRefreshStore() {
