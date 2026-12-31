@@ -25,3 +25,4 @@ dans l'ordre des fusions ; une conception cite une ADR par son titre.
 | 0118 | [Interface libre](./0118-interface-libre.md) | acceptée |
 | 0120 | [Test des pages dans le produit](./0120-test-des-pages-dans-le-produit.md) | proposée |
 | 0121 | [Fautes surprises dans les produits](./0121-fautes-surprises.md) | acceptée |
+| 0122 | [Session toujours à jour](./0122-session-toujours-a-jour.md) | acceptée |
