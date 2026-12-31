@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { formatCommandExplanation } from './command-explanations.mjs';
 import {
     compileOpenApiBackendContract,
@@ -333,7 +334,12 @@ async function main(argv) {
     });
 }
 
-main(process.argv.slice(2)).catch((error) => {
-    console.error(`❌ ${error.message}`);
-    process.exitCode = 1;
-});
+if (
+    process.argv[1] &&
+    pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+    main(process.argv.slice(2)).catch((error) => {
+        console.error(`❌ ${error.message}`);
+        process.exitCode = 1;
+    });
+}

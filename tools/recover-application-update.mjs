@@ -17,7 +17,7 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
-    return parseRecoveryPaths(argv, fail);
+    return parseRecoveryPaths(argv, fail, { '--target-root': 'targetRoot' });
 }
 
 export async function main(argv = process.argv.slice(2)) {

@@ -46,12 +46,8 @@ export function parseClosedArguments(arguments_, keys, label) {
     return { external: true, ...options };
 }
 
-export function parseRecoveryPaths(argv, fail, extra = {}) {
-    const fields = {
-        '--target-root': 'targetRoot',
-        '--repository-root': 'repositoryRoot',
-        ...extra,
-    };
+export function parseRecoveryPaths(argv, fail, keys) {
+    const fields = { ...keys, '--repository-root': 'repositoryRoot' };
     const options = {};
     for (let index = 0; index < argv.length; index += 2) {
         const argument = argv[index];
