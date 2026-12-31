@@ -282,6 +282,7 @@ export function shellTreeSha256(files) {
 export async function planApplicationShell({
     workspaceRoot,
     targetRoot,
+    repositoryRoot,
     designPath,
     experienceId,
     appName,
@@ -293,6 +294,7 @@ export async function planApplicationShell({
         return planExternalApplicationShell({
             workspaceRoot,
             targetRoot,
+            repositoryRoot,
             designPath,
             experienceId,
             appName,

@@ -13,6 +13,7 @@ import { renderProductProtection } from './renderers/product-protection.mjs';
 import {
     fixtureParent,
     TOOLS_ROOT,
+    writeExternalDesign,
 } from './test-support/external-application-fixture.mjs';
 import {
     runWorkflowStep,
@@ -143,6 +144,23 @@ test('read:service lie le brut sous descriptions et le compilateur adopte la ré
         5
     );
     assert.deepEqual(await readFile(outside), exported);
+
+    const design = await writeExternalDesign(root);
+    const shell = cli(
+        'create-app',
+        ...paths,
+        '--design',
+        design.designPath,
+        '--experience',
+        design.experienceId,
+        '--app',
+        'fixture-site',
+        '--profile',
+        'react-spa',
+        '--dry-run'
+    );
+    assert.equal(shell.status, 1, shell.stderr);
+    assert.match(shell.stderr, /Installez d’abord les dépendances du produit/);
 });
 
 test('la garde imbriquée lit HEAD:web/package.json et classe aussi les workflows racine', async (t) => {
