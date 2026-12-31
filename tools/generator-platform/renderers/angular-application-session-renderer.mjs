@@ -344,12 +344,12 @@ ${live?.methods ?? ''}    ${challenge ? challengeStore : ''}establish(producer: 
     complete(stageId: string, producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         const state = this.state();
-        const stage = this.stage();
+        const stage = ${live ? 'completedStage(state, stageId, SESSION_CONFIGURATION)' : 'this.stage()'};
         if (!state || !stage || stage.id !== stageId || !sameProducer(producer, stage.completion.producer)) throw new SessionFailure('SESSION_RESULT');
         const condition = stage.completion.result_condition;
         if (condition && pointer(snapshot(result), condition.pointer) !== condition.equals) throw new SessionFailure('SESSION_RESULT');
         if (stage.completion.effect === 'clear-and-reconnect') this.clear(epoch);
-        else {
+        else ${live ? 'if (state.stages[stageId]) ' : ''}{
             const next: TabSession = Object.freeze({ ...state, acknowledged: new Set<string>([...state.acknowledged, stageId]) });
             this.generation.update((value) => value + 1);
             this.state.set(next);

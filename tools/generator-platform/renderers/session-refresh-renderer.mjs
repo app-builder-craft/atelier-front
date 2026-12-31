@@ -8,7 +8,7 @@ import { SESSION_REFRESH_STREAM } from './session-refresh-stream.mjs';
 export function renderSessionRefresh(binding) {
     return `import { operationMatches, declareOperation } from './operation-access';
 import { projectSession, snapshot, pointer, SessionFailure, pendingStage, routePermitted, sessionMenu, canonicalPath, type TabSession } from './session.projection';
-import type { SessionConfiguration, SessionEndpoint, SessionMenuItem } from './session.types';
+import type { SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionStage } from './session.types';
 import { readSignal, retryDelay, sessionRequest } from './session.signal';
 
 const BINDING = ${JSON.stringify(binding)};
@@ -80,6 +80,14 @@ export function sessionDestination(pageId: string, state: TabSession | null, con
     const path = sessionNextPath(state, config);
     // L'accueil sert de dernier écran si aucune page n'est permise.
     return config.routes.some((route) => route.page_id === pageId && route.path === path) ? null : path;
+}
+
+// Une relecture peut lever l'étape avant la réponse de sa validation : l'effet
+// prévu s'applique quand même. Une étape ni en cours ni levée reste refusée.
+export function completedStage(state: TabSession | null, stageId: string, config: SessionConfiguration): SessionStage | null {
+    const pending = state ? pendingStage(state, config) : null;
+    if (!state || pending?.id === stageId) return pending;
+    return state.stages[stageId] === false ? config.stages.find((stage) => stage.id === stageId) ?? null : null;
 }
 
 export function sessionChange(before: TabSession, after: TabSession | null, config: SessionConfiguration): SessionChange {

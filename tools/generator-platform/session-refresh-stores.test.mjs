@@ -155,6 +155,40 @@ const projection = (ids, menu = ids.map((id) => page(id))) => ({
     menu,
 });
 
+async function stageFixture(t, stack, effect) {
+    const design = refreshDesign();
+    const { session, page_ids } = design.experiences[0];
+    design.pages.push({
+        id: 'etape',
+        path: '/etape',
+        access: { mode: 'authenticated', permissions: [] },
+    });
+    page_ids.push('etape');
+    session.stages = [
+        {
+            id: 'mot-de-passe',
+            page_id: 'etape',
+            predicate: { pointer: '/personne/revoir', operator: 'is-true' },
+            completion: { effect, producer: session.producer },
+        },
+    ];
+    const openApi = refreshOpenApi();
+    openApi.paths['/sessions'].get.responses[200].content[
+        'application/json'
+    ].schema.properties.personne = {
+        type: 'object',
+        required: ['revoir'],
+        properties: { revoir: { type: 'boolean' } },
+    };
+    const refresh = await sessionRefreshConfiguration(
+        design,
+        design.experiences[0],
+        REFRESH_CONTRACTS,
+        () => JSON.stringify(openApi)
+    );
+    return generatedStore(t, stack, design, refresh, undefined, 'etape');
+}
+
 async function homeFixture(t, stack, { openHome = false } = {}) {
     const design = refreshDesign();
     const experience = design.experiences[0];
@@ -295,6 +329,45 @@ for (const stack of ['angular', 'react']) {
             assert.deepEqual(history, []);
         }
     );
+
+    for (const effect of ['clear-and-reconnect', 'acknowledge'])
+        test(`${stack} applique « ${effect} » même si une relecture a déjà levé l’étape`, async (t) => {
+            const { store, calls, values, producer } = await stageFixture(
+                t,
+                stack,
+                effect
+            );
+            const answer = (revoir) => ({
+                ...projection(['studio', 'planning']),
+                personne: { revoir },
+            });
+            store.establish(
+                producer,
+                { jeton: 'jeton', ...answer(true) },
+                store.epoch()
+            );
+            assert.equal(store.stage()?.id, 'mot-de-passe');
+            const epoch = store.epoch();
+            calls[0].resolve(Response.json(answer(false)));
+            await tick();
+            assert.equal(store.stage(), null);
+            const next = store.complete('mot-de-passe', producer, {}, epoch);
+            const cleared = effect === 'clear-and-reconnect';
+            assert.equal(next, cleared ? '/connexion' : '/studio');
+            assert.equal(store.connected(), !cleared);
+            if (cleared) return assert.equal(values.size, 0);
+            store.refreshAccess();
+            calls
+                .filter(({ url }) => url.endsWith('/sessions'))
+                .at(-1)
+                .resolve(Response.json(answer(true)));
+            await tick();
+            assert.equal(
+                store.stage()?.id,
+                'mot-de-passe',
+                'une étape redemandée plus tard redevient obligatoire'
+            );
+        });
 
     test(
         stack + ' rejoint une page permise que le menu ne cite pas',
