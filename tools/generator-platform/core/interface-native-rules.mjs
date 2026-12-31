@@ -6,14 +6,14 @@ import { builtinRules } from 'eslint/use-at-your-own-risk';
 import angular from 'angular-eslint';
 import ts from 'typescript-eslint';
 import nx from '@nx/eslint-plugin';
-import jsx from 'eslint-plugin-jsx-a11y';
+import jsx from 'eslint-plugin-jsx-a11y-x';
 
 const plugins = {
     '@nx': nx,
     '@typescript-eslint': ts.plugin,
     '@angular-eslint': angular.tsPlugin,
     '@angular-eslint/template': angular.templatePlugin,
-    'jsx-a11y': jsx,
+    'jsx-a11y-x': jsx,
 };
 
 export function checkNativeRule(name) {

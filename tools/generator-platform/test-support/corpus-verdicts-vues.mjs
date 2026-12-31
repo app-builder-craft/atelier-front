@@ -19,8 +19,8 @@ const soumission =
 const local = 'ressource de même origine';
 const lien = 'lien externe : navigation choisie par l’utilisateur';
 const route = 'route de l’application';
-const legende = 'jsx-a11y/media-has-caption';
-const ancre = 'jsx-a11y/anchor-is-valid';
+const legende = 'jsx-a11y-x/media-has-caption';
+const ancre = 'jsx-a11y-x/anchor-is-valid';
 const uneLiaison = (id) =>
     sansObjet(`JSX n’a qu’une forme de liaison, jugée par ${id}`);
 const ngSrc = sansObjet('directive NgOptimizedImage : propre à Angular');

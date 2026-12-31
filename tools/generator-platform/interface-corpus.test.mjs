@@ -127,9 +127,9 @@ test('corpus : un verdict par sonde et par pile, sans oubli ni reste', () => {
         '@typescript-eslint/no-unnecessary-type-assertion',
         '@typescript-eslint/unbound-method',
         '@angular-eslint/template/interactive-supports-focus',
-        'jsx-a11y/anchor-is-valid',
-        'jsx-a11y/media-has-caption',
-        'jsx-a11y/no-noninteractive-element-interactions',
+        'jsx-a11y-x/anchor-is-valid',
+        'jsx-a11y-x/media-has-caption',
+        'jsx-a11y-x/no-noninteractive-element-interactions',
     ]);
     const all = [
         ...[...verdicts].flatMap(([id, pair]) =>

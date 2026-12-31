@@ -411,7 +411,9 @@ décide.**
 L'espace d'un produit est sa racine : `package.json`, `nx.json`,
 `tsconfig.base.json`, l'ESLint racine, `.gitignore`, les vérificateurs scellés
 sous `.atelier/support/`… `update-app` propose un plan d’espace quand cette
-racine évolue. Installe ensuite le verrou avant de relancer la commande
+racine évolue. Si le plan retire des paquets, supprime `node_modules` dans le
+produit avant de réinstaller. Lance ensuite `bun install --frozen-lockfile --ignore-scripts`
+dans le produit, puis refais un plan `update-app`
 ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
 
 Le test `workspace-contract.test.mjs` surveille le rendu. Une PR qui change un
@@ -438,6 +440,7 @@ Les lots qui changent l'espace :
 | 2, commit 12 (socle React)       | paquet `eslint-plugin-jsx-a11y` (`package.json`, `bun.lock` d'un produit React) ; `overrides.eslint = "$eslint"` dans le `package.json` de TOUT produit (A-11) |
 | 2, étape E (défaut D-1)          | ESLint racine : `INTERFACE_RESTRICTED_SYNTAX` refuse tout `import.meta` dans l'interface (ADR 0105, § 5)                                                       |
 | mises à jour du 2026-12-26       | ESLint racine : l'attribut `webkitdirectory`, ajouté par les types React 19.3.4, est reconnu                                                                   |
+| Nx 24.2.1                        | Versions de Nx dans tous les produits et remplacement de `eslint-plugin-jsx-a11y` par `eslint-plugin-jsx-a11y-x` dans les produits React                       |
 | 3, 4                             | à venir : chaque lot écrit sa ligne ici ; le lot 4 change l'espace (supports scellés, dont `.atelier/support/check-messages.mjs`)                              |
 
 Le détail du lot 2 est dans l'ADR 0105, § 4 ; la décision A-11 dans l'ADR 0112,
