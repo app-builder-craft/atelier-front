@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+case ${1:-} in
+    selection)
+        read -r first second extra <<< "$(git show -s --format=%P HEAD)"
+        [[ -n $first && -n $second && -z $extra ]] || {
+            echo "Un commit de fusion à deux parents est requis." >&2; exit 1;
+        }
+        for file in BESOIN.md AGENTS.md serveur/verifier web/package.json mobile/verifier; do
+            [[ -f $file && ! -L $file ]] || { echo "Fichier absent : $file" >&2; exit 1; }
+        done
+        paths=$(mktemp)
+        trap 'rm -f -- "$paths"' EXIT
+        git diff --no-relative --no-renames --name-only -z "$first" HEAD -- > "$paths"
+        serveur=false web=false mobile=false synchronisation=false
+        while IFS= read -r -d '' path; do
+            case $path in
+                serveur/contrat.json|serveur/attentes/*|web/descriptions/service/*|mobile/moteur/contrats/*|mobile/moteur/session.json)
+                    serveur=true web=true mobile=true synchronisation=true ;;
+                serveur/*) serveur=true ;;
+                web/*) web=true ;;
+                mobile/*) mobile=true ;;
+                *) serveur=true web=true mobile=true synchronisation=true ;;
+            esac
+        done < "$paths"
+        printf 'serveur=%s\nweb=%s\nmobile=%s\nsynchronisation=%s\n' "$serveur" "$web" "$mobile" "$synchronisation"
+        ;;
+    verdict)
+        shift
+        [[ $# == 9 && $1 == success ]] || { echo "Sélection absente ou en échec." >&2; exit 1; }
+        shift
+        for cote in serveur web mobile synchronisation; do
+            case "$1:$2" in true:success|false:skipped) ;;
+                *) printf '%s : tâche demandée=%q, résultat=%q\n' "$cote" "$1" "$2" >&2; exit 1 ;;
+            esac
+            shift 2
+        done
+        ;;
+    *) exit 2 ;;
+esac

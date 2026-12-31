@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+racine=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+atelier=${ATELIER_WEB:-"$racine/../atelier-web"}
+exec bun "$atelier/tools/projet/synchroniser.mjs" "$racine" "$@"

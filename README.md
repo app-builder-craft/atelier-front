@@ -18,6 +18,7 @@ contient aucune donnée d'application. Sa direction est fixée par la charte
 - [Créer une application](./docs/proprietaire/produit.md) : le parcours de
   l'idée à la page qui fonctionne, les commandes, la reprise après un échec et
   le dépannage.
+- [Réunir le site, le mobile et le serveur](./docs/proprietaire/projet-reuni.md)
 - [Piloter les agents](./docs/proprietaire/agents.md) : choisir un rôle, prompts
   prêts à copier et contrôle de fin sans lire le code.
 
