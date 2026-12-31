@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+root=$(pwd -P)
+fail() { echo "$*" >&2; exit 1; }
+[[ $# == 0 || ( $# == 1 && $1 == --mobile ) ]] || fail 'Usage : ./essayer [--mobile]'
+shopt -s nullglob
+apps=(web/apps/*/.atelier/app-manifest.json)
+[[ ${#apps[@]} == 1 ]] || fail 'Créez d’abord une seule application web.'
+app=${apps[0]#web/apps/}
+app=${app%%/*}
+service=$(node -p 'require("./.github/projet.json").service')
+prefix=$(node -p 'require("./web/.atelier/application-workspace.json").identity.prefix')
+[[ $service =~ ^[a-z][a-z0-9-]*$ && $prefix =~ ^[a-z][a-z0-9]*$ ]] || fail 'Service ou préfixe invalide.'
+for tool in bun initdb pg_ctl createdb lsof curl; do command -v "$tool" >/dev/null || fail "Outil absent : $tool"; done
+free() {
+    if lsof -nP -iTCP:"$1" -sTCP:LISTEN -t | grep -q .; then fail "Port occupé : $1"; fi
+}
+free 4200
+free 8150
+mobile=${1:-}
+if [[ $mobile ]]; then
+    : "${ANDROID_HOME:?Indiquez le SDK Android}" "${PROJET_AVD:?Indiquez un AVD dédié}"
+    adb=$ANDROID_HOME/platform-tools/adb
+    emulator=$ANDROID_HOME/emulator/emulator
+    [[ -x $adb && -x $emulator ]] || fail 'adb ou émulateur absent du SDK.'
+    "$emulator" -list-avds | grep -Fx -- "$PROJET_AVD" >/dev/null || fail 'AVD dédié introuvable.'
+    free 5580
+    free 5581
+fi
+unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
+scratch=$(mktemp -d /tmp/projet-essai.XXXXXX)
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 130' INT TERM HUP
+export PGHOST="$scratch/pg" PGPORT=55440 PGUSER=projet PGDATABASE=projet_tests SERVICE_PORT=8150
+export root app service prefix mobile adb emulator scratch
+compile() {
+    if command -v lockf >/dev/null; then lockf -k -t 3600 /private/tmp/atelier-gradle.lock "$@"
+    else "$@"; fi
+}
+session() {
+    set -euo pipefail
+    set -m
+    local web_pid= emulator_pid= redirection= serial=emulator-5580
+    SERVICE_BANC_DIR="$root/serveur/.banc"
+    if [[ $(cat serveur/.atelier-pile) == go ]]; then SERVICE_BANC_DIR="$scratch/banc"; fi
+    export SERVICE_BANC_DIR
+    mkdir "$SERVICE_BANC_DIR" || fail 'Un banc occupe déjà son dossier de travail.'
+    stop() {
+        trap - EXIT
+        if [[ $web_pid ]]; then kill -TERM -- "-$web_pid" 2>/dev/null || :; wait "$web_pid" 2>/dev/null || :; fi
+        if [[ $emulator_pid ]]; then
+            if [[ $redirection ]] && kill -0 "$emulator_pid" 2>/dev/null; then
+                "$adb" -s "$serial" reverse --remove tcp:8150 >/dev/null 2>&1 || :
+            fi
+            kill -TERM -- "-$emulator_pid" 2>/dev/null || :
+            wait "$emulator_pid" 2>/dev/null || :
+        fi
+        "$root/serveur/banc" arreter
+        rm -rf -- "$SERVICE_BANC_DIR"
+    }
+    trap stop EXIT
+    trap 'exit 130' INT TERM HUP
+    (cd serveur && compile ./banc demarrer --session 3600 && ./banc preparer)
+    if [[ $mobile ]]; then
+        "$emulator" -avd "$PROJET_AVD" -port 5580 -read-only -no-snapshot > "$scratch/emulateur.log" 2>&1 &
+        emulator_pid=$!
+        for ((i=0; i<120; i++)); do
+            kill -0 "$emulator_pid" || fail 'Arrêt de l’émulateur.'
+            [[ $("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break
+            sleep 1
+        done
+        [[ $i -lt 120 ]] || fail 'L’émulateur ne démarre pas.'
+        "$adb" -s "$serial" reverse tcp:8150 tcp:8150
+        redirection=oui
+        (cd mobile && compile ./gradlew :interface:assembleDebug "-PadresseLocale.$service=http://127.0.0.1:8150" --no-daemon)
+        apk=mobile/interface/build/outputs/apk/debug/interface-debug.apk
+        id=$(sed -n 's/^identifiant=//p' mobile/gradle.properties)
+        "$adb" -s "$serial" install -r "$apk"
+        "$adb" -s "$serial" shell monkey -p "$id" -c android.intent.category.LAUNCHER 1
+    fi
+    printf '{"%s":"http://127.0.0.1:8150/"}\n' "$service" > "$scratch/proxy.json"
+    (cd web && exec env NX_DAEMON=false "$(printf '%s' "$prefix" | tr '[:lower:]' '[:upper:]')_DEV_PROXY_FILE=$scratch/proxy.json" bun x --no-install nx serve "$app" --host 127.0.0.1 --port 4200) &
+    web_pid=$!
+    for ((i=0; i<90; i++)); do
+        kill -0 "$web_pid" || fail 'Arrêt du site.'
+        if curl --noproxy '*' -fsS --max-time 1 http://127.0.0.1:4200/ >/dev/null 2>&1; then
+            echo 'Site : http://127.0.0.1:4200 · Ctrl-C pour arrêter.'
+            if command -v open >/dev/null; then open http://127.0.0.1:4200/; fi
+            wait "$web_pid"
+            return
+        fi
+        sleep 1
+    done
+    fail 'Le site ne répond pas.'
+}
+export -f session fail compile
+serveur/essais/base-jetable.sh bash -c session
