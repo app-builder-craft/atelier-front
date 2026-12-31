@@ -1,5 +1,5 @@
 {
-  "lot": "Session toujours à jour",
+  "lot": "Nx 24.2.1",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
