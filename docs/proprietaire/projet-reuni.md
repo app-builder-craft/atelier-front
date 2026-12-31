@@ -58,6 +58,10 @@ projections produites. Pour la conception web, utilise la cible
 l’application existante quand elles changent. Vérifie avec
 `./synchroniser --verifier`.
 
+Quand les opérations exigent une session, décris aussi le protocole dans
+`mobile/moteur/session.json` en suivant le guide Android. Relis ce fichier avec
+le contrat et ajoute-le à Git avant de lancer le contrôle mobile.
+
 Pour chaque version Android publiée, conserve l’export qu’elle a testé dans
 `serveur/attentes/en-service/`. Fais valider un retrait dans une PR dédiée. Le
 contrôle serveur compare toutes les archives encore présentes.

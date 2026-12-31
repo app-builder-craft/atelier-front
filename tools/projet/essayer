@@ -40,8 +40,7 @@ compile() {
 }
 session() {
     set -euo pipefail
-    set -m
-    local web_pid= emulator_pid= redirection= serial=emulator-5580
+    web_pid= emulator_pid= redirection= serial=emulator-5580
     SERVICE_BANC_DIR="$root/serveur/.banc"
     if [[ $(cat serveur/.atelier-pile) == go ]]; then SERVICE_BANC_DIR="$scratch/banc"; fi
     export SERVICE_BANC_DIR
@@ -63,8 +62,10 @@ session() {
     trap 'exit 130' INT TERM HUP
     (cd serveur && compile ./banc demarrer --session 3600 && ./banc preparer)
     if [[ $mobile ]]; then
-        "$emulator" -avd "$PROJET_AVD" -port 5580 -read-only -no-snapshot > "$scratch/emulateur.log" 2>&1 &
+        set -m
+        "$emulator" -avd "$PROJET_AVD" -port 5580 -read-only -no-snapshot > "$scratch/emulateur.log" 2>&1 < /dev/null &
         emulator_pid=$!
+        set +m
         for ((i=0; i<120; i++)); do
             kill -0 "$emulator_pid" || fail 'Arrêt de l’émulateur.'
             [[ $("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break
@@ -73,15 +74,16 @@ session() {
         [[ $i -lt 120 ]] || fail 'L’émulateur ne démarre pas.'
         "$adb" -s "$serial" reverse tcp:8150 tcp:8150
         redirection=oui
-        (cd mobile && compile ./gradlew :interface:assembleDebug "-PadresseLocale.$service=http://127.0.0.1:8150" --no-daemon)
+        (cd mobile && compile ./gradlew :interface:assembleDebug "-PadresseLocale.$service=http://127.0.0.1:8150" --no-daemon --console=plain < /dev/null)
         apk=mobile/interface/build/outputs/apk/debug/interface-debug.apk
         id=$(sed -n 's/^identifiant=//p' mobile/gradle.properties)
         "$adb" -s "$serial" install -r "$apk"
         "$adb" -s "$serial" shell monkey -p "$id" -c android.intent.category.LAUNCHER 1
     fi
     printf '{"%s":"http://127.0.0.1:8150/"}\n' "$service" > "$scratch/proxy.json"
-    (cd web && exec env NX_DAEMON=false "$(printf '%s' "$prefix" | tr '[:lower:]' '[:upper:]')_DEV_PROXY_FILE=$scratch/proxy.json" bun x --no-install nx serve "$app" --host 127.0.0.1 --port 4200) &
-    web_pid=$!
+    set -m
+    (cd web && exec env NX_DAEMON=false "$(printf '%s' "$prefix" | tr '[:lower:]' '[:upper:]')_DEV_PROXY_FILE=$scratch/proxy.json" bun x --no-install nx serve "$app" --host 127.0.0.1 --port 4200) < /dev/null &
+    web_pid=$!; set +m
     for ((i=0; i<90; i++)); do
         kill -0 "$web_pid" || fail 'Arrêt du site.'
         if curl --noproxy '*' -fsS --max-time 1 http://127.0.0.1:4200/ >/dev/null 2>&1; then
