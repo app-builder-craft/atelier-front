@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import { resolveFieldPointer } from './list-query-field-pointer.mjs';
 import {
     contractModels,
@@ -102,6 +103,11 @@ function resolveListResponse(
     errors
 ) {
     if (!operation) return undefined;
+    const mediaRefusal = responseMediaRefusal(operation);
+    if (mediaRefusal) {
+        errors.push(`${path}.operation_ref: ${mediaRefusal}`);
+        return undefined;
+    }
     if (operation.method !== 'GET') {
         errors.push(`${path}.operation_ref: list-query requires GET`);
     }
@@ -579,6 +585,8 @@ export function migrateListQueryV1Definition(
                 `list-query migration: ${source.id} references unknown backend operation ${decision.backend_operation_id}`
             );
         }
+        const mediaRefusal = responseMediaRefusal(backendOperation);
+        if (mediaRefusal) throw new Error(mediaRefusal);
         assertLegacyOperationMatchesBackend(
             source,
             backendOperation,

@@ -485,6 +485,11 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "outcome", "description", "evidence"],
+      "oneOf": [
+        { "required": ["body"] },
+        { "required": ["bodies"] },
+        { "properties": { "body": false, "bodies": false } }
+      ],
       "properties": {
         "status": {
           "type": "integer",
@@ -499,6 +504,13 @@
         },
         "body": {
           "$ref": "#/$defs/responseBody"
+        },
+        "bodies": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/responseBody"
+          }
         },
         "evidence": {
           "$ref": "#/$defs/evidence"

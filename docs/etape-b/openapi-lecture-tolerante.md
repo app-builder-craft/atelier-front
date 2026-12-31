@@ -35,6 +35,12 @@ adapté aux caractères admis dans `snapshot_uri`. La commande publie le contrat
 complet en une fois. Le dossier de sortie doit exister. Seul un contrat valide
 du même service peut être remplacé.
 
+Pour un statut qui déclare plusieurs médias dans `content`, les deux modes
+gardent une seule réponse. Son tableau `bodies` contient le média, le modèle,
+l'enveloppe et la preuve de chaque variante, triés par média. Un média seul
+garde la propriété `body`. Le rapport du client Angular ou React signale par
+opération les variantes qu'il ne sait pas générer.
+
 ## Lire dans un produit
 
 L'import refuse un export dont une description manque ou dont un schéma est
@@ -63,7 +69,9 @@ compile avec l'import habituel, puis complète le contrat.
   chemin et le statut, par exemple `get-stations-200`. Un corps donne
   `post-stations-request`, un champ `station-place`, un élément de liste
   `station-points-item`, une valeur de carte `…-value`. Une réponse partagée
-  donne un seul modèle, `response-<nom>`. Sa preuve cite sa vraie place dans la
+  donne un seul modèle, `response-<nom>`. Pour une même réponse, les médias
+  partagent le modèle si leurs schémas en ligne sont identiques. S'ils diffèrent,
+  le nom du modèle inclut le média. Sa preuve cite sa vraie place dans la
   source. Ajouter une route ne renomme aucun modèle, sauf si les deux chemins se
   réduisent au même nom, comme `/a/{b}` et `/a/b`. Une empreinte les départage
   alors et le plan le signale.
@@ -91,8 +99,8 @@ Une opération exclue est nommée avec sa place et la raison du premier défaut
 trouvé. Les autres opérations restent. Les causes sont notamment : une réponse
 ou une donnée envoyée écrite en union, sauf la réponse à deux issues d'une
 connexion, en `allOf` ou sans type, un
-statut non exact comme `default`, aucune réponse de succès, plusieurs types de
-média pour une réponse, un corps multipart qui n'est pas plat, un nom que le
+statut non exact comme `default`, aucune réponse de succès,
+un corps multipart qui n'est pas plat, un nom que le
 contrat n'admet pas, un accès à plusieurs choix, une adresse propre à
 l'opération ou au chemin, une méthode comme `TRACE`, deux noms qui se réduisent
 au même identifiant.

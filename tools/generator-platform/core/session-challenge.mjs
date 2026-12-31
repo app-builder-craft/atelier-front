@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import {
     actionGraphTypeAtPointer,
@@ -275,6 +276,8 @@ export function compileChallenge(session, design, contracts, canonicalPath) {
                     'application/json',
                 ])
         );
+        const mediaRefusal = responseMediaRefusal(op);
+        if (mediaRefusal) throw new Error(mediaRefusal);
         paths.add(op.path);
         service ??= op.service_id;
         requireBinding(

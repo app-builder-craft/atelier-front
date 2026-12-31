@@ -1,3 +1,5 @@
+import { responseBodyEntries } from './response-bodies.mjs';
+
 // Un corps à deux issues : le modèle du fil porte les champs communs
 // obligatoires et les autres facultatifs, chaque issue garde son modèle. Le
 // schéma du contrat ne change pas : la preuve du modèle du fil cite les deux
@@ -104,14 +106,12 @@ export function misplacedOutcomes(contract) {
             check(parameter.type, `${path}.request.parameters[${rank}]`);
         if (body) check(model(body.model_id), `${path}.request.body`);
         for (const [rank, response] of (operation.responses ?? []).entries())
-            if (
-                response.body &&
-                (response.outcome === 'error' || !canSignIn(operation))
-            )
-                check(
-                    model(response.body.model_id),
-                    `${path}.responses[${rank}].body`
-                );
+            if (response.outcome === 'error' || !canSignIn(operation))
+                for (const [key, variant] of responseBodyEntries(response))
+                    check(
+                        model(variant?.model_id),
+                        `${path}.responses[${rank}].${key}`
+                    );
     }
     return found.map(
         (path) =>

@@ -1,7 +1,7 @@
 {
   "github-3.0": {
     "declared": 1288,
-    "compiled": 1004,
+    "compiled": 1073,
     "excluded": {
       "allOf is not representable without loss": 6,
       "anyOf is not representable without loss": 25,
@@ -9,7 +9,6 @@
       "at least one success response is required": 15,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
-      "exactly one response media type is required": 69,
       "media type without a schema": 1,
       "null value inside array items": 18,
       "null value inside body": 10,
@@ -19,11 +18,11 @@
       "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "30dd9cf4e46313a0a21450349a29bb4774324503c780971496d69d70a0cf60c2"
+    "operations_sha256": "54577c09b639f5b499382cdf71d8012feb8d7968568329b3080c73534ac6f633"
   },
   "github-3.1": {
     "declared": 1288,
-    "compiled": 1000,
+    "compiled": 1069,
     "excluded": {
       "allOf is not representable without loss": 6,
       "anyOf is not representable without loss": 24,
@@ -31,7 +30,6 @@
       "at least one success response is required": 15,
       "does not match ^/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\})(?:/(?:[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))*$": 1,
       "does not match ^[A-Za-z_][A-Za-z0-9_.-]*$": 46,
-      "exactly one response media type is required": 69,
       "media type without a schema": 1,
       "null value inside array items": 23,
       "null value inside body": 10,
@@ -41,7 +39,7 @@
       "two outcomes are only supported in the success response of a public request with a body": 2,
       "unsupported primitive schema type undefined": 1
     },
-    "operations_sha256": "e3e1c1c8d983241c6131b71178783da054f8192fe52a95059862d4ae6a9c013a"
+    "operations_sha256": "e7eea32bd0510debfc12663c8085690eb6c0fbcd3f36a48d4b54c179a65a3852"
   },
   "stripe-3.0": {
     "declared": 612,

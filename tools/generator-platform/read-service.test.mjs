@@ -519,3 +519,189 @@ test('read:service conserve aussi le flux déclaré en lecture stricte', async (
         /sessions\/signal\/get\/responses\/200\/content\/text\/event-stream\/schema$/
     );
 });
+
+const pageMedia = ['application/a2ui+json', 'application/json'];
+const pageRoute = '/pages/{page}';
+const pageModel = (name) => ({ $ref: '#/components/schemas/' + name });
+const card = {
+    type: 'object',
+    description: 'Carte de la lanterne.',
+    properties: {
+        titre: { type: 'string', description: 'Titre de la carte.' },
+    },
+};
+const messages = {
+    type: 'array',
+    description: 'Messages de la lanterne.',
+    items: pageModel('Carte'),
+};
+
+function pageDocument(schemas, { strict = false, reversed = false } = {}) {
+    const { raw, reference } = sample();
+    const document = strict ? reference : raw;
+    if (strict)
+        Object.assign(document[keys.contract], {
+            lifecycle: 'implemented',
+            authority: 'authoritative',
+        });
+    const entries = pageMedia.map((media, index) => [
+        media,
+        { schema: schemas[index] },
+    ]);
+    document.components.schemas = { Carte: card, Messages: messages };
+    document.paths = {
+        '/etat': {
+            get: {
+                operationId: 'etat',
+                summary: 'Lire l’état.',
+                responses: { 204: { description: 'Prêt.' } },
+            },
+        },
+        [pageRoute]: {
+            get: {
+                operationId: 'lirePage',
+                summary: 'Lire la page de la lanterne.',
+                parameters: [
+                    {
+                        in: 'path',
+                        name: 'page',
+                        description: 'La page à lire.',
+                        required: true,
+                        schema: { type: 'string' },
+                    },
+                ],
+                responses: {
+                    200: {
+                        description: 'Page.',
+                        content: Object.fromEntries(
+                            reversed ? entries.reverse() : entries
+                        ),
+                    },
+                    406: { description: 'Format indisponible.' },
+                },
+            },
+        },
+    };
+    return document;
+}
+
+async function readPage(f, document, strict) {
+    await f.write(document);
+    const result = f.run(
+        strict ? f.paths : [...f.paths, '--service', 'lanterne']
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const contract = await f.contract();
+    assert.deepEqual(
+        contract.operations.map(({ id }) => id),
+        ['etat', 'lire-page']
+    );
+    const page = contract.operations[1];
+    assert.deepEqual(
+        page.request.parameters.map(({ name }) => name),
+        ['page']
+    );
+    assert.deepEqual(
+        page.responses.map(({ status }) => status),
+        [200, 406]
+    );
+    assert.equal(Object.hasOwn(page.responses[1], 'body'), false);
+    assert.equal(Object.hasOwn(page.responses[1], 'bodies'), false);
+    assert.equal(Object.hasOwn(page.responses[0], 'body'), false);
+    assert.deepEqual(
+        page.responses[0].bodies.map(({ media_type }) => media_type),
+        pageMedia
+    );
+    return { contract, bodies: page.responses[0].bodies };
+}
+
+for (const strict of [false, true]) {
+    const mode = strict ? 'stricte' : 'tolérante';
+    for (const shared of [false, true]) {
+        test(`lecture ${mode} des médias avec modèle ${shared ? 'commun' : 'distinct'} et ordre permuté`, async (t) => {
+            const f = await fixture(t);
+            const names = [shared ? 'Carte' : 'Messages', 'Carte'];
+            const read = (reversed) =>
+                readPage(
+                    f,
+                    pageDocument(names.map(pageModel), { strict, reversed }),
+                    strict
+                );
+            const { bodies } = await read(false);
+            assert.deepEqual(
+                bodies.map(({ model_id }) => model_id),
+                names.map((name) => name.toLowerCase())
+            );
+            for (const [index, body] of bodies.entries()) {
+                assert.deepEqual(body.envelope, { kind: 'none' });
+                assert.match(
+                    body.evidence[0].locator,
+                    new RegExp(
+                        '/content/' + pageMedia[index].replace('+', '\\+') + '$'
+                    )
+                );
+            }
+            assert.deepEqual((await read(true)).bodies, bodies);
+        });
+    }
+    test(`lecture ${mode} d'une seconde référence de média cassée`, async (t) => {
+        const f = await fixture(t);
+        await f.write(
+            pageDocument([pageModel('Messages'), pageModel('Absente')], {
+                strict,
+            })
+        );
+        const result = f.run(
+            strict ? f.paths : [...f.paths, '--service', 'lanterne']
+        );
+        assert.match(
+            result.stderr,
+            /responses\/200\/content\/application\/json\/schema.*unresolved schema Absente/
+        );
+        if (strict) {
+            assert.equal(result.status, 1);
+            await assert.rejects(readFile(f.output), { code: 'ENOENT' });
+        } else {
+            assert.equal(result.status, 0, result.stderr);
+            assert.deepEqual(
+                (await f.contract()).operations.map(({ id }) => id),
+                ['etat']
+            );
+        }
+    });
+}
+
+for (const shared of [false, true]) {
+    test(`lecture de corps en ligne ${shared ? 'identiques' : 'distincts'} dans les deux ordres`, async (t) => {
+        const f = await fixture(t);
+        const inlineMessages = { ...messages, items: { type: 'object' } };
+        const read = (reversed) =>
+            readPage(
+                f,
+                pageDocument([shared ? card : inlineMessages, card], {
+                    reversed,
+                }),
+                false
+            );
+        const { contract, bodies } = await read(false);
+        assert.deepEqual(
+            bodies.map(({ model_id }) => model_id),
+            shared
+                ? ['get-pages-page-200', 'get-pages-page-200']
+                : [
+                      'get-pages-page-200-application-a2ui-json',
+                      'get-pages-page-200-application-json',
+                  ]
+        );
+        const models = bodies.map(({ model_id }) =>
+            contract.models.find(({ id }) => id === model_id)
+        );
+        assert.deepEqual(
+            models.map(({ kind }) => kind),
+            [shared ? 'object' : 'array', 'object']
+        );
+        const reversed = await read(true);
+        assert.deepEqual(reversed.bodies, bodies);
+        assert.deepEqual(reversed.contract.models, contract.models);
+    });
+}

@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import {
     NAMED_COMMAND_REFUSALS,
     resolveActionRequestGraphMutation,
@@ -84,6 +85,11 @@ function resolveMutation(
     graphAction
 ) {
     if (!operation) return undefined;
+    const mediaRefusal = responseMediaRefusal(operation);
+    if (mediaRefusal) {
+        errors.push(`${path}.operation_ref: ${mediaRefusal}`);
+        return undefined;
+    }
     if (graphAction) {
         try {
             return resolveActionRequestGraphMutation(
@@ -692,6 +698,8 @@ export function migrateActionRequestV1Definition(
                 `action-request migration: ${source.id} references unknown backend operation ${decision.backend_operation_id}`
             );
         }
+        const mediaRefusal = responseMediaRefusal(backendOperation);
+        if (mediaRefusal) throw new Error(mediaRefusal);
         assertLegacyOperationMatchesBackend(
             source,
             backendOperation,

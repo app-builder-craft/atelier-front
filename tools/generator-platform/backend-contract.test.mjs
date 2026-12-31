@@ -531,3 +531,71 @@ test('les tags exigent la version 1.2 et une version inconnue reste refusée', (
         /schema_version/
     );
 });
+
+test('valide séparément chaque variante de réponse du même statut', () => {
+    const contract = validContract();
+    const responses = contract.operations[0].responses;
+    const { body, ...response } = responses[0];
+    const variant = {
+        ...structuredClone(body),
+        media_type: 'application/a2ui+json',
+    };
+    responses[0] = { ...response, bodies: [variant, body] };
+    assert.deepEqual(validateBackendContract(contract, schema), []);
+
+    for (const [edit, diagnostic] of [
+        [
+            (r) => {
+                r.body = body;
+            },
+            /responses\[0\]/,
+        ],
+        [
+            (r) => {
+                r.bodies.pop();
+            },
+            /bodies/,
+        ],
+        [
+            (r) => {
+                r.bodies[1].media_type = variant.media_type;
+            },
+            /bodies.*duplicate/,
+        ],
+        [
+            (r) => {
+                r.bodies[1].model_id = 'missing';
+            },
+            /bodies\[1\]\.model_id: unresolved model missing/,
+        ],
+        [
+            (r) => {
+                r.bodies[1].evidence[0].source_id = 'missing';
+            },
+            /bodies\[1\]\.evidence.*missing/,
+        ],
+        [
+            (r) => {
+                r.bodies[1].envelope = {
+                    kind: 'status-object',
+                    error_field: 'wrong',
+                    message_field: 'text',
+                };
+            },
+            /bodies\[1\]\.envelope\.error_field/,
+        ],
+    ]) {
+        const invalid = structuredClone(contract);
+        edit(invalid.operations[0].responses[0]);
+        assert.match(
+            validateBackendContract(invalid, schema).join('\n'),
+            diagnostic
+        );
+    }
+    const duplicate = structuredClone(contract);
+    duplicate.operations[0].responses.push(response);
+    assert.match(
+        validateBackendContract(duplicate, schema).join('\n'),
+        /responses\[1\].*duplicate 200/
+    );
+});

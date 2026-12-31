@@ -1,3 +1,4 @@
+import { responseMediaRefusal } from './response-bodies.mjs';
 import { anySignedIn } from './page-access.mjs';
 import { compileChallenge } from './session-challenge.mjs';
 import { inputBudget } from './input-budget-options.mjs';
@@ -210,6 +211,8 @@ function producerBinding(
         at('action_id'),
         `${named} must call a POST, PUT, PATCH or DELETE operation with ${access} access and no permission`
     );
+    const mediaRefusal = responseMediaRefusal(operation);
+    check(!mediaRefusal, at('response_status'), mediaRefusal);
     const response = operation.responses.find(
         (entry) =>
             entry.status === producer.response_status &&
@@ -567,6 +570,8 @@ export function resolveApplicationSession(design, experience, contracts) {
             operation.request?.body
         )
             throw new Error('SESSION_PROTOCOL_LOGOUT_OPERATION');
+        const mediaRefusal = responseMediaRefusal(operation);
+        if (mediaRefusal) throw new Error(mediaRefusal);
     }
     for (const pageId of allowed) {
         const page = pages.get(pageId);

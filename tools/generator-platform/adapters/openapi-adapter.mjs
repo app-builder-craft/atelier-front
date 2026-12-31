@@ -441,24 +441,21 @@ function projectParameters(
     });
 }
 
-function referencedModelFromContent(content, schemaIds, path, allowMany) {
-    const entries = Object.entries(content ?? {});
-    if (entries.length === 0) return undefined;
-    const refs = entries.map(([mediaType, media]) => ({
-        mediaType,
-        name: localReferenceName(
-            media?.schema?.$ref,
-            'schemas',
-            `${path}/content/${mediaType}/schema`
-        ),
-    }));
-    if (!allowMany && refs.length !== 1)
-        fail(path, 'exactly one response media type is required');
-    if (new Set(refs.map((entry) => entry.name)).size !== 1)
-        fail(path, 'all request media types must reference the same model');
-    const model_id = schemaIds.get(refs[0].name);
-    if (!model_id) fail(path, `unresolved schema ${refs[0].name}`);
-    return { refs, model_id };
+function contentModels(content, schemaIds, path) {
+    return Object.keys(content ?? {})
+        .sort()
+        .map((mediaType) => {
+            const locator = `${path}/content/${mediaType}`;
+            const name = localReferenceName(
+                content[mediaType]?.schema?.$ref,
+                'schemas',
+                `${locator}/schema`
+            );
+            const modelId = schemaIds.get(name);
+            if (!modelId)
+                fail(`${locator}/schema`, `unresolved schema ${name}`);
+            return { mediaType, modelId, locator };
+        });
 }
 
 function projectRequest(
@@ -486,17 +483,19 @@ function projectRequest(
             document.components,
             `${path}/requestBody`
         );
-        const model = referencedModelFromContent(
-            body.content,
-            schemaIds,
-            `${path}/requestBody`,
-            true
-        );
-        if (!model) fail(`${path}/requestBody`, 'content is required');
+        const locator = `${path}/requestBody`;
+        const models = contentModels(body.content, schemaIds, locator);
+        if (!models.length) fail(locator, 'content is required');
+        const modelId = models[0].modelId;
+        if (models.some((model) => model.modelId !== modelId))
+            fail(
+                locator,
+                'all request media types must reference the same model'
+            );
         request.body = {
             required: body.required === true,
-            media_types: model.refs.map((entry) => entry.mediaType).sort(),
-            model_id: model.model_id,
+            media_types: models.map(({ mediaType }) => mediaType),
+            model_id: modelId,
             evidence: proof(sourceId, `${path}/requestBody`),
         };
     }
@@ -530,11 +529,13 @@ function projectResponses(operation, document, schemaIds, sourceId, path) {
                 locator,
                 'response links are not represented by the canonical contract'
             );
-        const model = referencedModelFromContent(
-            response.content,
-            schemaIds,
-            locator,
-            false
+        const bodies = contentModels(response.content, schemaIds, locator).map(
+            ({ mediaType, modelId, locator: contentLocator }) => ({
+                media_type: mediaType,
+                model_id: modelId,
+                envelope: { kind: 'none' },
+                evidence: proof(sourceId, contentLocator),
+            })
         );
         responses.push({
             status: Number(statusText),
@@ -543,19 +544,8 @@ function projectResponses(operation, document, schemaIds, sourceId, path) {
                 response.description,
                 `${locator}/description`
             ),
-            ...(model
-                ? {
-                      body: {
-                          media_type: model.refs[0].mediaType,
-                          model_id: model.model_id,
-                          envelope: { kind: 'none' },
-                          evidence: proof(
-                              sourceId,
-                              `${locator}/content/${model.refs[0].mediaType}`
-                          ),
-                      },
-                  }
-                : {}),
+            ...(bodies.length === 1 ? { body: bodies[0] } : {}),
+            ...(bodies.length > 1 ? { bodies } : {}),
             evidence: proof(sourceId, locator),
         });
     }

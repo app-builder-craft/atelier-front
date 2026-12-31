@@ -1,3 +1,4 @@
+import { responseBodyEntries } from './response-bodies.mjs';
 import { readBoundedDocument } from './input-limits.mjs';
 import { memoizeContractValidation } from './contract-read-cache.mjs';
 import {
@@ -86,7 +87,10 @@ function validateType(type, path, modelIds, errors) {
 }
 
 function validateEvidence(evidence, path, sourceIds, usedSources, errors) {
-    for (const [index, reference] of (evidence ?? []).entries()) {
+    for (const [index, reference] of (Array.isArray(evidence)
+        ? evidence
+        : []
+    ).entries()) {
         if (!reference || typeof reference.source_id !== 'string') continue;
         if (!sourceIds.has(reference.source_id)) {
             errors.push(
@@ -475,59 +479,70 @@ function validateOperation(
             usedSources,
             errors
         );
-        if (!response.body) continue;
-        if (!modelIds.has(response.body.model_id))
+        if (Array.isArray(response.bodies))
             errors.push(
-                `${responsePath}.body.model_id: unresolved model ${response.body.model_id}`
+                ...duplicateValueErrors(
+                    response.bodies,
+                    `${responsePath}.bodies`,
+                    (body) => body?.media_type
+                )
             );
-        validateEvidence(
-            response.body.evidence,
-            `${responsePath}.body.evidence`,
-            sourceIds,
-            usedSources,
-            errors
-        );
-        const envelope = response.body.envelope;
-        if (!envelope || typeof envelope !== 'object') continue;
-        const expectedEnvelopeKeys =
-            envelope.kind === 'none'
-                ? ['kind']
-                : envelope.kind === 'status-object'
-                  ? ['error_field', 'kind', 'message_field']
-                  : ['data_field', 'error_field', 'kind', 'message_field'];
-        if (!exactKeys(envelope, expectedEnvelopeKeys)) {
-            errors.push(
-                `${responsePath}.body.envelope: invalid closed shape for ${envelope.kind}`
-            );
-        }
-        if (envelope.kind === 'status-object') {
-            const model = modelsById.get(response.body.model_id);
-            const errorField = model?.fields?.find(
-                (field) => field.name === envelope.error_field
-            );
-            const messageField = model?.fields?.find(
-                (field) => field.name === envelope.message_field
-            );
-            if (
-                envelope.error_field === envelope.message_field ||
-                errorField?.type?.kind !== 'primitive' ||
-                errorField.type.name !== 'boolean' ||
-                errorField.required !== true ||
-                errorField.nullable !== false
-            ) {
+        for (const [key, body] of responseBodyEntries(response)) {
+            if (!body) continue;
+            const bodyPath = `${responsePath}.${key}`;
+            if (!modelIds.has(body.model_id))
                 errors.push(
-                    `${responsePath}.body.envelope.error_field: status-object requires a distinct required non-null boolean model field`
+                    `${bodyPath}.model_id: unresolved model ${body.model_id}`
+                );
+            validateEvidence(
+                body.evidence,
+                `${bodyPath}.evidence`,
+                sourceIds,
+                usedSources,
+                errors
+            );
+            const envelope = body.envelope;
+            if (!envelope || typeof envelope !== 'object') continue;
+            const expectedEnvelopeKeys =
+                envelope.kind === 'none'
+                    ? ['kind']
+                    : envelope.kind === 'status-object'
+                      ? ['error_field', 'kind', 'message_field']
+                      : ['data_field', 'error_field', 'kind', 'message_field'];
+            if (!exactKeys(envelope, expectedEnvelopeKeys)) {
+                errors.push(
+                    `${bodyPath}.envelope: invalid closed shape for ${envelope.kind}`
                 );
             }
-            if (
-                messageField?.type?.kind !== 'primitive' ||
-                messageField.type.name !== 'string' ||
-                messageField.required !== true ||
-                messageField.nullable !== false
-            ) {
-                errors.push(
-                    `${responsePath}.body.envelope.message_field: status-object requires a distinct required non-null string model field`
+            if (envelope.kind === 'status-object') {
+                const model = modelsById.get(body.model_id);
+                const errorField = model?.fields?.find(
+                    (field) => field.name === envelope.error_field
                 );
+                const messageField = model?.fields?.find(
+                    (field) => field.name === envelope.message_field
+                );
+                if (
+                    envelope.error_field === envelope.message_field ||
+                    errorField?.type?.kind !== 'primitive' ||
+                    errorField.type.name !== 'boolean' ||
+                    errorField.required !== true ||
+                    errorField.nullable !== false
+                ) {
+                    errors.push(
+                        `${bodyPath}.envelope.error_field: status-object requires a distinct required non-null boolean model field`
+                    );
+                }
+                if (
+                    messageField?.type?.kind !== 'primitive' ||
+                    messageField.type.name !== 'string' ||
+                    messageField.required !== true ||
+                    messageField.nullable !== false
+                ) {
+                    errors.push(
+                        `${bodyPath}.envelope.message_field: status-object requires a distinct required non-null string model field`
+                    );
+                }
             }
         }
     }
