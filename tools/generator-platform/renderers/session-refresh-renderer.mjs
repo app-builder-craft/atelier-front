@@ -85,13 +85,18 @@ export function sessionDestination(pageId: string, state: TabSession | null, con
 export function sessionChange(before: TabSession, after: TabSession | null, config: SessionConfiguration): SessionChange {
     const paths = new Set(after?.paths);
     const permissions = new Set(after?.permissions);
-    const shown = (id: string, state: TabSession | null) => sessionDestination(id, state, config) === null;
+    // Le dernier écran reste montré sans être permis. Il est calculé une fois par état.
+    const shownBefore = sessionNextPath(before, config);
+    const shownAfter = sessionNextPath(after, config);
     return Object.freeze({
         removedPaths: Object.freeze(before.paths.filter((path) => !paths.has(path))),
         removedPermissions: Object.freeze(before.permissions.filter((name) => !permissions.has(name))),
-        removedPageIds: Object.freeze(config.routes.map((route) => route.page_id).filter(
-            (id) => (sessionAllows(id, before, config) && !sessionAllows(id, after, config)) ||
-                (shown(id, before) && !shown(id, after)))),
+        removedPageIds: Object.freeze(config.routes.filter(({ page_id: id, path }) => {
+            const allowedBefore = sessionAllows(id, before, config);
+            const allowedAfter = sessionAllows(id, after, config);
+            return (allowedBefore && !allowedAfter) ||
+                (path === shownBefore && !allowedAfter && path !== shownAfter);
+        }).map((route) => route.page_id)),
         expired: after === null,
     });
 }
