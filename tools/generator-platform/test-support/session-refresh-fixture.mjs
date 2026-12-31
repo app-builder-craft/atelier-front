@@ -123,6 +123,11 @@ export function refreshOpenApi() {
                                 'application/json': {
                                     schema: {
                                         type: 'object',
+                                        required: [
+                                            'personne',
+                                            'chemins',
+                                            'menu',
+                                        ],
                                         properties: {
                                             personne: { type: 'object' },
                                             chemins: strings,
@@ -130,6 +135,11 @@ export function refreshOpenApi() {
                                                 type: 'array',
                                                 items: {
                                                     type: 'object',
+                                                    required: [
+                                                        'titre',
+                                                        'chemin',
+                                                        'actions',
+                                                    ],
                                                     properties: {
                                                         titre: string,
                                                         chemin: string,

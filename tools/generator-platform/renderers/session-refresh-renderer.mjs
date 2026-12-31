@@ -67,7 +67,7 @@ export function sessionNextPath(state: TabSession | null, config: SessionConfigu
     const path = config.routes.find((route) => route.page_id === nextId)?.path ?? '/';
     if (!state || stage || sessionAllows(nextId, state, config)) return path;
     const allowed = new Set(config.routes.filter((route) => sessionAllows(route.page_id, state, config)).map((route) => route.path));
-    return firstMenuPath(sessionMenu(state.menu, state.paths, state.permissions, config), allowed) ?? path;
+    return firstMenuPath(sessionMenu(state.menu, state.paths, state.permissions, config, true), allowed) ?? path;
 }
 
 export function sessionDestination(pageId: string, state: TabSession | null, config: SessionConfiguration): string | null {

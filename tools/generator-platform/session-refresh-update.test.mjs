@@ -34,6 +34,9 @@ async function addRefresh(product) {
                 model.id,
                 {
                     type: 'object',
+                    required: model.fields
+                        .filter(({ required }) => required)
+                        .map(({ name }) => name),
                     properties: Object.fromEntries(
                         model.fields.map((field) => [
                             field.name,
@@ -44,11 +47,13 @@ async function addRefresh(product) {
             ])
     );
     const projection = api.components.schemas[modelId];
-    delete projection.properties[
-        Object.keys(projection.properties).find(
-            (name) => name === 'credential' || name === 'ticket'
-        )
-    ];
+    const token = Object.keys(projection.properties).find(
+        (name) => name === 'credential' || name === 'ticket'
+    );
+    delete projection.properties[token];
+    // La connexion peut demander un défi sans sujet. La relecture d’un
+    // jeton déjà établi renvoie toujours le sujet.
+    projection.required = Object.keys(projection.properties);
     api.paths['/sessions'].get.responses[200].content[
         'application/json'
     ].schema = { $ref: '#/components/schemas/' + modelId };

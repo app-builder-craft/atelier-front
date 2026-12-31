@@ -107,7 +107,7 @@ function parameters(document, entry) {
     ].map((value) => dereference(document, value, 'parameters'));
 }
 
-function at(document, root, pointer) {
+function at(document, root, pointer, required = false) {
     requireBinding(
         typeof pointer === 'string' && (!pointer || pointer.startsWith('/')),
         'invalid projection pointer'
@@ -116,6 +116,11 @@ function at(document, root, pointer) {
     for (const segment of pointer ? pointer.slice(1).split('/') : []) {
         const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
         if (!Object.hasOwn(schema?.properties ?? {}, key)) return;
+        if (
+            required &&
+            (!nonNullable(schema, 'object') || !schema.required?.includes(key))
+        )
+            return;
         schema = dereference(document, schema.properties[key], 'schemas');
     }
     return schema;
@@ -127,18 +132,46 @@ const isType = (schema, type) =>
         schema.type.includes(type) &&
         schema.type.every((value) => value === type || value === 'null'));
 
-function menuOf(document, menu, schema) {
+const nullable = (schema) =>
+    schema?.nullable === true ||
+    schema?.type === 'null' ||
+    (Array.isArray(schema?.type) && schema.type.includes('null'));
+
+const nonNullable = (schema, type) => isType(schema, type) && !nullable(schema);
+
+function requiredProjection(value, pointer, type) {
+    requireBinding(
+        value,
+        pointer +
+            ': declare a required non-null ' +
+            type +
+            ' in the service response schema'
+    );
+}
+
+function menuOf(document, menu, schema, pointer) {
     const seen = new Set();
     let actions = !menu.actions_pointer;
     while (schema) {
-        requireBinding(isType(schema, 'array'), 'menu must be an array');
+        requireBinding(
+            isType(schema, 'array'),
+            pointer + ': declare a menu array in the service response schema'
+        );
         const item = dereference(document, schema.items, 'schemas');
         requireBinding(
-            isType(item, 'object') &&
-                !seen.has(item) &&
-                isType(at(document, item, menu.label_pointer), 'string') &&
+            nonNullable(item, 'object'),
+            pointer +
+                ': declare non-null menu entries in the service response schema'
+        );
+        requireBinding(
+            !seen.has(item) &&
                 isType(at(document, item, menu.path_pointer), 'string'),
             'invalid menu entry'
+        );
+        requiredProjection(
+            nonNullable(at(document, item, menu.label_pointer, true), 'string'),
+            menu.label_pointer,
+            'menu label (string)'
         );
         seen.add(item);
         if (menu.actions_pointer) {
@@ -168,31 +201,50 @@ function menuOf(document, menu, schema) {
 
 function projectionOf(document, root, session) {
     const { projection, stages } = session;
-    const field = (name) => at(document, root, projection[name]);
-    const list = (name, type) => {
-        const schema = field(name);
-        const item = dereference(document, schema?.items, 'schemas');
-        return schema?.type === 'array' && item?.type === type;
-    };
-    const subject = field('subject_pointer');
+    const field = (name) => at(document, root, projection[name], true);
     requireBinding(
-        !field('token_pointer') &&
-            subject?.type === 'object' &&
-            list('allowed_paths_pointer', 'string') &&
-            (!projection.permissions_pointer ||
-                list('permissions_pointer', 'string')) &&
-            field('menu_pointer'),
+        !at(document, root, projection.token_pointer),
         '200 must declare the session projection without its token'
     );
-    menuOf(document, session.menu, field('menu_pointer'));
-    for (const stage of stages) {
-        const schema = at(document, root, stage.predicate.pointer);
-        requireBinding(
-            schema &&
-                (stage.predicate.operator !== 'is-true' ||
-                    isType(schema, 'boolean')),
-            '200 must declare stage field ' + stage.predicate.pointer
+    requiredProjection(
+        nonNullable(field('subject_pointer'), 'object'),
+        projection.subject_pointer,
+        'subject (object)'
+    );
+    for (const pointer of [
+        projection.allowed_paths_pointer,
+        projection.permissions_pointer,
+    ]) {
+        if (pointer === undefined) continue;
+        const schema = at(document, root, pointer, true);
+        const item = dereference(document, schema?.items, 'schemas');
+        requiredProjection(
+            nonNullable(schema, 'array') && nonNullable(item, 'string'),
+            pointer,
+            'array of non-null strings'
         );
+    }
+    const menu = field('menu_pointer');
+    requireBinding(
+        menu,
+        projection.menu_pointer +
+            ': declare the menu as required in the service response schema'
+    );
+    menuOf(document, session.menu, menu, projection.menu_pointer);
+    for (const { predicate } of stages) {
+        const schema = at(document, root, predicate.pointer, true);
+        if (predicate.operator === 'is-true')
+            requiredProjection(
+                nonNullable(schema, 'boolean'),
+                predicate.pointer,
+                'stage predicate (boolean)'
+            );
+        else
+            requireBinding(
+                schema,
+                predicate.pointer +
+                    ': declare the stage predicate as required in the service response schema'
+            );
     }
 }
 

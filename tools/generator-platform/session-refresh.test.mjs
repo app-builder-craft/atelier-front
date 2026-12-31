@@ -128,3 +128,67 @@ test('le relais dédié propage le signal et garde les réglages des appels ordi
         assert.equal(template.match(/proxy_buffering off;/g).length, 1);
     }
 });
+
+test('la projection obligatoire refuse les valeurs nulles ou absentes avec leur pointeur', async () => {
+    for (const [pointer, alter] of [
+        [
+            '/titre',
+            (root) => {
+                root.properties.menu.items.properties.titre.type = [
+                    'string',
+                    'null',
+                ];
+            },
+        ],
+        [
+            '/titre',
+            (root) => {
+                root.properties.menu.items.required = ['chemin', 'actions'];
+            },
+        ],
+        [
+            '/personne',
+            (root) => {
+                root.properties.personne.type = ['object', 'null'];
+            },
+        ],
+        [
+            '/personne',
+            (root) => {
+                delete root.type;
+            },
+        ],
+        [
+            '/menu',
+            (root) => {
+                root.properties.menu.items.type = ['object', 'null'];
+            },
+        ],
+        [
+            '/chemins',
+            (root) => {
+                root.properties.chemins.items.type = ['string', 'null'];
+            },
+        ],
+        [
+            '/menu',
+            (root) => {
+                root.required = ['personne', 'chemins'];
+            },
+        ],
+    ]) {
+        const api = refreshOpenApi();
+        // Le témoin réutilise le schéma chaîne. Une mutation ne change qu’un champ.
+        const media =
+            api.paths['/sessions'].get.responses[200].content[
+                'application/json'
+            ];
+        media.schema = JSON.parse(JSON.stringify(media.schema));
+        alter(media.schema);
+        await assert.rejects(discover(api), (error) =>
+            error.message.startsWith(
+                'SESSION_REFRESH_BINDING: ' + pointer + ':'
+            )
+        );
+    }
+});

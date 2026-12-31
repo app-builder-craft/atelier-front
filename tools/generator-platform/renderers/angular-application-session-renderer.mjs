@@ -190,7 +190,7 @@ export function stringList(value: unknown): readonly string[] {
 export function routePermitted(route: SessionRoute, permissions: readonly string[]): boolean {
     return route.access.mode !== 'authorized' || route.access.permissions.every((permission) => permissions.includes(permission));
 }
-export function sessionMenu(value: unknown, paths: readonly string[], permissions: readonly string[], config: SessionConfiguration): readonly SessionMenuItem[] {
+export function sessionMenu(value: unknown, paths: readonly string[], permissions: readonly string[], config: SessionConfiguration${refresh ? ', includeBlank = false' : ''}): readonly SessionMenuItem[] {
     const available: ReadonlySet<string> = new Set<string>(config.routes.filter((route) => ${menuRoute(publicPages)} &&
         !config.stages.some((stage) => stage.page_id === route.page_id) && routePermitted(route, permissions)).map((route) => route.path));
     const allowed: ReadonlySet<string> = new Set<string>(paths.filter((path) => canonicalPath(path) && available.has(path)));
@@ -200,12 +200,12 @@ export function sessionMenu(value: unknown, paths: readonly string[], permission
         const menu: SessionMenuItem[] = [];
         for (const [index, item] of items.entries()) {
             const label = pointer(item, config.menu.label_pointer);
-            if (typeof label !== 'string' || !label.trim()) throw new SessionFailure('SESSION_RESULT');
+            if (typeof label !== 'string'${refresh ? '' : ' || !label.trim()'}) throw new SessionFailure('SESSION_RESULT');
             const id = prefix + '-' + index;
             const children: readonly SessionMenuItem[] = config.menu.children_pointer === undefined ? Object.freeze([]) : visit(pointer(item, config.menu.children_pointer), depth + 1, id);
             const candidate = canonicalPath(pointer(item, config.menu.path_pointer));
             const path = candidate && allowed.has(candidate) ? candidate : null;
-            if (path || children.length) menu.push(Object.freeze({ id, label: label.replace(/[\\u0000-\\u001f\\u007f]/g, ' '), path, children }));
+            ${refresh ? 'if (!includeBlank && !label.trim()) { for (const child of children) menu.push(child); continue; }\n            ' : ''}if (path || children.length) menu.push(Object.freeze({ id, label: label.replace(/[\\u0000-\\u001f\\u007f]/g, ' '), path, children }));
         }
         return Object.freeze(menu);
     }
