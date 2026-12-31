@@ -53,18 +53,19 @@ class SignalFrames {
     }
 }
 
-export async function readSignal(response: Response, controller: AbortController, relire: () => void): Promise<void> {
+export async function readSignal(response: Response, controller: AbortController, relire: () => void, received: () => void): Promise<void> {
     if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'text/event-stream') return;
     const reader = response.body?.getReader();
     if (!reader) return;
     const decoder = new TextDecoder();
     const frames = new SignalFrames();
     let silence: ReturnType<typeof setTimeout> | undefined;
-    const activity = () => {
+    const watchSilence = () => {
         clearTimeout(silence);
         silence = setTimeout(() => controller.abort(), SIGNAL_SILENCE);
     };
-    activity();
+    watchSilence();
+    const activity = () => { watchSilence(); received(); };
     try {
         for (;;) {
             const { done, value } = await reader.read();

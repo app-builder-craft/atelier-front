@@ -252,7 +252,6 @@ export class SessionRefresh {
     }
 
     private async listen(url: string, identity: string, controller: AbortController): Promise<void> {
-        const started = Date.now();
         let wait = 0;
         const deadline = setTimeout(() => controller.abort(), REQUEST_LIMIT);
         try {
@@ -265,7 +264,7 @@ export class SessionRefresh {
                 return;
             }
             wait = retryDelay(response);
-            if (response.status === 200) await readSignal(response, controller, () => this.refresh());
+            if (response.status === 200) await readSignal(response, controller, () => this.refresh(), () => { this.backoff = 0; });
             else await response.body?.cancel();
         } catch {
             // Une coupure du flux reprend par une relecture.
@@ -275,7 +274,6 @@ export class SessionRefresh {
             if (this.streaming === controller) {
                 this.streaming = undefined;
                 this.refresh();
-                if (Date.now() - started >= 35000) this.backoff = 0;
                 const factor = 2 ** this.backoff;
                 const minimum = Math.min(500 * factor, 15000);
                 const maximum = Math.min(2500 * factor, 30000);
