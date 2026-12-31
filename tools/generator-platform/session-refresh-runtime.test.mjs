@@ -61,8 +61,8 @@ async function controller(t, mutant, pollSeconds = binding.pollSeconds) {
         }),
         navigator: { onLine: true },
         fetch(url, init) {
-            return new Promise((respond) =>
-                calls.push({ url, ...init, respond })
+            return new Promise((respond, reject) =>
+                calls.push({ url, ...init, respond, reject })
             );
         },
     });
@@ -105,7 +105,10 @@ async function controller(t, mutant, pollSeconds = binding.pollSeconds) {
 }
 
 async function serial(t, mutant) {
-    const { calls, applied, player } = await controller(t, mutant);
+    const { calls, applied, player, switchSession } = await controller(
+        t,
+        mutant
+    );
     const [start, signal] = calls;
     assert.equal(start.url, 'https://service.example/api/sessions');
     assert.equal(signal.url, 'https://service.example/api/signal');
@@ -129,6 +132,13 @@ async function serial(t, mutant) {
     calls[2].respond(new Response(null, { status: 304 }));
     await requestTick();
     assert.deepEqual(applied, [{ identity: 'initial', data: { menu: [] } }]);
+    switchSession('suivant');
+    assert.equal(calls[3].headers.Authorization, 'Bearer suivant');
+    assert.equal(
+        calls[3].headers['If-None-Match'],
+        undefined,
+        'l’ancien ETag ne suit pas le nouveau jeton'
+    );
 }
 test('une seule relecture, relance gardée et ETag lié au jeton', (t) =>
     serial(t));
@@ -241,6 +251,14 @@ async function poll(t, mutant) {
     assert.equal(calls.length, 2);
     t.mock.timers.tick(1);
     assert.equal(calls.length, 3, 'le rythme de secours relit sans signal');
+    calls[2].respond(new Response(null, { status: 304 }));
+    await requestTick();
+    t.mock.timers.tick(1000);
+    assert.equal(
+        calls.length,
+        4,
+        'le sondage continue au-delà du premier passage'
+    );
 }
 
 test('le rythme annoncé continue quand le flux est silencieux', (t) => poll(t));
@@ -249,4 +267,85 @@ test('le témoin refuse la suppression de la relecture de secours', async (t) =>
         poll(t, ['this.schedulePoll(Math.random() * POLL);', '']),
         /le rythme de secours relit sans signal/
     );
+});
+
+test('un 401 de relecture expire le jeton qui a lancé la requête', async (t) => {
+    const { calls, applied } = await controller(t);
+    calls[0].respond(new Response(null, { status: 401 }));
+    await requestTick();
+    assert.deepEqual(applied, [{ expired: 'initial' }]);
+});
+
+test('le 401 du signal expire la session même si la relecture échoue', async (t) => {
+    const { calls, applied } = await controller(t);
+    calls[0].respond(new Response(null, { status: 500 }));
+    calls[1].respond(new Response(null, { status: 401 }));
+    await requestTick();
+    assert.deepEqual(applied, [{ expired: 'initial' }]);
+});
+
+test('403, 429, 503 et 401 tardif du signal ne ferment aucune session', async (t) => {
+    for (const status of [403, 429, 503, 401]) {
+        const { calls, applied, player, switchSession } = await controller(t);
+        if (status === 401) switchSession('suivant');
+        calls[1].respond(new Response(null, { status }));
+        await requestTick();
+        assert.deepEqual(applied, []);
+        player.dispose();
+    }
+});
+
+test('une coupure réseau du signal conserve la session', async (t) => {
+    const { calls, applied, player } = await controller(t);
+    calls[1].reject(new TypeError('connexion interrompue'));
+    await requestTick();
+    assert.deepEqual(applied, []);
+    player.dispose();
+});
+
+test('un flux muet augmente le délai et un battement reçu le réinitialise', async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });
+    t.mock.method(Math, 'random', () => 0.5);
+    const { calls } = await controller(t);
+    const signals = () => calls.filter(({ url }) => url.endsWith('/signal'));
+    for (const [index, wait] of [1500, 3000, 1500].entries()) {
+        const call = signals()[index];
+        let stream;
+        call.respond(
+            new Response(
+                new ReadableStream({
+                    start(writer) {
+                        stream = writer;
+                        call.signal.addEventListener(
+                            'abort',
+                            () => writer.error(call.signal.reason),
+                            { once: true }
+                        );
+                    },
+                }),
+                { headers: { 'Content-Type': 'text/event-stream' } }
+            )
+        );
+        await requestTick();
+        if (index === 2) {
+            t.mock.timers.tick(30000);
+            stream.enqueue(new TextEncoder().encode(': battement\n\n'));
+            await requestTick();
+        }
+        t.mock.timers.tick(35000);
+        await requestTick();
+        assert.ok(call.signal.aborted);
+        t.mock.timers.tick(wait - 1);
+        assert.equal(
+            signals().length,
+            index + 1,
+            'le délai d’un flux muet augmente'
+        );
+        t.mock.timers.tick(1);
+        assert.equal(
+            signals().length,
+            index + 2,
+            'le battement reçu remet le délai à zéro'
+        );
+    }
 });
