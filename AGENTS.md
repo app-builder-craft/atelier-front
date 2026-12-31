@@ -1,4 +1,4 @@
-# Instructions obligatoires pour les agents — atelier-front
+# Instructions obligatoires pour les agents — atelier-web
 
 Ce fichier est chargé automatiquement. Il s'applique à tout agent qui travaille
 dans le dépôt, quel que soit son outil, son modèle ou son niveau supposé.
