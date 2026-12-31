@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import angular from 'angular-eslint';
 import { ESLint } from 'eslint';
-import jsx from 'eslint-plugin-jsx-a11y';
+import jsx from 'eslint-plugin-jsx-a11y-x';
 import { interfaceRoot } from './core/socle-names.mjs';
 import {
     testInProduct,
@@ -72,11 +72,11 @@ const cases = {
 function reference(isAngular) {
     const entries = isAngular
         ? angular.configs.templateAccessibility
-        : [jsx.flatConfigs.recommended];
-    const namespace = isAngular ? '@angular-eslint/template' : 'jsx-a11y';
+        : [jsx.configs.recommended];
+    const namespace = isAngular ? '@angular-eslint/template' : 'jsx-a11y-x';
     const plugin = isAngular
         ? angular.templatePlugin
-        : jsx.flatConfigs.recommended.plugins[namespace];
+        : jsx.configs.recommended.plugins[namespace];
     const preset = entries.find((entry) => entry.rules);
     const extension = isAngular ? 'html' : 'tsx';
     const files = ['**/*.' + extension];
@@ -107,7 +107,7 @@ function uniquePreset(entries, { preset, namespace, adapted }) {
             assert.deepEqual(declarations[1].rules, { [id]: adapted[id] }, id);
     }
     // templateRecommended et templateAccessibility partagent template-base.
-    if (namespace === 'jsx-a11y')
+    if (namespace === 'jsx-a11y-x')
         assert.equal(
             entries.filter((entry) =>
                 Object.hasOwn(entry.plugins ?? {}, namespace)
@@ -157,6 +157,106 @@ async function inspect(lint, filePath, source, expected = []) {
     );
 }
 
+// Une faute par ligne, dans un même écran. Chaque correction retire le
+// diagnostic au même emplacement, dans la configuration du produit rendu.
+const reactScreen = [
+    ['alt-text', '<img src={url} />', '<img src={url} alt="" />'],
+    ['anchor-has-content', '<a href={url} />', '<a href={url}>{titre}</a>'],
+    ['aria-props', '<div aria-labl={titre} />', '<div aria-label={titre} />'],
+    [
+        'aria-proptypes',
+        '<div aria-hidden="maybe" />',
+        '<div aria-hidden="true" />',
+    ],
+    ['aria-role', '<div role="impossible" />', '<div role="status" />'],
+    [
+        'click-events-have-key-events',
+        '<div role="button" tabIndex={0} onClick={confirm}>{titre}</div>',
+        '<div role="button" tabIndex={0} onClick={confirm} onKeyDown={confirm}>{titre}</div>',
+    ],
+    ['heading-has-content', '<h1 />', '<h1>{titre}</h1>'],
+    [
+        'no-access-key',
+        '<button accessKey="s">{titre}</button>',
+        '<button>{titre}</button>',
+    ],
+    [
+        'no-noninteractive-tabindex',
+        '<p tabIndex={0}>{titre}</p>',
+        '<p>{titre}</p>',
+    ],
+    [
+        'tabindex-no-positive',
+        '<button tabIndex={1}>{titre}</button>',
+        '<button tabIndex={0}>{titre}</button>',
+    ],
+];
+
+async function checkReactScreen(lint, cwd, namespace, log) {
+    const filePath = join(cwd, 'src', 'c6-screen.tsx');
+    const screen = (column) =>
+        [
+            'export const Screen = ({ confirm, titre, url }: { confirm: () => void; titre: string; url: string }) => <>',
+            ...reactScreen.map((row) => row[column]),
+            '</>;',
+        ].join('\n');
+    await writeFile(filePath, screen(2), { flag: 'wx' });
+    const diagnostics = async (source) => {
+        const [report] = await lint.lintText(source, { filePath });
+        assert.equal(
+            report.fatalErrorCount,
+            0,
+            JSON.stringify(report.messages)
+        );
+        assert.deepEqual(report.suppressedMessages, []);
+        return report.messages
+            .filter(({ ruleId }) => ruleId?.startsWith(namespace + '/'))
+            .map(({ ruleId, severity, line, column, message }) => ({
+                ruleId,
+                severity,
+                line,
+                column,
+                message,
+            }));
+    };
+    const found = await diagnostics(screen(1));
+    assert.deepEqual(
+        found.map(({ ruleId, severity, line }) => ({ ruleId, severity, line })),
+        reactScreen.map(([rule], index) => ({
+            ruleId: namespace + '/' + rule,
+            severity: 2,
+            line: index + 2,
+        }))
+    );
+    assert.deepEqual(await diagnostics(screen(2)), []);
+    for (const value of ['{false}', '"false"']) {
+        const [report] = await lint.lintText(
+            `export const Focus = () => <button autoFocus=${value} />;`,
+            { filePath }
+        );
+        assert.equal(
+            report.fatalErrorCount,
+            0,
+            JSON.stringify(report.messages)
+        );
+        assert.deepEqual(
+            report.messages.map(({ ruleId, message, severity }) => ({
+                ruleId,
+                message,
+                severity,
+            })),
+            [
+                {
+                    ruleId: 'no-restricted-syntax',
+                    message: 'Ne pas employer autoFocus.',
+                    severity: 2,
+                },
+            ]
+        );
+    }
+    log(JSON.stringify(found));
+}
+
 for (const [profile, examples] of Object.entries(cases)) {
     const title = 'C6 — accessibilité de l’interface rendue ' + profile;
     await testInProduct(import.meta.url, profile, title, async (root, log) => {
@@ -184,6 +284,8 @@ for (const [profile, examples] of Object.entries(cases)) {
                 overrideConfig: config,
             });
         const baseline = copy(ref.configs);
+        if (profile === 'react-spa')
+            await checkReactScreen(lint, cwd, ref.namespace, log);
         for (const { rule, good, bad, mark, message } of examples) {
             const file = join(cwd, 'src', 'c6-' + rule + '.' + ref.extension);
             const id = ref.namespace + '/' + rule;

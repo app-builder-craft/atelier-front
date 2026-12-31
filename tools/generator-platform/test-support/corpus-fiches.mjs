@@ -134,7 +134,7 @@ const react = [
         'tsx',
         'clavier',
         '<p onClick={() => { p.agir(1); }}>{p.t}</p>',
-        'jsx-a11y/no-noninteractive-element-interactions',
+        'jsx-a11y-x/no-noninteractive-element-interactions',
     ],
     ['tsx', 'base', '<base href="/" />'],
     ['tsx', 'opener', '<a href="/a" rel="opener">{p.t}</a>'],

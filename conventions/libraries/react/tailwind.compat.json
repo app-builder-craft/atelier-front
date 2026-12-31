@@ -9,7 +9,7 @@
       "requirements": {
         "node": ">=26.12.0 <27",
         "bun": ">=1.3.14 <2",
-        "nx": ">=24.0.7 <25",
+        "nx": ">=24.2.1 <25",
         "framework": ">=19.3.0 <20"
       },
       "packages": {
@@ -21,17 +21,17 @@
       "reason": "Piste officielle Tailwind 4 via le plugin Vite, qualifiée pour React 19 et Vite 8.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "056215b55f7450c4ed434810bb34a286c81e5726",
-        "source_context_sha256": "90d844989c981887ae22d67214db6ed38aae97b192b8b99dadb1e70689c48f27",
+        "commit": "265216cb21ce206688774e3bfa2a61ee6648df48",
+        "source_context_sha256": "1c3befe77986df7d0fc108b9e00da1c439ed21382b1c19e90ef8fd21b024762a",
         "app": "library-qualification-react",
-        "plan_id": "library-plan:cfbdf52edd4afd2730b88a25d8d34266040700de3345a81f13c37b8be0f00605",
+        "plan_id": "library-plan:b7477d01edb28c5cbee779007550e3b9e9351f028aa3779801c693575c18b0ef",
         "change_set_id": "changes:1132f81f349f841f31f77e17f028f60feae7e805989ef52c6600a0730765f291",
         "app_tree_sha256": "0f0bcba4281c892b9fcf529f5fac4449e43cb180e1b9cf2a219171d272cd212a",
-        "track_sha256": "68571d5b735a42d854303fb8dab6d1074071154f572b9d2b1232279a81be8768",
+        "track_sha256": "1245d8f69e44e9a5c4bbb2faaefc50a0ee5e61c33c52f5316d6a1b5773f8ec38",
         "tested_versions": {
           "node": "26.15.1",
           "bun": "1.4.4",
-          "nx": "24.0.7",
+          "nx": "24.2.1",
           "framework": "19.3.1",
           "packages": {
             "@tailwindcss/vite": "4.3.5",
@@ -40,7 +40,7 @@
         },
         "dependency_state_sha256": {
           "initial": "a827a6148d4fa2d31cbd05497ecc28bc3aa7964f7b5ffe0d9585d94dbebc9175",
-          "final": "c7a8f077e751682ced1edc70e635cc6fd8b4f7248f901e968b047d53fe3e1b63"
+          "final": "d2e0b4a37070692edda7f98c1c349ecf9561eb793b0e64f1e3aa8118a6f13754"
         },
         "proofs": [
           "offline-production-build",
@@ -105,7 +105,7 @@
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }
         },
-        "evidence_sha256": "e0beb9c353f166d86b72541199ed175d905f07fb91f4769ba7634e935edcfd6a"
+        "evidence_sha256": "a9c0610513424d1f1fe5fff3cd0687f5a020a0047463861698dfa1f9a494f7bf"
       }
     }
   ]

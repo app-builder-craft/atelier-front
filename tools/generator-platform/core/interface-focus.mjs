@@ -1,16 +1,16 @@
 import axe from 'axe-core';
 import { Linter } from 'eslint';
-import jsxA11y from 'eslint-plugin-jsx-a11y';
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 
 // WCAG 2.1.1 : une zone qui défile doit être atteinte au clavier. Son arrêt de
 // tabulation porte un rôle de zone et un nom ; aucun autre élément sans
-// interaction n'en reçoit. React juge par la règle recommandée de jsx-a11y,
+// interaction n'en reçoit. React juge par la règle recommandée de jsx-a11y-x,
 // ouverte à ces rôles ; Angular n'a pas de règle équivalente : la sienne est
 // DÉDUITE de celle de React, élément par élément, donc la même.
 const ZONES = Object.freeze(['region', 'tabpanel']);
-export const FOCUS_RULE = 'jsx-a11y/no-noninteractive-tabindex';
+export const FOCUS_RULE = 'jsx-a11y-x/no-noninteractive-tabindex';
 export const focusOptions = Object.freeze({
-    ...jsxA11y.flatConfigs.recommended.rules[FOCUS_RULE][1],
+    ...jsxA11y.configs.recommended.rules[FOCUS_RULE][1],
     roles: ZONES,
 });
 
@@ -19,7 +19,7 @@ function judged(names, element, admitted) {
     const source = `<>\n${names.map(element).join('\n')}\n</>`;
     const messages = new Linter().verify(source, {
         languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
-        plugins: { 'jsx-a11y': jsxA11y },
+        plugins: { 'jsx-a11y-x': jsxA11y },
         rules: { [FOCUS_RULE]: ['error', focusOptions] },
     });
     if (messages.some(({ fatal }) => fatal))

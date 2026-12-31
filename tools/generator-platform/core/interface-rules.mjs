@@ -449,10 +449,10 @@ const available = {
     '@angular-eslint/template/no-outerhtml': ['html-extérieur'],
     '@angular-eslint/template/no-inline-styles': ['style-ligne'],
     '@angular-eslint/template/alt-text': ['alternative'],
-    'jsx-a11y/alt-text': ['alternative'],
+    'jsx-a11y-x/alt-text': ['alternative'],
     '@angular-eslint/template/click-events-have-key-events': ['clavier'],
-    'jsx-a11y/click-events-have-key-events': ['clavier'],
-    'jsx-a11y/no-noninteractive-tabindex': ['focus-zone'],
+    'jsx-a11y-x/click-events-have-key-events': ['clavier'],
+    'jsx-a11y-x/no-noninteractive-tabindex': ['focus-zone'],
     '@angular-eslint/component-selector': ['sélecteur-angular'],
     '@angular-eslint/directive-selector': ['sélecteur-angular'],
     'no-restricted-syntax': [

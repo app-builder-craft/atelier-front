@@ -9,7 +9,7 @@
       "requirements": {
         "node": ">=26.12.0 <27",
         "bun": ">=1.3.14 <2",
-        "nx": ">=24.0.7 <25",
+        "nx": ">=24.2.1 <25",
         "framework": ">=22.0.0 <23"
       },
       "packages": {
@@ -21,17 +21,17 @@
       "reason": "Piste Angular Material 22 ; vérification complète requise pour chaque nouvelle combinaison framework/Material.",
       "verification": {
         "schema_version": "1.3.0",
-        "commit": "97329aa262f5b845692cabb1fb24ba619204ff99",
-        "source_context_sha256": "c361aaa0ed44c9aa2fb1d2d2eafd1f60342b7951e06881a678c45adb050e2468",
+        "commit": "2b82693c447423da6a6615700823ce893caed0ff",
+        "source_context_sha256": "095146a6f352421820254000c3a729af19949a6c050ef7d89ba0491e45350c4e",
         "app": "library-qualification-angular-tailwind",
-        "plan_id": "library-plan:83751f7cfe68d45e90bfe6402d98adcb0916dcfdea8080a9c357cbc0dc1efe00",
+        "plan_id": "library-plan:57384e08bccf86337af0c6b5d78a44d594a4de9826bfcf6b92692673a6c47d32",
         "change_set_id": "changes:749bbd137e4193ff126aacd0fb7e8e9f0a8dce858b4a6641833163933326efe2",
         "app_tree_sha256": "46e91d5c9723aad1d8bfa92f8b710b9bb3f03dd17597b12ba3fcf5c40f1c0f7e",
-        "track_sha256": "5269a1abd90cc4b02262a347111670e3d3e2f1b0c3ff679c7c1b607d29d23932",
+        "track_sha256": "a2083a0c483858fc3386819e13825fbae06e7d2b78d09b48d8d3246e7ea30a7a",
         "tested_versions": {
           "node": "26.15.1",
           "bun": "1.4.4",
-          "nx": "24.0.7",
+          "nx": "24.2.1",
           "framework": "22.3.4",
           "packages": {
             "@angular/cdk": "22.3.5",
@@ -111,7 +111,7 @@
             "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6"
           }
         },
-        "evidence_sha256": "87aeaad62292e559e87e77e03731dd52519ce7118ce6cfff92661d407033036d"
+        "evidence_sha256": "8172dd93a58c0ff03b0afc967df91f89c952ba795c55e6a8cf61d3d57590d021"
       }
     }
   ]

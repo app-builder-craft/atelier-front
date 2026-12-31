@@ -41,10 +41,8 @@
     "typescript-eslint",
     "@tailwindcss/postcss",
     "@angular/forms",
-    "eslint-plugin-import",
+    "eslint-plugin-import-x",
     "eslint-plugin-playwright",
-    "eslint-plugin-jsx-a11y",
-    "eslint-plugin-react",
     "@angular/aria",
     "@tailwindcss/vite"
   ],

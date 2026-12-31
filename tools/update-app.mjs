@@ -110,7 +110,8 @@ async function runCommand(options) {
             )}\n`
         );
         process.stderr.write(
-            'Dans le produit, lancez bun install --frozen-lockfile --ignore-scripts, puis relancez update-app avec --dry-run.\n'
+            'Si le plan retire des paquets, supprimez node_modules dans le produit avant de réinstaller.\n' +
+                'Dans le produit, lancez bun install --frozen-lockfile --ignore-scripts, puis relancez update-app avec --dry-run.\n'
         );
         return;
     }

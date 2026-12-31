@@ -134,7 +134,7 @@ export const SHELL_PACKAGES = Object.freeze({
             'eslint-plugin-react-hooks',
             // Lot 2, étape D, commit 12 : accessibilité bloquante en React
             // (cadrage, point 5 A ; décision du propriétaire Q5).
-            'eslint-plugin-jsx-a11y',
+            'eslint-plugin-jsx-a11y-x',
         ],
     },
 });

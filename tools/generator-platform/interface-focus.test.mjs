@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import angular from 'angular-eslint';
 import { Linter } from 'eslint';
-import jsxA11y from 'eslint-plugin-jsx-a11y';
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import stylelint from 'stylelint';
 import ts from 'typescript-eslint';
 
@@ -36,7 +36,7 @@ const jsx = (text) =>
             parser: ts.parser,
             parserOptions: { ecmaFeatures: { jsx: true } },
         },
-        plugins: { 'jsx-a11y': jsxA11y },
+        plugins: { 'jsx-a11y-x': jsxA11y },
         rules: {
             [FOCUS_RULE]: ['error', focusOptions],
             'no-restricted-syntax': ['error', ...codeRules('react-spa').jsx],
