@@ -1,4 +1,7 @@
-import { MENU_READING_SOURCE } from './session-menu-renderer.mjs';
+import {
+    challengeMenuReading,
+    MENU_READING_SOURCE,
+} from './session-menu-renderer.mjs';
 
 export const TAB_SESSION_MAX_CHARS = 2621440;
 // Lot 2, commit 4 : session gardée dans l'onglet (cadrage § 22 ; conception
@@ -11,7 +14,7 @@ export function renderTabSessionProjection(
     actions = false,
     refresh
 ) {
-    return `${actions ? ACTIONS : ''}${direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
+    return `${actions ? ACTIONS : ''}${refresh ? challengeMenuReading(actions, true) : direct ? MENU_READING_SOURCE : ''}// Jeton de session : la règle de l'ouverture, une seule source, relue à la
 // reprise de l'onglet.
 export function sessionToken(value: unknown): string {
     if (typeof value !== 'string' || !value || /\\s|[\\u0000-\\u001f\\u007f]/.test(value)) throw new SessionFailure('SESSION_RESULT');
@@ -50,7 +53,7 @@ ${actions ? '    const permissions = menuPermissions(pointer(candidate, projecti
         if (value === undefined || (stage.predicate.operator === 'is-true' && typeof value !== 'boolean')) throw new SessionFailure('SESSION_RESULT');
         stages[stage.id] = stage.predicate.operator === 'is-null' ? value === null : value === true;
     }
-    const menu = ${direct ? 'keptMenu(pointer(candidate, projection.menu_pointer), config)' : 'pointer(candidate, projection.menu_pointer) ?? null'};
+    const menu = ${refresh ? 'keptMenu(pointer(candidate, projection.menu_pointer), config) ?? null' : direct ? 'keptMenu(pointer(candidate, projection.menu_pointer), config)' : 'pointer(candidate, projection.menu_pointer) ?? null'};
     sessionMenu(menu, paths, permissions, config);
     return Object.freeze({ token, menu, paths, permissions, stages: Object.freeze(stages), acknowledged: new Set<string>() });
 }
@@ -79,7 +82,7 @@ export function restoreTabSession(raw: unknown, app: string, digest: string, con
     const token = sessionToken(own(value, 'token'));
     const paths = stringList(own(value, 'paths'));
     const permissions = stringList(own(value, 'permissions'));
-    const menu = own(value, 'menu');
+    const menu = ${refresh ? "keptMenu(own(value, 'menu'), config) ?? null" : "own(value, 'menu')"};
     sessionMenu(menu, paths, permissions, config);
     const ids = config.stages.map((stage) => stage.id);
     const stages = own(value, 'stages');

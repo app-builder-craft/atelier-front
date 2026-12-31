@@ -274,7 +274,7 @@ export class ApplicationSession implements ApplicationSessionPort {
     // à sa première injection, par la garde de la navigation initiale.
     constructor() {
         const restored = this.restore();
-        if (restored) this.state.set(restored);${live?.start ?? ''}
+        if (restored) ${live ? '{ this.state.set(restored); this.persist(restored); }' : 'this.state.set(restored);'}${live?.start ?? ''}
     }
 ${
     config.menu.actions_pointer

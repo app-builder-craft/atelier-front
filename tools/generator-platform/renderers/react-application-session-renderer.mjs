@@ -162,7 +162,7 @@ export class ApplicationSession implements ApplicationSessionPort {
         this.endpoints = Object.freeze([...(options.endpoints ?? [])]);
         this.view = options.view === undefined ? (typeof window === 'undefined' ? null : window) : options.view;
         this.storage = this.key === null ? null : tabStorage(this.view);
-        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: ''${live ? ', change: null, updateAvailable: false' : ''} });${live?.start ?? ''}
+        this.current = Object.freeze({ epoch: 0, session: this.restore(), notice: ''${live ? ', change: null, updateAvailable: false' : ''} });${live ? '\n        if (this.current.session) this.persist(this.current.session);' : ''}${live?.start ?? ''}
     }
     readonly subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);

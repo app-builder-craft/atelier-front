@@ -33,6 +33,36 @@ function keptMenu(items: unknown, config: SessionConfiguration): unknown {
 }
 `;
 
+export function challengeMenuReading(actions, projection = false) {
+    const pointers = projection ? 'config.menu' : 'binding.reads.items';
+    return `function place(target:Record<string,unknown>,path:string,value:unknown):void {
+ const keys=path.slice(1).split('/').map(key=>key.replaceAll('~1','/').replaceAll('~0','~'));
+ const last=keys.pop();
+ if(last===undefined)return;
+ let node=target;
+ for(const key of keys){
+    if(!Object.hasOwn(node,key))Object.defineProperty(node,key,{value:Object.create(null),enumerable:true});
+    node=node[key] as Record<string,unknown>;
+ }
+ if(!Object.hasOwn(node,last))Object.defineProperty(node,last,{value,enumerable:true});
+}
+// Le menu garde le libellé, le chemin et les enfants ; la règle commune aux deux
+// connexions les juge ensuite (\`sessionMenu\`).
+function ${projection ? 'keptMenu(items:unknown,config:SessionConfiguration)' : 'menu(items:unknown)'}:unknown {
+ if(!Array.isArray(items))return items;
+ const {label_pointer,path_pointer,children_pointer}=${pointers};
+ return items.map((item:unknown)=>{
+    const kept:Record<string,unknown>=Object.create(null);
+    for(const path of [label_pointer,path_pointer,children_pointer${actions ? ',' + pointers + '.actions_pointer' : ''}]){
+        const value=path===undefined?undefined:pointer(item,path);
+        if(path!==undefined&&value!==undefined)place(kept,path,path===children_pointer?${projection ? 'keptMenu(value,config)' : 'menu(value)'}:value);
+    }
+    return kept;
+ });
+}
+`;
+}
+
 export function angularSessionMenu() {
     return `import { ChangeDetectionStrategy, Component, forwardRef, inject, input, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
