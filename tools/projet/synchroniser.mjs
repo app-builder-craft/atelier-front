@@ -124,6 +124,20 @@ function assertOperations(expected, actual) {
         requireThat(actual.has(route), `Opération perdue : ${route}`);
 }
 
+function stagedPatch(copy) {
+    git(copy, 'add', '-A');
+    return git(
+        copy,
+        'diff',
+        '--cached',
+        '--no-ext-diff',
+        '--binary',
+        '--full-index',
+        'HEAD',
+        '--'
+    );
+}
+
 function synchronize(root, copy, mode, approved) {
     const verify = mode === '--verifier';
     requireThat(
@@ -306,6 +320,8 @@ function synchronize(root, copy, mode, approved) {
             mobileFile,
             fs.constants.COPYFILE_EXCL
         );
+    let webUpdate;
+    let webReview;
     if (
         stat(join(web, 'apps')) &&
         fs
@@ -334,7 +350,9 @@ function synchronize(root, copy, mode, approved) {
                 'Mettez d’abord à jour l’espace web avec update-app.'
             );
             process.stdout.write(result.stdout);
-            command(atelier, [...update, '--expect-plan', next.plan_id]);
+            webUpdate = [...update, '--expect-plan', next.plan_id];
+            // Le plan natif reste lié à sa propre copie physique.
+            webReview = JSON.stringify(next.apps);
         } else
             requireThat(
                 result.stderr.trim() ===
@@ -342,30 +360,28 @@ function synchronize(root, copy, mode, approved) {
                 result.stderr.trim()
             );
     }
-    git(copy, 'add', '-A');
-    const patch = git(
-        copy,
-        'diff',
-        '--cached',
-        '--no-ext-diff',
-        '--binary',
-        '--full-index',
-        'HEAD',
-        '--'
-    );
+    const patch = stagedPatch(copy);
     if (verify)
         requireThat(
             !patch,
             `Projections périmées ou modifiées :\n${git(copy, 'diff', '--cached', '--name-only')}`
         );
-    if (!patch || verify) return console.log('Contrat et projections à jour.');
-    const id = digest(git(copy, 'rev-parse', 'HEAD^{tree}') + patch);
+    if (!patch && !webUpdate)
+        return console.log('Contrat et projections à jour.');
+    const id = digest(
+        JSON.stringify([
+            git(copy, 'rev-parse', 'HEAD^{tree}'),
+            patch,
+            webReview ?? null,
+        ])
+    );
     console.log(git(copy, 'diff', '--cached', '--stat').trim());
     console.log(`Plan : ${id}`);
     if (mode === '--appliquer') {
         requireThat(approved === id, 'Plan modifié. Relisez un nouvel aperçu.');
+        if (webUpdate) command(atelier, webUpdate);
         command(root, ['git', 'apply', '--whitespace=nowarn', '-'], {
-            input: patch,
+            input: webUpdate ? stagedPatch(copy) : patch,
         });
         console.log('Plan appliqué.');
     }
