@@ -23,6 +23,7 @@ import { sha256 } from './core/generation-manifest.mjs';
 import { INPUT_BYTES_LIMIT } from './core/input-budget-options.mjs';
 import { imperfectDocument } from './fixtures/openapi-imperfect-document.mjs';
 import { encode, keys, sample } from './fixtures/openapi-overlay.mjs';
+import { refreshOpenApi } from './test-support/session-refresh-fixture.mjs';
 import { loadJson } from './validate-ir.mjs';
 
 const script = fileURLToPath(new URL('../read-service.mjs', import.meta.url));
@@ -375,4 +376,146 @@ test('le budget de taille par défaut et le budget de profondeur bloquent l’é
         )
     );
     await assert.rejects(readFile(f.output), { code: 'ENOENT' });
+});
+
+test('read:service transmet la relecture au contrat canonique', async (t) => {
+    const f = await fixture(t);
+    const document = {
+        ...refreshOpenApi(),
+        info: { title: 'Studio fictif', version: '0.1.0' },
+        servers: [{ url: 'https://studio.example' }],
+    };
+    delete document.paths['/sessions'].post;
+    const refresh = document.paths['/sessions'].get['x-session-refresh'];
+    const args = [...f.paths, '--service', 'studio'];
+    const read = async () => {
+        await f.write(document);
+        const result = f.run(args);
+        assert.equal(result.status, 0, result.stderr);
+        const contract = await f.contract();
+        assert.deepEqual(validateBackendContract(contract, schema), []);
+        return contract;
+    };
+    const { operations } = await read();
+    const relecture = operations.find(({ id }) => id === 'relire-session');
+    const signal = operations.find(({ id }) => id === 'signal-session');
+    assert.equal(signal.path, '/sessions/signal');
+    assert.deepEqual(relecture.session_refresh, {
+        poll_interval_seconds: 5,
+        signal_operation_id: signal.id,
+    });
+    for (const session_refresh of [
+        {},
+        { poll_interval_seconds: 0 },
+        { poll_interval_seconds: 0.5 },
+        { poll_interval_seconds: 5, signal_operation_id: 'signalSession' },
+        { poll_interval_seconds: 5, extra: true },
+    ]) {
+        const contract = await f.contract();
+        contract.operations.find(
+            ({ id }) => id === relecture.id
+        ).session_refresh = session_refresh;
+        assert.ok(
+            validateBackendContract(contract, schema).some((error) =>
+                error.includes('session_refresh')
+            )
+        );
+    }
+
+    delete refresh.signalOperationId;
+    const polling = await read();
+    assert.deepEqual(
+        polling.operations.find(({ id }) => id === relecture.id)
+            .session_refresh,
+        {
+            poll_interval_seconds: 5,
+        }
+    );
+    const before = await readFile(f.output);
+    refresh.signalOperationId = 'inconnu';
+    await f.write(document);
+    const unknown = f.run(args);
+    assert.equal(unknown.status, 1);
+    assert.match(
+        unknown.stderr,
+        /SESSION_REFRESH_BINDING: signalOperationId "inconnu"/
+    );
+    assert.deepEqual(await readFile(f.output), before);
+
+    document.paths['/autre-relecture'] = structuredClone(
+        document.paths['/sessions']
+    );
+    await f.write(document);
+    const duplicate = f.run(args);
+    assert.equal(duplicate.status, 1);
+    assert.match(
+        duplicate.stderr,
+        /SESSION_REFRESH_BINDING: expected a single x-session-refresh operation/
+    );
+    assert.deepEqual(await readFile(f.output), before);
+});
+
+test('read:service conserve aussi le flux déclaré en lecture stricte', async (t) => {
+    const f = await fixture(t);
+    const api = refreshOpenApi();
+    const { get: relecture } = api.paths['/sessions'];
+    const { get: signal } = api.paths['/sessions/signal'];
+    delete api.paths['/sessions'].post;
+    const description = 'Studio fictif';
+    api.info = { title: description, version: '0.1.0', description };
+    api.servers = [
+        { url: 'https://studio.example', [keys.environment]: 'demo' },
+    ];
+    api[keys.contract] = {
+        contract_id: 'studio',
+        service_id: 'studio',
+        source_id: 'studio',
+        lifecycle: 'planned',
+        authority: 'declared',
+    };
+    api.components.securitySchemes.Jeton.description = description;
+    api.components.schemas = {
+        Projection: {
+            type: 'object',
+            description,
+            properties: {
+                chemins: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description,
+                },
+            },
+        },
+        Probleme: { type: 'object', description, properties: {} },
+    };
+    relecture.description = description;
+    signal.description = description;
+    relecture.parameters[0].description = description;
+    relecture.responses[200].content['application/json'].schema = {
+        $ref: '#/components/schemas/Projection',
+    };
+    relecture.responses[401].content['application/problem+json'].schema = {
+        $ref: '#/components/schemas/Probleme',
+    };
+    await f.write(api);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    const contract = await f.contract();
+    const { session_refresh } = contract.operations.find(
+        ({ id }) => id === 'relire-session'
+    );
+    assert.deepEqual(session_refresh, {
+        poll_interval_seconds: 5,
+        signal_operation_id: 'signal-session',
+    });
+    const stream = contract.operations.find(
+        ({ id }) => id === session_refresh.signal_operation_id
+    );
+    const body = stream.responses.find(({ status }) => status === 200).body;
+    assert.equal(body.media_type, 'text/event-stream');
+    assert.match(
+        contract.models.find(({ id }) => id === body.model_id).evidence[0]
+            .locator,
+        /sessions\/signal\/get\/responses\/200\/content\/text\/event-stream\/schema$/
+    );
 });

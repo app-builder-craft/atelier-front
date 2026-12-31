@@ -196,35 +196,10 @@ function projectionOf(document, root, session) {
     }
 }
 
-// Les sources OpenAPI sont déjà liées au contrat canonique et au manifeste.
-// Le flux reste une capacité de session, sans devenir une action de page JSON.
-export async function sessionRefreshConfiguration(
-    design,
-    experience,
-    contracts,
-    read
-) {
-    const session = composedSession(experience.session);
-    const operationRef = design.pages
-        .find(({ id }) => id === session.producer.page_id)
-        ?.actions.find(
-            ({ id }) => id === session.producer.action_id
-        )?.operation_ref;
-    const contract = contracts.get(operationRef?.contract_id)?.contract;
-    const producer = contract?.operations.find(
-        ({ id }) => id === operationRef.operation_id
-    );
-    if (!producer) return;
-    const sourceIds = new Set(
-        producer.evidence.map(({ source_id }) => source_id)
-    );
+// La lecture canonique et le web valident le même transport OpenAPI.
+export function readOpenApiSessionRefresh(documents, session) {
     const found = [];
-    for (const source of contract.sources) {
-        if (source.kind !== 'openapi' || !sourceIds.has(source.id)) continue;
-        const document = parseStructuredSource(
-            await read(source),
-            'OpenAPI source'
-        );
+    for (const document of documents) {
         const entries = Object.entries(document.paths ?? {}).flatMap(
             ([path, item]) =>
                 METHODS.filter((method) => record(item?.[method])).map(
@@ -243,7 +218,7 @@ export async function sessionRefreshConfiguration(
     if (!found.length) return;
     requireBinding(
         found.length === 1,
-        'the producer service must declare one relecture'
+        'expected a single x-session-refresh operation for the service'
     );
     const [{ document, entries, entry }] = found;
     const extension = entry.operation[EXTENSION];
@@ -284,11 +259,14 @@ export async function sessionRefreshConfiguration(
             ),
         '200 and bodyless 304 must declare ETag and Cache-Control'
     );
-    projectionOf(
-        document,
-        success.content?.['application/json']?.schema,
-        session
+    const projection = success.content?.['application/json']?.schema;
+    const shape = dereference(document, projection, 'schemas');
+    requireBinding(
+        isType(shape, 'object') ||
+            (shape?.type === undefined && record(shape?.properties)),
+        '200 must declare an application/json object projection'
     );
+    if (session) projectionOf(document, projection, session);
 
     let signal;
     if (Object.hasOwn(extension, 'signalOperationId')) {
@@ -302,7 +280,9 @@ export async function sessionRefreshConfiguration(
         );
         requireBinding(
             signals.length === 1 && signals[0] !== entry,
-            'signalOperationId must identify one other operation'
+            'signalOperationId ' +
+                JSON.stringify(id) +
+                ' must identify one other operation'
         );
         [signal] = signals;
         const response = responseOf(document, signal, 200);
@@ -328,10 +308,133 @@ export async function sessionRefreshConfiguration(
         );
     }
     return {
+        relecture: entry,
+        signal,
+        pollSeconds: extension.pollIntervalSeconds,
+    };
+}
+
+// L'import strict garde ses règles générales. Seuls les en-têtes déjà validés
+// du protocole sont rabattus, et la chaîne SSE reçoit un modèle canonique.
+export function projectStrictSessionTransport(document, refresh, canonicalId) {
+    const paths = { ...document.paths };
+    const schemas = { ...document.components?.schemas };
+    const { relecture, signal } = refresh;
+    let stream;
+    for (const entry of [relecture, ...(signal ? [signal] : [])]) {
+        const responses = { ...entry.operation.responses };
+        const known =
+            entry === signal
+                ? { 401: ['www-authenticate'], 429: ['retry-after'] }
+                : {
+                      200: ['etag', 'cache-control'],
+                      304: ['etag', 'cache-control'],
+                      401: ['www-authenticate'],
+                  };
+        for (const [status, names] of Object.entries(known)) {
+            const response = responseOf(document, entry, status);
+            const headers = Object.fromEntries(
+                Object.entries(response.headers).filter(
+                    ([name]) => !names.includes(name.toLowerCase())
+                )
+            );
+            responses[status] = { ...response, headers };
+        }
+        if (entry === signal) {
+            const response = responseOf(document, entry, 200);
+            const media = response.content['text/event-stream'];
+            if (!Object.hasOwn(media.schema, '$ref')) {
+                const used = new Set(
+                    Object.keys(schemas).map((key) =>
+                        canonicalId(key, 'schema')
+                    )
+                );
+                const stem =
+                    canonicalId(
+                        entry.operation.operationId,
+                        'signalOperationId'
+                    ) + '-stream';
+                let id = stem;
+                for (let suffix = 2; used.has(id); suffix++)
+                    id = stem + '-' + suffix;
+                schemas[id] = {
+                    ...media.schema,
+                    description:
+                        media.schema.description ?? response.description,
+                };
+                responses[200] = {
+                    ...response,
+                    content: {
+                        ...response.content,
+                        'text/event-stream': {
+                            ...media,
+                            schema: { $ref: '#/components/schemas/' + id },
+                        },
+                    },
+                };
+                stream = {
+                    id,
+                    locator:
+                        '#/paths/' +
+                        entry.path +
+                        '/' +
+                        entry.method +
+                        '/responses/200/content/text/event-stream/schema',
+                };
+            }
+        }
+        paths[entry.path] = {
+            ...paths[entry.path],
+            [entry.method]: { ...entry.operation, responses },
+        };
+    }
+    return {
+        document: {
+            ...document,
+            paths,
+            components: { ...document.components, schemas },
+        },
+        stream,
+    };
+}
+
+// Les sources OpenAPI sont déjà liées au contrat canonique et au manifeste.
+// Le flux reste une capacité de session, sans devenir une action de page JSON.
+export async function sessionRefreshConfiguration(
+    design,
+    experience,
+    contracts,
+    read
+) {
+    const session = composedSession(experience.session);
+    const operationRef = design.pages
+        .find(({ id }) => id === session.producer.page_id)
+        ?.actions.find(
+            ({ id }) => id === session.producer.action_id
+        )?.operation_ref;
+    const contract = contracts.get(operationRef?.contract_id)?.contract;
+    const producer = contract?.operations.find(
+        ({ id }) => id === operationRef.operation_id
+    );
+    if (!producer) return;
+    const sourceIds = new Set(
+        producer.evidence.map(({ source_id }) => source_id)
+    );
+    const documents = [];
+    for (const source of contract.sources) {
+        if (source.kind !== 'openapi' || !sourceIds.has(source.id)) continue;
+        documents.push(
+            parseStructuredSource(await read(source), 'OpenAPI source')
+        );
+    }
+    const refresh = readOpenApiSessionRefresh(documents, session);
+    if (!refresh) return;
+    const { relecture, signal, pollSeconds } = refresh;
+    return {
         contract_id: contract.contract.id,
         service_id: producer.service_id,
-        path: entry.path,
-        pollSeconds: extension.pollIntervalSeconds,
+        path: relecture.path,
+        pollSeconds,
         ...(signal ? { signalPath: signal.path } : {}),
     };
 }

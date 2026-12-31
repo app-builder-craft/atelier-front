@@ -14,6 +14,12 @@ contrat est une référence observationnelle et sa preuve attribue l'identité �
 ou si son URL est relative, réexporter avec l'URL HTTP(S) absolue réelle dans
 `servers`.
 
+Si le service déclare `x-session-refresh`, le contrat canonique livre
+`session_refresh` sur l’opération de relecture. Le rythme est exprimé en
+secondes par `poll_interval_seconds`. Si le service propose un signal,
+`signal_operation_id` désigne son identifiant dans ce même contrat. Une
+déclaration ou une liaison invalide interrompt la lecture.
+
 Si l'export contient déjà son identité ou si un
 [complément](./openapi-overlay.md) la fournit, omettre `--service`. Avec
 `--openapi-overlay <overlay.json>`, l'export et le complément sont en JSON. Les

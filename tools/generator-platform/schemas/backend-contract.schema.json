@@ -527,6 +527,21 @@
         }
       }
     },
+    "sessionRefresh": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["poll_interval_seconds"],
+      "properties": {
+        "poll_interval_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483
+        },
+        "signal_operation_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
     "operation": {
       "type": "object",
       "additionalProperties": false,
@@ -578,6 +593,9 @@
           "items": {
             "$ref": "#/$defs/response"
           }
+        },
+        "session_refresh": {
+          "$ref": "#/$defs/sessionRefresh"
         },
         "evidence": {
           "$ref": "#/$defs/evidence"

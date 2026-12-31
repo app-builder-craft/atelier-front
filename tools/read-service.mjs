@@ -34,6 +34,10 @@ import {
 import { enrichOpenApiBytes } from './generator-platform/core/openapi-overlay-inputs.mjs';
 import { checkProjection } from './generator-platform/core/openapi-overlay-targets.mjs';
 import { serializeCanonicalBackendContract } from './generator-platform/core/structured-backend-adapter.mjs';
+import {
+    readOpenApiSessionRefresh,
+    projectStrictSessionTransport,
+} from './generator-platform/core/session-refresh.mjs';
 import { parseStructuredSource } from './generator-platform/core/source-document.mjs';
 import { loadJson } from './generator-platform/validate-ir.mjs';
 
@@ -155,6 +159,29 @@ function nameService(document, service) {
     }
 }
 
+function publishSessionRefresh(contract, refresh, schema) {
+    const find = ({ path, method, operation }, role) => {
+        const found = contract.operations.find(
+            (entry) =>
+                entry.path === path && entry.method === method.toUpperCase()
+        );
+        if (!found)
+            fail(
+                `SESSION_REFRESH_BINDING: ${role} ${operation.operationId ?? path} a été exclue du contrat canonique.`
+            );
+        return found;
+    };
+    const { relecture, signal, pollSeconds } = refresh;
+    find(relecture, 'relecture').session_refresh = {
+        poll_interval_seconds: pollSeconds,
+        ...(signal
+            ? { signal_operation_id: find(signal, 'opération de signal').id }
+            : {}),
+    };
+    const errors = validateBackendContract(contract, schema);
+    if (errors.length) fail(errors.join('\n'));
+}
+
 async function readService(options) {
     const source = options.get('--openapi');
     const overlay = options.get('--openapi-overlay');
@@ -203,6 +230,7 @@ async function readService(options) {
     const document =
         enriched?.document ?? parseStructuredSource(content, 'OpenAPI source');
     if (service) nameService(document, service);
+    const refresh = readOpenApiSessionRefresh([document]);
     const diagnostics = [];
     const compilation = {
         document,
@@ -212,19 +240,35 @@ async function readService(options) {
         diagnostics,
     };
     const lifecycle = document[CONTRACT_EXTENSION]?.lifecycle;
-    const { contract, reading } = ['planned', 'implemented'].includes(lifecycle)
-        ? { contract: compileOpenApiBackendContract(compilation) }
+    const strict = ['planned', 'implemented'].includes(lifecycle);
+    const transport =
+        strict &&
+        refresh &&
+        projectStrictSessionTransport(document, refresh, api.canonicalId);
+    const { contract, reading } = strict
+        ? {
+              contract: compileOpenApiBackendContract({
+                  ...compilation,
+                  document: transport ? transport.document : document,
+              }),
+          }
         : compileTolerantOpenApi({
               ...compilation,
               includeExclusions: true,
               serviceOption: true,
           });
+    if (transport?.stream) {
+        const { id, locator } = transport.stream;
+        const model = contract.models.find((entry) => entry.id === id);
+        model.evidence[0].locator = locator;
+    }
     if (service)
         contract.services[0].evidence.push({
             source_id: contract.sources[0].id,
             locator: 'read:service --service',
         });
     if (enriched?.target) checkProjection(contract, enriched.target, reading);
+    if (refresh) publishSessionRefresh(contract, refresh, schema);
     await writeContract(output, contract, schema);
     for (const diagnostic of diagnostics)
         console.error(`${diagnostic.code} ${diagnostic.path}`);
