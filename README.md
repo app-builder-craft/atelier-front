@@ -1,4 +1,4 @@
-# atelier-front — atelier générique
+# atelier-web — atelier générique
 
 Cet atelier Nx (Bun) assisté par IA génère des applications. Pour chaque
 application, choisissez Angular ou React. Dans les deux cas, un contrat serveur

@@ -55,7 +55,7 @@ facultatif et le bilan dans le [guide de lecture](../etape-b/openapi-lecture-tol
 
 ## 3. Les commandes, dans l'ordre
 
-Toutes se lancent depuis l'atelier (`~/atelier-front`) et visent le produit par
+Toutes se lancent depuis l'atelier (`~/atelier-web`) et visent le produit par
 `--target-root`, un chemin **absolu**, réel (sans lien symbolique), hors de
 l'atelier. Les autres chemins sont relatifs à la racine du produit (par
 convention sous `descriptions/`).
