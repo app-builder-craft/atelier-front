@@ -300,10 +300,10 @@ export class PageComponent {}
 // fournies à SESSION_ENDPOINTS, proxy du serveur de développement. Lot 2 :
 // les liaisons vont au socle avec la session, et `provideSocle` (entrée de la
 // coque) les fournit.
-function addExternalRelay(files, appName, design, experience, prefix) {
+function addExternalRelay(files, appName, design, experience, prefix, refresh) {
     const relay = renderExternalRelayFiles({
         appName,
-        config: sessionRenderConfiguration(design, experience),
+        config: { ...sessionRenderConfiguration(design, experience), refresh },
         prefix,
         profile: 'angular-pwa',
     });
@@ -319,6 +319,7 @@ function addExternalRelay(files, appName, design, experience, prefix) {
 export async function renderAngularPwaShell({
     design,
     experienceId,
+    refresh,
     appName,
     designPath,
     designSha256,
@@ -657,6 +658,7 @@ self.addEventListener('fetch', (event) => {
             files,
             await renderAngularApplicationSession({
                 challenge: client?.challenge,
+                refresh,
                 design,
                 experience,
                 prefix,
@@ -672,7 +674,14 @@ self.addEventListener('fetch', (event) => {
                 renderExternalSessionGuardSpec();
         // X4-config : relais de même origine (topologie A), extérieur seulement.
         if (externalWorkspace)
-            addExternalRelay(files, appName, design, experience, prefix);
+            addExternalRelay(
+                files,
+                appName,
+                design,
+                experience,
+                prefix,
+                refresh
+            );
         // X4-sécurité-3, G1 : connectivité détenue par la coque, extérieur
         // seulement. La coque n'est pas republiable : seuls les produits créés
         // après ce changement la reçoivent.

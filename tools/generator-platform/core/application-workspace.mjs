@@ -416,7 +416,11 @@ export async function renderProductShell(options) {
                 )
             ).toString('utf8')
         );
+    let refresh;
     const errors = await validateApplicationDesignWithDependencies({
+        onSessionRefresh: (id, value) => {
+            if (id === experienceId) refresh = value;
+        },
         // Le nom de la coque peut contenir la pile technique. Le contrôle
         // de neutralité porte sur les URI déclarées par l'auteur.
         design: { ...design, texts: declared.texts },
@@ -449,6 +453,7 @@ export async function renderProductShell(options) {
     const rendered = await render({
         design,
         experienceId,
+        refresh,
         appName,
         designPath,
         designSha256: sha256(designBytes),

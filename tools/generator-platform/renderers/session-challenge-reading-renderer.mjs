@@ -1,3 +1,4 @@
+import { challengeMenuReading } from './session-menu-renderer.mjs';
 import { developmentMode } from './socle-journal-renderer.mjs';
 
 const operation = ({ method, path, input, responses }, inputs) => ({
@@ -75,32 +76,7 @@ export function fits(value:unknown,shape:Shape):boolean {
 export function sendable({fields}:Operation,data:Readonly<Record<string,string>>):boolean {
  return Object.keys(data).length===fields.length&&fields.every(field=>fits(own(data,field.name),field));
 }
-function place(target:Record<string,unknown>,path:string,value:unknown):void {
- const keys=path.slice(1).split('/').map(key=>key.replaceAll('~1','/').replaceAll('~0','~'));
- const last=keys.pop();
- if(last===undefined)return;
- let node=target;
- for(const key of keys){
-    if(!Object.hasOwn(node,key))Object.defineProperty(node,key,{value:Object.create(null),enumerable:true});
-    node=node[key] as Record<string,unknown>;
- }
- if(!Object.hasOwn(node,last))Object.defineProperty(node,last,{value,enumerable:true});
-}
-// Le menu garde le libellé, le chemin et les enfants ; la règle commune aux deux
-// connexions les juge ensuite (\`sessionMenu\`).
-function menu(items:unknown):unknown {
- if(!Array.isArray(items))return items;
- const {label_pointer,path_pointer,children_pointer}=binding.reads.items;
- return items.map((item:unknown)=>{
-    const kept:Record<string,unknown>=Object.create(null);
-    for(const path of [label_pointer,path_pointer,children_pointer${actions ? ',binding.reads.items.actions_pointer' : ''}]){
-        const value=path===undefined?undefined:pointer(item,path);
-        if(path!==undefined&&value!==undefined)place(kept,path,path===children_pointer?menu(value):value);
-    }
-    return kept;
- });
-}
-// Seul ce qui est lu est vérifié, et seul ce qui est vérifié est rendu.
+${challengeMenuReading(actions)}// Seul ce qui est lu est vérifié, et seul ce qui est vérifié est rendu.
 export type Issue='session'|'challenge';
 export function read(from:Issue|'delay',value:unknown):unknown {
  const result:Record<string,unknown>=Object.create(null);

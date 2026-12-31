@@ -317,7 +317,11 @@ export async function planApplicationShell({
         mode: 'internal',
         read: (path) => readProductFile(root, path),
     });
+    let refresh;
     const errors = await validateApplicationDesignWithDependencies({
+        onSessionRefresh: (id, value) => {
+            if (id === experienceId) refresh = value;
+        },
         design: source.design,
         applicationDesignSchema,
         backendContractSchema,
@@ -342,6 +346,7 @@ export async function planApplicationShell({
     const rendered = await profileConfig.render({
         design: source.design,
         experienceId,
+        refresh,
         appName,
         designPath: source.relative,
         designSha256,

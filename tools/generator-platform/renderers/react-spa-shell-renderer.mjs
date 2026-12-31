@@ -327,10 +327,10 @@ const VITE_SERVER = `    server: {
 const SOCLE_IMPORT = 'import { createSocle, SocleProvider } from ';
 const SOCLE_CREATION =
     /const socle = createSocle\(\{ storageKey: ("[^"]*") \}\);/;
-function addExternalRelay(files, appName, design, experience, prefix) {
+function addExternalRelay(files, appName, design, experience, prefix, refresh) {
     const relay = renderExternalRelayFiles({
         appName,
-        config: sessionRenderConfiguration(design, experience),
+        config: { ...sessionRenderConfiguration(design, experience), refresh },
         prefix,
         profile: 'react-spa',
     });
@@ -391,6 +391,7 @@ function placeholderPage(page, layout, session = false, localized = false) {
 export async function renderReactSpaShell({
     design,
     experienceId,
+    refresh,
     appName,
     designPath,
     designSha256,
@@ -622,6 +623,7 @@ export function App() {
             files,
             await renderReactApplicationSession({
                 challenge: client?.challenge,
+                refresh,
                 design,
                 experience,
                 prefix,
@@ -639,7 +641,7 @@ export function App() {
         // Lot 2, étape D, commit 13 (v1 § 12.5) : relais de même origine
         // (topologie A), comme la coque Angular à session ; la session React
         // n'existe qu'en mode extérieur.
-        addExternalRelay(files, appName, design, experience, prefix);
+        addExternalRelay(files, appName, design, experience, prefix, refresh);
     }
     for (const page of pages) {
         files[`src/app/pages/${page.id}/page.tsx`] = placeholderPage(
