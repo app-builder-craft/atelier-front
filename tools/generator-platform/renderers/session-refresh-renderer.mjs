@@ -237,6 +237,11 @@ export class SessionRefresh {
             const response = await sessionRequest(this.fetcher, url, identity, controller, { Accept: 'text/event-stream' });
             clearTimeout(deadline);
             if (controller.signal.aborted || this.session.identity() !== identity) return;
+            if (response.status === 401) {
+                this.session.expire(identity);
+                await response.body?.cancel();
+                return;
+            }
             wait = retryDelay(response);
             if (response.status === 200) await readSignal(response, controller, () => this.refresh());
             else await response.body?.cancel();
