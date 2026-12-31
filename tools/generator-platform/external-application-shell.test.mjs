@@ -524,9 +524,12 @@ test('EXT01 v4 T-5 : surcharge produit retirée ou changée dans chaque fichier 
                     fixture.plan.manifest.overrides
                 ).sort()[0];
                 assert.ok(name);
-                assert.equal(
-                    value.overrides[name],
-                    fixture.plan.manifest.overrides[name]
+                // bun écrit aussi « $nom » pour la version que le produit déclare.
+                assert.ok(
+                    [
+                        fixture.plan.manifest.overrides[name],
+                        '$' + name,
+                    ].includes(value.overrides[name])
                 );
                 if (kind === 'retirée') delete value.overrides[name];
                 else value.overrides[name] = '*';

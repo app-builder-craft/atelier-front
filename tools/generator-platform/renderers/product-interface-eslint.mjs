@@ -134,18 +134,19 @@ export function projectEslint({ profile, layer, appName, root }) {
         (interfaceLayer
             ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code`
             : '');
+    // La version 6.10.2 refusait la présence d'autoFocus, quelle que soit sa
+    // valeur. Le fork laisse passer false et "false". La coque et le socle,
+    // écrits par l'atelier, n'en ont pas.
+    const autoFocus = {
+        selector: 'JSXAttribute[name.name="autoFocus"]',
+        message: 'Ne pas employer autoFocus.',
+    };
     const jsxSyntax =
         imports +
         (interfaceLayer
-            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ...${JSON.stringify(anchorRules(profile))}, `
+            ? `...INTERFACE_RESTRICTED_SYNTAX, ...${code}.code, ...${code}.jsx, ...${JSON.stringify([...anchorRules(profile), autoFocus])}, `
             : '') +
-        '...TEXT_RULES.react, ' +
-        // La version 6.10.2 refusait la présence d'autoFocus, quelle que soit
-        // sa valeur. Le fork laisse passer false et "false".
-        JSON.stringify({
-            selector: 'JSXAttribute[name.name="autoFocus"]',
-            message: 'Ne pas employer autoFocus.',
-        });
+        '...TEXT_RULES.react';
     const units = interfaceLayer
         ? unitTests(
               angular,
