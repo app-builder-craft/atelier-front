@@ -13,6 +13,9 @@ les états. Laisse intacts la coque, le socle, le démarrage et l’écran de pa
 non chargée. **Tu dessines** les écrans dans `libs/<app>-interface/src/`,
 connexion, en-tête, menu et déconnexion compris. Le service fournit les entrées
 du menu et les chemins permis. Aucun accès réseau, jeton ou droit maison.
+Un champ caché n’est pas protégé : une donnée réservée à un droit ne doit pas
+arriver dans la réponse du service. Si elle arrive, signale-le. Les calculs de
+l’écran aident, le service décide.
 
 ## Partir du besoin
 
