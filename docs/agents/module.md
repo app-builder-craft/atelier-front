@@ -233,6 +233,17 @@ exécuter sa commande, écris dans la conception :
   Cite la preuve réelle du droit. Une navigation reste en `mode:'none'`
   (lien filtré au §7).
 
+### Gestes permis sur un élément
+
+Le droit du menu dit ce que la personne peut faire en général. Si un geste
+dépend aussi de l’élément (sa date, son état, son auteur), le service joint à
+chaque élément la liste des gestes permis à cette personne, par exemple
+`"actions": ["annuler"]`, avec les noms du menu. Projette cette liste de chaînes
+dans `read_model.fields` et montre le bouton si le geste y figure. Ne recopie
+jamais la condition dans l’écran. Si la liste manque au contrat, fais-la ajouter
+par le service. Il refait le calcul au moment du geste : après un refus parce que
+l’élément a changé, relis-le.
+
 ### Étape obligatoire après la connexion
 
 Dans le protocole, ajoute `stages[]` avec un `id`, un `predicate` sur la réponse
