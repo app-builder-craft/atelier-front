@@ -1,5 +1,5 @@
 {
-  "lot": "retrait-bibliotheques",
+  "lot": "Retrait de la qualification des bibliothèques",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
@@ -11,7 +11,7 @@
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
       ".atelier/support/check-versions-atelier.mjs": "6bc846b97a6d9060a0e22bb3b3c80c9c000b3f186c384826745535c40fba6524",
       ".atelier/support/check-workspace.mjs": "3a4696b7cfb21aa3a9dc081f3a44cd120992042c645cfc2af21fc795ec61d9fa",
-      ".atelier/support/dependencies.mjs": "908bca3d82b4f7bd8f6c4f8a9f629e5e09d7be5b7d969fd78acc01c1a7325e1e",
+      ".atelier/support/dependencies.mjs": "a68ec6cec1a988be3bc1ec2999fa0d5451593fe8be519fe22368142fe49a67c8",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "35b41a23c3b4aa15c72b1ebc7b8fc131e2b8d44f2fe11ba37092352928fc0930",
@@ -76,7 +76,7 @@
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
       ".atelier/support/check-versions-atelier.mjs": "6bc846b97a6d9060a0e22bb3b3c80c9c000b3f186c384826745535c40fba6524",
       ".atelier/support/check-workspace.mjs": "3a4696b7cfb21aa3a9dc081f3a44cd120992042c645cfc2af21fc795ec61d9fa",
-      ".atelier/support/dependencies.mjs": "908bca3d82b4f7bd8f6c4f8a9f629e5e09d7be5b7d969fd78acc01c1a7325e1e",
+      ".atelier/support/dependencies.mjs": "a68ec6cec1a988be3bc1ec2999fa0d5451593fe8be519fe22368142fe49a67c8",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-react-spa.mjs": "6bbbcf057e9dd4a113bdb392f05eaaa0f6ce8e2a41d8a0a6559fe42ec12a4373",
@@ -143,7 +143,7 @@
       ".atelier/support/check-socle.mjs": "b4478c5463438532b1e1d9f98a52b0fae415b3842c0f7ba3de19ee745ca06fb8",
       ".atelier/support/check-versions-atelier.mjs": "6bc846b97a6d9060a0e22bb3b3c80c9c000b3f186c384826745535c40fba6524",
       ".atelier/support/check-workspace.mjs": "3a4696b7cfb21aa3a9dc081f3a44cd120992042c645cfc2af21fc795ec61d9fa",
-      ".atelier/support/dependencies.mjs": "908bca3d82b4f7bd8f6c4f8a9f629e5e09d7be5b7d969fd78acc01c1a7325e1e",
+      ".atelier/support/dependencies.mjs": "a68ec6cec1a988be3bc1ec2999fa0d5451593fe8be519fe22368142fe49a67c8",
       ".atelier/support/document-title.d.mts": "91ff58d3f7120fd21b535b4c75a5cfc63cfe2c91fc6e029480a908e9cab936f2",
       ".atelier/support/document-title.mjs": "d340b969fbcf76000ef1cb74ea2254f926a85cfddb6081d655706a11a84fae1d",
       ".atelier/support/eslint-angular-pwa.mjs": "35b41a23c3b4aa15c72b1ebc7b8fc131e2b8d44f2fe11ba37092352928fc0930",
