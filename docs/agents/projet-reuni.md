@@ -82,25 +82,36 @@ Une fois l’application créée et les outils du poste disponibles, lance
 `PROJET_AVD`, indique le SDK via `ANDROID_HOME`, puis lance
 `./essayer --mobile`. Ctrl-C termine l’essai et arrête ses processus.
 
-## Préparer les réglages pour le propriétaire
+## Publier le projet et le protéger
 
-Depuis atelier-web, prépare cette commande avec le nom exact du dépôt confirmé.
+Le propriétaire seul crée un dépôt et change ses réglages. Prépare un fichier
+qu’il lance en une ligne, avec un compte GitHub administrateur connecté dans
+`gh`. Avant, vérifie toutes les branches qui vont partir : aucun secret, aucune
+donnée réelle, aucune adresse personnelle, aucun chemin du poste. Le fichier
+s’arrête à la première erreur et peut être relancé.
 
 ```sh
-bun run protect:main --projet exemple/studio-des-lucioles --dry-run
+gh repo create exemple/studio-des-lucioles --public \
+  --source "$P" --remote origin --push
+gh api -X PUT repos/exemple/studio-des-lucioles/collaborators/relecteur \
+  -f permission=push
+bun run protect:main --projet exemple/studio-des-lucioles
 ```
 
-Le propriétaire lance le réglage depuis atelier-web avec un compte GitHub
-administrateur du dépôt connecté dans `gh`. Prépare-lui la commande à coller,
-sans l’option `--dry-run`, une fois les contrôles `garde` et `Projet` joués sur
-GitHub. Il donne aussi le droit d’écriture au relecteur. Le fichier
-`.github/dependabot.yml` déclare les mises à jour de versions.
+Choisis `--public` ou `--private` d’après « Décisions prises ». Sur l’offre
+gratuite, GitHub ne bloque aucune fusion dans un dépôt privé.
+[Offres de GitHub](https://github.com/pricing)
+
+Lis d’abord le résultat de `protect:main` avec `--dry-run`. Lance-la avant la
+première PR : elle autorise aussi la garde. GitHub bloque `pull_request_target`
+par défaut dans les dépôts publics, et la garde n’y démarrerait pas. La commande
+l’autorise pour le seul fichier `.github/workflows/garde.yml`.
+[Règle de GitHub](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
 
 La commande active Actions et les issues, choisit le squash, protège `main` et
-relit les réglages. Elle exige une PR à jour, le CODEOWNER et la revue du
-dernier push par un tiers. Les anciens accords sont révoqués. Les
-administrateurs suivent les mêmes règles. Les deux contrôles GitHub Actions sont
-requis. La protection empêche le push forcé et la suppression de `main`. Vérifie
-ces règles sur un vrai dépôt avant la première fusion.
+relit les réglages. Elle exige une PR à jour, les contrôles `garde` et `Projet`,
+le CODEOWNER et la revue du dernier push par un tiers. Les anciens accords sont
+révoqués. Les administrateurs suivent les mêmes règles. La protection empêche le
+push forcé et la suppression de `main`.
 
 [Protection des branches sur GitHub](https://docs.github.com/fr/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
