@@ -64,6 +64,7 @@ export const REQUIRED_STANDALONE_SCRIPTS = [
     // Lot 2, étape D, commit 14 : session et socle en navigateur réel (deux
     // piles, trois moteurs, relais nginx : Docker), hors de check:all.
     'check:session-browser',
+    'check:session-language',
     // Lot 6 (ADR 0120) : pages des produits témoins, deux piles, Chromium.
     'check:pages-browser',
     'check:library-setup-integration',
@@ -289,18 +290,19 @@ export function nginxWiringErrors(workflows, pkgScripts, requiredContexts) {
     return errors;
 }
 
-// ─── Coques externes : preuve native et contrôles en deux jobs parallèles ───
+// ─── Appels exacts des preuves des coques et de la langue ───────────────────
 // Déplacer une étape d'un job à l'autre peut la perdre, la doubler ou la
 // masquer sans aucun rouge. Chaque appel tourne donc une seule fois dans
 // ci.yml, sous sa forme exacte, sur une étape bloquante du job prévu, et ce
 // job, avec toute sa chaîne `needs`, est requis sur main. Le navigateur ouvre
 // les coques construites par la preuve native : même job, même racine.
 const PROOF_ROOT = `"\${{ env.${toolEnv('EXTERNAL_APPLICATION_PROOF_ROOT')} }}"`;
-export const EXTERNAL_SHELL_CALLS = Object.freeze({
+export const REQUIRED_PROOF_CALLS = Object.freeze({
     'external-application-shells': [
         `bun run check:external-application-shells --proof-root ${PROOF_ROOT} --backend docker`,
         `bun run check:nginx-relay-browser ${PROOF_ROOT}`,
     ],
+    'e2e-smoke': ['bun run check:session-language'],
     'external-application-shells-checks': [
         'bun run test:external-application-shells',
         `bun run ${NGINX_STRUCTURE_SCRIPT}`,
@@ -312,9 +314,9 @@ export const EXTERNAL_SHELL_CALLS = Object.freeze({
  * @param {object} workflow ci.yml lu
  * @param {string[]} requiredContexts contextes requis sur main
  */
-export function externalShellErrors(workflow, requiredContexts) {
+export function proofCallErrors(workflow, requiredContexts) {
     const errors = [];
-    for (const [jobId, calls] of Object.entries(EXTERNAL_SHELL_CALLS))
+    for (const [jobId, calls] of Object.entries(REQUIRED_PROOF_CALLS))
         for (const expected of calls) {
             const [, , script] = expected.split(' ');
             const mention = new RegExp(`${script}(?![\\w:-])`);
@@ -743,8 +745,14 @@ async function main() {
     ).required_status_checks.contexts;
     const ci = workflows.find(({ file }) => file === 'ci.yml')?.workflow;
     const callErrors = [
+        ...(pkg.scripts['check:session-language'] ===
+        'node tools/generator-platform/check-session-language.mjs'
+            ? []
+            : [
+                  'package.json : commande check:session-language attendue sans option',
+              ]),
         ...nginxWiringErrors(workflows, pkg.scripts, requiredContexts),
-        ...externalShellErrors(ci, requiredContexts),
+        ...proofCallErrors(ci, requiredContexts),
         ...macProofErrors(ci, requiredContexts),
     ];
     if (callErrors.length) {

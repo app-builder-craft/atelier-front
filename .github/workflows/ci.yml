@@ -884,6 +884,9 @@ jobs:
       - name: Session et socle en navigateur réel (lot 2)
         run: bun run check:session-browser
 
+      - name: Langue des services en navigateur réel
+        run: bun run check:session-language
+
       # Lot 6 (ADR 0120) : deux produits de vingt pages créés par l'atelier.
       # Quatre fautes de page doivent rougir, puis tout repasse au vert.
       - name: Pages des produits en navigateur réel (lot 6)

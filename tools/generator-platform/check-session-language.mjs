@@ -1,25 +1,20 @@
 #!/usr/bin/env node
 // Deux produits fictifs, leurs bundles et leur politique, servis par nginx.
-// Usage : node tools/generator-platform/check-session-language.mjs
-//          [--mutations | --drop TRAJET | --development]
-// NGINX_BIN permet de jouer avec nginx natif sur une machine sans Docker.
+// Usage : bun run check:session-language [--mutations | --development]
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
-    cp,
-    mkdtemp,
-    readFile,
-    realpath,
-    rm,
-    writeFile,
-} from 'node:fs/promises';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium, expect } from '@playwright/test';
-import { stage, waitReady, withRelay } from './check-nginx-relay.mjs';
-import { STACKS } from './check-session-browser.mjs';
+import { expect } from '@playwright/test';
+import {
+    BACKEND_HOST,
+    STACKS,
+    readRelayFiles,
+    withChromium,
+    withSessionRelay,
+} from './check-session-browser.mjs';
 import { at } from './core/session-example.mjs';
 import {
     loginResponse,
@@ -31,17 +26,12 @@ import { frameService, success } from './proof-support/frame-service.mjs';
 import { frameSubject } from './proof-support/frame-subject.mjs';
 import { createChallengeProduct } from './test-support/session-challenge-product.mjs';
 import { nxTarget } from './test-support/native-product.mjs';
-import {
-    RELAY_FILES,
-    relayServiceTable,
-} from './renderers/external-relay-renderer.mjs';
-import { EXTERNAL_CSP_HEADER_PATH } from './renderers/external-content-security-policy.mjs';
-import { relayEnvshPath } from './core/external-application-paths.mjs';
+import { relayServiceTable } from './renderers/external-relay-renderer.mjs';
 import { sessionRenderConfiguration } from './core/application-design-session.mjs';
 
-async function listen(handler, host = '127.0.0.1') {
+async function listen(handler) {
     const server = createServer(handler);
-    server.listen(0, host);
+    server.listen(0, BACKEND_HOST);
     await once(server, 'listening');
     return {
         port: server.address().port,
@@ -50,84 +40,6 @@ async function listen(handler, host = '127.0.0.1') {
             return new Promise((done) => server.close(done));
         },
     };
-}
-
-async function localRelay(binary, root, stack, backend, run) {
-    const reserve = await listen();
-    const port = reserve.port;
-    await reserve.close();
-    const { variable } = stack.table[0];
-    const template = stack.relay.template
-        .replace('listen 8080;', `listen 127.0.0.1:${port};`)
-        .replace('/usr/share/nginx/html', `"${root}/html"`)
-        .replace(
-            /include [^;]*\/(content-security-policy|security-headers)\.conf;/g,
-            'include "' + root + '/nginx-conf/$1.conf";'
-        )
-        .replaceAll('${' + variable + '}', `http://127.0.0.1:${backend.port}/`)
-        .replace(/\$\{[A-Z_]+_UPSTREAMS_VALIDATED\}/, '1');
-    await writeFile(
-        join(root, 'nginx.conf'),
-        `
-        daemon off;
-        pid nginx.pid;
-        error_log stderr;
-        events {}
-        http {
-            access_log off;
-            types {
-                text/html html; text/css css; text/javascript js mjs;
-                image/svg+xml svg; application/json json; application/manifest+json webmanifest;
-            }
-            ${template}
-        }
-    `
-    );
-    const nginx = spawn(
-        binary,
-        ['-e', 'stderr', '-p', root, '-c', 'nginx.conf'],
-        {
-            stdio: 'inherit',
-        }
-    );
-    const closed = once(nginx, 'exit');
-    try {
-        await Promise.race([
-            waitReady(port, stack.sourceLocale),
-            closed.then(([code]) => {
-                throw new Error('nginx a quitté le banc : ' + code);
-            }),
-        ]);
-        await run(port);
-    } finally {
-        nginx.kill();
-        await closed;
-    }
-}
-
-async function relay(stack, backend, run) {
-    const root = await mkdtemp(join(tmpdir(), 'relais-langue-'));
-    try {
-        await stage(root, stack.relay, { prefix: stack.prefix });
-        await rm(join(root, 'html'), { recursive: true, force: true });
-        await cp(stack.build, join(root, 'html'), { recursive: true });
-        if (process.env.NGINX_BIN)
-            await localRelay(process.env.NGINX_BIN, root, stack, backend, run);
-        else
-            await withRelay(
-                root,
-                stack.table[0].variable,
-                `http://host.docker.internal:${backend.port}/`,
-                run,
-                {
-                    prefix: stack.prefix,
-                    locale: stack.sourceLocale,
-                    relayArgs: ['--add-host=host.docker.internal:host-gateway'],
-                }
-            );
-    } finally {
-        await rm(root, { recursive: true, force: true });
-    }
 }
 
 const other = (locale) => (locale === 'en' ? 'fr' : 'en');
@@ -144,16 +56,6 @@ const REQUIRED = [
     'revoke',
 ];
 const CHALLENGE = ['challenge-enter', 'challenge-repeat', 'challenge-check'];
-const HOST =
-    process.platform === 'linux' && !process.env.NGINX_BIN
-        ? '0.0.0.0'
-        : '127.0.0.1';
-const PROFILES = process.argv.includes('--stack')
-    ? process.argv[process.argv.indexOf('--stack') + 1]
-    : undefined;
-const DROP = process.argv.includes('--drop')
-    ? process.argv[process.argv.indexOf('--drop') + 1]
-    : undefined;
 const keyOf = (method, path) => method + ' ' + path;
 const rawLanguage = (request) =>
     request.headersDistinct['accept-language'] ?? [];
@@ -289,7 +191,7 @@ async function directBackend(stack) {
         if (role === 'revoke' || role === 'agree')
             return json(200, fixture.commandResult);
         return json(404, {});
-    }, HOST);
+    });
     return {
         ...backend,
         requests,
@@ -301,6 +203,25 @@ async function directBackend(stack) {
             delay = value;
         },
     };
+}
+
+async function withoutDialog(page, action) {
+    const dialogs = [];
+    const accept = (dialog) => {
+        dialogs.push(dialog.type());
+        return dialog.accept();
+    };
+    page.on('dialog', accept);
+    try {
+        await action();
+        assert.deepEqual(
+            dialogs,
+            [],
+            'dialogue en dehors d’un changement de langue'
+        );
+    } finally {
+        page.off('dialog', accept);
+    }
 }
 
 async function browserCase(
@@ -406,7 +327,8 @@ async function browserCase(
         ]);
         assert.equal(calls('public-catalogue')[0].authorization, undefined);
         assert.ok(calls('catalogue')[0].authorization);
-        if (!legacy && !drop) {
+        const switchLanguage = !legacy && !drop;
+        if (switchLanguage) {
             const draft = page.getByRole('textbox', {
                 name: text('Brouillon', 'Draft'),
             });
@@ -419,6 +341,9 @@ async function browserCase(
             });
             await Promise.all([staying, link.click()]);
             await expect(draft).toHaveValue('texte saisi');
+            await withoutDialog(page, () => page.reload());
+            await draft.click();
+            await draft.fill('texte saisi');
             const start = backend.requests.length;
             backend.delay(
                 new Promise((done) => {
@@ -433,12 +358,17 @@ async function browserCase(
                     .locator('#application-navigation')
                     .getByText(menuLabel(locale))
             ).toHaveCount(0);
+            // Une dernière requête de l'ancien document peut précéder son déchargement.
+            const translated = (role) =>
+                calls(role, start).filter(
+                    ({ language }) => language[0] === other(locale)
+                );
             await expect
-                .poll(() => calls('refresh', start).length)
+                .poll(() => translated('refresh').length)
                 .toBeGreaterThan(0);
-            assert.equal(calls('refresh', start)[0].validator, undefined);
+            assert.equal(translated('refresh')[0].validator, undefined);
             assert.equal(
-                calls('refresh', start)[0].authorization,
+                translated('refresh')[0].authorization,
                 calls('refresh')[0].authorization
             );
             release();
@@ -452,19 +382,35 @@ async function browserCase(
                     name: text('Reference catalogue', 'Catalogue de référence'),
                 })
             ).toBeVisible();
-            for (const role of ['catalogue', 'signal'])
+            for (const role of ['refresh', 'catalogue', 'signal']) {
                 await expect
-                    .poll(() => calls(role, start).length)
+                    .poll(() => translated(role).length)
                     .toBeGreaterThan(0);
-            checked(start, other(locale), ['refresh', 'catalogue', 'signal']);
+                languageCheck(translated(role), role, other(locale));
+            }
             assert.equal(calls('agree', start).length, 0);
         }
+        if (switchLanguage) {
+            const draft = page.getByRole('textbox', {
+                name: text('Draft', 'Brouillon'),
+            });
+            await draft.click();
+            await draft.fill('autre saisie');
+        }
         const beforeLogout = backend.requests.length;
-        await page
-            .getByRole('button', {
-                name: /^(Sign out|Se déconnecter|Déconnexion)$/i,
-            })
-            .click();
+        await withoutDialog(page, async () => {
+            await page
+                .getByRole('button', {
+                    name: /^(Sign out|Se déconnecter|Déconnexion)$/i,
+                })
+                .click();
+            await page.waitForURL(
+                origin +
+                    '/' +
+                    (switchLanguage ? other(locale) : locale) +
+                    enterPath
+            );
+        });
         await expect.poll(() => calls('revoke', beforeLogout).length).toBe(1);
         checked(beforeLogout, !legacy && !drop ? other(locale) : locale, [
             'revoke',
@@ -474,6 +420,24 @@ async function browserCase(
         await button(text('Valider l’étape', 'Confirm step')).click();
         await seen('agree');
         checked(offset, locale, ['agree']);
+        if (switchLanguage && locale === 'en') {
+            const tab = await context.newPage();
+            await tab.goto(origin + '/en' + enterPath);
+            await tab.getByRole('button', { name: 'Test user un' }).click();
+            await expect(
+                tab.getByRole('button', { name: 'Sign out' })
+            ).toBeVisible();
+            await tab.goto(origin + '/en' + address);
+            const draft = tab.getByRole('textbox', { name: 'Draft' });
+            await draft.click();
+            await draft.fill('saisie avant fermeture');
+            await withoutDialog(tab, () =>
+                Promise.all([
+                    tab.waitForEvent('close', { timeout: 8000 }),
+                    tab.close({ runBeforeUnload: true }),
+                ])
+            );
+        }
     } finally {
         release?.();
         backend.delay(undefined);
@@ -500,19 +464,12 @@ async function challenge(browser, parent, { profile }) {
         subject.design,
         subject.experience
     );
-    const owned = (path) =>
-        readFile(join(product.productRoot, 'apps', product.app, path), 'utf8');
     const stack = {
         prefix,
         sourceLocale: subject.locale,
         build: subject.build,
         table: relayServiceTable(config, prefix),
-        relay: {
-            template: await owned(RELAY_FILES.template),
-            headers: await owned(RELAY_FILES.headers),
-            csp: await owned(EXTERNAL_CSP_HEADER_PATH),
-            envsh: await owned(relayEnvshPath(prefix)),
-        },
+        relay: await readRelayFiles(product.productRoot, product.app, prefix),
     };
     assert.equal(stack.table.length, 1);
     const steps = [
@@ -552,9 +509,9 @@ async function challenge(browser, parent, { profile }) {
             'Content-Language': language[0] === 'en' ? 'en' : 'fr',
         });
         return response.end(JSON.stringify(replies[index]));
-    }, HOST);
+    });
     try {
-        await relay(stack, backend, async (port) => {
+        await withSessionRelay(stack, backend, async (port) => {
             const origin = 'http://127.0.0.1:' + port;
             async function visit(locale, drop) {
                 const offset = requests.length;
@@ -607,17 +564,7 @@ async function challenge(browser, parent, { profile }) {
                     await context.close();
                 }
             }
-            for (const locale of DEVELOPMENT
-                ? ['fr']
-                : DROP
-                  ? ['en']
-                  : ['en', 'fr'])
-                await visit(locale, DROP);
-            if (MUTATIONS)
-                for (const role of CHALLENGE)
-                    await assert.rejects(visit('en', role), {
-                        message: new RegExp(role + ' Accept-Language'),
-                    });
+            await languageCases(CHALLENGE, visit);
         });
         console.log(
             'PASS défi',
@@ -633,84 +580,62 @@ async function challenge(browser, parent, { profile }) {
     }
 }
 
+async function languageCases(roles, visit) {
+    for (const locale of DEVELOPMENT ? ['fr'] : ['en', 'fr'])
+        await visit(locale);
+    if (MUTATIONS)
+        for (const role of roles)
+            await assert.rejects(visit('en', role), {
+                message: new RegExp(role + ' Accept-Language'),
+            });
+}
+
+async function direct(browser, parent, spec) {
+    const stack = await languageStack(parent, spec);
+    const backend = await directBackend(stack);
+    try {
+        await withSessionRelay(stack, backend, async (port) => {
+            const origin = 'http://127.0.0.1:' + port;
+            await languageCases(REQUIRED, (locale, drop) =>
+                browserCase(browser, origin, stack, backend, locale, { drop })
+            );
+            await browserCase(browser, origin, stack, backend, 'en', {
+                legacy: true,
+            });
+        });
+        console.log(
+            'PASS langue',
+            spec.profile,
+            MUTATIONS ? REQUIRED.length + ' mutations' : ''
+        );
+    } finally {
+        await backend.close();
+    }
+}
+
 const parent = await realpath(
     await mkdtemp(join(tmpdir(), 'produits-langue-'))
 );
-let browser;
+const started = performance.now();
 try {
-    browser = await chromium.launch();
-    const specs = STACKS.filter(
-        ({ profile }) => !PROFILES || profile === PROFILES
-    );
-    assert.ok(
-        specs.length && (!DROP || [...REQUIRED, ...CHALLENGE].includes(DROP))
-    );
-    const jobs =
-        DEVELOPMENT || (DROP && CHALLENGE.includes(DROP))
-            ? []
-            : specs.map(async (spec) => {
-                  const stack = await languageStack(parent, spec);
-                  console.log(stack.profile, stack.native.join(', '));
-                  const backend = await directBackend(stack);
-                  try {
-                      await relay(stack, backend, async (port) => {
-                          const origin = `http://127.0.0.1:${port}`;
-                          for (const locale of DROP ? ['en'] : ['en', 'fr'])
-                              await browserCase(
-                                  browser,
-                                  origin,
-                                  stack,
-                                  backend,
-                                  locale,
-                                  { drop: DROP }
-                              );
-                          if (!DROP)
-                              await browserCase(
-                                  browser,
-                                  origin,
-                                  stack,
-                                  backend,
-                                  'en',
-                                  { legacy: true }
-                              );
-                          if (MUTATIONS)
-                              for (const role of REQUIRED)
-                                  await assert.rejects(
-                                      browserCase(
-                                          browser,
-                                          origin,
-                                          stack,
-                                          backend,
-                                          'en',
-                                          { drop: role }
-                                      ),
-                                      {
-                                          message: new RegExp(
-                                              role + ' Accept-Language'
-                                          ),
-                                      }
-                                  );
-                      });
-                      console.log(
-                          'PASS langue',
-                          stack.profile,
-                          MUTATIONS ? REQUIRED.length + ' mutations' : ''
-                      );
-                  } finally {
-                      await backend.close();
-                  }
-              });
-    if (!DROP || CHALLENGE.includes(DROP))
-        jobs.push(...specs.map((spec) => challenge(browser, parent, spec)));
-    await Promise.allSettled(jobs).then((results) => {
-        const failures = results.filter(({ status }) => status === 'rejected');
+    await withChromium(async (browser) => {
+        const jobs = STACKS.flatMap((spec) =>
+            DEVELOPMENT
+                ? [challenge(browser, parent, spec)]
+                : [
+                      challenge(browser, parent, spec),
+                      direct(browser, parent, spec),
+                  ]
+        );
+        const failures = (await Promise.allSettled(jobs)).flatMap(
+            ({ status, reason }) => (status === 'rejected' ? [reason] : [])
+        );
         if (failures.length)
-            throw new AggregateError(
-                failures.map(({ reason }) => reason),
-                'preuve des langues'
-            );
+            throw new AggregateError(failures, 'preuve des langues');
     });
+    console.log(
+        `Langues Angular et React sous nginx Docker · ${((performance.now() - started) / 1000).toFixed(1)} s`
+    );
 } finally {
-    await browser?.close();
     await rm(parent, { recursive: true, force: true });
 }
