@@ -2,6 +2,7 @@ import { writeExternalTexts } from './message-catalog-fixture.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+    cp,
     mkdir,
     mkdtemp,
     readFile,
@@ -299,6 +300,10 @@ export async function installMetadataOnly(plan) {
                 : join(TOOLS_ROOT, 'node_modules/.bun/node_modules', name)
         );
         const destination = join(plan.productRoot, 'node_modules', name);
+        if (['semver', 'jsonc-parser'].includes(name)) {
+            await cp(source, destination, { recursive: true });
+            continue;
+        }
         await mkdir(destination, { recursive: true });
         await writeFile(
             join(destination, 'package.json'),

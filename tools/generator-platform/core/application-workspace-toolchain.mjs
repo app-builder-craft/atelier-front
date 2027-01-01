@@ -1,3 +1,4 @@
+import { openDependencies } from '../product-support/dependencies.mjs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import semver from 'semver';
@@ -557,29 +558,31 @@ export async function qualifyProductInstallation(workspace) {
         ...lock.workspaces[''].devDependencies,
     };
     const expected = workspace.manifest.packages;
-    if (
-        Object.keys(direct).sort().join('\0') !==
-        Object.keys(expected).sort().join('\0')
-    )
-        externalFailure('product lock direct closure differs');
-    const closure = productDependencyClosure(lock, expected, lock, {
-        overrides,
-        peerDeviations: workspace.manifest.dependency_deviations.filter(
-            (edge) => edge.reason === 'optional-peer'
-        ),
-    });
-    if (
-        Object.keys(closure.records).sort().join('\0') !==
-        Object.keys(lock.packages).sort().join('\0')
-    )
-        externalFailure('product lock contains an unreachable package');
-    if (
-        sha256(stableStringify(closure.records)) !==
-            workspace.manifest.dependency_closure_sha256 ||
-        stableStringify(closure.known_source_edges) !==
-            stableStringify(workspace.manifest.dependency_deviations)
-    )
-        externalFailure('product dependency snapshot differs');
+    if (!openDependencies(workspace.manifest)) {
+        if (
+            Object.keys(direct).sort().join('\0') !==
+            Object.keys(expected).sort().join('\0')
+        )
+            externalFailure('product lock direct closure differs');
+        const closure = productDependencyClosure(lock, expected, lock, {
+            overrides,
+            peerDeviations: workspace.manifest.dependency_deviations.filter(
+                (edge) => edge.reason === 'optional-peer'
+            ),
+        });
+        if (
+            Object.keys(closure.records).sort().join('\0') !==
+            Object.keys(lock.packages).sort().join('\0')
+        )
+            externalFailure('product lock contains an unreachable package');
+        if (
+            sha256(stableStringify(closure.records)) !==
+                workspace.manifest.dependency_closure_sha256 ||
+            stableStringify(closure.known_source_edges) !==
+                stableStringify(workspace.manifest.dependency_deviations)
+        )
+            externalFailure('product dependency snapshot differs');
+    }
     if (!(await pathExists(resolve(root, 'node_modules'))))
         externalFailure(
             'Installez d’abord les dépendances du produit avec bun install --frozen-lockfile --ignore-scripts dans sa racine.'

@@ -64,9 +64,10 @@ function licenseOfPackage({ identity, manifest, path, locked }) {
     return 'MIT';
 }
 
-export function checkLicenses(directory, allowed = PERMISSIVE) {
+export function checkLicenses(directory, allowed = PERMISSIVE, options = {}) {
     const lightningBinaries = new Set();
     function licenseOf(info) {
+        options.inspect?.(info);
         if (info.manifest.name === 'lightningcss') {
             const optional = info.manifest.optionalDependencies ?? {};
             if (
@@ -90,8 +91,12 @@ export function checkLicenses(directory, allowed = PERMISSIVE) {
         return licenseOfPackage(info);
     }
 
-    const full = inventoryLicenses(directory, { includeDev: true, licenseOf });
-    const production = inventoryLicenses(directory, { licenseOf });
+    const full = inventoryLicenses(directory, {
+        ...options,
+        includeDev: true,
+        licenseOf,
+    });
+    const production = inventoryLicenses(directory, { ...options, licenseOf });
     const failures = [];
     for (const [identity, expression] of full) {
         const prod = production.has(identity);
@@ -117,9 +122,9 @@ export function checkLicenses(directory, allowed = PERMISSIVE) {
     return { production, full, failures };
 }
 
-export function assertProductLicenses(directory) {
+export function assertProductLicenses(directory, options) {
     try {
-        const { failures } = checkLicenses(directory);
+        const { failures } = checkLicenses(directory, PERMISSIVE, options);
         if (failures.length) throw new Error(failures.join('\n'));
     } catch (error) {
         throw new Error(`LICENCES_PRODUIT : ${error.message}`, {

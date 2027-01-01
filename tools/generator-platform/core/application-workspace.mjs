@@ -59,7 +59,7 @@ import { resolveDesignDigests, sourcePaths } from './application-sources.mjs';
 import {
     applicationDesign,
     inputFilePath,
-    ownedFiles,
+    ownedWorkspaceFiles,
     ownedProductContext,
     productInputClosure,
     verifyWorkspaceRoot,
@@ -109,7 +109,7 @@ async function workspaceSnapshot(context, options, profiles) {
         externalFailure(
             'PRODUCT_PREFIX_SEALED: change it with rename-product-prefix'
         );
-    const files = await ownedFiles(context.productRoot, manifest.files);
+    const files = await ownedWorkspaceFiles(context.productRoot, manifest);
     files[MANIFEST] = bytes.toString('utf8');
     files['bun.lock'] = (
         await readProductFile(context.productRoot, 'bun.lock')

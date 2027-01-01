@@ -208,24 +208,29 @@ réécrivant le verrou. Pour chaque produit, initialise les
 
 ## Opérations indépendantes
 
-### Ajouter une bibliothèque : `add-library`
+### Ajouter une bibliothèque
 
-```sh
-bun run add-library --explain
-bun run add-library --app <nom-app> --library <bibliothèque> --dry-run
-bun run add-library --app <nom-app> --library <bibliothèque> --expect-plan <library-plan:…>
-```
+> « Écris dans le briefing à quoi elle sert, puis suis sa documentation pour l’installer et essaie la page avec notre charte. »
 
-`add-library` applique une bibliothèque déjà qualifiée (piste `verified`) à une
-application **de l'atelier** (dossier `apps/` de l'atelier). Il n'a pas d'option
-`--target-root` : aujourd'hui, il sert aux bancs de qualification
-([atelier.md](./atelier.md), § 5.3), pas aux produits extérieurs.
+Dans le produit, utilise `bun add --exact --ignore-scripts <paquet>@<version>`,
+puis `bun run verify`. Dans un projet réuni, lance ces commandes dans `web/`.
+`application.scss` et `.postcssrc.json` sont à toi. Les thèmes Tailwind et
+Angular Material du socle reprennent la charte. Le
+[guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque) décrit le parcours.
+Sur un produit livré avant cette ouverture, applique les plans d’`update-app`
+pour l’espace et la coque avant d’installer.
 
-- Il exige un dépôt entièrement propre et une branche attachée.
-- Il ne modifie que `apps/<nom-app>/`, dans un seul commit qu'il crée lui-même
-  (identité Git locale requise).
-- Un refus à la phase `qualified-track` veut dire que la qualification est
-  absente ou périmée : requalifier, ne pas forcer.
+Le contrôle local vérifie les versions du manifeste et du verrou et inspecte
+les licences et scripts des variantes installées. En CI, Bun installe aussi
+les variantes des autres plateformes et audite le verrou contre les avis npm
+graves. Les exceptions de licence restent celles du contrôle de l’atelier,
+dont Lightning CSS réservé à la compilation. Dependabot ne surveille pas
+`/web` dans un projet réuni. Consulte `bun outdated` et utilise à nouveau
+`bun add --exact --ignore-scripts` avec la nouvelle version. Relance la
+configuration du projet réuni pour répercuter le contrôle web en CI.
+
+Les bancs gardent leur commande `add-library` et leurs pistes qualifiées
+([atelier.md](./atelier.md), § 5.3).
 
 ### Renommer le préfixe : `rename-product-prefix`
 
