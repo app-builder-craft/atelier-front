@@ -27,7 +27,11 @@ async function compiler(app,profile){
     const manifest=await json(join(root,'${APPS_ROOT}',app,'${SIGNATURE_FILES.libraries}'));
     if(manifest.schema_version!=='1.0.0'||manifest.kind!=='app-library-manifest'||manifest.platform!==profile.split('-')[0]||!Array.isArray(manifest.libraries)||manifest.libraries.some(item=>typeof item!=='string'))
         throw new Error('INTERFACE_STYLE_MANIFEST');
-    if(!manifest.libraries.includes('tailwind'))return;
+    const config=await json(join(root,'.postcssrc.json')).catch(error=>{
+        if(error.code!=='ENOENT') throw error;
+        return {};
+    });
+    if(!manifest.libraries.includes('tailwind') && !Object.hasOwn(config.plugins??{},'@tailwindcss/postcss'))return;
     const pkg=await json(join(root,'package.json'));
     const declared={...pkg.dependencies,...pkg.devDependencies};
     const plugin='@tailwindcss/postcss';
@@ -35,7 +39,7 @@ async function compiler(app,profile){
     const tw='tailwindcss';
 
     const names=[tw,plugin,'postcss','stylelint'];
-    if(profile==='react-spa') names.push(vite);
+    if(profile==='react-spa' && manifest.libraries.includes('tailwind')) names.push(vite);
     const inside=async file=>{
         const actual=await realpath(file);
         if(!actual.startsWith(modules+sep)) throw new Error('INTERFACE_STYLE_EXTERNAL '+file);
@@ -54,7 +58,7 @@ async function compiler(app,profile){
         return url;
     };
     const adapter=await entry(plugin);
-    if(profile==='react-spa')await entry(vite);
+    if(profile==='react-spa' && manifest.libraries.includes('tailwind'))await entry(vite);
     const postcss=await entry('postcss');
     const fromPlugin=createRequire(adapter);
     for(const name of [tw,'postcss']){

@@ -208,24 +208,26 @@ réécrivant le verrou. Pour chaque produit, initialise les
 
 ## Opérations indépendantes
 
-### Ajouter une bibliothèque : `add-library`
+### Ajouter une bibliothèque
 
-```sh
-bun run add-library --explain
-bun run add-library --app <nom-app> --library <bibliothèque> --dry-run
-bun run add-library --app <nom-app> --library <bibliothèque> --expect-plan <library-plan:…>
-```
+> « Écris dans le briefing à quoi elle sert, puis suis sa documentation pour l’installer et essaie la page avec notre charte. »
 
-`add-library` applique une bibliothèque déjà qualifiée (piste `verified`) à une
-application **de l'atelier** (dossier `apps/` de l'atelier). Il n'a pas d'option
-`--target-root` : aujourd'hui, il sert aux bancs de qualification
-([atelier.md](./atelier.md), § 5.3), pas aux produits extérieurs.
+Suis le [guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque)
+dans le produit (`web/` en projet réuni). Sur un produit ancien, applique
+d’abord les plans d’`update-app` pour l’espace et la coque.
 
-- Il exige un dépôt entièrement propre et une branche attachée.
-- Il ne modifie que `apps/<nom-app>/`, dans un seul commit qu'il crée lui-même
-  (identité Git locale requise).
-- Un refus à la phase `qualified-track` veut dire que la qualification est
-  absente ou périmée : requalifier, ne pas forcer.
+`verify` contrôle les versions, licences et scripts des variantes installées.
+La CI contrôle aussi les autres variantes et les avis npm graves. Lightning CSS
+garde son exception de licence pour la compilation. En projet réuni, relance
+la configuration pour répercuter le contrôle web en CI. Dependabot ne
+surveille pas `/web`. Consulte `bun outdated` puis suis le guide.
+
+Bun compacte le verrou et peut déplacer ou dédoublonner des enregistrements.
+Relis les versions, les empreintes et les dépendances qui les amènent.
+
+### Bancs de l’atelier et `add-library`
+
+Voir [les pistes et leur commande](./atelier.md), § 5.3.
 
 ### Renommer le préfixe : `rename-product-prefix`
 

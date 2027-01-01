@@ -90,7 +90,11 @@ ${workflowDirectory(prefix)}    steps:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: ${prefix}package.json
-      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun install --frozen-lockfile --ignore-scripts --os='*' --cpu='*' --libc='*'
+      - name: Audit npm des failles graves
+        env:
+          CHECK_LIBRARY_VARIANTS: '1'
+        run: node --input-type=module -e 'import { readFileSync } from "node:fs"; import { auditDependencies } from "./${support}/dependencies.mjs"; auditDependencies(process.cwd(), JSON.parse(readFileSync("${SIGNATURE_FILES.workspaceManifest}", "utf8")))'
       # Un miroir Ubuntu muet bloquerait l’installation plus de vingt minutes.
       - name: Borner les attentes réseau d’APT
         run: |
@@ -101,6 +105,8 @@ ${workflowDirectory(prefix)}    steps:
           APT_CONFIG
       - run: bunx playwright install chromium --with-deps
       - run: bun run verify
+        env:
+          CHECK_LIBRARY_VARIANTS: '1'
 `;
 
 const versionsWorkflow = (prefix) => `name: Versions de l’atelier
@@ -157,7 +163,25 @@ export async function renderProductProtection({ reviewOwner, repositoryRoot }) {
             ),
         ]
     );
+    const dependencySupport = await Promise.all(
+        [
+            'check-licenses.mjs',
+            'license-lock-inventory.mjs',
+            'check-library-setup-deps.mjs',
+            'spdx-expression.mjs',
+            'spdx-licenses-3.28.0.json',
+            'spdx-exceptions-3.28.0.json',
+            'generator-platform/product-support/dependencies.mjs',
+        ].map(async (path) => [
+            support + '/' + path.split('/').at(-1),
+            (await source('tools/' + path)).replaceAll(
+                "from '../../",
+                "from './"
+            ),
+        ])
+    );
     return {
+        ...Object.fromEntries(dependencySupport),
         '.nvmrc': nodeVersion,
         '.github/workflows/verify.yml': workflow(prefix),
         '.github/workflows/versions-atelier.yml': versionsWorkflow(prefix),

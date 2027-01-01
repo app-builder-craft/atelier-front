@@ -1,3 +1,12 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+    checkDependencies,
+    groups,
+    openDependencies,
+} from '../product-support/dependencies.mjs';
 import { resolve } from 'node:path';
 import semver from 'semver';
 
@@ -7,6 +16,7 @@ import {
     workspaceOwnershipDrift,
 } from './application-workspace-root.mjs';
 import { workspaceId } from './application-workspace.mjs';
+import { checkOpenProductLock } from './product-lock-closure.mjs';
 import {
     lockDocument,
     projectProductLock,
@@ -40,7 +50,10 @@ export function checkWorkspaceLock(workspace) {
     const bytes = workspace.files[LOCK];
     // Les anciens espaces scellent la fermeture des paquets et leur
     // package.json. Le verrou de préparation avait une forme unique.
-    if (workspace.manifest.files.some(({ path }) => path === LOCK))
+    if (
+        openDependencies(workspace.manifest) ||
+        workspace.manifest.files.some(({ path }) => path === LOCK)
+    )
         return lockDocument(bytes);
     try {
         const lock = lockDocument(bytes);
@@ -107,6 +120,56 @@ function versionChanges(before, after) {
         .filter((entry) => entry.before !== entry.after);
 }
 
+async function refreshLock(workspace, manifest, toolchain, owned) {
+    const root = await mkdtemp(join(tmpdir(), 'mise-a-jour-web-'));
+    try {
+        await writeFile(join(root, 'package.json'), manifest);
+        const sealChanged =
+            toolchain.dependencyClosureSha256 !==
+            workspace.manifest.dependency_closure_sha256;
+        await writeFile(
+            join(root, LOCK),
+            sealChanged ? owned[LOCK] : workspace.files[LOCK]
+        );
+        execFileSync(
+            'bun',
+            ['install', '--lockfile-only', '--ignore-scripts'],
+            { cwd: root, stdio: 'pipe', timeout: 120000 }
+        );
+        const { lock, pkg } = checkDependencies(root, {
+            packages: toolchain.packages,
+            overrides: toolchain.overrides,
+            files: fileArtifacts(owned),
+        });
+        const workshop = new Set(
+            Object.values(toolchain.records).map(([identity]) => identity)
+        );
+        for (const [identity, , metadata] of Object.values(lock.packages)) {
+            if (workshop.has(identity)) continue;
+            for (const [peer, range] of Object.entries(
+                metadata.peerDependencies ?? {}
+            )) {
+                if (
+                    /^(react|react-dom|@angular\/[^/]+)$/.test(peer) &&
+                    pkg.dependencies[peer] &&
+                    !semver.satisfies(pkg.dependencies[peer], range)
+                )
+                    externalFailure(
+                        `${identity} exige ${peer}@${range}, atelier : ${pkg.dependencies[peer]}`
+                    );
+            }
+        }
+        return await readFile(join(root, LOCK), 'utf8');
+    } catch (error) {
+        externalFailure(
+            'Mise à jour des dépendances du produit refusée : ' +
+                (error.stderr?.toString().trim() || error.message)
+        );
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+}
+
 export async function planWorkspaceEvolution(
     workspace,
     files,
@@ -115,10 +178,52 @@ export async function planWorkspaceEvolution(
 ) {
     const previous = checkWorkspaceLock(workspace);
     const changes = await changedOutputs(workspace, files);
-    const lockText = projectProductLock(
+    let lockText = projectProductLock(
         JSON.parse(files['package.json']),
         toolchain
     );
+    const owned = { ...files, [LOCK]: lockText };
+    let extra;
+    if (openDependencies(workspace.manifest)) {
+        const dependencies = checkDependencies(
+            workspace.productRoot,
+            workspace.manifest
+        );
+        const { pkg } = dependencies;
+        extra = dependencies.extra;
+        const next = JSON.parse(files['package.json']);
+        for (const group of groups)
+            for (const [name, version] of Object.entries(pkg[group] ?? {})) {
+                if (!extra.has(name)) continue;
+                if (Object.hasOwn(toolchain.packages, name))
+                    externalFailure(
+                        `${name} : désormais scellé par l’atelier à ${toolchain.packages[name].version}. Retirez ce paquet ajouté avant update-app`
+                    );
+                next[group][name] = version;
+            }
+        if (extra.size) {
+            files = {
+                ...files,
+                'package.json': changes.some(
+                    ({ path }) => path === 'package.json'
+                )
+                    ? JSON.stringify(next, null, 2) + '\n'
+                    : workspace.files['package.json'],
+            };
+            lockText = workspace.files[LOCK];
+            if (
+                files['package.json'] !== workspace.files['package.json'] ||
+                toolchain.dependencyClosureSha256 !==
+                    workspace.manifest.dependency_closure_sha256
+            )
+                lockText = await refreshLock(
+                    workspace,
+                    files['package.json'],
+                    toolchain,
+                    owned
+                );
+        }
+    }
     const lock = {
         before: sha256(workspace.files[LOCK]),
         after: sha256(lockText),
@@ -139,7 +244,14 @@ export async function planWorkspaceEvolution(
         workspaceId(fields) === before
     )
         return null;
-    fields.files = fileArtifacts({ ...files, [LOCK]: lockText });
+    if (extra?.size)
+        checkOpenProductLock(
+            lockDocument(lockText),
+            extra,
+            fields,
+            toolchain.records
+        );
+    fields.files = fileArtifacts(owned);
     const after = workspaceId(fields);
     const manifest = { ...fields, workspace_id: after };
     const marker = (
@@ -166,7 +278,10 @@ export async function planWorkspaceEvolution(
         sources: workspace.sources_binding,
         input_budget: inputBudget(),
     };
-    const versions = versionChanges(previous.packages, toolchain.records);
+    const versions = versionChanges(
+        previous.packages,
+        lockDocument(lockText).packages
+    );
     const downgrades = versions.filter(
         ({ package: name, before, after }) =>
             Object.hasOwn(workspace.manifest.packages, name) &&

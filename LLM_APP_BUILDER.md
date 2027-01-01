@@ -40,6 +40,19 @@ la mise en production. Respecte les autorisations de création, publication et a
 Lance les commandes depuis l’atelier avec `--target-root` absolu. Pour
 `create-app`, après revue, remplace `--dry-run` par `--expect-plan <plan_id>`.
 
+## Ajouter une bibliothèque
+
+Note le besoin dans le briefing et commence par le navigateur puis la pile officielle.
+Lis la documentation officielle de la version choisie et vérifie ses compatibilités.
+Installe avec `bun add --exact --ignore-scripts <paquet>@<version>` dans le produit.
+Pour un outil de compilation, ajoute `--dev`.
+Place les réglages PostCSS dans `.postcssrc.json` et les styles dans `application.scss`.
+Importe le thème déjà livré dans `libs/<app>-socle/src/theme/`.
+Garde la coque, la construction et la politique de sécurité livrées.
+Lance `bun run verify` et essaie la page en clair et en sombre.
+En ligne, lance aussi `bun audit --audit-level=high` avant de soumettre le changement.
+Pour retirer, enlève les usages et lance `bun remove <paquet>`.
+
 ## Décrire le service au strict nécessaire
 
 Garde le brut. Si la description est fausse, corrige à la source ce que la

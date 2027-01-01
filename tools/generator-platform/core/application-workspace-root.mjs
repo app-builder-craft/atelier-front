@@ -1,3 +1,8 @@
+import {
+    applicationFiles,
+    checkDependencies,
+    openDependencies,
+} from '../product-support/dependencies.mjs';
 import { checkInterfaceFiles } from './interface-file-types.mjs';
 import { boundCatalog, catalogPath } from './application-catalog.mjs';
 // Vérification de la racine d'un produit extérieur : marqueur, fichiers
@@ -407,7 +412,7 @@ export function workspaceOwnershipDrift(path) {
     externalFailure(`workspace ownership drift: ${path}${repair}`);
 }
 
-export async function ownedFiles(root, artifacts) {
+export async function ownedFiles(root, artifacts, mutable = []) {
     const files = {};
     for (const artifact of artifacts) {
         if (Object.hasOwn(files, artifact.path))
@@ -420,11 +425,29 @@ export async function ownedFiles(root, artifacts) {
             }
         );
         if (
-            sha256(content) !== artifact.sha256 ||
-            content.length !== artifact.bytes
+            !mutable.includes(artifact.path) &&
+            (sha256(content) !== artifact.sha256 ||
+                content.length !== artifact.bytes)
         )
             workspaceOwnershipDrift(artifact.path);
         files[artifact.path] = content.toString('utf8');
+    }
+    return files;
+}
+
+export async function ownedWorkspaceFiles(root, manifest) {
+    const open = openDependencies(manifest);
+    const files = await ownedFiles(
+        root,
+        manifest.files,
+        open ? [...applicationFiles, 'package.json', 'bun.lock'] : []
+    );
+    if (open) {
+        try {
+            checkDependencies(root, manifest);
+        } catch (error) {
+            externalFailure(error.message);
+        }
     }
     return files;
 }

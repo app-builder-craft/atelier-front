@@ -1,3 +1,4 @@
+import { applicationFiles } from '../product-support/dependencies.mjs';
 import { workspaceImportPolicy } from './product-test-imports.mjs';
 import { renderProductGuides } from '../../official-guides.mjs';
 import { interfaceFileSupport } from '../core/interface-file-types.mjs';
@@ -85,6 +86,8 @@ export const SHELL_PACKAGES = Object.freeze({
             'typescript',
             'eslint',
             'globals',
+            'jsonc-parser',
+            'semver',
             '@eslint/js',
             'typescript-eslint',
             '@nx/eslint',
@@ -149,6 +152,7 @@ import { builtinModules } from 'node:module';
 import { basename, dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { checkWorkspaceFiles, checkLocalDependencies } from './dependencies.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -297,18 +301,8 @@ export async function checkWorkspace() {
     const manifest = JSON.parse(await readFile(resolve(root, '${EXTERNAL_WORKSPACE_SIGNATURE.manifest}'), 'utf8'));
     const declared = { ...pkg.dependencies, ...pkg.devDependencies };
     assert.equal(manifest.kind, 'application-workspace-manifest');
-    assert.deepEqual(Object.keys(declared).sort(), Object.keys(manifest.packages).sort(), 'Fermeture des packages');
-    for (const file of manifest.files) {
-        assert.equal(hash(await readFile(resolve(root, file.path))), file.sha256, 'Configuration modifiée');
-    }
-    for (const [name, version] of Object.entries(declared)) {
-        assert.match(version, /^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$/);
-        assert.equal(version, manifest.packages[name].version);
-        const path = resolve(root, 'node_modules', name, 'package.json');
-        const physical = await realpath(path);
-        assert.ok(physical.startsWith(resolve(root, 'node_modules') + '/'), 'Dépendance hors produit');
-        assert.equal(JSON.parse(await readFile(path, 'utf8')).version, version, 'Version installée');
-    }
+    try { checkLocalDependencies(root, manifest); } catch (error) { drift(error.message); }
+    checkWorkspaceFiles(root, manifest);
     const base = JSON.parse(await readFile(resolve(root, 'tsconfig.base.json'), 'utf8'));
     assert.equal(base.compilerOptions.strict, true);
     assert.deepEqual(base.compilerOptions.paths, PATHS, 'Alias du produit');
@@ -353,12 +347,12 @@ export async function checkWorkspace() {
     } catch (error) {
         if (error instanceof WorkspaceDrift || error?.code !== 'ENOENT') throw error;
     }
-    const native = new Set(['nx', 'typescript', 'eslint', 'prettier', 'jsdom', 'sass', 'vite', 'tslib', '@types/node', '@types/react', '@types/react-dom', '@nx/react', '@angular/compiler', '@angular/compiler-cli', '@angular/localize', '@angular-devkit/core', '@angular-devkit/architect', 'rxjs']);
+    const native = new Set(['nx', 'typescript', 'eslint', 'prettier', 'jsdom', 'sass', 'vite', 'tslib', '@types/node', '@types/react', '@types/react-dom', '@nx/react', '@angular/compiler', '@angular/compiler-cli', '@angular/localize', '@angular-devkit/core', '@angular-devkit/architect', 'rxjs', 'semver', 'jsonc-parser']);
     // The prepared workspace may contain the qualified build-tool union
     // before its second application exists. Enforce actual consumers once
     // each declared profile has an application; never permit an extra package.
     if (manifest.profiles.every((profile) => profiles.has(profile))) {
-        for (const name of Object.keys(declared)) assert.ok(consumers.has(name) || native.has(name), 'Paquet direct sans consommateur');
+        for (const name of Object.keys(manifest.packages)) assert.ok(consumers.has(name) || native.has(name), 'Paquet direct sans consommateur');
     }
     assert.ok((await lstat(resolve(root, 'bun.lock'))).isFile(), 'Verrou requis');
     process.stdout.write('Workspace : configurations, imports, versions et poids vérifiés.\\n');
@@ -397,6 +391,13 @@ export async function renderApplicationWorkspace(options) {
     }));
     const screenGuide = `${EXTERNAL_WORKSPACE_SIGNATURE.support}/regles-ecran.md`;
     const files = {
+        ...Object.fromEntries(
+            applicationFiles.map((path) => [
+                path,
+                path.endsWith('.json') ? '{}\n' : '',
+            ])
+        ),
+        'bunfig.toml': '[install]\nignoreScripts = true\n',
         ...(await renderPagesWorkspace(profiles)),
         ...(await renderProductProtection(options)),
         ...Object.fromEntries(

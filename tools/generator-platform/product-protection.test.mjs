@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,6 +19,8 @@ import {
     renderProductProtection,
     VERIFY_COMMAND,
 } from './renderers/product-protection.mjs';
+
+import { checkLocalDependencies } from './product-support/dependencies.mjs';
 
 const workflowPath = '.github/workflows/verify.yml';
 const render = () =>
@@ -83,16 +86,19 @@ function verifyWorkflow(yaml) {
     });
     assert.equal(guard.shell, 'bash');
     const commands = remaining.filter((step) => step.run);
-    const [apt] = commands.splice(1, 1);
+    const [audit, apt] = commands.splice(1, 2);
+    assert.match(audit.run, /auditDependencies\(process.cwd\(\)/);
+    assert.deepEqual(audit.env, { CHECK_LIBRARY_VARIANTS: '1' });
     assert.match(apt.run, /Acquire::https::Timeout "10";/);
     assert.deepEqual(
         commands.map((step) => step.run),
         [
-            'bun install --frozen-lockfile --ignore-scripts',
+            "bun install --frozen-lockfile --ignore-scripts --os='*' --cpu='*' --libc='*'",
             'bunx playwright install chromium --with-deps',
             'bun run verify',
         ]
     );
+    assert.deepEqual(commands.at(-1).env, { CHECK_LIBRARY_VARIANTS: '1' });
     assert.doesNotMatch(yaml, /secrets\./);
     return guard.run;
 }
@@ -105,6 +111,10 @@ test('le workflow conserve le contexte requis, même face aux mutations du nom o
         yaml.replace('    runs-on:', '    name: produit\n    runs-on:'),
         yaml.replace('    runs-on:', '    if: false\n    runs-on:'),
         yaml.replace('      - run: bun run verify', '      - run: true'),
+        yaml.replace(
+            'auditDependencies(process.cwd()',
+            'console.log(process.cwd()'
+        ),
         yaml.replace(
             '      - run: bun run verify',
             '      - run: bun run verify\n        if: false'
@@ -432,6 +442,78 @@ if (args.includes('PUT') && process.env.CAS === 'gratuit') {
     const free = run('gratuit');
     assert.notEqual(free.status, 0);
     assert.match(free.stderr, /offre payante \(Pro ou Team\)/);
+});
+
+test('les ajouts npm passent, avec refus de la version, de la licence ou d’un script', async (t) => {
+    const { root, put } = await workspace(t);
+    const integrity = 'sha512-dGVzdA==';
+    const base = {
+        name: 'essai',
+        dependencies: { sdk: '1.0.0' },
+        devDependencies: {},
+    };
+    const seal = {
+        packages: {
+            sdk: { version: '1.0.0', group: 'dependencies', integrity },
+        },
+        overrides: {},
+        files: [
+            {
+                path: 'package.json',
+                sha256: createHash('sha256')
+                    .update(JSON.stringify(base, null, 2) + '\n')
+                    .digest('hex'),
+            },
+        ],
+    };
+    const seed = async ({
+        sdk = '1.0.0',
+        extra = '2.0.0',
+        license = 'MIT',
+        scripts,
+    } = {}) => {
+        const pkg = { ...base, dependencies: { sdk, extra } };
+        await put('package.json', JSON.stringify(pkg));
+        await put(
+            'bun.lock',
+            JSON.stringify({
+                lockfileVersion: 1,
+                configVersion: 1,
+                workspaces: { '': pkg },
+                packages: {
+                    sdk: [`sdk@${sdk}`, '', {}, integrity],
+                    extra: ['extra@2.0.0', '', {}, integrity],
+                },
+            })
+        );
+        await put(
+            'node_modules/sdk/package.json',
+            JSON.stringify({ name: 'sdk', version: sdk, license: 'MIT' })
+        );
+        await put(
+            'node_modules/extra/package.json',
+            JSON.stringify({
+                name: 'extra',
+                version: '2.0.0',
+                license,
+                scripts,
+            })
+        );
+    };
+    await seed();
+    checkLocalDependencies(root, seal);
+    for (const [mutation, expected] of [
+        [{ sdk: '1.0.1' }, /sdk : l’atelier exige 1.0.0/],
+        [{ extra: '^2.0.0' }, /extra : version exacte/],
+        [{ license: 'GPL-3.0-only' }, /extra@2.0.0 — GPL-3.0-only/],
+        [
+            { scripts: { postinstall: 'exit 1' } },
+            /extra@2.0.0 : script d’installation postinstall/,
+        ],
+    ]) {
+        await seed(mutation);
+        assert.throws(() => checkLocalDependencies(root, seal), expected);
+    }
 });
 
 test('la protection du projet réuni autorise la seule garde et relit chaque réglage', async (t) => {

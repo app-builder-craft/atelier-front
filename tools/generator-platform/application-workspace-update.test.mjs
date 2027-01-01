@@ -57,10 +57,7 @@ for (const profile of ['angular-pwa', 'react-spa']) {
         const product = await sessionApp(t, 'observatory', undefined, profile);
         for (const [path, message] of [
             [replaced, /workspace ownership drift.*nx\.json/],
-            [
-                'bun.lock',
-                /workspace ownership drift.*bun\.lock.*rétablir le bun\.lock versionné/,
-            ],
+            ['bun.lock', /typescript : l’atelier exige .*bun\.lock/],
             [added, /unowned workspace file.*new-control\.mjs/],
         ]) {
             const absolute = join(product.root, path);
@@ -72,7 +69,14 @@ for (const profile of ['angular-pwa', 'react-spa']) {
                 absolute,
                 original === null
                     ? 'étranger\n'
-                    : Buffer.concat([original, Buffer.from('\n')])
+                    : path === 'bun.lock'
+                      ? original
+                            .toString()
+                            .replace(
+                                /("typescript":\s*\[\s*"typescript@)[^"]+/,
+                                (_match, prefix) => prefix + '0.0.0'
+                            )
+                      : Buffer.concat([original, Buffer.from('\n')])
             );
             const before = await snapshotTree(product.root);
             await assert.rejects(
