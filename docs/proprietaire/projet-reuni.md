@@ -11,8 +11,9 @@ L’IA prépare les outils, relie les trois parties et joue les contrôles. Elle
 vous montre ce qui fonctionne, ce qui change pour les utilisateurs et les
 décisions qui vous reviennent. Sur GitHub, le verdict s’appelle **Projet**.
 
-Pour protéger la branche principale, demandez à l’IA la commande prête à coller.
-Elle peut d’abord préparer un aperçu. Vous lancez le réglage et voyez ensuite si
-GitHub l’a bien enregistré.
+Pour mettre le projet sur GitHub, l’IA vous donne une ligne à coller, une seule
+fois. Elle crée le dépôt, public ou privé selon votre choix, y envoie le projet,
+donne l’accès à la personne qui relit et protège la branche principale. L’IA
+vérifie ensuite sur GitHub que tout est bien réglé.
 
 [Guide technique pour l’IA](../agents/projet-reuni.md)

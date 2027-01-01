@@ -515,3 +515,79 @@ test('les ajouts npm passent, avec refus de la version, de la licence ou d’un 
         assert.throws(() => checkLocalDependencies(root, seal), expected);
     }
 });
+
+test('la protection du projet réuni autorise la seule garde et relit chaque réglage', async (t) => {
+    const { root, put } = await workspace(t);
+    const tool = new URL('../apply-branch-protection.mjs', import.meta.url);
+    // Faux GitHub : il garde ce qu'il reçoit et le rend dans sa propre forme.
+    await put(
+        'bin/gh',
+        `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const memory = fs.existsSync(process.env.MEMOIRE) ? JSON.parse(fs.readFileSync(process.env.MEMOIRE, 'utf8')) : { appels: [] };
+const route = args.find((arg) => arg.startsWith('repos/'))?.replace('repos/fixture-laboratory/product', '');
+const method = args.includes('--method') ? args[args.indexOf('--method') + 1] : 'GET';
+memory.appels.push(method + ' ' + route);
+if (method !== 'GET') memory[route.replace(/^(.actions.policies).*/, '$1')] = JSON.parse(fs.readFileSync(0, 'utf8'));
+fs.writeFileSync(process.env.MEMOIRE, JSON.stringify(memory));
+const policy = memory['/actions/policies'];
+if (policy && process.env.CAS === 'garde éteinte') policy.enforcement = 'disabled';
+if (policy && process.env.CAS === 'garde élargie') policy.conditions.workflow_path.include = ['~ALL'];
+const answer = () => {
+    if (route?.includes('contents/')) return '0123abc';
+    if (route === '/actions/policies') return { policies: policy ? [{ id: 7, name: policy.name }] : [] };
+    if (route === '/actions/policies/7') return { id: 7, ...policy };
+    if (route === '/branches/main/protection')
+        return Object.fromEntries(Object.entries(memory[route]).map(([key, value]) => [key, typeof value === 'boolean' ? { enabled: value } : value]));
+    return memory[route] ?? {};
+};
+console.log(JSON.stringify(answer()));
+`,
+        0o755
+    );
+    const memory = join(root, 'memoire.json');
+    const run = (CAS) =>
+        spawnSync(
+            process.execPath,
+            [tool.pathname, '--projet', 'fixture-laboratory/product'],
+            {
+                encoding: 'utf8',
+                env: {
+                    ...process.env,
+                    CAS,
+                    MEMOIRE: memory,
+                    PATH: join(root, 'bin') + ':' + process.env.PATH,
+                },
+            }
+        );
+    const first = run('normal');
+    assert.equal(first.status, 0, first.stderr);
+    const state = JSON.parse(await readFile(memory, 'utf8'));
+    assert.deepEqual(state['/actions/policies'].conditions.workflow_path, {
+        include: ['.github/workflows/garde.yml'],
+        exclude: [],
+    });
+    assert.deepEqual(state['/actions/policies'].rules, [
+        {
+            type: 'restrict_action_events',
+            parameters: { allowed_events: ['pull_request_target'] },
+        },
+    ]);
+    // Relancée, la commande reprend le réglage au lieu d'en ajouter un second.
+    assert.equal(run('normal').status, 0);
+    const calls = JSON.parse(await readFile(memory, 'utf8')).appels;
+    assert.equal(
+        calls.filter((call) => call === 'POST /actions/policies').length,
+        1
+    );
+    assert.equal(
+        calls.filter((call) => call === 'PUT /actions/policies/7').length,
+        1
+    );
+    for (const fault of ['garde éteinte', 'garde élargie']) {
+        const refused = run(fault);
+        assert.notEqual(refused.status, 0, fault);
+        assert.match(refused.stderr, /garde des PR/, fault);
+    }
+});
