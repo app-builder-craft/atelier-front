@@ -1,10 +1,17 @@
-import { openDependencies } from '../product-support/dependencies.mjs';
+import {
+    checkDependencies,
+    openDependencies,
+} from '../product-support/dependencies.mjs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import semver from 'semver';
 
 import { parseJsonc } from '../../bun-lock.mjs';
-import { dependencyClosureState } from '../../dependency-lock.mjs';
+import {
+    dependencyClosureState,
+    dependencyEdges,
+    resolveLockKey,
+} from '../../dependency-lock.mjs';
 import { PAGES_SOURCES } from '../renderers/pages-produit.mjs';
 import { SHELL_PACKAGES } from '../renderers/application-workspace-renderer.mjs';
 import {
@@ -537,6 +544,121 @@ export function projectProductLock(pkg, toolchain) {
     );
 }
 
+function lockGraph(packages, { overrides, dependency_deviations: deviations }) {
+    const records = Object.fromEntries(
+        Object.entries(packages).map(([key, record]) => [
+            key,
+            sha256(stableStringify(record)),
+        ])
+    );
+    const edges = new Map();
+    function children(key) {
+        if (!edges.has(key)) {
+            const links = dependencyEdges(packages[key]).flatMap(
+                ({ name, spec, optional, kind }) => {
+                    let range = Object.hasOwn(overrides, name)
+                        ? overrides[name]
+                        : spec;
+                    if (optional && kind === 'peerDependencies') {
+                        const exception = deviations.find(
+                            (edge) =>
+                                edge.reason === 'optional-peer' &&
+                                edge.name === name &&
+                                edge.requested === spec &&
+                                edge.parent_sha256 === records[key]
+                        );
+                        if (
+                            exception &&
+                            records[
+                                resolveLockKey(packages, key, name, undefined)
+                            ] === exception.child_sha256
+                        )
+                            range = exception.effective_requested;
+                    }
+                    const child = resolveLockKey(packages, key, name, range, {
+                        aliases: true,
+                    });
+                    if (!child && !optional)
+                        externalFailure(
+                            `bun.lock : ${key} exige ${name}@${range}`
+                        );
+                    return child ? [{ child, kind, name }] : [];
+                }
+            );
+            edges.set(key, links);
+        }
+        return edges.get(key);
+    }
+    return { records, children };
+}
+
+function reachableLockKeys(roots, children, stop = () => false) {
+    const reached = new Set(roots);
+    const queue = [...roots];
+    for (const key of queue) {
+        if (stop(key)) continue;
+        for (const { child } of children(key)) {
+            if (reached.has(child)) continue;
+            reached.add(child);
+            queue.push(child);
+        }
+    }
+    return reached;
+}
+
+export function checkOpenProductLock(lock, extra, manifest, sealed) {
+    const baseline = lockGraph(sealed, manifest);
+    const actual = lockGraph(lock.packages, manifest);
+    const approved = new Set(Object.values(baseline.records));
+    const integrities = new Map(
+        Object.values(sealed).map((record) => [
+            record[0],
+            packageIdentity(record).integrity,
+        ])
+    );
+    const reached = reachableLockKeys(
+        [...Object.keys(manifest.packages), ...extra],
+        actual.children
+    );
+    // An added package can bring fresh dependencies. Once it enters a sealed
+    // record, that record's own dependencies still belong to the sealed graph.
+    const additions = reachableLockKeys(extra, actual.children, (key) =>
+        approved.has(actual.records[key])
+    );
+    const edge = (graph, key, { child, name, kind }) =>
+        JSON.stringify([graph.records[key], name, kind, graph.records[child]]);
+    const sealedEdges = new Set(
+        Object.keys(sealed).flatMap((key) =>
+            baseline.children(key).map((link) => edge(baseline, key, link))
+        )
+    );
+    for (const [key, record] of Object.entries(lock.packages)) {
+        if (!reached.has(key))
+            externalFailure(
+                `product lock contains an unreachable package: ${key}`
+            );
+        if (
+            (integrities.has(record[0]) &&
+                integrities.get(record[0]) !==
+                    packageIdentity(record).integrity) ||
+            (!approved.has(actual.records[key]) && !additions.has(key))
+        )
+            externalFailure(`product dependency snapshot differs: ${key}`);
+    }
+    for (const key of reached) {
+        if (!approved.has(actual.records[key])) continue;
+        for (const link of actual.children(key)) {
+            // Bun may rebind a peer to a different already sealed record.
+            if (link.kind === 'peerDependencies' || additions.has(link.child))
+                continue;
+            if (!sealedEdges.has(edge(actual, key, link)))
+                externalFailure(
+                    `product dependency snapshot differs: ${key} → ${link.name}`
+                );
+        }
+    }
+}
+
 export async function qualifyProductInstallation(workspace) {
     const root = workspace.productRoot;
     const lockBytes = await readProductFile(root, 'bun.lock');
@@ -561,12 +683,13 @@ export async function qualifyProductInstallation(workspace) {
         ...lock.workspaces[''].devDependencies,
     };
     const expected = workspace.manifest.packages;
-    const hasAdditions = Object.keys(direct).some(
-        (name) => !Object.hasOwn(expected, name)
+    const extra = openDependencies(workspace.manifest)
+        ? checkDependencies(root, workspace.manifest).extra
+        : new Set();
+    const peerDeviations = workspace.manifest.dependency_deviations.filter(
+        (edge) => edge.reason === 'optional-peer'
     );
-    // La fermeture d’origine reste scellée tant que le produit n’a pas ajouté
-    // de dépendance. Les ajouts peuvent modifier la résolution de Bun.
-    if (!openDependencies(workspace.manifest) || !hasAdditions) {
+    if (!extra.size) {
         if (
             Object.keys(direct).sort().join('\0') !==
             Object.keys(expected).sort().join('\0')
@@ -574,9 +697,7 @@ export async function qualifyProductInstallation(workspace) {
             externalFailure('product lock direct closure differs');
         const closure = productDependencyClosure(lock, expected, lock, {
             overrides,
-            peerDeviations: workspace.manifest.dependency_deviations.filter(
-                (edge) => edge.reason === 'optional-peer'
-            ),
+            peerDeviations,
         });
         if (
             Object.keys(closure.records).sort().join('\0') !==
@@ -590,6 +711,24 @@ export async function qualifyProductInstallation(workspace) {
                 stableStringify(workspace.manifest.dependency_deviations)
         )
             externalFailure('product dependency snapshot differs');
+    } else {
+        const sourceLock = lockDocument(
+            await readProductFile(workspace.toolsRoot, 'bun.lock')
+        );
+        const { records } = productDependencyClosure(
+            sourceLock,
+            expected,
+            sourceLock,
+            { overrides, peerDeviations }
+        );
+        if (
+            sha256(stableStringify(records)) !==
+            workspace.manifest.dependency_closure_sha256
+        )
+            externalFailure(
+                'product dependency snapshot differs from workshop; actualisez le produit avec update-app'
+            );
+        checkOpenProductLock(lock, extra, workspace.manifest, records);
     }
     if (!(await pathExists(resolve(root, 'node_modules'))))
         externalFailure(

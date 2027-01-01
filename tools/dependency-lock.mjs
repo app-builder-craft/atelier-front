@@ -74,8 +74,22 @@ function owningContext(packages, key) {
     return segments.slice(0, -1).join('/');
 }
 
-export function resolveLockKey(packages, parentKey, name, spec) {
-    const range = semver.validRange(spec);
+export function resolveLockKey(
+    packages,
+    parentKey,
+    name,
+    spec,
+    { aliases = false } = {}
+) {
+    let expectedName = name;
+    let requested = spec;
+    if (aliases && spec?.startsWith('npm:')) {
+        const alias = spec.slice(4);
+        const at = alias.lastIndexOf('@');
+        expectedName = at > 0 ? alias.slice(0, at) : alias;
+        requested = at > 0 ? alias.slice(at + 1) : '*';
+    }
+    const range = semver.validRange(requested);
     let context = parentKey;
     const visited = new Set();
     while (true) {
@@ -87,7 +101,7 @@ export function resolveLockKey(packages, parentKey, name, spec) {
         const record = packages[key];
         if (record) {
             const identity = packageNameFromRecord(record);
-            if (!identity || identity.name !== name) {
+            if (!identity || identity.name !== expectedName) {
                 fail(`clé de paquet incohérente avec son record : ${key}`);
             }
             // Politique pré-version historique du résolveur partagé :

@@ -217,22 +217,18 @@ version.
 > « Écris dans le briefing à quoi elle sert, puis suis sa documentation pour
 > l’installer et essaie la page avec notre charte. »
 
-Dans le produit, utilise `bun add --exact --ignore-scripts <paquet>@<version>`,
-puis `bun run verify`. Dans un projet réuni, lance ces commandes dans `web/`.
-`application.scss` et `.postcssrc.json` sont à toi. Les thèmes Tailwind et
-Angular Material du socle reprennent la charte. Le
-[guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque) décrit le
-parcours. Sur un produit livré avant cette ouverture, applique les plans
-d’`update-app` pour l’espace et la coque avant d’installer.
+Suis le [guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque) dans
+le produit (`web/` en projet réuni). Sur un produit ancien, applique d’abord les
+plans d’`update-app` pour l’espace et la coque.
 
-Le contrôle local vérifie les versions du manifeste et du verrou et inspecte les
-licences et scripts des variantes installées. En CI, Bun installe aussi les
-variantes des autres plateformes et audite le verrou contre les avis npm graves.
-Les exceptions de licence restent celles du contrôle de l’atelier, dont
-Lightning CSS réservé à la compilation. Dependabot ne surveille pas `/web` dans
-un projet réuni. Consulte `bun outdated` et utilise à nouveau
-`bun add --exact --ignore-scripts` avec la nouvelle version. Relance la
-configuration du projet réuni pour répercuter le contrôle web en CI.
+`verify` contrôle les versions, licences et scripts des variantes installées. La
+CI contrôle aussi les autres variantes et les avis npm graves. Lightning CSS
+garde son exception de licence pour la compilation. En projet réuni, relance la
+configuration pour répercuter le contrôle web en CI. Dependabot ne surveille pas
+`/web`. Consulte `bun outdated` puis suis le guide.
+
+Bun compacte le verrou et peut déplacer ou dédoublonner des enregistrements.
+Relis les versions, les empreintes et les dépendances qui les amènent.
 
 ### Renommer le préfixe : `rename-product-prefix`
 
