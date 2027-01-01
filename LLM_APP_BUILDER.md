@@ -15,7 +15,8 @@ connexion, en-tête, menu et déconnexion compris. Le service fournit les entré
 du menu et les chemins permis. Aucun accès réseau, jeton ou droit maison.
 Un champ caché n’est pas protégé : une donnée réservée à un droit ne doit pas
 arriver dans la réponse du service. Si elle arrive, signale-le. Les calculs de
-l’écran aident, le service décide.
+l’écran aident, le service décide. Il dit aussi, [pour chaque élément](./docs/agents/module.md#gestes-permis-sur-un-élément),
+les gestes permis à la personne.
 
 ## Partir du besoin
 
