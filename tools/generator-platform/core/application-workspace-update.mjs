@@ -124,7 +124,13 @@ async function refreshLock(workspace, manifest, toolchain, owned) {
     const root = await mkdtemp(join(tmpdir(), 'mise-a-jour-web-'));
     try {
         await writeFile(join(root, 'package.json'), manifest);
-        await writeFile(join(root, LOCK), workspace.files[LOCK]);
+        const sealChanged =
+            toolchain.dependencyClosureSha256 !==
+            workspace.manifest.dependency_closure_sha256;
+        await writeFile(
+            join(root, LOCK),
+            sealChanged ? owned[LOCK] : workspace.files[LOCK]
+        );
         execFileSync(
             'bun',
             ['install', '--lockfile-only', '--ignore-scripts'],

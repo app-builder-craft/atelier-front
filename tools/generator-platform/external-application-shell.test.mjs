@@ -524,10 +524,10 @@ test('EXT01 : la fermeture reste contrôlée après un ajout de bibliothèque', 
     lock.packages['fixture-library'] = [
         'fixture-library@1.0.0',
         '',
-        { dependencies: { 'fixture-child': '^1.0.0' } },
+        { dependencies: { 'fixture-alias': 'npm:fixture-child@^1.0.0' } },
         integrity(7),
     ];
-    lock.packages['fixture-child'] = [
+    lock.packages['fixture-alias'] = [
         'fixture-child@1.0.0',
         '',
         {},

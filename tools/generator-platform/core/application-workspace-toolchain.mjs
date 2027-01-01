@@ -572,7 +572,9 @@ function lockGraph(packages, { overrides, dependency_deviations: deviations }) {
                         )
                             range = exception.effective_requested;
                     }
-                    const child = resolveLockKey(packages, key, name, range);
+                    const child = resolveLockKey(packages, key, name, range, {
+                        aliases: true,
+                    });
                     if (!child && !optional)
                         externalFailure(
                             `bun.lock : ${key} exige ${name}@${range}`
