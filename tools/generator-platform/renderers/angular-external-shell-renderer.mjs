@@ -191,12 +191,12 @@ describe('ApplicationSession : navigation bornée aux routes déclarées', () =>
 function restoredNavigation(appName, angular) {
     const imports = angular
         ? `import { DOCUMENT } from '@angular/common';
-import { Injector,runInInjectionContext } from '@angular/core';
+import { Injector,LOCALE_ID,runInInjectionContext } from '@angular/core';
 import { SESSION_ENDPOINTS,SESSION_STORAGE_KEY } from './session.types';
 `
         : '';
     const create = angular
-        ? `const injector=Injector.create({providers:[
+        ? `const injector=Injector.create({providers:[{provide:LOCALE_ID,useValue:'fr'},
         {provide:DOCUMENT,useValue:{defaultView:view}},
         {provide:SESSION_ENDPOINTS,useValue:[]},
         {provide:SESSION_STORAGE_KEY,useValue:storageKey}
