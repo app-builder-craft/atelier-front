@@ -171,6 +171,12 @@ export async function renderProductProtection({ reviewOwner, repositoryRoot }) {
         [support + '/scan-history.mjs']: scanner
             .replace('const PRODUCT = false;', 'const PRODUCT = true;')
             .replace(
+                "const CONFIG = join(ROOT, '.gitleaks.toml');",
+                prefix
+                    ? "const projectConfig = join(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: ROOT, encoding: 'utf8' }).trimEnd(), '.github/gitleaks.toml');\nconst CONFIG = existsSync(projectConfig) ? projectConfig : join(ROOT, '.gitleaks.toml');"
+                    : "const CONFIG = join(ROOT, '.gitleaks.toml');"
+            )
+            .replace(
                 /('--source',\s+)ROOT(?=,)/,
                 prefix
                     ? "$1execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: ROOT, encoding: 'utf8' }).trimEnd()"

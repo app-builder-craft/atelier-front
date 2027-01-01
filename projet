@@ -1,0 +1,120 @@
+#!/usr/bin/env bun
+import * as fs from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { configuration, configure } from './tools/projet/configuration.mjs';
+import { SIGNATURE_FILES } from './tools/generator-platform/core/atelier-signature.mjs';
+
+const atelier = import.meta.dirname;
+const fail = (message) => { throw new Error(message); };
+const stat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
+const read = (file) => fs.readFileSync(file, 'utf8');
+function run(cwd, args, capture = false, optional = false) {
+    const [program, ...params] = args;
+    const result = spawnSync(program, params, { cwd, encoding: 'utf8', stdio: ['ignore', capture ? 'pipe' : 'inherit', optional ? 'ignore' : 'inherit'] });
+    if (!optional && result.status !== 0) fail(`Étape arrêtée : ${program} ${params[0] ?? ''}`);
+    return result.stdout?.trim();
+}
+const git = (cwd, ...args) => run(cwd, ['git', ...args], true);
+function init(root, args) {
+    const options = new Map();
+    const required = ['web', 'pile', 'nom', 'android', 'service', 'relecteur', 'github'];
+    for (let i = 0; i < args.length; i += 2) {
+        const flag = args[i].slice(2);
+        if (args[i] !== '--' + flag || ![...required, 'atelier-serveur', 'atelier-mobile', 'plan-web'].includes(flag) ||
+            options.has(flag) || !args[i + 1] || args[i + 1].startsWith('--')) fail(`Option ambiguë ou inconnue : ${args[i]}`);
+        options.set(flag, args[i + 1]);
+    }
+    const choices = Object.fromEntries(required.map((key) => [key, options.get(key)]));
+    const { web, pile, nom, android, service, relecteur, github } = choices;
+    if (!['angular-pwa', 'react-spa'].includes(web) || !['go', 'aspnet', 'axum'].includes(pile) ||
+        !nom?.trim() || /\p{Cc}/u.test(nom) || !/^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(android ?? '') ||
+        !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(service ?? '') ||
+        !/^[\w-]+(\/[\w-]+)?$/.test(relecteur ?? '') || !/^[\w-]+\/[\w.-]+$/.test(github ?? ''))
+        fail('Indiquez les sept choix confirmés : --web --pile --nom --android --service --relecteur --github.');
+    if (options.has('plan-web') && !/^[a-f0-9]{64}$/.test(options.get('plan-web'))) fail('Plan web invalide.');
+    const besoin = join(root, 'BESOIN.md');
+    if (!stat(besoin)?.isFile()) fail('Déposez le BESOIN.md confirmé dans le dossier.');
+    const confirmations = read(besoin).split(/\r?\n/).filter((line) => line.startsWith('**Confirmé par le propriétaire :**'));
+    if (confirmations.length !== 1 || !/^\*\*Confirmé par le propriétaire :\*\* oui, le \d{4}-\d{2}-\d{2}(?!\w)/.test(confirmations[0]))
+        fail('Confirmation attendue : **Confirmé par le propriétaire :** oui, le AAAA-MM-JJ, puis ses mots.');
+    if (stat(join(root, '.github')) && !stat(join(root, '.github')).isDirectory()) fail('Dossier .github non local.');
+    const path = join(root, configuration);
+    const reprise = stat(path);
+    if (reprise && !reprise.isFile()) fail('Configuration non locale.');
+    const sources = {
+        serveur: resolve(options.get('atelier-serveur') ?? join(atelier, '../atelier-server')),
+        mobile: resolve(options.get('atelier-mobile') ?? join(atelier, '../atelier-mobile')),
+    };
+    const pins = reprise ? JSON.parse(read(path)) : {
+        ...choices, web_revision: git(atelier, 'rev-parse', 'HEAD'),
+        ...Object.fromEntries(Object.entries(sources).map(([side, dir]) => [side + '_revision', git(dir, 'rev-parse', 'origin/main')])),
+    };
+    if (required.some((key) => pins[key] !== choices[key]) || pins.web_revision !== git(atelier, 'rev-parse', 'HEAD'))
+        fail('La reprise exige les choix et la révision web du premier appel.');
+    if (!reprise) {
+        if (fs.readdirSync(root).some((file) => file !== 'BESOIN.md') ||
+            run(dirname(root), ['git', 'rev-parse', '--show-toplevel'], true, true))
+            fail('Destination occupée ou située dans un autre dépôt.');
+        fs.mkdirSync(join(root, '.github/workflows'), { recursive: true });
+        fs.writeFileSync(path, JSON.stringify(pins, null, 2) + '\n', { flag: 'wx' });
+    }
+    if (!stat(join(root, '.git'))) run(root, ['git', 'init', '-q', '-b', 'main']);
+    if (git(root, 'rev-parse', '--show-toplevel') !== root || !stat(join(root, '.git'))?.isDirectory())
+        fail('Le dossier doit être la racine physique du projet.');
+    for (const [side, dir] of Object.entries(sources)) {
+        const revision = pins[side + '_revision'];
+        if (!/^[a-f0-9]{40}$/.test(revision)) fail(`Révision invalide : ${side}`);
+        const target = join(root, side);
+        if (stat(target)) {
+            if (!stat(target).isDirectory() || read(join(target, '.atelier-revision')).trim() !== revision)
+                fail(`Destination occupée : ${side}`);
+            if (side === 'serveur' && read(join(target, '.atelier-pile')).trim() !== pile) fail('Pile serveur différente.');
+            continue;
+        }
+        const stage = fs.mkdtempSync(join(root, '.projet-init-'));
+        try {
+            run(stage, ['git', 'clone', '-q', '--shared', '--no-checkout', '--', dir, 'atelier']);
+            run(join(stage, 'atelier'), ['git', 'checkout', '-q', '--detach', revision]);
+            const generated = join(stage, side);
+            const result = run(stage, ['bash', 'atelier/creer.sh', ...(side === 'serveur' ? [pile] : [nom, android]), generated], true);
+            if (result) console.error(result);
+            if (side === 'serveur') fs.unlinkSync(join(generated, 'BESOIN.md'));
+            if (stat(target)) fail(`Destination occupée : ${side}`);
+            fs.renameSync(generated, target);
+        } finally { fs.rmSync(stage, { recursive: true, force: true }); }
+    }
+    const webRoot = join(root, 'web');
+    const plan = options.get('plan-web');
+    if (!stat(join(webRoot, SIGNATURE_FILES.workspaceManifest))) {
+        run(atelier, ['bun', 'run', 'prepare:application-workspace', '--target-root', webRoot,
+            '--repository-root', root, '--profiles', web, '--github-repository', github, '--review-owner', relecteur,
+            ...(plan ? ['--apply', plan] : ['--dry-run'])]);
+        if (!plan) fail('Relisez le plan web et relancez avec --plan-web <plan_id>.');
+    }
+    configure(root, pins);
+    run(webRoot, ['bun', 'install', '--frozen-lockfile', '--ignore-scripts']);
+    console.log('Espace prêt. Exportez le contrat serveur et préparez la conception web validée.');
+}
+
+try {
+    const [command, destination, ...args] = process.argv.slice(2);
+    if (!destination || !['init', 'config'].includes(command)) fail('Usage : ./projet init <dossier> … | ./projet config <dossier>');
+    const root = resolve(destination);
+    if (fs.realpathSync(root) !== root) fail('Utilisez le chemin physique du dossier.');
+    if (command === 'init') init(root, args);
+    else if (!args.length && git(root, 'rev-parse', '--show-toplevel') === root) {
+        const config = join(root, configuration);
+        if (!stat(config)?.isFile() || fs.realpathSync(config) !== config || stat(config).nlink !== 1) fail('Configuration non locale.');
+        const pins = JSON.parse(read(config));
+        const manifest = JSON.parse(read(join(root, 'web', SIGNATURE_FILES.workspaceManifest)));
+        Object.assign(pins, { relecteur: manifest.review_owner, github: manifest.github_repository, web_revision: git(atelier, 'rev-parse', 'HEAD') });
+        for (const side of ['serveur', 'mobile']) pins[side + '_revision'] = read(join(root, side, '.atelier-revision')).trim();
+        configure(root, pins, true);
+        fs.writeFileSync(config, JSON.stringify(pins, null, 2) + '\n');
+    }
+    else fail('Usage : ./projet config <racine du projet>');
+} catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+}

@@ -1,0 +1,8 @@
+# Empreinte de démonstration publique (EXEMPLE-demo, sel nul) dans le test Go.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['^serveur/corrections_test\.go$']
+regexes = ['^d3064c03b4dbaa5db84d54572b156f72ad7300fc52841706f56fed1a0ec69e56$']
