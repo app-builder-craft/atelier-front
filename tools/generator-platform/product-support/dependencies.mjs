@@ -92,7 +92,8 @@ export function checkDependencies(root, manifest) {
         );
     if (
         lock.lockfileVersion !== 1 ||
-        lock.configVersion !== 1 ||
+        // Bun fait évoluer ce numéro : l’exiger fixe bloquerait les mises à jour.
+        !Number.isInteger(lock.configVersion) ||
         Object.keys(lock).some(
             (key) =>
                 ![
