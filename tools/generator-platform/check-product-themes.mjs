@@ -14,14 +14,44 @@ import {
     writePlanRoots,
 } from './test-support/external-application-fixture.mjs';
 
+const applications = [
+    {
+        name: 'product-angular',
+        profile: 'angular-pwa',
+        output: 'browser',
+        classes: 'bg-primary text-on-primary',
+        property: 'background-color',
+    },
+    {
+        name: 'product-react',
+        profile: 'react-spa',
+        output: '',
+        classes: 'border border-primary',
+        property: 'border-top-color',
+    },
+];
+const tailwind = (attribute, classes) =>
+    `<span ${attribute}="${classes}">Tailwind</span>`;
+
 test(
-    'Tailwind et Material prennent la charte du produit en clair et en sombre',
+    'Tailwind en Angular et React et Material en Angular reprennent la charte en clair et en sombre',
     { timeout: 600_000 },
     async (t) => {
-        const { root, options } = await prepareFixture(t, ['angular-pwa']);
+        const { root, options } = await prepareFixture(
+            t,
+            applications.map(({ profile }) => profile)
+        );
         const input = await writeExternalDesign(root);
-        const appName = 'product-themes';
-        const shell = { ...options, ...input, appName, profile: 'angular-pwa' };
+        // La preuve porte sur les modes de couleur. Une seule langue suffit
+        // pour éviter la construction d'un deuxième bundle Vite.
+        const catalogPath = join(root, input.design.texts.catalog_uri);
+        const messages = JSON.parse(await readFile(catalogPath, 'utf8'));
+        messages.target_locales = [];
+        for (const message of Object.values(messages.messages))
+            message.translations = {};
+        await writeFile(catalogPath, JSON.stringify(messages) + '\n');
+        const locale = messages.source_locale;
+        const pageId = input.design.experiences[0].entry_page_id;
         const bun = (...args) =>
             execFileSync('bun', args, {
                 cwd: root,
@@ -34,9 +64,18 @@ test(
                 },
             });
         bun('install', '--frozen-lockfile', '--ignore-scripts');
-        const plan = await planExternalApplicationShell(shell);
+        const plans = await Promise.all(
+            applications.map(({ name, profile }) =>
+                planExternalApplicationShell({
+                    ...options,
+                    ...input,
+                    appName: name,
+                    profile,
+                })
+            )
+        );
         // La preuve de publication des coques a sa propre suite.
-        await writePlanRoots(plan);
+        for (const plan of plans) await writePlanRoots(plan);
 
         const {
             workspaces: { catalog },
@@ -60,22 +99,33 @@ test(
             join(root, '.postcssrc.json'),
             '{"plugins":{"@tailwindcss/postcss":{}}}\n'
         );
-        const ui = interfaceRoot(appName);
-        const theme = socleRoot(appName) + '/src/theme';
+        const [angular, react] = applications;
+        const theme = socleRoot(angular.name) + '/src/theme';
+        // La feuille Tailwind livrée est commune aux deux piles.
+        assert.deepEqual(
+            await readFile(join(root, theme, 'theme.tailwind.css')),
+            await readFile(
+                join(
+                    root,
+                    socleRoot(react.name),
+                    'src/theme/theme.tailwind.css'
+                )
+            )
+        );
         await writeFile(
             join(root, 'application.scss'),
             `@use './${theme}/theme.material';
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./${theme}/theme.tailwind.css";
-@source "./${ui}/src";
+${applications.map(({ name }) => `@source "./${interfaceRoot(name)}/src";`).join('\n')}
 `
         );
         const pageRoot = join(
             root,
-            ui,
+            interfaceRoot(angular.name),
             'src/pages',
-            input.design.experiences[0].entry_page_id
+            pageId
         );
         const component = join(pageRoot, 'page.component.ts');
         const template = join(pageRoot, 'page.component.html');
@@ -95,61 +145,94 @@ test(
         await writeFile(
             template,
             (await readFile(template, 'utf8')) +
-                '<button matButton="filled" type="button">Material</button><span class="bg-primary text-on-primary">Tailwind</span>\n'
+                '<button matButton="filled" type="button">Material</button>' +
+                tailwind('class', angular.classes) +
+                '\n'
         );
+        const reactPage = join(
+            root,
+            interfaceRoot(react.name),
+            'src/pages',
+            pageId,
+            'page.tsx'
+        );
+        const jsx = await readFile(reactPage, 'utf8');
+        assert.match(jsx, /<h1>/);
+        await writeFile(
+            reactPage,
+            jsx.replace('<h1>', tailwind('className', react.classes) + '<h1>')
+        );
+
         bun('run', 'check:workspace');
-        bun('run', 'nx', 'run', appName + ':build:production');
+        bun(
+            'run',
+            'nx',
+            'run-many',
+            '--target=build',
+            '--configuration=production',
+            '--projects=' + applications.map(({ name }) => name).join(',')
+        );
 
         const browser = await chromium.launch();
         t.after(() => browser.close());
-        const { source_locale: locale } = JSON.parse(
-            await readFile(join(root, input.design.texts.catalog_uri), 'utf8')
-        );
-        const dist = join(root, 'dist/apps', appName, 'browser', locale);
+        const localePath = '/' + locale + '/';
         const publicPath = '/' + locale + input.browserFixture.publicPath;
-        const colors = [];
-        for (const colorScheme of ['light', 'dark']) {
-            const page = await browser.newPage({ colorScheme });
-            await page.route('**/*', async (route) => {
-                const url = new URL(route.request().url());
-                const name =
-                    url.pathname === publicPath
-                        ? 'index.html'
-                        : url.pathname.split('/').at(-1) || 'index.html';
-                if (
-                    url.origin !== 'http://localhost' ||
-                    !/^[\w.-]+\.(?:html|js|css)$/.test(name)
-                )
-                    return route.abort();
-                const contentType = {
-                    '.css': 'text/css',
-                    '.html': 'text/html',
-                    '.js': 'text/javascript',
-                }[extname(name)];
-                await route.fulfill({ path: join(dist, name), contentType });
-            });
-            await page.goto('http://localhost' + publicPath);
-            const material = page.getByRole('button', { name: 'Material' });
-            const tailwind = page.getByText('Tailwind', { exact: true });
-            await expect(material).toBeVisible();
-            await expect(tailwind).toBeVisible();
-            const primary = await page.evaluate(() => {
-                const probe = document.createElement('span');
-                probe.style.color = 'var(--socle-color-primary)';
-                document.body.append(probe);
-                const color = getComputedStyle(probe).color;
-                probe.remove();
-                return color;
-            });
-            await expect(material).toHaveCSS('background-color', primary);
-            await expect(tailwind).toHaveCSS('background-color', primary);
-            colors.push(primary);
-            t.diagnostic(colorScheme + ' : ' + primary);
-            await page.close();
+        for (const { name, profile, output, property } of applications) {
+            const dist = join(root, 'dist/apps', name, output, locale);
+            const colors = [];
+            for (const colorScheme of ['light', 'dark']) {
+                const page = await browser.newPage({ colorScheme });
+                try {
+                    await page.route('**/*', async (route) => {
+                        const url = new URL(route.request().url());
+                        const file =
+                            url.pathname === publicPath
+                                ? 'index.html'
+                                : url.pathname.slice(localePath.length);
+                        if (
+                            url.origin !== 'http://localhost' ||
+                            !url.pathname.startsWith(localePath) ||
+                            !/^(?:[\w-]+\/)*[\w.-]+\.(?:html|js|css)$/.test(
+                                file
+                            )
+                        )
+                            return route.abort();
+                        const contentType = {
+                            '.css': 'text/css',
+                            '.html': 'text/html',
+                            '.js': 'text/javascript',
+                        }[extname(file)];
+                        await route.fulfill({
+                            path: join(dist, file),
+                            contentType,
+                        });
+                    });
+                    await page.goto('http://localhost' + publicPath);
+                    const utility = page.getByText('Tailwind', { exact: true });
+                    await expect(utility).toBeVisible();
+                    const primary = await page.evaluate(() => {
+                        const probe = document.createElement('span');
+                        probe.style.color = 'var(--socle-color-primary)';
+                        document.body.append(probe);
+                        const color = getComputedStyle(probe).color;
+                        probe.remove();
+                        return color;
+                    });
+                    await expect(utility).toHaveCSS(property, primary);
+                    if (profile === 'angular-pwa')
+                        await expect(
+                            page.getByRole('button', { name: 'Material' })
+                        ).toHaveCSS('background-color', primary);
+                    colors.push(primary);
+                    t.diagnostic(`${profile} ${colorScheme} ${primary}`);
+                } finally {
+                    await page.close();
+                }
+            }
+            assert.notEqual(
+                ...colors,
+                `${profile} : le primaire change en sombre`
+            );
         }
-        assert.notEqual(
-            ...colors,
-            'la couleur primaire de la charte change en sombre'
-        );
     }
 );
