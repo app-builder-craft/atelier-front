@@ -368,6 +368,8 @@ async function browserCase(
             await entered.headerValue('content-language'),
             legacy ? null : locale
         );
+        await seen('refresh');
+        languageCheck(calls('refresh'), 'refresh', locale);
         await expect(
             page
                 .locator('#application-navigation')
