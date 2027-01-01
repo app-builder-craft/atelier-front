@@ -347,6 +347,7 @@ export const EXTERNAL_COMMAND_CLASSES = Object.freeze({
         'author',
         { genre: 'design' }
     ),
+    'read:service': row('tools/read-service.mjs', 'reader'),
     'inspect-runtime-observations': row(
         'tools/inspect-runtime-observations.mjs',
         'reader'

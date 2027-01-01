@@ -21,6 +21,7 @@ export function parseArgs(argv) {
         '--out',
         '--apply',
         '--target-root',
+        '--repository-root',
     ]);
     for (let index = 0; index < argv.length; index += 1) {
         const argument = argv[index];
@@ -35,6 +36,8 @@ export function parseArgs(argv) {
         else if (argument === '--out') options.outputPath = argv[++index];
         else if (argument === '--target-root')
             options.targetRoot = argv[++index];
+        else if (argument === '--repository-root')
+            options.repositoryRoot = argv[++index];
         else if (argument === '--dry-run') options.dryRun = true;
         else if (argument === '--apply') options.planId = argv[++index];
         else fail(`Argument inconnu : ${argument}`);
@@ -43,6 +46,8 @@ export function parseArgs(argv) {
         fail(
             '--source <fichier.json|yaml> et --out <fichier.json> sont requis.'
         );
+    if (options.repositoryRoot && !options.targetRoot)
+        fail('--repository-root exige --target-root.');
     if (options.dryRun === Boolean(options.planId))
         fail('Utiliser exactement --dry-run ou --apply <plan_id>.');
     if (options.planId && !/^[a-f0-9]{64}$/.test(options.planId))
@@ -68,6 +73,7 @@ export async function main(argv = process.argv.slice(2)) {
     ]);
     const common = {
         workspaceRoot: repositoryRoot,
+        repositoryRoot: options.repositoryRoot,
         ...(options.targetRoot !== undefined
             ? { targetRoot: options.targetRoot }
             : {}),

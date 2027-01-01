@@ -53,12 +53,30 @@ fichiers que la commande possède, puis suis sa rubrique `transaction`.
 contrat d'un service sans préparer de produit. Voir les chemins, le complément
 facultatif et le bilan dans le [guide de lecture](../etape-b/openapi-lecture-tolerante.md#lire-un-service-seul).
 
+Pour une référence à adopter, exporte le brut dans `descriptions/` du produit préparé.
+
+```sh
+bun run read:service --repository-root "$P" --target-root "$P/web" \
+  --openapi "$P/web/descriptions/contrat.json" --service planning \
+  --out "$P/web/descriptions/planning.reference.json"
+```
+
+La référence reprend l’empreinte du brut et l’URI `descriptions/contrat.json`.
+Adopte-la avec la décision relue via `compile:backend-contract --adopt-reference`.
+
 ## 3. Les commandes, dans l'ordre
 
 Toutes se lancent depuis l'atelier (`~/atelier-web`) et visent le produit par
 `--target-root`, un chemin **absolu**, réel (sans lien symbolique), hors de
 l'atelier. Les autres chemins sont relatifs à la racine du produit (par
 convention sous `descriptions/`).
+
+Pour un projet qui réunit plusieurs dossiers dans un même dépôt Git, initialise
+Git à sa racine `$P` et passe `--repository-root "$P" --target-root "$P/web"`
+à chaque appel extérieur, y compris à la reprise. Prépare avant de créer
+`web/`, puis conserve son manifeste. Lance l’installation et `bun run verify`
+depuis `web/`. Les workflows sous `web/.github/` servent de modèles pour
+GitHub à la racine. Le scanner utilise l’historique du dépôt entier.
 
 **Principe commun.** Chaque commande se lance deux fois :
 
@@ -88,9 +106,8 @@ bun run prepare:application-workspace --target-root <racine absolue> --profiles 
   même plan. Un préfixe réservé ou invalide fait refuser le plan : déclarer
   alors `--prefix`. Le préfixe est scellé dans l'espace ; il ne change ensuite
   que par `rename-product-prefix`.
-- Le dossier parent de la racine doit exister. La racine ne doit être ni dans
-  l'atelier, ni dans un dépôt Git. L'outil ne crée ni Git ni dépôt distant : le
-  `git init` du produit se fait après.
+- Le dossier parent doit exister. Pour un produit autonome, initialise Git
+  après la préparation. Le dépôt parent déclaré pour `web/` existe déjà.
 - Le second appel doit afficher un JSON avec `"status": "prepared"`. Cela ne
   veut dire ni installé ni compilé.
 - L'installation se fait ensuite dans la racine du produit, avant `create-app` :

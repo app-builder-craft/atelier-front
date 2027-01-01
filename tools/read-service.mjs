@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { formatCommandExplanation } from './command-explanations.mjs';
 import {
     compileOpenApiBackendContract,
@@ -21,6 +22,7 @@ import {
     assertPhysicalPath,
     safeRelativePath,
 } from './generator-platform/core/external-application-paths.mjs';
+import { withProductWriterLocks } from './generator-platform/core/generation-transaction.mjs';
 import { sha256 } from './generator-platform/core/generation-manifest.mjs';
 import {
     extractInputBudget,
@@ -33,6 +35,7 @@ import {
 } from './generator-platform/core/input-limits.mjs';
 import { enrichOpenApiBytes } from './generator-platform/core/openapi-overlay-inputs.mjs';
 import { checkProjection } from './generator-platform/core/openapi-overlay-targets.mjs';
+import { observationInputPrimitives } from './generator-platform/core/runtime-observation-evidence.mjs';
 import { serializeCanonicalBackendContract } from './generator-platform/core/structured-backend-adapter.mjs';
 import {
     readOpenApiSessionRefresh,
@@ -50,15 +53,25 @@ function parseArgs(args) {
     for (let index = 0; index < args.length; index += 2) {
         const flag = args[index];
         if (
-            !['--openapi', '--openapi-overlay', '--out', '--service'].includes(
-                flag
-            )
+            ![
+                '--openapi',
+                '--openapi-overlay',
+                '--out',
+                '--service',
+                '--target-root',
+                '--repository-root',
+            ].includes(flag)
         )
             fail(`Argument inconnu : ${flag}`);
         if (options.has(flag)) fail('Une option ne peut pas être répétée.');
         const value = args[index + 1];
         if (!value || value.startsWith('--')) fail('Valeur d’option requise.');
-        options.set(flag, flag === '--service' ? value : resolve(value));
+        options.set(
+            flag,
+            ['--service', '--target-root', '--repository-root'].includes(flag)
+                ? value
+                : resolve(value)
+        );
     }
     if (!options.has('--openapi') || !options.has('--out'))
         fail('--openapi <fichier> et --out <fichier> sont requis.');
@@ -187,6 +200,26 @@ async function readService(options) {
     const overlay = options.get('--openapi-overlay');
     const output = options.get('--out');
     const service = options.get('--service');
+    const targetRoot = options.get('--target-root');
+    const repositoryRoot = options.get('--repository-root');
+    if (repositoryRoot && !targetRoot)
+        fail('--repository-root exige --target-root.');
+    let marker;
+    if (targetRoot)
+        ({ marker } = await observationInputPrimitives.context(
+            targetRoot,
+            repositoryRoot
+        ));
+    async function productPath(path) {
+        const uri = relative(targetRoot, path);
+        if (!uri.startsWith('descriptions/'))
+            fail('Le fichier doit se trouver sous descriptions/ du produit.');
+        return observationInputPrimitives.inputPath(targetRoot, uri, marker);
+    }
+    const snapshotUri = marker
+        ? await productPath(source)
+        : basename(source).replace(/[^A-Za-z0-9._-]/g, '_');
+    if (marker) await productPath(output);
     if (service && overlay)
         fail(
             '--service est incompatible avec un complément Overlay, qui déclare déjà l’identité.'
@@ -195,9 +228,10 @@ async function readService(options) {
     let remaining = inputBudget().bytes;
     async function read(path) {
         await assertPhysicalPath(path);
+        if (marker) await productPath(path);
         if (paths.has(path)) fail('duplicate input path');
         paths.add(path);
-        if (overlay && (await lstat(path)).nlink !== 1)
+        if ((overlay || marker) && (await lstat(path)).nlink !== 1)
             fail('OpenAPI Overlay: linked input');
         const input = await readBoundedDocument(path, remaining);
         remaining -= input.bytes.length;
@@ -234,7 +268,7 @@ async function readService(options) {
     const diagnostics = [];
     const compilation = {
         document,
-        snapshotUri: basename(source).replace(/[^A-Za-z0-9._-]/g, '_'),
+        snapshotUri,
         snapshotSha256,
         backendContractSchema: schema,
         diagnostics,
@@ -286,10 +320,26 @@ async function main(argv) {
         return;
     }
     const { args, budget } = extractInputBudget(argv);
-    await withInputBudget(budget, () => readService(parseArgs(args)));
+    await withInputBudget(budget, async () => {
+        const options = parseArgs(args);
+        const targetRoot = options.get('--target-root');
+        if (!targetRoot) return readService(options);
+        await observationInputPrimitives.context(
+            targetRoot,
+            options.get('--repository-root')
+        );
+        return withProductWriterLocks(targetRoot, [], () =>
+            readService(options)
+        );
+    });
 }
 
-main(process.argv.slice(2)).catch((error) => {
-    console.error(`❌ ${error.message}`);
-    process.exitCode = 1;
-});
+if (
+    process.argv[1] &&
+    pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+    main(process.argv.slice(2)).catch((error) => {
+        console.error(`❌ ${error.message}`);
+        process.exitCode = 1;
+    });
+}

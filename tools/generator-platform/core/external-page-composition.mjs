@@ -310,6 +310,7 @@ async function renderExternalPageComposition(options, internal = {}) {
         {
             workspaceRoot: options.workspaceRoot ?? repositoryRoot,
             targetRoot: options.targetRoot,
+            repositoryRoot: options.repositoryRoot,
         },
         internal
     );
@@ -489,6 +490,7 @@ async function renderExternalPageComposition(options, internal = {}) {
         publication: {
             workspaceRoot: options.workspaceRoot ?? repositoryRoot,
             targetRoot: options.targetRoot,
+            repositoryRoot: options.repositoryRoot,
             appName: options.appName,
             tool: PAGE_COMPOSITION_TOOL,
             files: publication,

@@ -76,10 +76,16 @@ const AUTHOR_COMMANDS = Object.freeze({
 // où les voisins documentaires sont admis (CI #48 sur `be7bf4e9` : lu en
 // consommateur, un document hors de `descriptions/` faisait échouer la
 // commande après son plan).
-export async function reportSourcesToBind({ workspaceRoot, targetRoot, kind }) {
+export async function reportSourcesToBind({
+    workspaceRoot,
+    targetRoot,
+    repositoryRoot,
+    kind,
+}) {
     const context = await beginCompilationContext({
         workspaceRoot,
         targetRoot,
+        repositoryRoot,
     });
     if (!context) return [];
     const workspace = await authorWorkspace(context, kind, []);
@@ -94,6 +100,7 @@ function authorWorkspace(context, kind, inputPaths) {
     return planCompilationWorkspace({
         workspaceRoot: context.toolsRoot,
         targetRoot: context.productRoot,
+        repositoryRoot: context.repositoryRoot,
         profiles: context.marker.profiles,
         githubRepository: context.marker.github_repository,
         reviewOwner: context.marker.review_owner,
@@ -103,11 +110,16 @@ function authorWorkspace(context, kind, inputPaths) {
 }
 
 // Without targetRoot the existing library protocol, hashes and paths are used.
-export async function beginCompilationContext({ workspaceRoot, targetRoot }) {
+export async function beginCompilationContext({
+    workspaceRoot,
+    targetRoot,
+    repositoryRoot,
+}) {
     if (targetRoot === undefined) return undefined;
     const context = await externalApplicationContext({
         workspaceRoot,
         targetRoot,
+        repositoryRoot,
     });
     const markerBytes = await readProductFile(context.productRoot, MARKER);
     const marker = JSON.parse(markerBytes.toString('utf8'));

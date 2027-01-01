@@ -44,6 +44,7 @@ function parseCommandArgs(argv) {
         '--adapter',
         '--apply',
         '--target-root',
+        '--repository-root',
         '--private-root',
         '--snapshot',
     ]);
@@ -65,6 +66,8 @@ function parseCommandArgs(argv) {
         else if (argument === '--adapter') options.adapter = argv[++index];
         else if (argument === '--target-root')
             options.targetRoot = argv[++index];
+        else if (argument === '--repository-root')
+            options.repositoryRoot = argv[++index];
         else if (argument === '--private-root')
             options.privateRoot = argv[++index];
         else if (argument === '--snapshot') options.snapshotId = argv[++index];
@@ -79,6 +82,8 @@ function parseCommandArgs(argv) {
             '--definition <fichier.json> et --out <fichier.json> sont requis.'
         );
     }
+    if (options.repositoryRoot && !options.targetRoot)
+        fail('--repository-root exige --target-root.');
     if (options.dryRun === Boolean(options.planId)) {
         fail('Utiliser exactement --dry-run ou --apply <plan_id>.');
     }
@@ -162,6 +167,7 @@ async function runCommand(options) {
     );
     const common = {
         workspaceRoot: repositoryRoot,
+        repositoryRoot: options.repositoryRoot,
         ...(options.targetRoot !== undefined
             ? { targetRoot: options.targetRoot }
             : {}),

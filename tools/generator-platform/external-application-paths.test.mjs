@@ -234,6 +234,14 @@ test('EXT01 v4 T-1 : une cible contenant une copie de travail enregistrée est r
         externalApplicationContext({ workspaceRoot: toolsRoot, targetRoot }),
         /target overlaps a repository or worktree/
     );
+    await assert.rejects(
+        externalApplicationContext({
+            workspaceRoot: toolsRoot,
+            repositoryRoot: worktree,
+            targetRoot: join(worktree, 'web'),
+        }),
+        /target overlaps a workshop copy or worktree/
+    );
     assert.deepEqual(await snapshotTree(parent), before);
 });
 
@@ -357,4 +365,73 @@ test('EXT01 policy : initialisation sans historique Git intermédiaire et refus 
         });
     }
     await writeFile(join(toolsRoot, policyPath), policyBytes);
+});
+
+test('seul web du dépôt Git déclaré peut être préparé, puis repris avec son marqueur', async (t) => {
+    const parent = await fixtureParent(t);
+    const repositoryRoot = join(parent, 'project');
+    await mkdir(repositoryRoot);
+    initFixtureRepo(repositoryRoot);
+    const targetRoot = join(repositoryRoot, 'web');
+    const options = { workspaceRoot: TOOLS_ROOT, repositoryRoot, targetRoot };
+
+    const context = await externalApplicationContext(options);
+    assert.equal(context.repositoryRoot, repositoryRoot);
+    assert.equal(context.productRoot, targetRoot);
+    await assert.rejects(
+        externalApplicationContext({ ...options, repositoryRoot: undefined }),
+        /overlaps a repository or worktree/
+    );
+    for (const path of ['mobile', 'web/inside', '../elsewhere/web'])
+        await assert.rejects(
+            externalApplicationContext({
+                ...options,
+                targetRoot: join(repositoryRoot, path),
+            }),
+            /direct child/
+        );
+    await symlink(repositoryRoot, join(parent, 'linked'));
+    await assert.rejects(
+        externalApplicationContext({
+            ...options,
+            repositoryRoot: join(parent, 'linked'),
+            targetRoot: join(parent, 'linked/web'),
+        }),
+        /symbolic path/
+    );
+    await mkdir(targetRoot);
+    await assert.rejects(externalApplicationContext(options), /ownership/);
+    initFixtureRepo(targetRoot);
+    await assert.rejects(
+        externalApplicationContext(options),
+        /overlaps a repository or worktree/
+    );
+});
+
+test('la déclaration ne permet pas de viser une copie de l’atelier ou un faux sommet Git', async (t) => {
+    const parent = await fixtureParent(t);
+    const copy = join(parent, 'copy');
+    const workshopMarker =
+        'tools/generator-platform/core/external-application-paths.mjs';
+    await mkdir(dirname(join(copy, workshopMarker)), { recursive: true });
+    await writeFile(join(copy, workshopMarker), 'copie\n');
+    initFixtureRepo(copy);
+    await assert.rejects(
+        externalApplicationContext({
+            workspaceRoot: TOOLS_ROOT,
+            repositoryRoot: copy,
+            targetRoot: join(copy, 'web'),
+        }),
+        /workshop/
+    );
+    const fake = join(copy, 'parent');
+    await mkdir(fake);
+    await assert.rejects(
+        externalApplicationContext({
+            workspaceRoot: TOOLS_ROOT,
+            repositoryRoot: fake,
+            targetRoot: join(fake, 'web'),
+        }),
+        /Git root/
+    );
 });

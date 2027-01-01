@@ -180,6 +180,7 @@ async function renderExternalPagePlan(options) {
     const context = await ownedProductContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     const app = await sessionApplication(
         context.productRoot,
@@ -197,6 +198,7 @@ async function renderExternalPagePlan(options) {
         publication: {
             workspaceRoot: options.workspaceRoot ?? repositoryRoot,
             targetRoot: options.targetRoot,
+            repositoryRoot: options.repositoryRoot,
             appName: options.appName,
             tool: PAGE_PLAN_TOOL,
             files: compiled.files,

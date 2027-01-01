@@ -109,6 +109,7 @@ export async function renderWorkspaceFiles(workspace, toolchain, destination) {
     return renderApplicationWorkspace({
         workspaceRoot: workspace.toolsRoot,
         targetRoot: workspace.productRoot,
+        repositoryRoot: workspace.repositoryRoot,
         githubRepository: workspace.manifest.github_repository,
         reviewOwner: workspace.manifest.review_owner,
         ...destination,

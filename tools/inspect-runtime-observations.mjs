@@ -10,10 +10,11 @@ import { stableStringify } from './generator-platform/core/generation-manifest.m
 export function parseArgs(argv) {
     const names = new Map([
         ['--target-root', 'targetRoot'],
+        ['--repository-root', 'repositoryRoot'],
         ['--selection', 'selectionPath'],
     ]);
     const options = {};
-    if (!Array.isArray(argv) || argv.length !== 4) return null;
+    if (!Array.isArray(argv) || argv.length % 2 !== 0) return null;
     for (let index = 0; index < argv.length; index += 2) {
         const name = names.get(argv[index]);
         const value = argv[index + 1];
@@ -27,7 +28,7 @@ export function parseArgs(argv) {
             return null;
         options[name] = value;
     }
-    return options;
+    return options.targetRoot && options.selectionPath ? options : null;
 }
 
 export async function main(argv = process.argv.slice(2)) {

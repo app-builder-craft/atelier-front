@@ -533,6 +533,7 @@ export async function recoverProductPrefixRename(options) {
     const context = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     const { productRoot } = context;
     if (!(await pathExists(workspaceManifestPath(productRoot))))
@@ -552,6 +553,7 @@ export async function recoverProductPrefixRename(options) {
                 ...options,
                 workspaceRoot: context.toolsRoot,
                 targetRoot: productRoot,
+                repositoryRoot: options.repositoryRoot,
             })
     );
 }

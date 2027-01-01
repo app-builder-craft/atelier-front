@@ -1,5 +1,5 @@
 {
-  "lot": "Atelier web",
+  "lot": "Projet réuni · lot 1 · web dans son dépôt parent",
   "profiles": {
     "angular-pwa": {
       ".atelier/support/angular-unit-test.config.mjs": "95021f9c9ff2cc247f6fff10a851f5de971eb523fdecbaf8933332b372152b1f",
@@ -318,6 +318,32 @@
         "vite": "$vite",
         "eslint": "$eslint"
       }
+    }
+  },
+  "web": {
+    "angular-pwa": {
+      ".atelier/support/check-versions-atelier.mjs": "c8fc3709306f25dd2275a2cb4df43ec798536ac69a2d3b01efeba9fa2e6bb036",
+      ".atelier/support/hooks/pre-push": "9e0b74d454e1480200e8c852183364c13a8f578ee6e5e3cad78a79e4a642021c",
+      ".atelier/support/scan-history.mjs": "0235e4a1fad2981d1bdceea2bd8f28ea7b576224cafc5a98064aee30fe69ef73",
+      ".github/workflows/verify.yml": "45d71a8c6dd28ac7e5dd26ae4cefadee64e182a6476e8a2b6ee5e2db0bd15089",
+      ".github/workflows/versions-atelier.yml": "5928012c1de818a6a8987c740bc863f2624aff18358820007648239541571cab",
+      "README.md": "1c8439030834f29444e183ec9171fb369a43ab8f3d235aa8a1a6ea547e20deba"
+    },
+    "react-spa": {
+      ".atelier/support/check-versions-atelier.mjs": "c8fc3709306f25dd2275a2cb4df43ec798536ac69a2d3b01efeba9fa2e6bb036",
+      ".atelier/support/hooks/pre-push": "9e0b74d454e1480200e8c852183364c13a8f578ee6e5e3cad78a79e4a642021c",
+      ".atelier/support/scan-history.mjs": "0235e4a1fad2981d1bdceea2bd8f28ea7b576224cafc5a98064aee30fe69ef73",
+      ".github/workflows/verify.yml": "45d71a8c6dd28ac7e5dd26ae4cefadee64e182a6476e8a2b6ee5e2db0bd15089",
+      ".github/workflows/versions-atelier.yml": "5928012c1de818a6a8987c740bc863f2624aff18358820007648239541571cab",
+      "README.md": "a97d3f34af96c179e2b6420cc7294b33efed65743f9cd79d801340c31bec536f"
+    },
+    "angular-pwa+react-spa": {
+      ".atelier/support/check-versions-atelier.mjs": "c8fc3709306f25dd2275a2cb4df43ec798536ac69a2d3b01efeba9fa2e6bb036",
+      ".atelier/support/hooks/pre-push": "9e0b74d454e1480200e8c852183364c13a8f578ee6e5e3cad78a79e4a642021c",
+      ".atelier/support/scan-history.mjs": "0235e4a1fad2981d1bdceea2bd8f28ea7b576224cafc5a98064aee30fe69ef73",
+      ".github/workflows/verify.yml": "45d71a8c6dd28ac7e5dd26ae4cefadee64e182a6476e8a2b6ee5e2db0bd15089",
+      ".github/workflows/versions-atelier.yml": "5928012c1de818a6a8987c740bc863f2624aff18358820007648239541571cab",
+      "README.md": "d218d2b12f4a6b3798f170a0852ae8d8aa2872a09e90c93298b4962abf372467"
     }
   }
 }

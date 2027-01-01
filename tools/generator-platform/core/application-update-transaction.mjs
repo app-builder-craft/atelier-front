@@ -482,6 +482,7 @@ export async function publishApplicationUpdate(options, dependencies = {}) {
     const { productRoot } = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     return withProductWriterLocks(
         productRoot,
@@ -660,6 +661,7 @@ export async function recoverApplicationUpdate(options) {
     const context = await externalApplicationContext({
         workspaceRoot: options.workspaceRoot ?? repositoryRoot,
         targetRoot: options.targetRoot,
+        repositoryRoot: options.repositoryRoot,
     });
     if (
         !(await pathExists(
@@ -714,6 +716,7 @@ export async function recoverApplicationUpdate(options) {
                     ...options,
                     workspaceRoot: context.toolsRoot,
                     targetRoot: productRoot,
+                    repositoryRoot: options.repositoryRoot,
                     command: space ? 'update-app' : UPDATE_RECOVERY_COMMAND,
                 });
             return { recovered: direction !== null, direction };

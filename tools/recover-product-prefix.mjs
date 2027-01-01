@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 import { recoverProductPrefixRename } from './generator-platform/core/product-prefix-rename-transaction.mjs';
+import { parseRecoveryPaths } from './generator-platform/core/external-cli.mjs';
 import { repositoryRoot } from './generator-platform/validate-ir.mjs';
 
 // Code d'erreur d'usage de la ligne de commande.
@@ -16,10 +17,7 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
-    if (argv.length !== 2 || argv[0] !== '--target-root')
-        fail('--target-root est requis, seul.');
-    if (!argv[1] || argv[1].startsWith('--')) fail('Valeur d’option requise.');
-    return { targetRoot: argv[1] };
+    return parseRecoveryPaths(argv, fail, { '--target-root': 'targetRoot' });
 }
 
 export async function main(argv = process.argv.slice(2)) {

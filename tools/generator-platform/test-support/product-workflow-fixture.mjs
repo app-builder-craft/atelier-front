@@ -29,14 +29,14 @@ export function withMergeHead(root, base, verify) {
 }
 
 // Comme Actions : le bloc devient un fichier, lancé par bash avec ses options.
-export function runWorkflowStep(root, script, event) {
+export function runWorkflowStep(root, script, event, cwd = root) {
     const file = join(root, '.git', 'workflow-step.sh');
     writeFileSync(file, script);
     return spawnSync(
         'bash',
         ['--noprofile', '--norc', '-e', '-o', 'pipefail', file],
         {
-            cwd: root,
+            cwd,
             encoding: 'utf8',
             env: { ...process.env, GITHUB_EVENT_NAME: event },
         }

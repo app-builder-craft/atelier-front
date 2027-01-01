@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { recoverApplicationPublication } from './generator-platform/core/application-publication.mjs';
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
+import { parseRecoveryPaths } from './generator-platform/core/external-cli.mjs';
 import { repositoryRoot } from './generator-platform/validate-ir.mjs';
 
 const GUIDE = 'docs/etape-b/external-application-creation.md';
@@ -38,19 +39,10 @@ export function describeDrift({ tree, path, kind }) {
 }
 
 export function parseArgs(argv) {
-    const options = {};
-    for (let index = 0; index < argv.length; index += 2) {
-        const [argument, value] = [argv[index], argv[index + 1]];
-        if (!['--target-root', '--app'].includes(argument))
-            fail(`Argument inconnu : ${argument}`);
-        if (!value || value.startsWith('--')) fail('Valeur d’option requise.');
-        const key = argument === '--app' ? 'appName' : 'targetRoot';
-        if (key in options) fail('Une option ne peut pas être répétée.');
-        options[key] = value;
-    }
-    if (!options.targetRoot || !options.appName)
-        fail('--target-root et --app sont requis.');
-    return options;
+    return parseRecoveryPaths(argv, fail, {
+        '--target-root': 'targetRoot',
+        '--app': 'appName',
+    });
 }
 
 export async function main(argv = process.argv.slice(2)) {

@@ -5,7 +5,7 @@ import {
     readBoundedDocument,
     InputLimitError,
 } from './input-limits.mjs';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { isDeepStrictEqual, TextDecoder } from 'node:util';
 
@@ -14,6 +14,7 @@ import { SIGNATURE_FILES } from './atelier-signature.mjs';
 import {
     assertPhysicalPath,
     assertSourcePath,
+    externalApplicationContext,
     isWithin,
     safeRelativePath,
 } from './external-application-paths.mjs';
@@ -260,28 +261,14 @@ export function observationRootPath(targetRoot) {
         targetRoot !== sep
     );
 }
-async function context(targetRoot) {
+async function context(targetRoot, parent) {
     try {
-        if (!observationRootPath(targetRoot)) fail('OBS_ROOT');
-        const toolsRoot = await realpath(repositoryRoot);
+        const { toolsRoot } = await externalApplicationContext({
+            workspaceRoot: repositoryRoot,
+            targetRoot,
+            repositoryRoot: parent,
+        });
         await assertPhysicalPath(targetRoot);
-        if (
-            !(await lstat(targetRoot)).isDirectory() ||
-            isWithin(toolsRoot, targetRoot) ||
-            isWithin(targetRoot, toolsRoot)
-        )
-            fail('OBS_ROOT');
-        // A product may have its own Git root, but may not be inside another
-        // repository. No Git command, lock, discovery or mutation is needed.
-        for (let parent = dirname(targetRoot); ; parent = dirname(parent)) {
-            try {
-                await lstat(resolve(parent, '.git'));
-                fail('OBS_ROOT');
-            } catch (error) {
-                if (error.code !== 'ENOENT') throw error;
-            }
-            if (parent === sep) break;
-        }
         const bytes = await boundedFile(
             targetRoot,
             MARKER,
@@ -472,12 +459,18 @@ export async function inspectRuntimeObservations(options) {
             typeof options !== 'object' ||
             Array.isArray(options) ||
             Object.keys(options).some(
-                (key) => !['targetRoot', 'selectionPath'].includes(key)
+                (key) =>
+                    !['targetRoot', 'selectionPath', 'repositoryRoot'].includes(
+                        key
+                    )
             )
         )
             fail('OBS_ARGUMENTS');
-        const { targetRoot, selectionPath } = options;
-        const { toolsRoot, marker, markerHash } = await context(targetRoot);
+        const { targetRoot, selectionPath, repositoryRoot: parent } = options;
+        const { toolsRoot, marker, markerHash } = await context(
+            targetRoot,
+            parent
+        );
         const schema = parseSchema(
             await boundedFile(
                 toolsRoot,
