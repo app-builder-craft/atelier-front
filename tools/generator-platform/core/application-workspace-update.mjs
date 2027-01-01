@@ -17,6 +17,7 @@ import {
 } from './application-workspace-root.mjs';
 import { workspaceId } from './application-workspace.mjs';
 import {
+    checkOpenProductLock,
     lockDocument,
     projectProductLock,
 } from './application-workspace-toolchain.mjs';
@@ -176,11 +177,14 @@ export async function planWorkspaceEvolution(
         toolchain
     );
     const owned = { ...files, [LOCK]: lockText };
+    let extra;
     if (openDependencies(workspace.manifest)) {
-        const { pkg, extra } = checkDependencies(
+        const dependencies = checkDependencies(
             workspace.productRoot,
             workspace.manifest
         );
+        const { pkg } = dependencies;
+        extra = dependencies.extra;
         const next = JSON.parse(files['package.json']);
         for (const group of groups)
             for (const [name, version] of Object.entries(pkg[group] ?? {})) {
@@ -234,6 +238,13 @@ export async function planWorkspaceEvolution(
         workspaceId(fields) === before
     )
         return null;
+    if (extra?.size)
+        checkOpenProductLock(
+            lockDocument(lockText),
+            extra,
+            fields,
+            toolchain.records
+        );
     fields.files = fileArtifacts(owned);
     const after = workspaceId(fields);
     const manifest = { ...fields, workspace_id: after };

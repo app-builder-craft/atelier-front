@@ -511,6 +511,77 @@ test('EXT01 v4 T-4 : un record inatteignable ajouté au verrou du produit est re
     await qualifyProductInstallation(fixture.plan);
 });
 
+test('EXT01 : la fermeture reste contrôlée après un ajout de bibliothèque', async (t) => {
+    const fixture = await shellFixture(t);
+    const path = join(fixture.root, 'bun.lock');
+    const packagePath = join(fixture.root, 'package.json');
+    const pkg = JSON.parse(await readFile(packagePath, 'utf8'));
+    const lock = parseJsonc(await readFile(path, 'utf8'));
+    const integrity = (byte) =>
+        'sha512-' + Buffer.alloc(64, byte).toString('base64');
+    pkg.dependencies['fixture-library'] = '1.0.0';
+    lock.workspaces[''].dependencies['fixture-library'] = '1.0.0';
+    lock.packages['fixture-library'] = [
+        'fixture-library@1.0.0',
+        '',
+        { dependencies: { 'fixture-child': '^1.0.0' } },
+        integrity(7),
+    ];
+    lock.packages['fixture-child'] = [
+        'fixture-child@1.0.0',
+        '',
+        {},
+        integrity(8),
+    ];
+    await writeFile(packagePath, JSON.stringify(pkg));
+    const writeLock = (value) => writeFile(path, JSON.stringify(value));
+    await writeLock(lock);
+    await planExternalApplicationShell(fixture.shell);
+
+    const name = '@jridgewell/sourcemap-codec';
+    assert.equal(Object.hasOwn(fixture.plan.manifest.packages, name), false);
+    for (const kind of [
+        'version',
+        'intégrité',
+        'version et intégrité',
+        'inatteignable',
+    ]) {
+        await t.test(kind, async () => {
+            const changed = structuredClone(lock);
+            const record = changed.packages[name];
+            assert.ok(record);
+            if (kind.includes('version')) {
+                const version = record[0].split('.').at(-1);
+                record[0] =
+                    record[0].slice(0, -version.length) + (Number(version) + 1);
+            }
+            if (kind.includes('intégrité'))
+                record[record.length - 1] = integrity(9);
+            if (kind === 'inatteignable')
+                changed.packages['fixture-orphan'] = [
+                    'fixture-orphan@1.0.0',
+                    '',
+                    {},
+                    integrity(10),
+                ];
+            await writeLock(changed);
+            const altered = await snapshotTree(fixture.root, []);
+            try {
+                await assert.rejects(
+                    planExternalApplicationShell(fixture.shell),
+                    kind === 'inatteignable'
+                        ? /product lock contains an unreachable package: fixture-orphan/
+                        : /product dependency snapshot differs: @jridgewell\/sourcemap-codec/
+                );
+                assert.deepEqual(await snapshotTree(fixture.root, []), altered);
+            } finally {
+                await writeLock(lock);
+            }
+            await qualifyProductInstallation(fixture.plan);
+        });
+    }
+});
+
 test('EXT01 v4 T-5 : surcharge produit retirée ou changée dans chaque fichier est refusée', async (t) => {
     const fixture = await shellFixture(t);
     await qualifyProductInstallation(fixture.plan);
