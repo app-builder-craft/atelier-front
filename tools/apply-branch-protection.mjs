@@ -16,8 +16,8 @@
  *   1. `gh auth login` (scope `repo` / admin sur le dépôt)
  *   2. remote GitHub configuré, ou la variable `toolEnv('GITHUB_REPO')`
  *      valant `owner/name`
- *   3. les checks listés ont déjà tourné au moins une fois sur le dépôt
- *      (sinon GitHub refuse de les enregistrer comme required)
+ *   3. `main` est publiée. GitHub accepte d'exiger un contrôle qui n'a pas
+ *      encore tourné : lancez la commande avant la première PR.
  *
  * Usage :
  *   bun run protect:main
@@ -30,6 +30,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { toolEnv } from './generator-platform/core/atelier-signature.mjs';
 
@@ -125,6 +126,25 @@ if (reunited) {
     repositoryPayload.has_issues = true;
 }
 const setRepository = !product || reunited;
+// GitHub bloque `pull_request_target` par défaut dans les dépôts publics. La
+// garde en a besoin : lue sur main, elle reste hors de portée de la PR.
+// https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+const guardPolicy = {
+    name: 'Garde des PR',
+    enforcement: 'active',
+    conditions: {
+        workflow_path: {
+            include: ['.github/workflows/garde.yml'],
+            exclude: [],
+        },
+    },
+    rules: [
+        {
+            type: 'restrict_action_events',
+            parameters: { allowed_events: ['pull_request_target'] },
+        },
+    ],
+};
 
 console.log(`Branche  : main`);
 console.log(`Cible    : ${product ?? CONFIG_PATH}`);
@@ -154,7 +174,12 @@ if (dryRun) {
         console.log('\n--dry-run : réglages du dépôt qui seraient envoyés :\n');
         console.log(JSON.stringify(repositoryPayload, null, 2));
     }
-    if (reunited) console.log('GitHub Actions : activées.');
+    if (reunited) {
+        console.log('GitHub Actions : activées.');
+        console.log(
+            `Garde des PR : ${guardPolicy.conditions.workflow_path.include} autorisé à lire chaque PR depuis main.`
+        );
+    }
     process.exit(0);
 }
 
@@ -206,6 +231,17 @@ const protect = (args, options) => {
         );
     }
 };
+const readPolicies = (id = '') => {
+    const answer = JSON.parse(
+        gh([
+            'api',
+            '-H',
+            'X-GitHub-Api-Version: 2026-03-10',
+            `repos/${repo}/actions/policies${id && `/${id}`}`,
+        ])
+    );
+    return id ? answer : answer.policies;
+};
 if (reunited) {
     // Le mode linéaire exige une méthode de fusion compatible au moment du PUT.
     gh(['api', '--method', 'PATCH', `repos/${repo}`, '--input', '-'], {
@@ -223,6 +259,20 @@ if (reunited) {
         {
             input: JSON.stringify({ enabled: true }),
         }
+    );
+    const known = readPolicies().find(({ name }) => name === guardPolicy.name);
+    gh(
+        [
+            'api',
+            '--method',
+            known ? 'PUT' : 'POST',
+            '-H',
+            'X-GitHub-Api-Version: 2026-03-10',
+            `repos/${repo}/actions/policies${known ? `/${known.id}` : ''}`,
+            '--input',
+            '-',
+        ],
+        { input: JSON.stringify(guardPolicy) }
     );
 }
 protect(
@@ -297,6 +347,17 @@ if (reunited) {
             true
         );
     check('Actions', fetch('/actions/permissions').enabled, true);
+    const guards = readPolicies().filter(
+        ({ name }) => name === guardPolicy.name
+    );
+    const guard = guards.length === 1 ? readPolicies(guards[0].id) : {};
+    check('garde des PR', guard.enforcement, guardPolicy.enforcement);
+    for (const field of ['conditions', 'rules'])
+        check(
+            `garde des PR, ${field}`,
+            isDeepStrictEqual(guard[field], guardPolicy[field]),
+            true
+        );
     if (differences.length)
         throw new Error(
             `Réglages relus différents : ${differences.join(', ')}`
