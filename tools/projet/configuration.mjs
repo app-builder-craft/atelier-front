@@ -1,6 +1,10 @@
 import { readFileSync, writeFileSync, chmodSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
+import {
+    SIGNATURE_FILES,
+    toolEnv,
+} from '../generator-platform/core/atelier-signature.mjs';
 
 export const configuration = '.github/projet.json';
 const here = import.meta.dirname;
@@ -70,7 +74,7 @@ export function configure(root, { relecteur, pile }, refresh) {
             web.steps.find((step) =>
                 step.uses?.startsWith('actions/setup-node@')
             ),
-            { run: 'node web/.atelier/support/scan-history.mjs' },
+            { run: `node web/${SIGNATURE_FILES.support}/scan-history.mjs` },
         ],
     };
     const synchronisation = {
@@ -78,15 +82,15 @@ export function configure(root, { relecteur, pile }, refresh) {
         steps: [
             checkout,
             {
-                id: 'atelier',
+                id: 'source',
                 run: `revision=$(jq -er '.web_revision | select(test("^[0-9a-f]{40}$"))' ${configuration})\nprintf 'revision=%s\\n' "$revision" >> "$GITHUB_OUTPUT"`,
             },
             {
                 uses: checkout.uses,
                 with: {
                     repository: 'app-builder-craft/atelier-web',
-                    ref: expression('steps.atelier.outputs.revision'),
-                    path: '.atelier-web',
+                    ref: expression('steps.source.outputs.revision'),
+                    path: 'copie-web',
                     'persist-credentials': false,
                 },
             },
@@ -97,7 +101,7 @@ export function configure(root, { relecteur, pile }, refresh) {
             ),
             ...serveur.steps.slice(1),
             {
-                run: `export ATELIER_WEB="$RUNNER_TEMP/atelier-web"\nmv .atelier-web "$ATELIER_WEB"\n(cd "$ATELIER_WEB" && bun install --frozen-lockfile --ignore-scripts)\nPROJET_BASE=$(git rev-parse HEAD^1) ./synchroniser --verifier`,
+                run: `export ${toolEnv('WEB')}="$RUNNER_TEMP/atelier-web"\nmv copie-web "$RUNNER_TEMP/atelier-web"\n(cd "$RUNNER_TEMP/atelier-web" && bun install --frozen-lockfile --ignore-scripts)\nPROJET_BASE=$(git rev-parse HEAD^1) ./synchroniser --verifier`,
             },
         ],
     };

@@ -98,7 +98,7 @@ for (const pile of ['go', 'aspnet', 'axum']) {
         ]);
         assert.equal(
             synchronisation.steps[2].with.ref,
-            expression('steps.atelier.outputs.revision')
+            expression('steps.source.outputs.revision')
         );
         assert.match(
             synchronisation.steps.at(-1).run,

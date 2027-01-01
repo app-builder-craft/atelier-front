@@ -4,7 +4,10 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { configuration } from './configuration.mjs';
-import { SIGNATURE_FILES } from '../generator-platform/core/atelier-signature.mjs';
+import {
+    SIGNATURE,
+    SIGNATURE_FILES,
+} from '../generator-platform/core/atelier-signature.mjs';
 import { safeRelativePath } from '../generator-platform/core/external-application-paths.mjs';
 
 const atelier = join(import.meta.dirname, '../..');
@@ -159,7 +162,7 @@ function synchronize(root, copy, mode, approved) {
         `Utilisez la révision web ${revision}.`
     );
     requireThat(
-        read(join(copy, 'serveur/.atelier-pile')).trim() === pile,
+        read(join(copy, `serveur/${SIGNATURE.dir}-pile`)).trim() === pile,
         'La pile diffère de celle du projet.'
     );
     const web = join(copy, 'web');
@@ -214,7 +217,9 @@ function synchronize(root, copy, mode, approved) {
         join(web, raw),
         '--out',
         join(web, reference),
-        ...(openapi['x-atelier-contract'] ? [] : ['--service', service]),
+        ...(openapi[SIGNATURE.openapiExtension + 'contract']
+            ? []
+            : ['--service', service]),
     ]);
     const normalized = json(join(web, reference));
     requireThat(
@@ -245,7 +250,7 @@ function synchronize(root, copy, mode, approved) {
         else for (const route of operations) console.log(`+ ${route}`);
     }
     assertOperations(operations, new Set(contractRoutes(normalized)));
-    const readingPrefix = 'x-atelier-reading ';
+    const readingPrefix = `${SIGNATURE.openapiExtension}reading `;
     const reading = normalized.services[0].evidence.find(({ locator }) =>
         locator.startsWith(readingPrefix)
     );
