@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { changedPathsSince } from '../library-ci-impact.mjs';
+import { changedPathsSince } from '../git-diff.mjs';
 
 export function publicImpact(paths) {
     // Les scripts CLI, outils importés et modèles natifs entrent dans le

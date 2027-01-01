@@ -6,7 +6,7 @@ import semver from 'semver';
 import {
     catalogRangeIsBounded,
     parseWithoutDuplicateKeys,
-} from '../check-library-setup-deps.mjs';
+} from '../bun-lock.mjs';
 import { verificationFailures } from './compatibility-promotion.mjs';
 import { validateJsonSchema } from '../generator-platform/validate-ir.mjs';
 

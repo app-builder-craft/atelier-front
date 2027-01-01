@@ -122,12 +122,12 @@ export function verificationInputs(root, recipe, recipeRegistry) {
             )
         ),
         policy: sha256(
-            regularFile(root, 'conventions/libraries/resolution-policy.json')
+            regularFile(root, 'conventions/dependencies/resolution-policy.json')
         ),
         policy_schema: sha256(
             regularFile(
                 root,
-                'conventions/libraries/resolution-policy.schema.json'
+                'conventions/dependencies/resolution-policy.schema.json'
             )
         ),
         nx_json: sha256(regularFile(root, 'nx.json')),

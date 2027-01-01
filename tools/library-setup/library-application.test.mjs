@@ -52,8 +52,8 @@ test('la voie courante traverse l’adaptateur pur sans brique de qualification'
     );
     const imports = graph.map((path) => readFileSync(path, 'utf8')).join('\n');
     for (const forbidden of [
-        "from './sandbox.mjs'",
-        "from './browser-provisioning.mjs'",
+        "from '../generator-platform/core/sandbox.mjs'",
+        "from '../generator-platform/proof-support/browser-provisioning.mjs'",
         "from './recipe-execution.mjs'",
         "from './compatibility-promotion.mjs'",
     ]) {

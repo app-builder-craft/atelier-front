@@ -9,7 +9,8 @@
  * silencieusement la validation.
  */
 
-import { execFileSync } from 'node:child_process';
+import { changedPathsSince, isRootConfiguration } from './git-diff.mjs';
+export { changedPathsSince } from './git-diff.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,13 +26,6 @@ export const COMMON_EXACT_INPUTS = Object.freeze([
     'tools/library-ci-impact.test.mjs',
     'tools/library-ci-policy.test.mjs',
 ]);
-
-/**
- * Fichier de racine, hors documentation : version, verrou ou configuration.
- * Quand rien ne le classe, le doute vaut impact.
- */
-export const isRootConfiguration = (path) =>
-    !path.includes('/') && !path.endsWith('.md');
 
 // Points d'entrée exécutables des preuves ; les dépendances ne sont pas énumérées.
 export const LIBRARY_CI_ENTRYPOINTS = Object.freeze({
@@ -70,8 +64,8 @@ function localModuleClosure(entrypoints, root) {
 
 // Données lues par fs dans resolution-policy.mjs, hors graphe des imports.
 const ISOLATION_DATA = [
-    'conventions/libraries/resolution-policy.json',
-    'conventions/libraries/resolution-policy.schema.json',
+    'conventions/dependencies/resolution-policy.json',
+    'conventions/dependencies/resolution-policy.schema.json',
 ];
 const INTEGRATION_DATA = [
     // Configuration copiée/lue par les outils de publication et leur oracle natif.
@@ -99,7 +93,7 @@ const INTEGRATION_POLICY_INPUTS = [
     'tools/check-library-compatibility.mjs',
     // #71, 30e9457253a08f472207f88b2fc98d93eb540359 :
     // CLI de contrôle de politique exécutée par check:library-setup.
-    'tools/check-library-resolution-policy.mjs',
+    'tools/check-resolution-policy.mjs',
     // #71, 30e9457253a08f472207f88b2fc98d93eb540359 :
     // Commande publique qui enveloppe scaffold-tailwind-core.mjs.
     'tools/scaffold-tailwind.mjs',
@@ -169,28 +163,6 @@ export function classifyLibraryCiImpact(changedPaths) {
         integration: reasons.integration.length > 0,
         reasons,
     };
-}
-
-/**
- * Chemins changés depuis `base`, au sens de `git diff base...HEAD` : depuis la
- * base de fusion de `base` et de HEAD. Quand `base` est un ARBRE (commit sans
- * parent : la CI passe l'arbre vide), il n'y a pas de base de fusion ; le diff
- * part alors de cet arbre, comme `nx affected` (base de fusion, sinon la base
- * elle-même). Une révision invalide fait échouer, sans repli.
- */
-export function changedPathsSince(base, { cwd = ROOT } = {}) {
-    if (typeof base !== 'string' || base === '' || base.startsWith('-'))
-        throw new Error(
-            `library:impact : base Git invalide ${JSON.stringify(base)}`
-        );
-    const git = (args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
-    const from =
-        git(['cat-file', '-t', base]).trim() === 'tree'
-            ? base
-            : git(['merge-base', base, 'HEAD']).trim();
-    return git(['diff', '--name-only', '--no-renames', '-z', from, 'HEAD'])
-        .split('\0')
-        .filter(Boolean);
 }
 
 function main() {

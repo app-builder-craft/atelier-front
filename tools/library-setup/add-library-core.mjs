@@ -42,10 +42,10 @@ import { executeLibraryRecipe, formatApp } from './recipe-execution.mjs';
 import {
     loadResolutionPolicy,
     resolutionPolicySha256,
-} from './resolution-policy.mjs';
+} from '../resolution-policy.mjs';
 import { proveLibraryRuntime, requiredAcceptances } from './runtime-proofs.mjs';
-import { provisionBrowser } from './browser-provisioning.mjs';
-import { selectSandboxBackend } from './sandbox.mjs';
+import { provisionBrowser } from '../generator-platform/proof-support/browser-provisioning.mjs';
+import { selectSandboxBackend } from '../generator-platform/core/sandbox.mjs';
 import { snapshotFilesystem, snapshotSha256 } from './filesystem-snapshot.mjs';
 import {
     compatibilityTrackDigest,
@@ -226,7 +226,7 @@ function planInputs({
         policy_sha256: resolutionPolicySha256(root),
         policy_schema_sha256: fileHash(
             root,
-            'conventions/libraries/resolution-policy.schema.json'
+            'conventions/dependencies/resolution-policy.schema.json'
         ),
         compat_sha256: fileHash(root, compatibilityPath(recipe)),
         compat_schema_sha256: fileHash(

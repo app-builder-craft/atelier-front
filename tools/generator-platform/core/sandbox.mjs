@@ -2,10 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, realpathSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 
-import {
-    SIGNATURE,
-    signatureName,
-} from '../generator-platform/core/atelier-signature.mjs';
+import { SIGNATURE, signatureName } from './atelier-signature.mjs';
 
 const CREDENTIAL_PATTERN =
     /(TOKEN|SECRET|PASSWORD|PASSWD|AUTH|COOKIE|SSH|GIT_|NPM_)/i;

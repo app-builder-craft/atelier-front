@@ -394,7 +394,7 @@ test('l’empreinte source survit au squash et aux changements sans rapport', (t
         []
     );
 
-    const unrelatedTest = 'tools/library-setup/sandbox.test.mjs';
+    const unrelatedTest = 'tools/generator-platform/sandbox.test.mjs';
     writeFileSync(
         join(squashed, unrelatedTest),
         `${readFileSync(join(squashed, unrelatedTest), 'utf8')}\n`
@@ -510,8 +510,8 @@ test('modifier la piste, la politique ou le runner périme la preuve', (t) => {
     );
 
     for (const [path, expected] of [
-        ['conventions/libraries/resolution-policy.json', /policy a changé/],
-        ['tools/library-setup/sandbox.mjs', /runner a changé/],
+        ['conventions/dependencies/resolution-policy.json', /policy a changé/],
+        ['tools/generator-platform/core/sandbox.mjs', /runner a changé/],
     ]) {
         const isolated = fixture(t);
         const isolatedEvidence = rebindCommit(isolated, verification());

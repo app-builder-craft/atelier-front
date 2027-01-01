@@ -167,7 +167,7 @@ export async function renderProductProtection({ reviewOwner, repositoryRoot }) {
         [
             'check-licenses.mjs',
             'license-lock-inventory.mjs',
-            'check-library-setup-deps.mjs',
+            'bun-lock.mjs',
             'spdx-expression.mjs',
             'spdx-licenses-3.28.0.json',
             'spdx-exceptions-3.28.0.json',

@@ -87,7 +87,7 @@ test('durabilité : CI, calcul, versions, verrou et fichier de racine inconnu', 
         'bunfig.toml',
         'inconnu.config',
         'package.json',
-        'tools/library-ci-impact.mjs',
+        'tools/git-diff.mjs',
         'tools/publication-ci-impact.mjs',
     ])
         assert.ok(concerned(path), path);

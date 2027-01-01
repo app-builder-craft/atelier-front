@@ -212,8 +212,8 @@ function verifyAttestedInputs(root, verification) {
         recipe: `conventions/libraries/${verification.platform}/${verification.library}.setup.json`,
         recipe_schema: 'conventions/libraries/library-setup.schema.json',
         compat_schema: 'conventions/libraries/library-compat.schema.json',
-        policy: 'conventions/libraries/resolution-policy.json',
-        policy_schema: 'conventions/libraries/resolution-policy.schema.json',
+        policy: 'conventions/dependencies/resolution-policy.json',
+        policy_schema: 'conventions/dependencies/resolution-policy.schema.json',
         nx_json: 'nx.json',
         tsconfig: 'tsconfig.base.json',
         gitattributes: '.gitattributes',
@@ -400,7 +400,7 @@ function releaseCandidate(root, candidate) {
 function installWithoutScripts(workspace) {
     const policy = readJson(
         workspace,
-        'conventions/libraries/resolution-policy.json'
+        'conventions/dependencies/resolution-policy.json'
     );
     const registry = policy.allowed_registries?.[0];
     if (typeof registry !== 'string' || !registry.startsWith('https://')) {

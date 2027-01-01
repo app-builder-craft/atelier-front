@@ -9,11 +9,8 @@ import { lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
-import { loadResolutionPolicy } from '../../library-setup/resolution-policy.mjs';
-import {
-    runConfined,
-    selectSandboxBackend,
-} from '../../library-setup/sandbox.mjs';
+import { loadResolutionPolicy } from '../../resolution-policy.mjs';
+import { runConfined, selectSandboxBackend } from './sandbox.mjs';
 import { ProductCommandError } from './product-command-error.mjs';
 import { signatureName } from './atelier-signature.mjs';
 import { externalFailure } from './external-application-paths.mjs';

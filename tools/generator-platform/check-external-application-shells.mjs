@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
 import { qualifyFaq } from './proof-support/interface-faq.mjs';
-import { provisionBrowser } from '../library-setup/browser-provisioning.mjs';
+import { provisionBrowser } from './proof-support/browser-provisioning.mjs';
 import {
     planApplicationWorkspace,
     publishApplicationWorkspace,

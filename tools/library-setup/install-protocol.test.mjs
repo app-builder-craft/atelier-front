@@ -79,8 +79,8 @@ test('exécute base, génération et vérification neuve sans script de cycle de
         `${JSON.stringify(initialLock, null, 2)}\n`
     );
     for (const path of [
-        'conventions/libraries/resolution-policy.json',
-        'conventions/libraries/resolution-policy.schema.json',
+        'conventions/dependencies/resolution-policy.json',
+        'conventions/dependencies/resolution-policy.schema.json',
     ]) {
         await put(repository, path, await readFile(join(realRoot, path)));
     }
@@ -164,7 +164,7 @@ test('exécute base, génération et vérification neuve sans script de cycle de
             await readFile(
                 join(
                     repository,
-                    'conventions/libraries/resolution-policy.json'
+                    'conventions/dependencies/resolution-policy.json'
                 ),
                 'utf8'
             )

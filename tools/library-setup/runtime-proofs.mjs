@@ -18,7 +18,7 @@ import {
 import { proveProductionBuild } from './runtime-oracles/production-build.mjs';
 import { buildAndClean } from './runtime-oracles/support.mjs';
 import { proveTailwindSentinel } from './runtime-oracles/tailwind-sentinel.mjs';
-import { runConfined } from './sandbox.mjs';
+import { runConfined } from '../generator-platform/core/sandbox.mjs';
 
 export {
     assertBrowserCoexistence,

@@ -6,10 +6,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import semver from 'semver';
 
-import {
-    runConfined,
-    selectSandboxBackend,
-} from '../../library-setup/sandbox.mjs';
+import { runConfined, selectSandboxBackend } from '../core/sandbox.mjs';
 import { nativeRunLabels } from '../core/application-native-controls.mjs';
 import { filesUnder } from '../core/application-transaction.mjs';
 import { qualifyFrozenInstallation } from '../core/application-workspace-toolchain.mjs';
@@ -48,7 +45,7 @@ export async function proofSession(options) {
         );
     await assertPhysicalPath(dirname(root));
     const backend = options.backend ?? selectSandboxBackend();
-    const policyPath = 'conventions/libraries/resolution-policy.json';
+    const policyPath = 'conventions/dependencies/resolution-policy.json';
     const policyBytes = await readProductFile(TOOLS_ROOT, policyPath);
     assert.equal(
         hash(policyBytes),

@@ -9,11 +9,8 @@ import {
     macSandboxProfile,
     runConfined,
     selectSandboxBackend,
-} from './sandbox.mjs';
-import {
-    SIGNATURE,
-    signatureName,
-} from '../generator-platform/core/atelier-signature.mjs';
+} from './core/sandbox.mjs';
+import { SIGNATURE, signatureName } from './core/atelier-signature.mjs';
 
 const policy = {
     sandbox: {

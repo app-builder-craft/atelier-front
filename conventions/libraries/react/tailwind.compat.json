@@ -76,7 +76,7 @@
           "proof_contracts": "b5aeced95a3d0fb950ae5e9f2bca8aff0dbd205d9ac4254dec61c2936c310526",
           "runner": "39176863b9b48e5aa891084508f033336fbf00903cd350c5e5df4169a5733ad9",
           "runner_sources": {
-            "tools/check-library-setup-deps.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
+            "tools/bun-lock.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
             "tools/check-library-setup.mjs": "031f65666966841d24188bfa89f602d557f0340e585b5e051b7ff04ed662bb14",
             "tools/generator-platform/core/atelier-signature.mjs": "bafc17c40b291a70727aa53169835514dee4e50eb46a6aad6176ccf9618bccd0",
             "tools/generator-platform/core/schema-keywords.mjs": "a0f860ed6452b77c26079f768027aad9ee6048be590ec2f851a05b9aa71f5911",
@@ -95,12 +95,12 @@
             "tools/library-setup/qualification-contracts.mjs": "02819658acf19c890e8fda535100aa63ca57ac6ef6a03c094933dfee79756955",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae",
             "tools/library-setup/recipe-execution.mjs": "1741eb495e1cf3c469a029582bf38ed8b63de5a15ea48a8510c94432850a8a9e",
-            "tools/library-setup/resolution-policy.mjs": "b78cccdb1db18b9c3de3af958c5ca0844245525a9a6cd9d995b2d24f06db1da4",
+            "tools/resolution-policy.mjs": "b78cccdb1db18b9c3de3af958c5ca0844245525a9a6cd9d995b2d24f06db1da4",
             "tools/library-setup/runtime-oracles/production-build.mjs": "a4e323a13b60236100ebc40605e937083e29784d38d4055f0109db17caafd3ea",
             "tools/library-setup/runtime-oracles/support.mjs": "05123e716c838738f409d7c5de78d9121be01aa6567c0a75f4211e8ce3298639",
             "tools/library-setup/runtime-oracles/tailwind-sentinel.mjs": "de63bbd50e4dae725129eadb72dc429656397a5bc6e6c27dfe119558a2493a18",
             "tools/library-setup/runtime-proofs.mjs": "a902f0135349d6c7e1fe951585d36092596e90130f1e15462bab08dbbee1afba",
-            "tools/library-setup/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
+            "tools/generator-platform/core/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
             "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6",
             "tools/scaffold-tailwind.mjs": "115e7379f8a77c4126c9c121c581dc3b87a0f2f63971bad8186394184cc32ab3"
           }

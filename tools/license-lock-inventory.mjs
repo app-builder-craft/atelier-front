@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import semver from 'semver';
-import { parseJsonc } from './check-library-setup-deps.mjs';
+import { parseJsonc } from './bun-lock.mjs';
 
 function isInside(root, path) {
     const fromRoot = relative(root, path);

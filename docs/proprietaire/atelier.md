@@ -196,7 +196,7 @@ relais nginx.
 PowerShell et Git Bash ne sont pas pris en charge. Deux raisons, visibles dans
 le code :
 
-- `selectSandboxBackend` (`tools/library-setup/sandbox.mjs`) n'accepte que
+- `selectSandboxBackend` (`tools/generator-platform/core/sandbox.mjs`) n'accepte que
   `darwin` (macOS) et `linux` ;
 - `tools/check-secrets.mjs`, lancé par le hook `pre-push`, n'a pas de binaire
   gitleaks pour `win32`.

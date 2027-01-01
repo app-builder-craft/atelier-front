@@ -20,7 +20,7 @@ import {
 import { arch, platform, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { signatureName } from '../generator-platform/core/atelier-signature.mjs';
+import { signatureName } from '../core/atelier-signature.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 

@@ -9,7 +9,7 @@ import {
     verifyLifecyclePolicy,
     verifyLockSources,
     verifyManifestSources,
-} from './library-setup/resolution-policy.mjs';
+} from './resolution-policy.mjs';
 import { signatureName } from './generator-platform/core/atelier-signature.mjs';
 
 const policy = {
@@ -158,14 +158,14 @@ test('le chargeur refuse une politique à clés inconnues et un lien symbolique'
         join(tmpdir(), signatureName('resolution-policy-'))
     );
     t.after(() => rm(root, { recursive: true, force: true }));
-    const convention = join(root, 'conventions/libraries');
+    const convention = join(root, 'conventions/dependencies');
     await mkdir(convention, { recursive: true });
     const repoRoot = new URL('..', import.meta.url).pathname;
     const schema = await import('node:fs/promises').then(({ readFile }) =>
         readFile(
             join(
                 repoRoot,
-                'conventions/libraries/resolution-policy.schema.json'
+                'conventions/dependencies/resolution-policy.schema.json'
             )
         )
     );

@@ -6,7 +6,7 @@ import { stableJson } from './library-plan.mjs';
 import { qualificationOracleKeys } from './qualification-contracts.mjs';
 
 const COMMON_QUALIFICATION_SOURCES = [
-    'tools/check-library-setup-deps.mjs',
+    'tools/bun-lock.mjs',
     'tools/check-library-setup.mjs',
     'tools/generator-platform/core/atelier-signature.mjs',
     'tools/generator-platform/validate-ir.mjs',
@@ -25,10 +25,10 @@ const COMMON_QUALIFICATION_SOURCES = [
     'tools/library-setup/qualified-adapters.mjs',
     'tools/library-setup/qualification-contracts.mjs',
     'tools/library-setup/recipe-execution.mjs',
-    'tools/library-setup/resolution-policy.mjs',
+    'tools/resolution-policy.mjs',
     'tools/library-setup/runtime-oracles/support.mjs',
     'tools/library-setup/runtime-proofs.mjs',
-    'tools/library-setup/sandbox.mjs',
+    'tools/generator-platform/core/sandbox.mjs',
     'tools/library-setup/tooling-fingerprint.mjs',
 ];
 
@@ -49,7 +49,7 @@ export const QUALIFICATION_ORACLE_SOURCE_PATHS = new Map([
     [
         'angular/angular-material#material-preserves-host-typography',
         [
-            'tools/library-setup/browser-provisioning.mjs',
+            'tools/generator-platform/proof-support/browser-provisioning.mjs',
             'tools/library-setup/runtime-oracles/material-host-typography.mjs',
         ],
     ],
@@ -80,7 +80,7 @@ export const QUALIFICATION_ORACLE_SOURCE_PATHS = new Map([
     [
         'angular/angular-material#material-tailwind-render-together',
         [
-            'tools/library-setup/browser-provisioning.mjs',
+            'tools/generator-platform/proof-support/browser-provisioning.mjs',
             'tools/library-setup/runtime-oracles/material-tailwind-browser.mjs',
         ],
     ],

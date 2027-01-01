@@ -18,8 +18,8 @@ import {
 } from './dependency-resolution.mjs';
 import { snapshotFilesystem, snapshotSha256 } from './filesystem-snapshot.mjs';
 import { buildLibraryChangeSet } from './library-plan.mjs';
-import { verifyRepositoryResolution } from './resolution-policy.mjs';
-import { runConfined } from './sandbox.mjs';
+import { verifyRepositoryResolution } from '../resolution-policy.mjs';
+import { runConfined } from '../generator-platform/core/sandbox.mjs';
 
 function fail(message) {
     throw new Error(`library install protocol: ${message}`);

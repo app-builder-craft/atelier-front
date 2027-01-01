@@ -21,9 +21,9 @@ import {
     provisionBrowser,
     validateArchivePaths,
     verifyArchive,
-} from './browser-provisioning.mjs';
-import { loadResolutionPolicy } from './resolution-policy.mjs';
-import { signatureName } from '../generator-platform/core/atelier-signature.mjs';
+} from './proof-support/browser-provisioning.mjs';
+import { loadResolutionPolicy } from '../resolution-policy.mjs';
+import { signatureName } from './core/atelier-signature.mjs';
 
 const REPO_ROOT = new URL('../..', import.meta.url).pathname;
 const ARCHIVE = storedZip(

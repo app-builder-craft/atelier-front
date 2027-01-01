@@ -19,17 +19,14 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-    changedPathsSince,
-    isRootConfiguration,
-} from './library-ci-impact.mjs';
+import { changedPathsSince, isRootConfiguration } from './git-diff.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROOF = 'check:publication-durability';
 // Ce qui lance la preuve et ce qui décide de la lancer.
 const MECHANISM = [
     '.github/workflows/ci.yml',
-    'tools/library-ci-impact.mjs',
+    'tools/git-diff.mjs',
     'tools/publication-ci-impact.mjs',
     'tools/publication-ci-impact.test.mjs',
 ];

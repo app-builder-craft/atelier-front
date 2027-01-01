@@ -6,7 +6,7 @@ import {
     findDuplicateKeys,
     parseWithoutDuplicateKeys,
     verifyResolvedVersion,
-} from './check-library-setup-deps.mjs';
+} from './bun-lock.mjs';
 
 // Suite 3/3 : primitives pures de check-library-setup-deps.mjs.
 // (verifyApps → -apps.test.mjs ; validateRecipes → .test.mjs)

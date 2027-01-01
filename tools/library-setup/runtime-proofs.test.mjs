@@ -472,7 +472,7 @@ test('l’empreinte de qualification couvre le navigateur et le nouvel oracle', 
             'angular/angular-material#material-preserves-host-typography'
         ),
         [
-            'tools/library-setup/browser-provisioning.mjs',
+            'tools/generator-platform/proof-support/browser-provisioning.mjs',
             'tools/library-setup/runtime-oracles/material-host-typography.mjs',
         ]
     );

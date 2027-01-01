@@ -29,7 +29,7 @@ import {
     delegatedIgnorePolicy,
 } from './nx-migration-plan.mjs';
 import { ignoredVersionPolicyErrors } from './check-dependabot-policy.mjs';
-import { parseJsonc } from './check-library-setup-deps.mjs';
+import { parseJsonc } from './bun-lock.mjs';
 
 const selectors = ['nx', '@nx/*'];
 const pkg = {

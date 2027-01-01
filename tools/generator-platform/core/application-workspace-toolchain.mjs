@@ -3,8 +3,8 @@ import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import semver from 'semver';
 
-import { parseJsonc } from '../../check-library-setup-deps.mjs';
-import { dependencyClosureState } from '../../library-setup/dependency-resolution.mjs';
+import { parseJsonc } from '../../bun-lock.mjs';
+import { dependencyClosureState } from '../../dependency-lock.mjs';
 import { PAGES_SOURCES } from '../renderers/pages-produit.mjs';
 import { SHELL_PACKAGES } from '../renderers/application-workspace-renderer.mjs';
 import {
@@ -63,9 +63,9 @@ const SOURCE_FILES = [
     'tools/generator-platform/schemas/application-design.schema.json',
     'tools/generator-platform/schemas/backend-contract.schema.json',
     'tools/generator-platform/validate-ir.mjs',
-    'tools/library-setup/sandbox.mjs',
-    'tools/library-setup/dependency-resolution.mjs',
-    'tools/check-library-setup-deps.mjs',
+    'tools/generator-platform/core/sandbox.mjs',
+    'tools/dependency-lock.mjs',
+    'tools/bun-lock.mjs',
 ];
 
 export function lockDocument(content) {

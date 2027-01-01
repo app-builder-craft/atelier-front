@@ -1,11 +1,11 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-import { parseWithoutDuplicateKeys } from '../check-library-setup-deps.mjs';
+import { parseWithoutDuplicateKeys } from '../bun-lock.mjs';
 import { buildLibraryChangeSet } from './library-plan.mjs';
 import { replaceRegularFile } from './dependency-resolution.mjs';
 import { snapshotFilesystem } from './filesystem-snapshot.mjs';
-import { runConfined } from './sandbox.mjs';
+import { runConfined } from '../generator-platform/core/sandbox.mjs';
 import { SIGNATURE_FILES } from '../generator-platform/core/atelier-signature.mjs';
 
 function fail(message) {

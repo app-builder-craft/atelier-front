@@ -16,8 +16,11 @@ import { test } from 'node:test';
 import {
     loadResolutionPolicy,
     resolutionPolicySha256,
-} from './resolution-policy.mjs';
-import { availableSandboxBackends, runConfined } from './sandbox.mjs';
+} from '../resolution-policy.mjs';
+import {
+    availableSandboxBackends,
+    runConfined,
+} from '../generator-platform/core/sandbox.mjs';
 import {
     signatureName,
     SIGNATURE,

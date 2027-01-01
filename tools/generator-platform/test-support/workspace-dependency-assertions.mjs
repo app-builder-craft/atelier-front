@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
 
-import { parseJsonc } from '../../check-library-setup-deps.mjs';
+import { parseJsonc } from '../../bun-lock.mjs';
 import { resolveManifestOverrides } from '../core/application-workspace-toolchain.mjs';
 import {
     planApplicationWorkspace,

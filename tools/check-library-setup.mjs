@@ -43,12 +43,12 @@ import {
     parseJsonc,
     parseWithoutDuplicateKeys,
     verifyResolvedVersion,
-} from './check-library-setup-deps.mjs';
+} from './bun-lock.mjs';
 import { validateJsonSchema } from './generator-platform/validate-ir.mjs';
 import { RUNTIME_ORACLE_KEYS } from './library-setup/runtime-proofs.mjs';
 import { SIGNATURE_FILES } from './generator-platform/core/atelier-signature.mjs';
 
-export { verifyResolvedVersion } from './check-library-setup-deps.mjs';
+export { verifyResolvedVersion } from './bun-lock.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const RECIPES_GLOB = 'conventions/libraries/*/*.setup.json';

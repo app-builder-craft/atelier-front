@@ -4,15 +4,12 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import semver from 'semver';
 
-import {
-    parseJsonc,
-    parseWithoutDuplicateKeys,
-} from '../check-library-setup-deps.mjs';
-import { validateJsonSchema } from '../generator-platform/validate-ir.mjs';
+import { parseJsonc, parseWithoutDuplicateKeys } from './bun-lock.mjs';
+import { validateJsonSchema } from './generator-platform/validate-ir.mjs';
 
-export const POLICY_PATH = 'conventions/libraries/resolution-policy.json';
+export const POLICY_PATH = 'conventions/dependencies/resolution-policy.json';
 export const POLICY_SCHEMA_PATH =
-    'conventions/libraries/resolution-policy.schema.json';
+    'conventions/dependencies/resolution-policy.schema.json';
 const DEPENDENCY_FIELDS = [
     'dependencies',
     'devDependencies',

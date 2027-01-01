@@ -77,13 +77,13 @@
           "proof_contracts": "8bec19b37a4f5d490f37b1403012618b066f2974beb8301a7b4e89133b4939ad",
           "runner": "ea1fcd0f03a6cbbb8e38e61252fc658fc33844f4029e272ec62496c69f8cb295",
           "runner_sources": {
-            "tools/check-library-setup-deps.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
+            "tools/bun-lock.mjs": "3fd82a88564c9e29174f3d6310eabafe3d327fded02d323a8f2e1a9567514b05",
             "tools/check-library-setup.mjs": "031f65666966841d24188bfa89f602d557f0340e585b5e051b7ff04ed662bb14",
             "tools/generator-platform/core/atelier-signature.mjs": "bafc17c40b291a70727aa53169835514dee4e50eb46a6aad6176ccf9618bccd0",
             "tools/generator-platform/core/schema-keywords.mjs": "a0f860ed6452b77c26079f768027aad9ee6048be590ec2f851a05b9aa71f5911",
             "tools/generator-platform/validate-ir.mjs": "7ddbba0159e61a9c36ba794410a8edea6efdaf973c5c8bd6a7ffe0cd09b82e81",
             "tools/library-setup/add-library-core.mjs": "38556b570a0b633397d346d585ab2e74f23c26f27879cfecd867c322a7af5775",
-            "tools/library-setup/browser-provisioning.mjs": "8de7d0e5e0236df5b437c3d965f78c29184dbaf44c9c0fde41595d0a8192555d",
+            "tools/generator-platform/proof-support/browser-provisioning.mjs": "8de7d0e5e0236df5b437c3d965f78c29184dbaf44c9c0fde41595d0a8192555d",
             "tools/library-setup/candidate-lease.mjs": "3f083329d3637aa8ed6664175f788068c04482b7586ae83ca5a2ea4a85fa7127",
             "tools/library-setup/compatibility-promotion-runner.mjs": "0905fab9264858ab2c60ca806731d99b339b4ea754491e81a368c94e31d9d6e3",
             "tools/library-setup/compatibility-promotion.mjs": "a16e528e6fd2ca22257cd5c45c7186264416489f6b20ffc6d895825cf3dad16f",
@@ -97,7 +97,7 @@
             "tools/library-setup/qualification-contracts.mjs": "02819658acf19c890e8fda535100aa63ca57ac6ef6a03c094933dfee79756955",
             "tools/library-setup/qualified-adapters.mjs": "0766619f21f4350a785a5310f52af50c76888c89d4604e96b7befc4e0ab6a0ae",
             "tools/library-setup/recipe-execution.mjs": "1741eb495e1cf3c469a029582bf38ed8b63de5a15ea48a8510c94432850a8a9e",
-            "tools/library-setup/resolution-policy.mjs": "b78cccdb1db18b9c3de3af958c5ca0844245525a9a6cd9d995b2d24f06db1da4",
+            "tools/resolution-policy.mjs": "b78cccdb1db18b9c3de3af958c5ca0844245525a9a6cd9d995b2d24f06db1da4",
             "tools/library-setup/runtime-fixtures/material-probe.ts": "0b51f631dcf778e202d157f16c1c5869ccb38218effc181f5487902ab6274f1d",
             "tools/library-setup/runtime-fixtures/tsconfig.material.json": "2b01448591a8e7e367e745fc3056459d737aed1ee4ffc4a3c26d4152c62429d3",
             "tools/library-setup/runtime-oracles/material-component.mjs": "f457dbacadc6e89ee98cf643ff81399c4b9e217d30700899085675b27fa2ae75",
@@ -107,7 +107,7 @@
             "tools/library-setup/runtime-oracles/production-build.mjs": "a4e323a13b60236100ebc40605e937083e29784d38d4055f0109db17caafd3ea",
             "tools/library-setup/runtime-oracles/support.mjs": "05123e716c838738f409d7c5de78d9121be01aa6567c0a75f4211e8ce3298639",
             "tools/library-setup/runtime-proofs.mjs": "a902f0135349d6c7e1fe951585d36092596e90130f1e15462bab08dbbee1afba",
-            "tools/library-setup/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
+            "tools/generator-platform/core/sandbox.mjs": "53596b014a1bc1ff919850232e039af62bce14014b8cd0513b39291cc4cd1599",
             "tools/library-setup/tooling-fingerprint.mjs": "c17bd15debbc9b8acb6a0fab050fb1b610e689bca0b1df8d905695fc4f5914d6"
           }
         },

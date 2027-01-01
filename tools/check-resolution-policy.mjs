@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
 
-import { verifyRepositoryResolution } from './library-setup/resolution-policy.mjs';
+import { verifyRepositoryResolution } from './resolution-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const result = verifyRepositoryResolution(root);

@@ -23,9 +23,12 @@ import {
     INTERNAL,
 } from '../generator-platform/core/atelier-signature.mjs';
 
-import { selectSandboxBackend, runConfined } from './sandbox.mjs';
-import { provisionBrowser } from './browser-provisioning.mjs';
-import { loadResolutionPolicy } from './resolution-policy.mjs';
+import {
+    selectSandboxBackend,
+    runConfined,
+} from '../generator-platform/core/sandbox.mjs';
+import { provisionBrowser } from '../generator-platform/proof-support/browser-provisioning.mjs';
+import { loadResolutionPolicy } from '../resolution-policy.mjs';
 import { projectOutputPath } from './runtime-oracles/support.mjs';
 import { proveMaterialTailwindBrowser } from './runtime-oracles/material-tailwind-browser.mjs';
 

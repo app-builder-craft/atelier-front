@@ -17,7 +17,7 @@ import {
     createLibraryCiClassifier,
     LIBRARY_CI_ENTRYPOINTS,
 } from '../library-ci-impact.mjs';
-import { parseJsonc } from '../check-library-setup-deps.mjs';
+import { parseJsonc } from '../bun-lock.mjs';
 import {
     planApplicationShell,
     publicApplicationShellPlan,
@@ -643,7 +643,7 @@ test('v10 : nouveau module importé classé sans liste, y compris réexport et c
 test('v11 : préserve les quatre déclencheurs conservateurs hors imports', () => {
     for (const path of [
         'tools/check-library-compatibility.mjs',
-        'tools/check-library-resolution-policy.mjs',
+        'tools/check-resolution-policy.mjs',
         'tools/scaffold-tailwind.mjs',
         'tools/generator-platform/core/action-authorization.mjs',
     ]) {
