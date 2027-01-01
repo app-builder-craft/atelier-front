@@ -97,6 +97,15 @@ export function writeModels(root, pile = 'go') {
     write(root, 'serveur/.github/workflows/garde.yml', garde);
     write(root, 'web/.github/workflows/versions-atelier.yml', 'name: Veille\n');
     write(root, 'web/.github/CODEOWNERS', '* @relecteur\n');
+    write(
+        root,
+        'web/.atelier/application-workspace.json',
+        JSON.stringify({
+            review_owner: 'relecteur',
+            github_repository: 'exemple/studio',
+            packages: { nx: {}, '@angular/core': {} },
+        })
+    );
     write(root, 'web/.gitleaks.toml', '[extend]\nuseDefault = true\n');
     yaml('mobile/.github/dependabot.yml', {
         updates: [{ 'package-ecosystem': 'gradle', directory: '/' }],
