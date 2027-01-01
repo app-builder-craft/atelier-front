@@ -185,7 +185,7 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
     const connected = snapshot.session !== null;
 ${
     warn
-        ? `    useEffect(() => connected ? warnBeforeLeaving(window) : undefined, [connected]);
+        ? `    useEffect(() => connected ? warnOnLanguageChange(window, LOCALE) : undefined, [connected]);
 `
         : ''
 }

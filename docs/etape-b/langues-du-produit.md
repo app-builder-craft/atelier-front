@@ -54,8 +54,9 @@ en-tête `Vary`.
 Les liens de langue conservent le chemin, les paramètres et le fragment. Pendant
 une session, ils permettent de recharger le document si la session est conservée
 dans l’onglet et si le service permet sa relecture. Le menu attend alors la
-réponse dans la nouvelle langue. Après une modification de saisie, le navigateur
-peut annuler le départ du document.
+réponse dans la nouvelle langue. Si la personne a modifié une saisie, suivre un
+lien de langue déclenche la confirmation native. Refuser conserve la page et la
+saisie.
 
 Le contrôle d’apparence reste disponible sur toutes les pages. L’écran de démarrage utilise deux gris fixes. Il suit le schéma système jusqu’à ce que l’application applique la préférence mémorisée. [Charte du client](../adr/0113-charte-du-client.md), [Langues du produit](../adr/0114-langues-du-produit.md), [Écran de démarrage](../adr/0115-ecran-de-demarrage.md).
 

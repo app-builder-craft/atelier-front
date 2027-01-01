@@ -195,7 +195,7 @@ ${
     warn
         ? `        effect((cleanup) => {
             const view = this.document.defaultView;
-            if (view && this.connected()) cleanup(warnBeforeLeaving(view));
+            if (view && this.connected()) cleanup(warnOnLanguageChange(view, this.locale));
         });
 `
         : ''
