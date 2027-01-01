@@ -16,8 +16,8 @@ import {
     workspaceOwnershipDrift,
 } from './application-workspace-root.mjs';
 import { workspaceId } from './application-workspace.mjs';
+import { checkOpenProductLock } from './product-lock-closure.mjs';
 import {
-    checkOpenProductLock,
     lockDocument,
     projectProductLock,
 } from './application-workspace-toolchain.mjs';
