@@ -16,7 +16,7 @@ export const challengeStore = `establish(producer:SessionProducer,result:unknown
         throw new SessionFailure('SESSION_RESULT'); }
     signIn() {
         return createSignIn(this.endpoints,()=>this.epoch(),()=>this.connected(),
-            (result,epoch)=>this.#establish(SESSION_CONFIGURATION.producer,result,epoch),()=>{this.clear();});
+            (result,epoch)=>this.#establish(SESSION_CONFIGURATION.producer,result,epoch),()=>{this.clear();},this.locale);
     }
     #`;
 
@@ -55,7 +55,7 @@ async function content(response:Response,current:AbortController):Promise<unknow
 type Notice='refused'|'unavailable'|'expired'|'limited'|'sent'|'wait'|'';
 // Les durées sont celles du contrat, en secondes, pour être dites en texte.
 export interface View {challenge:boolean;busy:boolean;waiting:boolean;notice:Notice;lifetime:number|undefined;delay:number|undefined}
-export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string,begin:()=>void){
+export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>number,connected:()=>boolean,install:(value:unknown,generation:number)=>string,begin:()=>void,locale:string){
  const listeners=new Set<()=>void>();
  let reference:string|undefined;
  let expires=Infinity, retry=0;
@@ -110,7 +110,7 @@ export function createSignIn(endpoints:readonly SessionEndpoint[],epoch:()=>numb
         const url=new URL(targets[0].base_url);
         if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)reject();
         const response=await fetch(url.href.replace(/\\/$/,'')+op.path,{
-            method:op.method,body:JSON.stringify(data),headers:{'Content-Type':'application/json'},
+            method:op.method,body:JSON.stringify(data),headers:{'Content-Type':'application/json','Accept-Language':locale},
             signal:current.signal,credentials:'omit',redirect:'error',cache:'no-store'
         });
         // Le corps d'un refus ou d'un renvoi n'est pas lu : seul le statut compte.

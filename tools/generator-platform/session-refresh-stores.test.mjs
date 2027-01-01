@@ -101,7 +101,11 @@ async function generatedStore(
     const history = [];
     let store;
     if (angular) {
-        const { Injector, runInInjectionContext } = require('@angular/core');
+        const {
+            Injector,
+            LOCALE_ID,
+            runInInjectionContext,
+        } = require('@angular/core');
         const { DOCUMENT } = require('@angular/common');
         const { Router } = require('@angular/router');
         const { SESSION_STORAGE_KEY, SESSION_ENDPOINTS } =
@@ -124,6 +128,7 @@ async function generatedStore(
         const injector = Injector.create({
             providers: [
                 { provide: DOCUMENT, useValue: { defaultView: view } },
+                { provide: LOCALE_ID, useValue: 'fr' },
                 { provide: Router, useValue: router },
                 { provide: SESSION_STORAGE_KEY, useValue: 'tab' },
                 { provide: SESSION_ENDPOINTS, useValue: endpoints },
@@ -141,6 +146,7 @@ async function generatedStore(
     });
     return {
         store,
+        load,
         calls,
         values,
         history,
@@ -225,6 +231,91 @@ async function homeFixture(t, stack, { openHome = false } = {}) {
 }
 
 for (const stack of ['angular', 'react']) {
+    test(
+        stack + ' remplace la préférence uniquement sur les adresses déclarées',
+        async (t) => {
+            const { store, load } = await homeFixture(t, stack);
+            const targets = [
+                'https://example.test/api/items',
+                'https://example.test/api-other/items',
+                'https://other.example/api/items',
+            ];
+            const received = [];
+            if (stack === 'angular') {
+                const {
+                    Injector,
+                    runInInjectionContext,
+                } = require('@angular/core');
+                const {
+                    HttpContext,
+                    HttpRequest,
+                } = require('@angular/common/http');
+                const { of } = require('rxjs');
+                const { SESSION_ENDPOINTS } = load('./session.types');
+                const { ApplicationSession } = load('./session.store');
+                const { RESPONSE_LIMIT } = load('./response-limits');
+                const { SKIP_AUTH } = load('./auth-context.token');
+                const { applicationSessionInterceptor } = load(
+                    './session.interceptor'
+                );
+                const injector = Injector.create({
+                    providers: [
+                        { provide: ApplicationSession, useValue: store },
+                        {
+                            provide: SESSION_ENDPOINTS,
+                            useValue: [
+                                { base_url: 'https://example.test/api' },
+                            ],
+                        },
+                        { provide: RESPONSE_LIMIT, useValue: 1 << 20 },
+                    ],
+                });
+                t.after(() => injector.destroy());
+                for (const url of targets) {
+                    const request = new HttpRequest('GET', url, {
+                        context: new HttpContext().set(SKIP_AUTH, true),
+                    });
+                    runInInjectionContext(injector, () =>
+                        applicationSessionInterceptor(request, (sent) => {
+                            received.push(
+                                sent.headers.getAll('Accept-Language') ?? []
+                            );
+                            return of();
+                        }).subscribe()
+                    );
+                }
+            } else {
+                const { SessionTransport } = load('./session.transport');
+                const transport = new SessionTransport(
+                    store,
+                    async (_url, { headers }) => {
+                        received.push(
+                            Object.entries(headers)
+                                .filter(
+                                    ([name]) =>
+                                        name.toLowerCase() === 'accept-language'
+                                )
+                                .map(([, value]) => value)
+                        );
+                        return new Response(null, { status: 204 });
+                    }
+                );
+                for (const [index, url] of targets.entries())
+                    await transport.request(url, {
+                        skipAuth: true,
+                        headers:
+                            index === 0
+                                ? {
+                                      'accept-language': 'en',
+                                      'Accept-Language': 'de',
+                                  }
+                                : {},
+                    });
+            }
+            assert.deepEqual(received, [['fr'], [], []]);
+        }
+    );
+
     test(stack + ' efface la session gardée au 401 du signal', async (t) => {
         const { store, calls, values, history, producer } = await homeFixture(
             t,

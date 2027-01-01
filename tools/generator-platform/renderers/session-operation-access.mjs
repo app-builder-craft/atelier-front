@@ -44,6 +44,12 @@ export function declareOperation(binding:OperationAccess):OperationAccess {
  return frozen;
 }
 ${angular ? 'export const OPERATION_ACCESS=new HttpContextToken<OperationAccess | undefined>(()=>undefined);' : ''}
+export function serviceRequest(url: string, endpoints: readonly SessionEndpoint[]): boolean {
+    let target: URL;
+    try { target = new URL(url); } catch { return false; }
+    if (target.origin + target.pathname !== url.split(/[?#]/)[0]) return false;
+    return endpoints.some(({ base_url }) => url.startsWith(base_url.replace(/\\/$/, '') + '/'));
+}
 export function operationMatches(binding:OperationAccess|undefined,url:string,method:string,endpoints:readonly SessionEndpoint[]):boolean{
  if(!binding||!declared.has(binding))return false;
  const bound=endpoints.filter(endpoint=>endpoint.contract_id===binding.contract_id&&endpoint.service_id===binding.service_id);

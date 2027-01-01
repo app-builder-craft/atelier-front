@@ -189,7 +189,8 @@ export async function createReactStackProduct(
     profile = 'react-spa',
     messages,
     revoke = false,
-    editDesign
+    editDesign,
+    editInputs
 ) {
     const root = join(parent, domain);
     const workspace = workspaceOptions(root, [profile]);
@@ -234,6 +235,7 @@ export async function createReactStackProduct(
             }
         );
     }
+    await editInputs?.({ root, input });
     const created = await planExternalApplicationShell(shell);
     await publishExternalApplicationShell(
         { ...shell, expectedPlanId: created.plan_id },

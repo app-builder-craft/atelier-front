@@ -29,7 +29,7 @@ function signInFields({ challenge, graph, login }) {
     };
 }
 
-export function frameContent({ design, experience, challenge }) {
+export function frameContent({ design, experience, challenge, refresh }) {
     const catalog = boundApplicationTexts(design)?.catalog;
     const session = composedSession(experience.session);
     const signIn = challenge && signInContent(design, experience.session);
@@ -39,6 +39,7 @@ export function frameContent({ design, experience, challenge }) {
             ? [catalog.source_locale, ...catalog.target_locales]
             : ['fr'],
         session: Boolean(session),
+        refresh: Boolean(refresh),
         logout: session?.logout_label,
         revoke: Boolean(session?.logout_operation_ref),
         // Page de connexion par code : la seule que le moteur conduit.
@@ -84,3 +85,21 @@ export const frameLanguagesSource = ({ languages }) =>
     const label = new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code;
     return { code, label: label.charAt(0).toLocaleUpperCase(code) + label.slice(1) };
 })`;
+
+export const draftWarning = `// L'interface libre connaît seule la fin d'une saisie. Après la première
+// modification, le navigateur peut encore annuler le départ du document.
+function warnBeforeLeaving(view: Window): () => void {
+    const warn = (event: BeforeUnloadEvent): void => {
+        event.preventDefault();
+        event.returnValue = true;
+    };
+    const edited = (): void => view.addEventListener('beforeunload', warn);
+    view.addEventListener('input', edited, { capture: true, once: true });
+    view.addEventListener('change', edited, { capture: true, once: true });
+    return () => {
+        view.removeEventListener('input', edited, true);
+        view.removeEventListener('change', edited, true);
+        view.removeEventListener('beforeunload', warn);
+    };
+}
+`;

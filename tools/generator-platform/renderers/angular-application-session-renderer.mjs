@@ -227,7 +227,7 @@ function sessionStore(config, appName, challenge, refresh) {
     const live = refresh ? angularRefreshStore() : undefined;
     const own = ownPages(config);
     return `${live ? live.imports + '\n' : ''}${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import { DOCUMENT } from '@angular/common';
-import { computed, inject, Service, signal } from '@angular/core';
+import { computed, inject, LOCALE_ID, Service, signal } from '@angular/core';
 import type { HttpRequest } from '@angular/common/http';
 import { SESSION_ENDPOINTS, SESSION_STORAGE_KEY, type ApplicationSessionPort, type SessionConfiguration, type SessionProducer, type SessionMenuItem, type SessionNotice } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, ${live ? '' : 'routePermitted, '}restoreTabSession, serializeTabSession, staleTabSessionKeys,
@@ -254,6 +254,7 @@ export class ApplicationSession implements ApplicationSessionPort {
     private readonly key = inject(SESSION_STORAGE_KEY);
     private readonly view = inject(DOCUMENT).defaultView;
     private readonly storage = this.key === null ? null : tabStorage(this.view);
+    readonly locale = inject(LOCALE_ID);
     private readonly state = signal<TabSession | null>(null);
     private readonly generation = signal(0);
     private readonly said = signal<SessionNotice>('');${live?.fields ?? ''}
@@ -268,7 +269,7 @@ export class ApplicationSession implements ApplicationSessionPort {
     });
     readonly menu = computed<readonly SessionMenuItem[]>(() => {
         const state = this.state();
-        return !state || this.stage() ? Object.freeze([]) : sessionMenu(state.menu, state.paths, state.permissions, SESSION_CONFIGURATION);
+        return !state || this.stage()${live ? ' || state.locale !== this.locale' : ''} ? Object.freeze([]) : sessionMenu(state.menu, state.paths, state.permissions, SESSION_CONFIGURATION);
     });
     // Reprise SYNCHRONE, avant la première décision de route : le service naît
     // à sa première injection, par la garde de la navigation initiale.
@@ -334,7 +335,7 @@ ${
 ${live?.methods ?? ''}    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
-        const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
+        const session = projectSession(snapshot(result), SESSION_CONFIGURATION${live ? ', undefined, this.locale' : ''});
         this.generation.update((value) => value + 1);
         this.said.set('');${live ? '\n        this.changed.set(null);' : ''}
         this.state.set(session);
@@ -405,10 +406,15 @@ import { SKIP_AUTH } from './auth-context.token';
 import { catchError, map, throwError } from 'rxjs';
 import { ApplicationSession } from './session.store';
 import { SessionFailure } from './session.projection';
+import { SESSION_ENDPOINTS } from './session.types';
+import { serviceRequest } from './operation-access';
 
 export const applicationSessionInterceptor: HttpInterceptorFn = (request, next) => {
     const session = inject(ApplicationSession);
 ${refresh ? '' : '    const router = inject(Router);\n'}    const limit=inject(RESPONSE_LIMIT);
+    if (serviceRequest(request.url, inject(SESSION_ENDPOINTS))) {
+        request = request.clone({ setHeaders: { 'Accept-Language': session.locale }, redirect: 'error' });
+    }
     if (request.context.get(SKIP_AUTH)) return limitedRequest(request.clone({ cache: 'no-store', redirect: 'error', credentials: 'omit', transferCache: false }),next,limit);
     const protectedRequest = session.authorize(request);
     if (!protectedRequest) return limitedRequest(request,next,limit);

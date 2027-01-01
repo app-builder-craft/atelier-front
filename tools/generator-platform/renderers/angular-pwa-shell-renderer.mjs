@@ -727,6 +727,7 @@ self.addEventListener('fetch', (event) => {
             texts: boundApplicationTexts(design),
             design,
             challenge: client?.challenge,
+            refresh,
         });
     if (theme) assertShellThemeColors(files, theme);
     const canonicalFiles = await canonicalizeGeneratedFiles(

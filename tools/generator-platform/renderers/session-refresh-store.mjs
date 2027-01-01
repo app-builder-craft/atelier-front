@@ -1,6 +1,10 @@
 const bindingImport =
     "import { SessionChanges, SessionRefresh, completedStage, refreshedProjection, sessionChange, sessionDestination, sessionNextPath, type SessionChange } from './session.refresh';";
 const viewImport = "import { SiteVersion } from './site-version';";
+const languageChange = `    canReload(): boolean {
+        try { return this.key !== null && this.storage?.getItem(this.key) != null; }
+        catch { return false; }
+    }`;
 
 export function angularRefreshStore() {
     return {
@@ -24,7 +28,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angul
             identity: this.identity,
             apply: (identity, result) => this.applyRefresh(identity, result),
             expire: (identity) => this.expire(identity),
-        }, inject(RESPONSE_LIMIT)) : undefined;
+        }, inject(RESPONSE_LIMIT), this.locale) : undefined;
         const version = this.view?.fetch ? new SiteVersion(this.view, () => this.deployed.set(true)) : undefined;
         const navigation = this.router.events.subscribe((event) => {
             if (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError)
@@ -40,6 +44,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angul
         const path = this.destination(page);
         if (path !== null && path !== this.router.url) void this.router.navigateByUrl(path, { replaceUrl: true });
     }
+${languageChange}
     refreshAccess(): void { this.refresh?.refresh(); }
     expire(identity: string): void {
         const before = this.state();
@@ -54,7 +59,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angul
     private applyRefresh(identity: string, result: unknown): boolean {
         const before = this.state();
         if (!before || before.token !== identity) return false;
-        const next = refreshedProjection(result, before, SESSION_CONFIGURATION);
+        const next = refreshedProjection(result, before, SESSION_CONFIGURATION, this.locale);
         if (serializeTabSession(before, SESSION_APP, SESSION_CONFIGURATION_SHA256) === serializeTabSession(next, SESSION_APP, SESSION_CONFIGURATION_SHA256)) return true;
         const change = sessionChange(before, next, SESSION_CONFIGURATION);
         this.changes.notify(change);
@@ -83,13 +88,14 @@ ${viewImport}`,
             identity: () => this.identity(),
             apply: (identity, result) => this.applyRefresh(identity, result),
             expire: (identity) => this.expire(identity),
-        }, options.responseBytesLimit) : undefined;
+        }, options.responseBytesLimit, this.locale) : undefined;
         if (this.view?.fetch) new SiteVersion(this.view, () => {
             this.current = Object.freeze({ ...this.current, updateAvailable: true });
             this.emit();
         });
 `,
         methods: `
+${languageChange}
     refreshAccess(): void { this.refresh?.refresh(); }
     expire(identity: string): void {
         const before = this.current.session;
@@ -103,7 +109,7 @@ ${viewImport}`,
     private applyRefresh(identity: string, result: unknown): boolean {
         const before = this.current.session;
         if (!before || before.token !== identity) return false;
-        const next = refreshedProjection(result, before, SESSION_CONFIGURATION);
+        const next = refreshedProjection(result, before, SESSION_CONFIGURATION, this.locale);
         if (serializeTabSession(before, SESSION_APP, SESSION_CONFIGURATION_SHA256) === serializeTabSession(next, SESSION_APP, SESSION_CONFIGURATION_SHA256)) return true;
         const change = sessionChange(before, next, SESSION_CONFIGURATION);
         this.changes.notify(change);

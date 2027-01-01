@@ -177,15 +177,18 @@ export const expectedResults = (
 export async function prepareStack(
     parent,
     { profile, domain },
-    revoke = false
+    revoke = false,
+    { editInputs, editPages, messages } = {}
 ) {
     const data = await createApplicationSessionFixture({ domain });
     const product = await createReactStackProduct(
         parent,
         domain,
         profile,
-        referenceMessages(Object.keys(data.enterInput)),
-        revoke
+        { ...referenceMessages(Object.keys(data.enterInput)), ...messages },
+        revoke,
+        undefined,
+        editInputs
     );
     const app = product.appName;
     try {
@@ -220,6 +223,7 @@ export async function prepareStack(
             enterInput: data.enterInput,
             rotateInput: ROTATE_INPUT,
         });
+        await editPages?.({ product, files });
         for (const [path, content] of Object.entries(files))
             await writeFile(join(product.root, path), content);
         await linkDependencies(product.root);
