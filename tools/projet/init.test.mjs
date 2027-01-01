@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import { parse } from 'yaml';
 import {
     git,
     processResult,
@@ -53,7 +54,6 @@ function generators(t) {
     git(atelier, 'commit', '-qm', 'Atelier web de test');
     const models = join(root, 'models');
     writeModels(models);
-    write(models, 'web/.atelier/application-workspace.json', '{}');
     for (const [repo, side] of [
         ['atelier-server', 'serveur'],
         ['atelier-mobile', 'mobile'],
@@ -96,6 +96,13 @@ if (args.includes('--dry-run')) {
     );
     return {
         root,
+        config: (name) =>
+            processResult(atelier, [
+                bun,
+                './projet',
+                'config',
+                join(root, name),
+            ]),
         run: (name, args = choices, env = {}) =>
             processResult(
                 atelier,
@@ -142,7 +149,7 @@ test('init refuse les besoins et destinations ambigus avant la première écritu
 });
 
 test('init reprend un côté manquant et garde les choix ainsi que les fichiers existants', (t) => {
-    const { root, run } = generators(t);
+    const { root, run, config } = generators(t);
     write(root, 'projet/BESOIN.md', besoin);
     const interrupted = run('projet', choices, { ARRET_MOBILE: 'oui' });
     assert.notEqual(interrupted.status, 0);
@@ -180,4 +187,39 @@ test('init reprend un côté manquant et garde les choix ainsi que les fichiers 
     );
     assert.equal(readFileSync(join(root, 'projet/BESOIN.md'), 'utf8'), besoin);
     assert.ok(existsSync(join(root, 'projet/.github/workflows/projet.yml')));
+
+    const product = join(root, 'projet');
+    const updates = () =>
+        parse(
+            readFileSync(join(product, '.github/dependabot.yml'), 'utf8')
+        ).updates.find((update) => update.directory === '/web');
+    assert.deepEqual(updates(), {
+        'package-ecosystem': 'bun',
+        directory: '/web',
+        schedule: { interval: 'weekly' },
+        ignore: [
+            { 'dependency-name': '@angular/core' },
+            { 'dependency-name': 'nx' },
+        ],
+    });
+    write(
+        product,
+        'web/package.json',
+        JSON.stringify({ dependencies: { 'bibliotheque-app': '1.0.0' } })
+    );
+    write(
+        product,
+        'web/.atelier/application-workspace.json',
+        JSON.stringify({
+            review_owner: 'relecteur',
+            github_repository: 'exemple/studio',
+            packages: { nx: {}, 'nouvel-outil-atelier': {} },
+        })
+    );
+    const refreshed = config('projet');
+    assert.equal(refreshed.status, 0, refreshed.stderr);
+    assert.deepEqual(updates().ignore, [
+        { 'dependency-name': 'nouvel-outil-atelier' },
+        { 'dependency-name': 'nx' },
+    ]);
 });
