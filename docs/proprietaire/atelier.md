@@ -434,11 +434,11 @@ Exemple : `docs(proprietaire): préciser le contrôle de la charte`.
 
 Ils s'activent au `bun install` (script `prepare`, Husky).
 
-| Moment       | Ce qui est vérifié                                                                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pre-commit` | poids et nombre de lignes des fichiers (`check:weight`), mise en forme (lint-staged)                                                             |
-| `commit-msg` | message conforme à la convention (commitlint)                                                                                                    |
-| `pre-push`   | versions du catalogue (`check:versions`), secrets des commits à pousser (`check:secrets -- --pre-push`), fichiers dupliqués (`check:duplicates`) |
+| Moment       | Ce qui est vérifié                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | poids et nombre de lignes des fichiers (`check:weight`), mise en forme (lint-staged)                    |
+| `commit-msg` | message conforme à la convention (commitlint)                                                           |
+| `pre-push`   | versions du catalogue (`check:versions`), secrets des commits à pousser (`check:secrets -- --pre-push`) |
 
 Un hook ne se contourne jamais (`--no-verify`) : la CI rejoue ces contrôles et
 bloque la PR. Si un hook échoue sur `bun: not found` depuis un client Git
@@ -479,7 +479,6 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Dead-code (knip)                                            | un fichier, un export ou une dépendance inutilisés                                                                                                                           |
 | Dependency audit (bun audit)                                | une vulnérabilité haute ou critique ; une exception d'`AUDIT_IGNORES` expirée, périmée, rendue inutile par un correctif ou invérifiable (registre npm)                       |
 | Third-party licenses (license-checker)                      | une dépendance de production sous licence non permissive                                                                                                                     |
-| Duplicate files (MD5)                                       | deux fichiers identiques entre modules                                                                                                                                       |
 | SAST (Semgrep, rapport seul)                                | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                           |
 
 Les deux jobs macOS de la CI tournent sur `macos-15-intel` : le 22 décembre

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { stringify } from 'yaml';
+import { SIGNATURE_FILES } from '../generator-platform/core/atelier-signature.mjs';
 
 export function temporary(t) {
     const root = mkdtempSync(join(realpathSync(tmpdir()), 'essais-projet-'));
@@ -99,7 +100,7 @@ export function writeModels(root, pile = 'go') {
     write(root, 'web/.github/CODEOWNERS', '* @relecteur\n');
     write(
         root,
-        'web/.atelier/application-workspace.json',
+        `web/${SIGNATURE_FILES.workspaceManifest}`,
         JSON.stringify({
             review_owner: 'relecteur',
             github_repository: 'exemple/studio',

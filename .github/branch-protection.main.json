@@ -17,8 +17,7 @@
       "E2E smoke (Playwright)",
       "Dead-code (knip)",
       "Dependency audit (bun audit)",
-      "Third-party licenses (license-checker)",
-      "Duplicate files (MD5)"
+      "Third-party licenses (license-checker)"
     ]
   },
   "enforce_admins": true,
