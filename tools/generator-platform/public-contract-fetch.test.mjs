@@ -300,7 +300,7 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
                 TEST_IMPACT: script,
                 GITHUB_EVENT_NAME: event,
                 GITHUB_OUTPUT: output,
-                LIBRARY_DIFF_BASE: '',
+                DIFF_BASE: '',
                 MERGE_GROUP_BASE_SHA: '',
                 MERGE_GROUP_HEAD_SHA: '',
                 ...vars,
@@ -327,7 +327,7 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
     await mkdir(join(checkout, 'tools/public-contracts'), { recursive: true });
     await writeFile(join(checkout, 'tools/public-contracts/lock.json'), '{}');
     const head = commit('tools/public-contracts/lock.json');
-    await run('pull_request', { LIBRARY_DIFF_BASE: 'origin/main' });
+    await run('pull_request', { DIFF_BASE: 'origin/main' });
     await run('merge_group', {
         MERGE_GROUP_BASE_SHA: base,
         MERGE_GROUP_HEAD_SHA: head,
@@ -339,7 +339,7 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
     );
     await run('push');
     await run('workflow_dispatch');
-    await run('pull_request', { LIBRARY_DIFF_BASE: 'origin/missing' }, null);
+    await run('pull_request', { DIFF_BASE: 'origin/missing' }, null);
     const shallow = join(checkout, 'shallow');
     git(
         'clone',
@@ -353,11 +353,7 @@ test('base CI : PR, groupe, push, dispatch et premier commit', async (t) => {
     git('update-ref', 'refs/remotes/origin/main', head);
     await writeFile(join(checkout, 'README.md'), 'docs');
     const docs = commit('README.md');
-    await run(
-        'pull_request',
-        { LIBRARY_DIFF_BASE: 'origin/main' },
-        'run=false'
-    );
+    await run('pull_request', { DIFF_BASE: 'origin/main' }, 'run=false');
     await run(
         'merge_group',
         { MERGE_GROUP_BASE_SHA: head, MERGE_GROUP_HEAD_SHA: docs },

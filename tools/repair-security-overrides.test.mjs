@@ -697,7 +697,7 @@ test('workflows du dépôt : 0 contournement, point d entrée aux 4 étapes d au
     }
     assert.deepEqual(calls, {
         'ci.yml': 1,
-        'nx-migrations.yml': 2,
+        'nx-migrations.yml': 1,
         'security-overrides-repair.yml': 1,
     });
 });

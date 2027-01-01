@@ -466,15 +466,10 @@ function evaluate(condition, context) {
     );
 }
 const EVENTS = {
-    pull_request: { 'github.event_name': 'pull_request', 'inputs.mode': '' },
-    schedule: { 'github.event_name': 'schedule', 'inputs.mode': '' },
+    pull_request: { 'github.event_name': 'pull_request' },
+    schedule: { 'github.event_name': 'schedule' },
     'dispatch migration': {
         'github.event_name': 'workflow_dispatch',
-        'inputs.mode': 'migration',
-    },
-    'dispatch qualification': {
-        'github.event_name': 'workflow_dispatch',
-        'inputs.mode': 'qualification',
     },
 };
 
@@ -491,7 +486,6 @@ test('CI de PR hermétique : la condition de plan est ÉVALUÉE pour chaque év�
         pull_request: false,
         schedule: true,
         'dispatch migration': true,
-        'dispatch qualification': false,
     });
     // La constante partagée par la garde dit la même chose (une dérive coordonnée des deux échoue ici).
     for (const [name, ctx] of Object.entries(EVENTS))
@@ -508,7 +502,6 @@ test('CI de PR hermétique : la condition de plan est ÉVALUÉE pour chaque év�
             pull_request: true,
             schedule: false,
             'dispatch migration': false,
-            'dispatch qualification': false,
         }
     );
 });
@@ -520,20 +513,14 @@ test('CI de PR hermétique : le job fixtures est une liste exacte, toute autre f
         [
             'plan atteignable depuis une PR',
             (m) => {
-                m.jobs.plan.if = "inputs.mode != 'qualification'";
+                m.jobs.plan.if = undefined;
             },
         ],
         [
             'plan avec || coordonné',
             (m) => {
                 m.jobs.plan.if =
-                    "github.event_name != 'pull_request' || inputs.mode != 'qualification'";
-            },
-        ],
-        [
-            'plan sans la clause de qualification',
-            (m) => {
-                m.jobs.plan.if = "github.event_name != 'pull_request'";
+                    "github.event_name != 'pull_request' || github.event_name == 'pull_request'";
             },
         ],
         [

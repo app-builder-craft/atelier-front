@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Données et contrats du workflow natif Nx. Git, Nx, Bun et les promotions
+// Données et contrats du workflow natif Nx. Git, Nx et Bun
 // restent des commandes visibles dans le YAML ; ce module ne les exécute pas.
 import {
     appendFileSync,
@@ -16,7 +16,6 @@ import {
     PLAN_CONDITION,
     nxFollowupErrors,
 } from './check-workflow-privileges.mjs';
-import { nxQualificationErrors } from './nx-migration-qualification-guard.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -162,10 +161,10 @@ export function workflowSelectors(workflow) {
 }
 
 export const PUBLISH_CONDITION =
-    "github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.calculate.result == 'success' && needs.assess.outputs.state == 'ready' && needs.plan.outputs.target != '' && inputs.mode != 'qualification'";
+    "github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.calculate.result == 'success' && needs.assess.outputs.state == 'ready' && needs.plan.outputs.target != ''";
 
 export const FOLLOWUP_CONDITION =
-    "github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.assess.outputs.state == 'action-required' && inputs.mode != 'qualification'";
+    "github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.assess.outputs.state == 'action-required'";
 
 export function delegatedIgnorePolicy(config, pkg, workflow) {
     const errors = nxWorkflowErrors(workflow);
@@ -209,7 +208,6 @@ export function delegatedIgnorePolicy(config, pkg, workflow) {
 export function nxWorkflowErrors(workflow) {
     workflow ??= {};
     const { versions, errors } = readCiActionVersions('de la migration Nx');
-    errors.push(...nxQualificationErrors(workflow));
     if (
         /Co-Authored-By:|Préparé par Codex/i.test(JSON.stringify(workflow.jobs))
     ) {
@@ -242,7 +240,7 @@ export function nxWorkflowErrors(workflow) {
     )
         errors.push('bootstrap limité aux fichiers propres du workflow');
     // Le job hermétique suit une liste EXACTE, et `plan` ne peut
-    // atteindre ni une PR ni la qualification : condition égale à PLAN_CONDITION.
+    // atteindre une PR : condition égale à PLAN_CONDITION.
     if (
         !isDeepStrictEqual(workflow.jobs?.fixtures, fixturesJob(versions)) ||
         workflow.jobs?.plan?.if !== PLAN_CONDITION
@@ -468,9 +466,7 @@ function resultPaths(state, plan) {
             'candidate.bundle',
             'head-sha.txt',
             'identity.txt',
-            'material.txt',
-            'tailwind-angular.txt',
-            'tailwind-react.txt'
+            'product-themes.txt'
         );
     return paths;
 }
@@ -657,30 +653,6 @@ export function assertMigrateHelp(help) {
     }
 }
 
-export function candidateMatrix(matrix, target) {
-    if (
-        !semver.valid(target) ||
-        semver.prerelease(target) ||
-        matrix.tracks?.length !== 1
-    ) {
-        throw new Error(
-            'cible ou matrice ambiguë ; adaptation humaine nécessaire'
-        );
-    }
-    const candidate = structuredClone(matrix);
-    const [track] = candidate.tracks;
-    if (
-        !['verified', 'candidate'].includes(track.status) ||
-        !track.requirements?.nx
-    ) {
-        throw new Error('piste non qualifiable');
-    }
-    track.status = 'candidate';
-    track.verification = null;
-    track.requirements.nx = `>=${target} <${semver.major(target) + 1}`;
-    return candidate;
-}
-
 async function registry(path) {
     const response = await fetch(`https://registry.npmjs.org/${path}`, {
         signal: AbortSignal.timeout(30_000),
@@ -740,12 +712,12 @@ async function main(args) {
                 process.env.GITHUB_STEP_SUMMARY,
                 `Migration Nx ${process.env.TARGET} : **${state}** sur Linux et macOS.\n` +
                     (state === 'action-required'
-                        ? 'Instructions restantes conservées dans les deux artefacts. Aucune promotion ni publication acquise.\n\n' +
+                        ? 'Instructions restantes conservées dans les deux artefacts. Publication en attente.\n\n' +
                           notesSummary(
                               rest[0],
                               workflow.jobs.calculate.strategy.matrix.os
                           )
-                        : 'Deux calculs et promotions complets ; candidat Linux publiable depuis main seulement.\n')
+                        : 'Deux calculs et preuves Chromium complets ; candidat Linux publiable depuis main seulement.\n')
             );
     } else if (command === 'complete' && rest.length === 1) {
         assertMigrationComplete(readFileSync(rest[0], 'utf8'));
@@ -767,18 +739,7 @@ async function main(args) {
             if (installed.version !== target)
                 throw new Error(`installation Nx divergente : ${name}`);
         }
-    } else if (command === 'candidates' && rest.length >= 2) {
-        const [target, ...paths] = rest;
-        const updates = paths.map((path) => [
-            path,
-            candidateMatrix(JSON.parse(readFileSync(path, 'utf8')), target),
-        ]);
-        for (const [path, value] of updates)
-            writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-    } else
-        throw new Error(
-            'usage : plan --selectors JSON | complete LOG | candidates VERSION MATRICE...'
-        );
+    } else throw new Error('usage : plan --selectors JSON | complete LOG');
 }
 
 if (

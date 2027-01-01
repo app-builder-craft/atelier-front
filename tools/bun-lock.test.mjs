@@ -8,8 +8,7 @@ import {
     verifyResolvedVersion,
 } from './bun-lock.mjs';
 
-// Suite 3/3 : primitives pures de check-library-setup-deps.mjs.
-// (verifyApps → -apps.test.mjs ; validateRecipes → .test.mjs)
+import { dependencyClosureState } from './dependency-lock.mjs';
 
 const has = (result) => result.length > 0;
 const rec = (identifier) => [identifier, '', {}, 'sha'];
@@ -133,4 +132,48 @@ test('verifyResolvedVersion : contre-tests SemVer (revues 4 à 7)', () => {
         []
     );
     assert.ok(has(verifyResolvedVersion('p', 'not-a-version', rec('p@1.2.3'))));
+});
+
+test('le verrou résout le pair dans le contexte Bun exact et refuse le repli incompatible', () => {
+    const manifest = JSON.stringify({
+        dependencies: { target: 'catalog:' },
+        workspaces: { catalog: { target: '1.0.0' } },
+    });
+    const track = {
+        catalog: 'default',
+        dependency_section: 'dependencies',
+        packages: { target: '1.0.0' },
+    };
+    const lock = {
+        workspaces: { '': { dependencies: { target: 'catalog:' } } },
+        catalog: { target: '1.0.0' },
+        packages: {
+            target: [
+                'target@1.0.0',
+                '',
+                { dependencies: { child: '^1.4.5' } },
+                'sha',
+            ],
+            'target/child': [
+                'child@1.5.0',
+                '',
+                { peerDependencies: { peer: '1.2.2' } },
+                'sha',
+            ],
+            'target/peer': rec('peer@1.2.2'),
+            peer: rec('peer@1.0.4'),
+            'unrelated/peer': rec('peer@1.2.2'),
+        },
+    };
+    const closure = () =>
+        dependencyClosureState(manifest, JSON.stringify(lock), track);
+    assert.deepEqual(Object.keys(closure().records), [
+        'target',
+        'target/child',
+        'target/peer',
+    ]);
+    delete lock.packages['target/peer'];
+    assert.throws(closure, /1\.0\.4.*1\.2\.2/);
+    delete lock.packages.peer;
+    assert.throws(closure, /dépendance requise absente peer/);
 });

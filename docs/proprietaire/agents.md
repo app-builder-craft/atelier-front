@@ -63,7 +63,8 @@ Pour une interface, une primitive ou une migration qui a déjà un identifiant e
 des critères de fin. Dans un nouveau chat et un worktree isolé : `/status`, puis
 le rôle, puis `/plan`.
 
-- Étape Angular avec `$atelier-step-executor`, puis les aides indiquées dans [AGENTS.md](../../AGENTS.md).
+- Étape Angular avec `$atelier-step-executor`, puis les aides indiquées dans
+  [AGENTS.md](../../AGENTS.md).
 - Étape React : `$atelier-step-executor` seul. Le dépôt n'a pas encore de skill
   React qualifiée : l'agent vérifie la version installée, la documentation
   officielle de React et le profil React du dépôt. Il ne doit pas prétendre
@@ -272,16 +273,6 @@ contrôle l'ordre de fusion ; tu tranches entre deux recommandations
 incompatibles.
 
 ## 9. Demandes fréquentes des autres guides
-
-Repasser les pistes de bibliothèques en `candidate` avant une requalification
-([atelier.md](./atelier.md), § 4.3 et § 5) :
-
-```text
-$atelier-task-specialist Mode fix. Dans conventions/libraries/*/*.compat.json, repasse
-chaque piste à requalifier en "status": "candidate" avec "verification": null,
-sans rien changer d'autre. Un seul commit. Lance bun run check:library-setup et
-donne-moi sa sortie.
-```
 
 Diagnostiquer une commande de l'atelier qui refuse ([produit.md](./produit.md),
 § 5) :

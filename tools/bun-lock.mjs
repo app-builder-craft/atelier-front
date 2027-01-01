@@ -1,14 +1,3 @@
-/**
- * check:library-setup — primitives de cohérence des dépendances gouvernées.
- * Extrait de check-library-setup.mjs (plafond 800 l.) ; fonctions pures,
- * testées directement par check-library-setup-apps.test.mjs.
- *
- * Contrat : une dépendance de bibliothèque gouvernée doit être `catalog:` dans
- * package.json racine, présente au catalog, et verrouillée dans bun.lock avec
- * la MÊME section, le MÊME spec, un record `[ "<name>@<version>", … ]` dont le
- * nom concorde, et une version qui satisfait la version/plage du catalog
- * (bornée). Tout écart → erreur (fail-closed).
- */
 import {
     parse as parseJsoncSyntax,
     printParseErrorCode,

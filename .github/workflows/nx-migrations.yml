@@ -5,16 +5,6 @@ on:
     - cron: '41 4 * * 1'
   workflow_dispatch:
     inputs:
-      mode:
-        description: 'Migration automatique ou qualification seule d’un candidat relu'
-        required: false
-        type: choice
-        default: migration
-        options: [migration, qualification]
-      candidate_sha:
-        description: 'Qualification seulement : SHA complet d’un commit accessible depuis une branche du dépôt'
-        required: false
-        type: string
       target:
         description: 'Version stable exacte (vide : dernière, une majeure maximum)'
         required: false
@@ -45,7 +35,7 @@ jobs:
   # hermétique (job `fixtures`). Le calcul vivant reste au planifié et au
   # dispatch, où seul le résultat d'un journal réel compte.
   plan:
-    if: github.event_name != 'pull_request' && inputs.mode != 'qualification'
+    if: github.event_name != 'pull_request'
     name: Cible stable et famille réellement migrée
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -114,7 +104,7 @@ jobs:
         run: node --test tools/nx-migration-plan.test.mjs tools/nx-migration-outcome.test.mjs tools/nx-migration-followup.test.mjs
 
   calculate:
-    name: Migration et trois promotions (${{ matrix.os }})
+    name: Migration et preuve Chromium (${{ matrix.os }})
     needs: plan
     outputs:
       linux_bundle_sha256: ${{ steps.bundle.outputs.linux_bundle_sha256 }}
@@ -217,52 +207,27 @@ jobs:
           node tools/nx-migration-plan.mjs installed "$TARGET"
           # Activer les hooks normaux des commits du calcul : poids, format, commitlint.
           bun run prepare
-          node tools/nx-migration-plan.mjs candidates "$TARGET" \
-            conventions/libraries/angular/angular-material.compat.json \
-            conventions/libraries/angular/tailwind.compat.json \
-            conventions/libraries/react/tailwind.compat.json
           git diff --check
           git add --all
           git commit -m "build(deps): appliquer les migrations Nx $TARGET"
           test -z "$(git status --porcelain)"
           echo "Migration et installations : $(( $(date +%s) - $(cat "$RUNNER_TEMP/nx-result/start") )) s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Promouvoir réellement Angular Material
-        if: steps.migrate.outputs.state == 'ready'
-        working-directory: ${{ runner.temp }}/nx-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-angular-tailwind --library angular-material | tee "$RUNNER_TEMP/nx-result/material.txt"
-          git add conventions/libraries/angular/angular-material.compat.json
-          git commit -m 'test(deps): requalifier Angular Material après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Material : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Promouvoir réellement Tailwind Angular
-        if: steps.migrate.outputs.state == 'ready'
-        working-directory: ${{ runner.temp }}/nx-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-angular --library tailwind | tee "$RUNNER_TEMP/nx-result/tailwind-angular.txt"
-          git add conventions/libraries/angular/tailwind.compat.json
-          git commit -m 'test(deps): requalifier Tailwind Angular après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Tailwind Angular : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Promouvoir réellement Tailwind React
-        if: steps.migrate.outputs.state == 'ready'
-        working-directory: ${{ runner.temp }}/nx-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-react --library tailwind | tee "$RUNNER_TEMP/nx-result/tailwind-react.txt"
-          git add conventions/libraries/react/tailwind.compat.json
-          git commit -m 'test(deps): requalifier Tailwind React après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Tailwind React : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
       - name: Contrôles natifs
         if: steps.migrate.outputs.state == 'ready'
         working-directory: ${{ runner.temp }}/nx-candidate
         run: |
           bun run check:bun-lock-catalog-integrity
           bun run check:dependabot-policy
-          bun run check:library-setup
+          bun run check:resolution-policy
           node tools/audit-exceptions.mjs
           git diff --check
           test -z "$(git status --porcelain)"
+      - name: Charte du produit en Chromium
+        if: steps.migrate.outputs.state == 'ready'
+        working-directory: ${{ runner.temp }}/nx-candidate
+        run: |
+          bunx playwright install chromium --with-deps
+          bun run check:product-themes 2>&1 | tee "$RUNNER_TEMP/nx-result/product-themes.txt"
       - name: Bundle natif et identité du résultat (Linux fait autorité)
         if: steps.migrate.outputs.state == 'ready'
         id: bundle
@@ -347,7 +312,7 @@ jobs:
   followup:
     name: Instructions à reprendre (main seulement)
     needs: [plan, assess]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.assess.outputs.state == 'action-required' && inputs.mode != 'qualification'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.assess.outputs.state == 'action-required'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -381,7 +346,7 @@ jobs:
           les instructions originales, les journaux et le diff avec les nouveaux fichiers.
           Les notes libres de Nx sont dans migration-state.json et dans le résumé du run.
           Reprendre depuis leur base exacte, appliquer les instructions et valider
-          le graphe, les tâches et les trois promotions avant toute publication.
+          le graphe, les tâches et la charte en Chromium avant toute publication.
           Cette cible Nx et la délégation Dependabot ne sont pas acquises par cette attente.
           Une seule issue de suivi reste ouverte : elle change de cible au lieu de s'accumuler.
 
@@ -407,7 +372,7 @@ jobs:
   publish:
     name: PR automatique depuis main seulement
     needs: [plan, calculate, assess]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.calculate.result == 'success' && needs.assess.outputs.state == 'ready' && needs.plan.outputs.target != '' && inputs.mode != 'qualification'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.calculate.result == 'success' && needs.assess.outputs.state == 'ready' && needs.plan.outputs.target != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -457,7 +422,7 @@ jobs:
           while IFS= read -r commit; do
             while IFS= read -r -d '' path; do
               case "$path" in
-                package.json|bun.lock|nx.json|tsconfig*.json|eslint.config.*|.gitignore|apps/*|libs/*|conventions/libraries/angular/angular-material.compat.json|conventions/libraries/angular/tailwind.compat.json|conventions/libraries/react/tailwind.compat.json) ;;
+                package.json|bun.lock|nx.json|tsconfig*.json|eslint.config.*|.gitignore|apps/*|libs/*) ;;
                 *) echo "Migration hors périmètre relu : $path"; exit 1 ;;
               esac
             done < <(git diff-tree --no-commit-id -r --name-only -z "$commit")
@@ -479,11 +444,11 @@ jobs:
           Migration native vers Nx $TARGET, sans agent ni fusion automatique.
 
           Base : $SOURCE_SHA. Candidat Linux : $EXPECTED_HEAD.
-          Calcul et trois promotions réelles sur Linux et macOS : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Calcul et preuve Chromium sur Linux et macOS : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           Bundle Linux SHA256 : $EXPECTED_BUNDLE_SHA256. Journaux et durées attachés au même run.
           Les instructions Nx ont été confrontées avant retrait de migrations.json.
 
-          Commits séparés (migration et chaque matrice) :
+          Commits de migration :
           EOF
           git log --reverse --format='- %h %s' "$SOURCE_SHA..refs/remotes/nx-candidate" >> "$RUNNER_TEMP/nx-pr-body.md"
           printf '\nRefs #310\n\nPublication automatique native GitHub Actions.\n' >> "$RUNNER_TEMP/nx-pr-body.md"
@@ -493,175 +458,3 @@ jobs:
           gh workflow run ci.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "$MIGRATION_BRANCH"
-
-  qualification:
-    name: Qualification seule et trois promotions (${{ matrix.os }})
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'qualification'
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      SOURCE_SHA: ${{ inputs.candidate_sha }}
-      TARGET: ${{ inputs.target }}
-      NX_SKIP_NX_CACHE: 'true'
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Verify node runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-      - name: SHA exact accessible depuis une branche du dépôt
-        id: qualification-input
-        run: |
-          node tools/nx-migration-qualification.mjs input "$SOURCE_SHA" "$TARGET"
-          case "$(git remote get-url origin)" in
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"|"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git") ;;
-            *) exit 1 ;;
-          esac
-          git cat-file -e "$SOURCE_SHA^{commit}"
-          branches="$(git for-each-ref --format='%(refname)' --contains "$SOURCE_SHA" refs/remotes/origin/)"
-          test -n "$(printf '%s\n' "$branches" | grep -v '^refs/remotes/origin/HEAD$')"
-          cp tools/nx-migration-qualification.mjs "$RUNNER_TEMP/nx-qualification-tools.mjs"
-      - name: Clone ordinaire sur le SHA candidat exact
-        id: qualification-checkout
-        run: |
-          mkdir -p "$RUNNER_TEMP/nx-qualification"
-          git clone --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$RUNNER_TEMP/nx-qualified-candidate"
-          cd "$RUNNER_TEMP/nx-qualified-candidate"
-          test -d .git && test ! -L .git
-          git checkout --detach "$SOURCE_SHA"
-          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          test -z "$(git status --porcelain)"
-          test ! -e migrations.json
-          git switch -c "qualification/nx-$TARGET"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: ${{ runner.temp }}/nx-qualified-candidate/.nvmrc
-      - name: Verify node runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: ${{ runner.temp }}/nx-qualified-candidate/package.json
-      - name: Verify bun runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
-          test "$(bun --version)" = "$expected"
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-      - name: Installation figée, famille entière et graphe frais
-        id: qualification-prepare
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          node "$RUNNER_TEMP/nx-qualification-tools.mjs" installed "$TARGET"
-          test -z "$(git status --porcelain)"
-          NX_CACHE_PROJECT_GRAPH=false bunx nx graph --file "$RUNNER_TEMP/nx-qualification/graph.json"
-          NX_CACHE_PROJECT_GRAPH=false bunx nx show projects --json 2>&1 | tee "$RUNNER_TEMP/nx-qualification/projects.txt"
-          bun run prepare
-          node tools/nx-migration-plan.mjs candidates "$TARGET" \
-            conventions/libraries/angular/angular-material.compat.json \
-            conventions/libraries/angular/tailwind.compat.json \
-            conventions/libraries/react/tailwind.compat.json
-          git diff --check
-          git add conventions/libraries/angular/angular-material.compat.json conventions/libraries/angular/tailwind.compat.json conventions/libraries/react/tailwind.compat.json
-          if ! git diff --cached --quiet; then
-            git commit -m "test(deps): préparer les trois requalifications Nx $TARGET"
-          fi
-          test -z "$(git status --porcelain)"
-      - name: Promouvoir réellement Angular Material
-        id: qualification-material
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-angular-tailwind --library angular-material | tee "$RUNNER_TEMP/nx-qualification/material.txt"
-          git add conventions/libraries/angular/angular-material.compat.json
-          git commit -m 'test(deps): requalifier Angular Material après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Material : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Promouvoir réellement Tailwind Angular
-        id: qualification-tailwind-angular
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-angular --library tailwind | tee "$RUNNER_TEMP/nx-qualification/tailwind-angular.txt"
-          git add conventions/libraries/angular/tailwind.compat.json
-          git commit -m 'test(deps): requalifier Tailwind Angular après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Tailwind Angular : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Promouvoir réellement Tailwind React
-        id: qualification-tailwind-react
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          bun run promote-library-compatibility --app library-qualification-react --library tailwind | tee "$RUNNER_TEMP/nx-qualification/tailwind-react.txt"
-          git add conventions/libraries/react/tailwind.compat.json
-          git commit -m 'test(deps): requalifier Tailwind React après migration Nx'
-          test -z "$(git status --porcelain)"
-          echo "Promotion Tailwind React : $SECONDS s" >> "$GITHUB_STEP_SUMMARY"
-      - name: Contrôles natifs
-        id: qualification-controls
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          bun run check:bun-lock-catalog-integrity
-          bun run check:dependabot-policy
-          bun run check:library-setup
-          node tools/audit-exceptions.mjs
-          git diff --check
-          test -z "$(git status --porcelain)"
-      - name: Exporter les promotions seulement, Linux canonique
-        id: qualification-bundle
-        working-directory: ${{ runner.temp }}/nx-qualified-candidate
-        run: |
-          test -z "$(git status --porcelain)"
-          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
-          test -z "$(git rev-list --merges "$SOURCE_SHA..HEAD")"
-          while IFS= read -r commit; do
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                conventions/libraries/angular/angular-material.compat.json|conventions/libraries/angular/tailwind.compat.json|conventions/libraries/react/tailwind.compat.json) ;;
-                *) echo "Promotion hors périmètre : $path"; exit 1 ;;
-              esac
-            done < <(git diff-tree --no-commit-id -r --name-only -z "$commit")
-          done < <(git rev-list "$SOURCE_SHA..HEAD")
-          git diff --check "$SOURCE_SHA" HEAD
-          git bundle create "$RUNNER_TEMP/nx-qualification/candidate.bundle" "$SOURCE_SHA..qualification/nx-$TARGET"
-          git bundle verify "$RUNNER_TEMP/nx-qualification/candidate.bundle"
-          git log --format=fuller --stat "$SOURCE_SHA..HEAD" > "$RUNNER_TEMP/nx-qualification/commits.txt"
-          git rev-parse HEAD > "$RUNNER_TEMP/nx-qualification/head-sha.txt"
-          printf '%s\n' "$SOURCE_SHA" > "$RUNNER_TEMP/nx-qualification/base-sha.txt"
-          printf '%s\n' "$GITHUB_REPOSITORY" "$SOURCE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$TARGET" "$RUNNER_OS" > "$RUNNER_TEMP/nx-qualification/identity.txt"
-          cd "$RUNNER_TEMP/nx-qualification"
-          shasum -a 256 candidate.bundle > candidate.bundle.sha256
-          if test "$RUNNER_OS" = Linux; then
-            echo 'Bundle canonique Linux : application locale relue seulement, après succès des DEUX systèmes.' >> "$GITHUB_STEP_SUMMARY"
-            cat candidate.bundle.sha256 >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Journaux et bundle, sans publication de branche ou de PR
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nx-qualification-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/nx-qualification
-          if-no-files-found: error
-          retention-days: 7

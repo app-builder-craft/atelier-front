@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { globSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -110,11 +109,6 @@ export function loadResolutionPolicy(rootAbs) {
         ),
     ];
     return { policy, errors };
-}
-
-export function resolutionPolicySha256(rootAbs) {
-    const raw = readFileSync(safeRegularFile(rootAbs, POLICY_PATH));
-    return createHash('sha256').update(raw).digest('hex');
 }
 
 export function verifyLifecyclePolicy(packageJson, policy) {

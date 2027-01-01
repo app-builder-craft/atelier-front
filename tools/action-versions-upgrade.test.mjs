@@ -109,7 +109,6 @@ test('une montée uniforme des actions passe les portes, une montée isolée éc
     ];
     for (const [path, text] of original) writeFileSync(path, bump(text));
     run(fixture, ['tools/check-ci-wiring.mjs'], 0);
-    run(fixture, ['--test', 'tools/library-ci-policy.test.mjs'], 0);
     run(fixture, ['tools/check-workflow-privileges.mjs'], 0);
     run(fixture, checkNx, 0);
 
@@ -128,8 +127,8 @@ test('une montée uniforme des actions passe les portes, une montée isolée éc
     const nightly = join(fixture, workflows, 'nightly-integration.yml');
     writeFileSync(nightly, bump(original.get(nightly)));
     assert.match(
-        run(fixture, ['--test', 'tools/library-ci-policy.test.mjs'], 1),
-        /version nightly attendue/
+        run(fixture, ['tools/check-workflow-privileges.mjs'], 1),
+        /version de ci.yml attendue/
     );
     writeFileSync(nightly, original.get(nightly));
     verifyExactContract(fixture, original);

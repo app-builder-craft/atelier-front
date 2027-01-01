@@ -28,8 +28,8 @@ applications différentes**. Il n'est lié à aucune application particulière.
 
 - L'atelier ne contient aucune donnée d'application : ni contrat backend réel,
   ni règle métier, ni identifiant, ni domaine réel, ni capture d'un produit.
-- Ses tests et ses preuves utilisent uniquement des fixtures fictives,
-  déclarées comme telles.
+- Ses tests et ses preuves utilisent uniquement des fixtures fictives, déclarées
+  comme telles.
 - Les faits d'un produit réel (brief, contrats, conception, données) vivent dans
   le dépôt de ce produit, jamais dans l'atelier.
 
@@ -84,8 +84,8 @@ présentation et les interactions selon la conception validée. Elle utilise le
 
 - les lectures, actions et compositions générées dans le socle ;
 - la session, les jetons de service et les erreurs fournis par la coque ;
-- les primitives officielles de la pile choisie et les bibliothèques qualifiées
-  pour elle.
+- les primitives officielles de la pile choisie et les dépendances ajoutées au
+  produit sous le contrôle de `verify`.
 
 La composition ne définit pas la présentation de la page. Le bon de travail et
 la grammaire fermée ont été retirés
@@ -128,8 +128,9 @@ exerce.
 
 Tout agent choisit un seul rôle parmi `steward`, `step-executor`,
 `task-specialist` et `orchestrator`. Les permissions, gates et handoffs sont
-définis dans [`docs/agents/operating-model.md`](./docs/agents/operating-model.md)
-et bornés par
+définis dans
+[`docs/agents/operating-model.md`](./docs/agents/operating-model.md) et bornés
+par
 [`conventions/agents/operating-model.json`](./conventions/agents/operating-model.json).
 Le propriétaire dispose du
 [guide simple d'orchestration](./docs/proprietaire/agents.md).

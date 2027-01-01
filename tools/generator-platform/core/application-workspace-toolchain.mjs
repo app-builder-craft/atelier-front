@@ -65,6 +65,9 @@ const SOURCE_FILES = [
     'tools/generator-platform/validate-ir.mjs',
     'tools/generator-platform/core/sandbox.mjs',
     'tools/dependency-lock.mjs',
+    'tools/resolution-policy.mjs',
+    'conventions/dependencies/resolution-policy.json',
+    'conventions/dependencies/resolution-policy.schema.json',
     'tools/bun-lock.mjs',
 ];
 
@@ -558,7 +561,12 @@ export async function qualifyProductInstallation(workspace) {
         ...lock.workspaces[''].devDependencies,
     };
     const expected = workspace.manifest.packages;
-    if (!openDependencies(workspace.manifest)) {
+    const hasAdditions = Object.keys(direct).some(
+        (name) => !Object.hasOwn(expected, name)
+    );
+    // La fermeture d’origine reste scellée tant que le produit n’a pas ajouté
+    // de dépendance. Les ajouts peuvent modifier la résolution de Bun.
+    if (!openDependencies(workspace.manifest) || !hasAdditions) {
         if (
             Object.keys(direct).sort().join('\0') !==
             Object.keys(expected).sort().join('\0')

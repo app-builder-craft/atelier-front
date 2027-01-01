@@ -2,13 +2,13 @@
 
 Chaque application a ses propres écrans. Lis ces règles avant d’en dessiner un
 et adapte-les à ce que la personne doit y faire. Ce sont des repères : l’atelier
-n’en fait pas un refus, et le choix des composants, du style et de la disposition
-revient à l’application. Seules les exigences d’accessibilité (sources WCAG)
-valent partout. Dans ta remise, indique seulement les repères dont tu t’écartes
-et pourquoi.
+n’en fait pas un refus, et le choix des composants, du style et de la
+disposition revient à l’application. Seules les exigences d’accessibilité
+(sources WCAG) valent partout. Dans ta remise, indique seulement les repères
+dont tu t’écartes et pourquoi.
 
 En cas de désaccord entre sources, suis d’abord la charte et les références
-validées du produit, puis Material 3 et la bibliothèque qualifiée, puis les
+validées du produit, puis Material 3 et les dépendances du produit, puis les
 autres guides.
 
 | Règle | Consigne                                                                                                                                                                                                                                    | Source et date de consultation                                                                                                                                                                                                                                                    |

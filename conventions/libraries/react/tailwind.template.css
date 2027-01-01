@@ -1,4 +1,0 @@
-@import 'tailwindcss' source(none);
-
-/* Le scan reste borné aux sources de l'application React cible. */
-@source './';

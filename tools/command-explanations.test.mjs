@@ -40,16 +40,6 @@ const EXPECTED_PHASES = {
         'candidate-checks',
         'publication',
     ],
-    'add-library': [
-        'preconditions',
-        'qualified-track',
-        'candidate',
-        'adapter',
-        'install-without-scripts',
-        'targeted-checks',
-        'plan',
-        'publication',
-    ],
 };
 
 function exactKeys(value, keys) {
@@ -59,7 +49,6 @@ function exactKeys(value, keys) {
 test('le contrat explain est fermé, versionné et complet pour chaque commande', () => {
     assert.deepEqual(EXPLAINED_COMMANDS, [
         'create-app',
-        'add-library',
         'prepare:application-workspace',
         'read:service',
     ]);
@@ -84,12 +73,10 @@ test('le contrat explain est fermé, versionné et complet pour chaque commande'
             explanation.phases.map(({ id }) => id),
             EXPECTED_PHASES[command]
         );
-        if (command !== 'add-library') {
-            assert.ok(
-                explanation.phases.length <= 4,
-                `${command} dépasse le budget de quatre phases visibles`
-            );
-        }
+        assert.ok(
+            explanation.phases.length <= 4,
+            `${command} dépasse le budget de quatre phases visibles`
+        );
         assert.equal(
             explanation.phases.every(
                 (phase) =>

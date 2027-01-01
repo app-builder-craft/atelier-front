@@ -16,10 +16,10 @@ const DOCKER_PROBE_TIMEOUTS_MS = Object.freeze([5_000, 10_000, 20_000]);
  * **recopie** dans `join(tmpdir(), 'nx-native-file-cache-<hash>')` ; quand la
  * copie est refusée il ne lève pas, il rend un module amputé, et l'appelant
  * meurt plus loin sur `TypeError: WorkspaceContext is not a constructor` —
- * symptôme observé le 2026-09-05 à l'étape 5/8 d'add-library.
+ * symptôme observé le 2026-09-05 à l'étape 5/8 de compilation confinée.
  *
  * Les trois sont donc redirigés sous `node_modules/`, seule zone à la fois
- * inscriptible et exclue de l'instantané gouverné (filesystem-snapshot.mjs).
+ * inscriptible et exclue de l'instantané gouverné.
  * Les valeurs doivent être **absolues** : mesuré sous le profil réel, une
  * valeur relative laisse `WorkspaceContext` à `undefined` exactement comme si
  * la variable était absente, alors que la même valeur en absolu le rend
@@ -76,7 +76,7 @@ export function nxConfinementEnvironment(candidateRoot) {
 }
 
 function fail(message) {
-    throw new Error(`library sandbox: ${message}`);
+    throw new Error(`sandbox: ${message}`);
 }
 
 function plainDirectory(path, label) {

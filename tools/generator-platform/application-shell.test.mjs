@@ -1,14 +1,12 @@
 import { createApplicationSessionFixture } from './test-support/application-session-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
-import { validateRecipes, verifyApps } from '../check-library-setup.mjs';
 import { parseArgs } from '../create-app.mjs';
 import {
     planApplicationShell,
@@ -19,14 +17,13 @@ import { canonicalizeGeneratedFiles } from './core/canonicalize-generated.mjs';
 import { renderAngularPwaShell } from './renderers/angular-pwa-shell-renderer.mjs';
 import { renderReactSpaShell } from './renderers/react-spa-shell-renderer.mjs';
 
-const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 import {
     FIXTURE_PREFIX,
     sha256,
     withProductPrefix,
     writeApplicationDesignFixture,
 } from './test-support/application-design-fixture.mjs';
-import { SIGNATURE_FILES, signatureName } from './core/atelier-signature.mjs';
+import { SIGNATURE_FILES } from './core/atelier-signature.mjs';
 
 const applicationDesignSchema = JSON.parse(
     await readFile(
@@ -178,26 +175,18 @@ test('le renderer produit routing, i18n, PWA et un contrat borné par page', asy
         prefix: FIXTURE_PREFIX,
     });
     for (const path of [
-        SIGNATURE_FILES.libraries,
         'project.json',
         'src/app/access.guard.ts',
         'src/app/access.guard.spec.ts',
         'src/app/app.routes.ts',
         'public/manifest.webmanifest',
         'public/sw.js',
-        SIGNATURE_FILES.libraries,
         SIGNATURE_FILES.appManifest,
         `${SIGNATURE_FILES.pages}/page_1111111111111111.json`,
         `${SIGNATURE_FILES.pages}/page_2222222222222222.json`,
     ]) {
         assert.ok(rendered.files[path], `missing ${path}`);
     }
-    assert.deepEqual(JSON.parse(rendered.files[SIGNATURE_FILES.libraries]), {
-        schema_version: '1.0.0',
-        kind: 'app-library-manifest',
-        platform: 'angular',
-        libraries: [],
-    });
     const project = JSON.parse(rendered.files['project.json']);
     assert.deepEqual(project.i18n, { sourceLocale: 'fr' });
     assert.deepEqual(project.targets.build.options.polyfills, [
@@ -324,7 +313,6 @@ test('le renderer React produit un shell SPA mono-stack borné par les mêmes co
         prefix: FIXTURE_PREFIX,
     });
     for (const path of [
-        SIGNATURE_FILES.libraries,
         SIGNATURE_FILES.appManifest,
         'project.json',
         'vite.config.mts',
@@ -337,12 +325,6 @@ test('le renderer React produit un shell SPA mono-stack borné par les mêmes co
     ]) {
         assert.ok(rendered.files[path], `missing ${path}`);
     }
-    assert.deepEqual(JSON.parse(rendered.files[SIGNATURE_FILES.libraries]), {
-        schema_version: '1.0.0',
-        kind: 'app-library-manifest',
-        platform: 'react',
-        libraries: [],
-    });
     assert.equal(
         JSON.parse(rendered.files[SIGNATURE_FILES.appManifest]).profile,
         'react-spa'
@@ -654,86 +636,6 @@ test('une modification de conception invalide le plan revu', async () => {
 // `verifyApps` refusait toute app générée — « project.json régulier mais pas de
 // .atelier/libraries.json ». Le test matérialise donc le rendu et exécute la VRAIE
 // gate, recettes réelles du dépôt comprises.
-test('une app fraîchement rendue passe la gate library-setup', async (t) => {
-    const options = await fixture();
-    const rendered = await renderAngularPwaShell({
-        design: options.data.design,
-        experienceId: options.experienceId,
-        appName: options.appName,
-        designPath: options.designPath,
-        designSha256: sha256(options.designContent),
-        prefix: FIXTURE_PREFIX,
-    });
-
-    const manifest = JSON.parse(rendered.files[SIGNATURE_FILES.libraries]);
-    assert.deepEqual(manifest, {
-        schema_version: '1.0.0',
-        kind: 'app-library-manifest',
-        platform: 'angular',
-        // ADR-0044 : Material et Tailwind sont opt-in. L'i18n Angular native
-        // appartient au shell et n'est pas une bibliothèque optionnelle.
-        libraries: [],
-    });
-
-    const root = await mkdtemp(join(tmpdir(), signatureName('shell-gate-')));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    // verifyApps lit le schéma de manifeste sous la racine inspectée.
-    await cp(join(REPO_ROOT, 'conventions'), join(root, 'conventions'), {
-        recursive: true,
-    });
-    await Promise.all([
-        cp(join(REPO_ROOT, 'package.json'), join(root, 'package.json')),
-        cp(join(REPO_ROOT, 'bun.lock'), join(root, 'bun.lock')),
-    ]);
-    for (const [path, content] of Object.entries(rendered.files)) {
-        const target = join(root, 'apps', options.appName, path);
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, content);
-    }
-
-    // Recettes RÉELLES du dépôt, app générée : c'est le couple qui échouait.
-    const recipes = validateRecipes(REPO_ROOT);
-    assert.deepEqual(recipes.errors, []);
-    const apps = verifyApps(root, recipes.recipes);
-    assert.deepEqual(apps.errors, []);
-    assert.equal(apps.ok, true);
-});
-
-test('une app React fraîchement rendue passe la gate library-setup', async (t) => {
-    const options = await reactFixture();
-    const rendered = await renderReactSpaShell({
-        design: options.data.design,
-        experienceId: options.experienceId,
-        appName: options.appName,
-        designPath: options.designPath,
-        designSha256: sha256(options.designContent),
-        prefix: FIXTURE_PREFIX,
-    });
-
-    const root = await mkdtemp(
-        join(tmpdir(), signatureName('react-shell-gate-'))
-    );
-    t.after(() => rm(root, { recursive: true, force: true }));
-    await cp(join(REPO_ROOT, 'conventions'), join(root, 'conventions'), {
-        recursive: true,
-    });
-    await Promise.all([
-        cp(join(REPO_ROOT, 'package.json'), join(root, 'package.json')),
-        cp(join(REPO_ROOT, 'bun.lock'), join(root, 'bun.lock')),
-    ]);
-    for (const [path, content] of Object.entries(rendered.files)) {
-        const target = join(root, 'apps', options.appName, path);
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, content);
-    }
-
-    const recipes = validateRecipes(REPO_ROOT);
-    assert.deepEqual(recipes.errors, []);
-    const apps = verifyApps(root, recipes.recipes);
-    assert.deepEqual(apps.errors, []);
-    assert.equal(apps.ok, true);
-});
-
 test('coque session Angular opt-in, React au socle séparé seulement, pages anciennes conservées', async (t) => {
     const data = await createApplicationSessionFixture();
     t.after(() => rm(data.root, { recursive: true, force: true }));
