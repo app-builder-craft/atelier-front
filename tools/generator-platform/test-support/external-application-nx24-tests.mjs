@@ -273,6 +273,22 @@ async function lot3ThemeDelta(profile, options, original) {
     return files;
 }
 
+// L'ancien système de bibliothèques livrait sa liste dans chaque application.
+// Une application déclare maintenant ses bibliothèques dans package.json.
+function withoutLibraryList(files) {
+    const list = Object.keys(files).filter((path) =>
+        path.endsWith('/libraries.json')
+    );
+    assert.equal(list.length, 1, 'liste historique des bibliothèques');
+    const { [list[0]]: _removed, ...kept } = files;
+    const manifest = JSON.parse(kept[SIGNATURE_FILES.appManifest]);
+    manifest.generated_files = manifest.generated_files.filter(
+        ({ path }) => path !== list[0]
+    );
+    kept[SIGNATURE_FILES.appManifest] = JSON.stringify(manifest, null, 2);
+    return kept;
+}
+
 test('T16 : référence historique exhaustive et deltas qualifiés', async (t) => {
     const fixture = await shellFixture(t);
     for (const profile of ['angular-pwa', 'react-spa']) {
@@ -320,7 +336,9 @@ test('T16 : référence historique exhaustive et deltas qualifiés', async (t) =
         const expected = await lot3ThemeDelta(
             profile,
             options,
-            await lot2SourcesDelta(await nx24ShellDelta(profile, historical))
+            await lot2SourcesDelta(
+                await nx24ShellDelta(profile, withoutLibraryList(historical))
+            )
         );
         assert.deepEqual(actual, expected);
         assert.deepEqual(
