@@ -564,7 +564,7 @@ export default [
         <base href="/" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    </head>
+${externalWorkspace ? '        <link rel="stylesheet" href="../../application.scss" />\n' : ''}    </head>
     <body>
         <div id="root"></div>
         <noscript>JavaScript est nécessaire pour utiliser cette application.</noscript>

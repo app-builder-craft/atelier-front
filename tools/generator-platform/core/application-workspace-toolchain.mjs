@@ -1,9 +1,18 @@
+import {
+    checkDependencies,
+    openDependencies,
+} from '../product-support/dependencies.mjs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import semver from 'semver';
 
 import { parseJsonc } from '../../check-library-setup-deps.mjs';
 import { dependencyClosureState } from '../../library-setup/dependency-resolution.mjs';
+import {
+    checkOpenProductLock,
+    packageIdentity,
+    packageIdentityFields,
+} from './product-lock-closure.mjs';
 import { PAGES_SOURCES } from '../renderers/pages-produit.mjs';
 import { SHELL_PACKAGES } from '../renderers/application-workspace-renderer.mjs';
 import {
@@ -33,6 +42,7 @@ const SOURCE_FILES = [
     'tools/generator-platform/core/application-shell-publication.mjs',
     'tools/generator-platform/core/application-workspace.mjs',
     'tools/generator-platform/core/application-workspace-toolchain.mjs',
+    'tools/generator-platform/core/product-lock-closure.mjs',
     'tools/generator-platform/core/external-application-paths.mjs',
     'tools/generator-platform/core/application-design.mjs',
     'tools/generator-platform/core/application-design-session.mjs',
@@ -72,22 +82,6 @@ export function lockDocument(content) {
     if (!value?.packages || !value.workspaces?.[''])
         externalFailure('invalid Bun lock');
     return value;
-}
-
-function packageIdentityFields(record) {
-    if (!Array.isArray(record)) externalFailure('invalid locked package');
-    const identity = record[0]?.match(/^(@[^/]+\/[^@]+|[^@]+)@(.+)$/);
-    if (!identity) externalFailure('package integrity or identity missing');
-    return { name: identity[1], version: identity[2] };
-}
-
-function packageIdentity(record) {
-    const identity = packageIdentityFields(record);
-    const integrity = record.find(
-        (part) => typeof part === 'string' && part.startsWith('sha512-')
-    );
-    if (!integrity) externalFailure('package integrity or identity missing');
-    return { ...identity, integrity };
 }
 
 // Mirror only the context lookup needed to describe an edge. Range checking
@@ -557,29 +551,53 @@ export async function qualifyProductInstallation(workspace) {
         ...lock.workspaces[''].devDependencies,
     };
     const expected = workspace.manifest.packages;
-    if (
-        Object.keys(direct).sort().join('\0') !==
-        Object.keys(expected).sort().join('\0')
-    )
-        externalFailure('product lock direct closure differs');
-    const closure = productDependencyClosure(lock, expected, lock, {
-        overrides,
-        peerDeviations: workspace.manifest.dependency_deviations.filter(
-            (edge) => edge.reason === 'optional-peer'
-        ),
-    });
-    if (
-        Object.keys(closure.records).sort().join('\0') !==
-        Object.keys(lock.packages).sort().join('\0')
-    )
-        externalFailure('product lock contains an unreachable package');
-    if (
-        sha256(stableStringify(closure.records)) !==
-            workspace.manifest.dependency_closure_sha256 ||
-        stableStringify(closure.known_source_edges) !==
-            stableStringify(workspace.manifest.dependency_deviations)
-    )
-        externalFailure('product dependency snapshot differs');
+    const extra = openDependencies(workspace.manifest)
+        ? checkDependencies(root, workspace.manifest).extra
+        : new Set();
+    const peerDeviations = workspace.manifest.dependency_deviations.filter(
+        (edge) => edge.reason === 'optional-peer'
+    );
+    if (!extra.size) {
+        if (
+            Object.keys(direct).sort().join('\0') !==
+            Object.keys(expected).sort().join('\0')
+        )
+            externalFailure('product lock direct closure differs');
+        const closure = productDependencyClosure(lock, expected, lock, {
+            overrides,
+            peerDeviations,
+        });
+        if (
+            Object.keys(closure.records).sort().join('\0') !==
+            Object.keys(lock.packages).sort().join('\0')
+        )
+            externalFailure('product lock contains an unreachable package');
+        if (
+            sha256(stableStringify(closure.records)) !==
+                workspace.manifest.dependency_closure_sha256 ||
+            stableStringify(closure.known_source_edges) !==
+                stableStringify(workspace.manifest.dependency_deviations)
+        )
+            externalFailure('product dependency snapshot differs');
+    } else {
+        const sourceLock = lockDocument(
+            await readProductFile(workspace.toolsRoot, 'bun.lock')
+        );
+        const { records } = productDependencyClosure(
+            sourceLock,
+            expected,
+            sourceLock,
+            { overrides, peerDeviations }
+        );
+        if (
+            sha256(stableStringify(records)) !==
+            workspace.manifest.dependency_closure_sha256
+        )
+            externalFailure(
+                'product dependency snapshot differs from workshop; actualisez le produit avec update-app'
+            );
+        checkOpenProductLock(lock, extra, workspace.manifest, records);
+    }
     if (!(await pathExists(resolve(root, 'node_modules'))))
         externalFailure(
             'Installez d’abord les dépendances du produit avec bun install --frozen-lockfile --ignore-scripts dans sa racine.'

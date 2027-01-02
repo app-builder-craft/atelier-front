@@ -173,7 +173,12 @@ function excludedLibcFallback(records, { expectedName, effective }, manifest) {
 
 export function inventoryLicenses(
     directory,
-    { includeDev = false, licenseOf = ({ manifest }) => manifest.license } = {}
+    {
+        includeDev = false,
+        licenseOf = ({ manifest }) => manifest.license,
+        roots,
+        allVariants,
+    } = {}
 ) {
     const root = realpathSync(directory);
     const lock = readLock(root);
@@ -201,7 +206,15 @@ export function inventoryLicenses(
         for (const [name, { spec, optional, peer }] of dependencies) {
             const installed = installedManifest(root, from, name);
             if (!installed) {
-                if (optional) continue;
+                if (
+                    optional &&
+                    (!allVariants ||
+                        peer ||
+                        !Object.keys(lock.packages).some(
+                            (key) => key === name || key.endsWith('/' + name)
+                        ))
+                )
+                    continue;
                 throw new Error(
                     `dépendance locale absente : ${name} (depuis ${relative(root, from) || '.'})`
                 );
@@ -273,9 +286,18 @@ export function inventoryLicenses(
     }
 
     for (const [path, metadata] of workspaces) {
-        visit(path, edges(metadata, includeDev));
+        if (!roots || path === root) {
+            const dependencies = edges(metadata, includeDev);
+            visit(
+                path,
+                roots
+                    ? [...dependencies].filter(([name]) => roots.has(name))
+                    : dependencies
+            );
+        }
     }
 
-    if (result.size === 0) throw new Error('inventaire de licences vide');
+    if (result.size === 0 && !roots)
+        throw new Error('inventaire de licences vide');
     return new Map([...result].sort(([a], [b]) => a.localeCompare(b)));
 }

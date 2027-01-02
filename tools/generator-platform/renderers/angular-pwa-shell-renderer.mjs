@@ -390,7 +390,10 @@ export async function renderAngularPwaShell({
                         tsConfig: `${root}/tsconfig.app.json`,
                         inlineStyleLanguage: 'scss',
                         assets: [{ glob: '**/*', input: `${root}/public` }],
-                        styles: [`${root}/src/styles.scss`],
+                        styles: [
+                            `${root}/src/styles.scss`,
+                            ...(externalWorkspace ? ['application.scss'] : []),
+                        ],
                     },
                     configurations: {
                         production: {
