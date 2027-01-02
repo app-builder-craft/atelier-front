@@ -2,9 +2,8 @@
 
 ## 1 Créer une application
 
-Si l’application a déjà un manifeste, suis le
-[parcours module](../agents/module.md). Pour une création autorisée, suis les
-étapes 3.1 à 3.5 dans l’ordre.
+Si l’application a déjà un manifeste, suis le [parcours module](../agents/module.md).
+Pour une création autorisée, suis les étapes 3.1 à 3.5 dans l’ordre.
 
 1. Choisis avec le projet Angular ou React pour cette application. Relève le
    dépôt, le relecteur, la langue, les services et les accès confirmés. Prépare
@@ -18,10 +17,10 @@ Si l’application a déjà un manifeste, suis le
    agents responsables.
 3. Compile les contrats (3.2). Écris la conception (3.3), puis crée la coque
    (3.4). Aucun fait métier inconnu ne doit passer en `approved`.
-4. Pour la première page, prépare ses définitions, publie les opérations, le
-   plan et la composition puis écris et essaie l’interface (3.5). Recommence
-   page par page. Le propriétaire juge l’usage à l’essai. Le déploiement relève
-   du dépôt du produit et exige son autorisation.
+4. Pour la première page, prépare ses définitions, publie les opérations,
+   le plan et la composition puis écris et essaie l’interface (3.5).
+   Recommence page par page. Le propriétaire juge l’usage à l’essai.
+   Le déploiement relève du dépôt du produit et exige son autorisation.
 
 ## 2. Le réflexe `--explain` (et `--help`)
 
@@ -38,8 +37,8 @@ La sortie JSON indique les fichiers que la commande possède, ses phases, ses
 contrôles, ses fichiers temporaires et sa reprise (rubrique `transaction`). Elle
 n'écrit rien et ne demande aucun autre argument : `--explain` s'utilise seul.
 
-Ces quatre commandes n’ont pas `--explain`, mais affichent leur mode d'emploi
-avec `--help` : `generate:list-query`, `generate:action-request`,
+Ces quatre commandes n’ont pas `--explain`, mais affichent leur
+mode d'emploi avec `--help` : `generate:list-query`, `generate:action-request`,
 `compile:page-execution-plan`, `generate:page-composition`.
 `compile:backend-contract` et `compile:application-design` n'ont ni l'un ni
 l'autre : leurs options sont décrites ci-dessous.
@@ -49,13 +48,11 @@ fichiers que la commande possède, puis suis sa rubrique `transaction`.
 
 ### Lire un service seul avec `read:service`
 
-`bun run read:service --openapi <fichier> --service <nom> --out <contrat.json>`
-exporte le contrat d'un service sans préparer de produit. Voir les chemins, le
-complément facultatif et le bilan dans le
-[guide de lecture](../etape-b/openapi-lecture-tolerante.md#lire-un-service-seul).
+`bun run read:service --openapi <fichier> --service <nom> --out <contrat.json>` exporte le
+contrat d'un service sans préparer de produit. Voir les chemins, le complément
+facultatif et le bilan dans le [guide de lecture](../etape-b/openapi-lecture-tolerante.md#lire-un-service-seul).
 
-Pour une référence à adopter, exporte le brut dans `descriptions/` du produit
-préparé.
+Pour une référence à adopter, exporte le brut dans `descriptions/` du produit préparé.
 
 ```sh
 bun run read:service --repository-root "$P" --target-root "$P/web" \
@@ -64,8 +61,7 @@ bun run read:service --repository-root "$P" --target-root "$P/web" \
 ```
 
 La référence reprend l’empreinte du brut et l’URI `descriptions/contrat.json`.
-Adopte-la avec la décision relue via
-`compile:backend-contract --adopt-reference`.
+Adopte-la avec la décision relue via `compile:backend-contract --adopt-reference`.
 
 ## 3. Les commandes, dans l'ordre
 
@@ -75,19 +71,19 @@ l'atelier. Les autres chemins sont relatifs à la racine du produit (par
 convention sous `descriptions/`).
 
 Pour un projet qui réunit plusieurs dossiers dans un même dépôt Git, initialise
-Git à sa racine `$P` et passe `--repository-root "$P" --target-root "$P/web"` à
-chaque appel extérieur, y compris à la reprise. Prépare avant de créer `web/`,
-puis conserve son manifeste. Lance l’installation et `bun run verify` depuis
-`web/`. Les workflows sous `web/.github/` servent de modèles pour GitHub à la
-racine. Le scanner utilise l’historique du dépôt entier.
+Git à sa racine `$P` et passe `--repository-root "$P" --target-root "$P/web"`
+à chaque appel extérieur, y compris à la reprise. Prépare avant de créer
+`web/`, puis conserve son manifeste. Lance l’installation et `bun run verify`
+depuis `web/`. Les workflows sous `web/.github/` servent de modèles pour
+GitHub à la racine. Le scanner utilise l’historique du dépôt entier.
 
 **Principe commun.** Chaque commande se lance deux fois :
 
 1. avec `--dry-run` : elle affiche un plan en JSON, avec un champ `plan_id` (64
    caractères hexadécimaux), et n'écrit rien ;
 2. après relecture, avec `--apply <plan_id>` (`--expect-plan <plan_id>` pour
-   `create-app`, `rename-product-prefix`, `update-app` et `extract:messages`) :
-   elle publie exactement ce plan, ou refuse si quelque chose a changé depuis.
+   `create-app`, `rename-product-prefix`, `update-app` et `extract:messages`) : elle publie
+   exactement ce plan, ou refuse si quelque chose a changé depuis.
 
 Une option inconnue, répétée ou manquante est refusée. Aucune option ne force
 une publication.
@@ -109,8 +105,8 @@ bun run prepare:application-workspace --target-root <racine absolue> --profiles 
   même plan. Un préfixe réservé ou invalide fait refuser le plan : déclarer
   alors `--prefix`. Le préfixe est scellé dans l'espace ; il ne change ensuite
   que par `rename-product-prefix`.
-- Le dossier parent doit exister. Pour un produit autonome, initialise Git après
-  la préparation. Le dépôt parent déclaré pour `web/` existe déjà.
+- Le dossier parent doit exister. Pour un produit autonome, initialise Git
+  après la préparation. Le dépôt parent déclaré pour `web/` existe déjà.
 - Le second appel doit afficher un JSON avec `"status": "prepared"`. Cela ne
   veut dire ni installé ni compilé.
 - L'installation se fait ensuite dans la racine du produit, avant `create-app` :
@@ -120,9 +116,9 @@ bun run prepare:application-workspace --target-root <racine absolue> --profiles 
 ### 3.2 Compiler le contrat backend : `compile:backend-contract`
 
 Pour un export brut sans classement, applique les
-[étapes 0 à 3 du module](../agents/module.md#0-repérer-les-entrées) (en espace
-neuf, initialise les variables sans chercher de manifeste). Reviens ensuite à
-3.3. Pour une source déjà classée, choisis un seul adaptateur.
+[étapes 0 à 3 du module](../agents/module.md#0-repérer-les-entrées)
+(en espace neuf, initialise les variables sans chercher de manifeste).
+Reviens ensuite à 3.3. Pour une source déjà classée, choisis un seul adaptateur.
 
 ```sh
 bun run compile:backend-contract --target-root <racine absolue> --adapter structured --definition descriptions/<source>.json --out descriptions/<contrat>.json --dry-run
@@ -135,8 +131,8 @@ afficher `Publié : <sortie> (sha256 …)` (ou `Déjà publié : …` si rien n�
 changé). Avec complément, vérifie le reçu JSON et son `output_sha256`.
 
 Une collection Postman donne une référence. Dans ce cas, fais
-[l’adoption](../agents/module.md#3-cible) avec cette base avant de continuer. La
-conception consomme une cible distincte.
+[l’adoption](../agents/module.md#3-cible) avec cette base avant de continuer.
+La conception consomme une cible distincte.
 
 ### 3.3 Compiler la conception
 
@@ -192,40 +188,39 @@ bun run create-app --target-root <racine absolue> --design descriptions/<concept
 
 Initialise les [variables du produit](../agents/module.md#0-repérer-les-entrées)
 avec l’identifiant de la page existante. Pour une page à session, reprends
-[les définitions](../agents/module.md#définitions), puis les étapes 6 et 7. La
-conception est déjà publiée et liée par la création. Pour une page statique,
-passe directement à l’étape 7.
+[les définitions](../agents/module.md#définitions), puis les étapes 6 et 7.
+La conception est déjà publiée et liée par la création. Pour une page
+statique, passe directement à l’étape 7.
 
 ## Actualiser les outils et le produit
 
 Dans un clone de l’atelier sur la branche suivie autorisée, vérifie
-`git status -sb` et note `git rev-parse HEAD`. Si l’arbre est propre et que le
-projet suit cette branche, lance `git pull --ff-only`. Pour une révision
-épinglée, utilise la révision validée du projet. Contrôle Node avec `.nvmrc` et
-Bun avec `packageManager`, puis exécute dans l’atelier
-`bun install --frozen-lockfile` et `bun run check:engines`. Un écart de versions
-se règle [sur le poste](./atelier.md), jamais en réécrivant le verrou. Pour
-chaque produit, initialise les
+`git status -sb` et note `git rev-parse HEAD`. Si l’arbre est propre et que
+le projet suit cette branche, lance `git pull --ff-only`. Pour une révision
+épinglée, utilise la révision validée du projet. Contrôle Node avec `.nvmrc`
+et Bun avec `packageManager`, puis exécute dans l’atelier
+`bun install --frozen-lockfile` et `bun run check:engines`.
+Un écart de versions se règle [sur le poste](./atelier.md), jamais en
+réécrivant le verrou. Pour chaque produit, initialise les
 [variables](../agents/module.md#0-repérer-les-entrées) puis
-[lie et vérifie](../agents/module.md#5-lier-avant-de-générer) avec cette
-version.
+[lie et vérifie](../agents/module.md#5-lier-avant-de-générer) avec cette version.
 
 ## Opérations indépendantes
 
 ### Ajouter une bibliothèque
 
-> « Écris dans le briefing à quoi elle sert, puis suis sa documentation pour
-> l’installer et essaie la page avec notre charte. »
+> « Écris dans le briefing à quoi elle sert, puis suis sa documentation pour l’installer et essaie la page avec notre charte. »
 
-Suis le [guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque) dans
-le produit (`web/` en projet réuni). Sur un produit ancien, applique d’abord les
-plans d’`update-app` pour l’espace et la coque.
+Suis le [guide de l’IA](../../LLM_APP_BUILDER.md#ajouter-une-bibliothèque)
+dans le produit (`web/` en projet réuni). Sur un produit ancien, applique
+d’abord les plans d’`update-app` pour l’espace et la coque.
 
-`verify` contrôle les versions, licences et scripts des variantes installées. La
-CI contrôle aussi les autres variantes et les avis npm graves. Lightning CSS
-garde son exception de licence pour la compilation. En projet réuni, relance la
-configuration pour répercuter le contrôle web en CI. Dependabot ne surveille pas
-`/web`. Consulte `bun outdated` puis suis le guide.
+`verify` contrôle les versions, licences et scripts des variantes installées.
+La CI contrôle aussi les autres variantes et les avis npm graves. Lightning CSS
+garde son exception de licence pour la compilation. En projet réuni, relance
+la configuration pour répercuter le contrôle web en CI. Dependabot propose
+chaque semaine les mises à jour des bibliothèques ajoutées. Celles de l’atelier
+suivent `update-app`.
 
 Bun compacte le verrou et peut déplacer ou dédoublonner des enregistrements.
 Relis les versions, les empreintes et les dépendances qui les amènent.
@@ -255,15 +250,14 @@ bun run update-app --target-root <racine absolue> --expect-plan <plan_id>
 ```
 
 Le plan d’espace se publie avant l’installation du nouveau verrou (§ 4.7 de
-[atelier.md](./atelier.md)). L’application du plan des applis donne
-`RAPPORT_INTERFACE: VERT` ou `ROUGE <couche> <chemin>` : `interface`, l'IA
-corrige ses pages ; `coque` ou `socle`, faute de l'atelier, à rapporter.
-`PLANS_DE_PAGE:` dit quelles pages republier
-([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
+[atelier.md](./atelier.md)). L’application du plan des applis donne `RAPPORT_INTERFACE: VERT`
+ou `ROUGE <couche> <chemin>` : `interface`, l'IA corrige ses pages ; `coque` ou
+`socle`, faute de l'atelier, à rapporter. `PLANS_DE_PAGE:` dit quelles pages
+republier ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md)).
 
 La relecture déclarée par le service suit la même commande. Les écrans peuvent
-lire le changement d’accès et récupérer leur brouillon avant une sortie de page.
-[Relecture d’une session Web](../etape-b/session-relecture-web.md)
+lire le changement d’accès et récupérer leur brouillon avant une sortie de
+page. [Relecture d’une session Web](../etape-b/session-relecture-web.md)
 
 ## 4. Reprendre après un échec
 
@@ -304,6 +298,12 @@ application relue.
   `ambiguous interrupted prefix rename`, rien n'a été déplacé : fais rétablir le
   fichier changé, puis relance. Une mise à jour interrompue bloque de même ; sa
   reprise : `bun run recover:application-update --target-root <racine absolue>`.
+Les dossiers et fichiers de travail à ne jamais toucher :
+`apps/.<app>.external-candidate-<plan_id>/`,
+`apps/.<app>.publication-candidate-<plan_id>/`, `apps/.<app>.generation-lock/`,
+`apps/.<app>.previous-candidate-<plan_id>/`, `apps/.<app>.rename-…-<plan_id>/`,
+à côté du produit `.<produit>.rename-<plan_id>/`, les dossiers
+`.<…>.generation-transaction-…`.
 
 Seule exception à la règle « ni `--resume` ni `--abort` » : `retire-app`, qui
 retire une application **de l'atelier** (pas d'un produit).
@@ -332,19 +332,18 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `--prefix refused: …`                                                                                                                                                                                                                                     | Préfixe déclaré invalide (forme) ou réservé (portée du catalogue, nom réservé par le relais ou le serveur de développement) | Déclarer un autre `--prefix` : 2 à 6 caractères, minuscules ou chiffres, une lettre en tête                                            |
 | `proposed prefix "…" (initials of "…") refused: … ; déclarer --prefix`                                                                                                                                                                                    | Les initiales du nom du dépôt ne forment pas un préfixe valide, ou il est réservé                                           | Relancer le `--dry-run` avec `--prefix <préfixe>`                                                                                      |
 | `PRODUCT_PREFIX_IN_DESIGN: an external product design must not declare identity.prefix; …`                                                                                                                                                                | La conception du produit déclare un préfixe ; celui du produit est scellé dans son espace                                   | Retirer `identity` du bloc `design` de la conception                                                                                   |
-| `PRODUCT_PREFIX_SEALED: change it with rename-product-prefix`                                                                                                                                                                                             | Le préfixe est scellé dans l'espace ; la commande ou la conception en déclare un autre                                      | Retirer l'autre préfixe ; pour le changer, passer par `rename-product-prefix`                                                          |
+| `PRODUCT_PREFIX_SEALED: change it with rename-product-prefix`                                                                                                                                                                                             | Le préfixe est scellé dans l'espace ; la commande ou la conception en déclare un autre                                      | Retirer l'autre préfixe ; pour le changer, passer par `rename-product-prefix`                                                  |
 | `--to refused: …`, `rename without change` ou `reviewed rename plan is stale`                                                                                                                                                                             | Préfixe invalide, réservé ou inchangé ; ou le produit a changé depuis le `--dry-run`                                        | Corriger `--to` (règle de `--prefix`, § 3.1) ou refaire le `--dry-run`                                                                 |
 | `interrupted prefix rename pending; …` ou `ambiguous interrupted prefix rename: …`                                                                                                                                                                        | Un renommage du préfixe a été interrompu                                                                                    | `recover:product-prefix` (§ 4)                                                                                                         |
-| `APP_SOURCES_STALE <app> <genre> <chemin> ; lancer update-app --target-root <racine> --dry-run` (ou `SOURCES_A_LIER: …`)                                                                                                                                  | Une source liée a changé (contrat, conception) ; refuse aussi `create-app` d'une autre appli                                | `update-app`, puis relancer la commande                                                                                                |
+| `APP_SOURCES_STALE <app> <genre> <chemin> ; lancer update-app --target-root <racine> --dry-run` (ou `SOURCES_A_LIER: …`)                                                                                                                                  | Une source liée a changé (contrat, conception) ; refuse aussi `create-app` d'une autre appli                                | `update-app`, puis relancer la commande                                                                                        |
 | `UPDATE_GENERATOR_BROKEN <couche> <fichier> (app <app>)` ou `RAPPORT_INTERFACE: ROUGE coque …` (ou `socle`)                                                                                                                                               | Faute du générateur ; rien n'est adopté                                                                                     | Signaler à l'atelier, sans rien toucher                                                                                                |
 | `interrupted application update pending; …` ou `ambiguous interrupted application update: …`                                                                                                                                                              | Une mise à jour a été interrompue                                                                                           | `recover:application-update` (§ 4)                                                                                                     |
-| `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition                                                                                        |
+| `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition                                                                                |
 | `PRODUCT_PREFIX_IN_PUBLICATION: …` ou `PRODUCT_PREFIX_REMAINS: …`                                                                                                                                                                                         | Une autre publication porte une forme du préfixe                                                                            | Republier ce fichier sans forme du préfixe                                                                                             |
 
 ## 6. Exemples
 
-- Pour valider le glossaire, les traductions et le démarrage, voir le
-  [guide des langues du produit](../etape-b/langues-du-produit.md).
+- Pour valider le glossaire, les traductions et le démarrage, voir le [guide des langues du produit](../etape-b/langues-du-produit.md).
 - Un produit fictif complet côté documents (fiche de projet, source de
   conception, contrats backend de référence et cible) :
   [examples/application-conception-proof/](../../examples/application-conception-proof/).
@@ -352,43 +351,40 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
   d'une interface sans valoir preuve ni autorité métier :
   [examples/presentation/](../../examples/presentation/README.md).
 
+L’[ADR 0116](../adr/0116-aucune-limite-de-taille.md) détaille les budgets et les mesures par pile.
+
 ## Protections en vigueur
 
-Les réglages portent sur les ressources utilisées. Le nombre de champs,
-d’opérations, de modèles ou d’éléments d’une collection ne constitue pas un
-motif de refus à lui seul. Le lot 10 est intégré. Les contraintes métier
-déclarées dans le contrat restent applicables.
+Les réglages portent sur les ressources utilisées. Le nombre de champs, d’opérations, de modèles ou d’éléments d’une collection ne constitue pas un motif de refus à lui seul. Le lot 10 est intégré. Les contraintes métier déclarées dans le contrat restent applicables.
 
-| Repère | Unité, valeur par défaut et réglage                                                                                                                                                      |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G1     | 67108864 octets par entrée. Régler `--max-input-bytes` ou `ATELIER_MAX_INPUT_BYTES`. Le dépassement produit `INPUT_TOO_LARGE`.                                                           |
-| G2     | 500 niveaux de profondeur. Régler `--max-input-depth`. Le dépassement produit `INPUT_TOO_DEEP`.                                                                                          |
-| G3     | 500 pas de résolution par défaut, alignés sur `--max-input-depth`. Un cycle garde son diagnostic propre.                                                                                 |
-| G4     | 0 alias YAML. Développer les références dans le document avant de le soumettre.                                                                                                          |
-| G5     | 67108864 octets de réponse effectivement lus, même sans longueur annoncée. Régler `responseBytesLimit` sur la fabrique de transport. Profondeur de réponse de 500 niveaux.               |
-| G6     | 2621440 unités UTF-16 pour la session sérialisée dans l’onglet. Une entrée trop grande est purgée avant décodage. La session active peut rester en mémoire seule.                        |
-| G7     | Le lanceur borne une commande à 10 minutes par défaut et 15 minutes au maximum, avec 64 Mio de sortie. Sous Docker, il borne aussi les processus à 128 et l’espace temporaire à 128 Mio. |
+| Repère | Unité, valeur par défaut et réglage |
+| --- | --- |
+| G1 | 67108864 octets par entrée. Régler `--max-input-bytes` ou `ATELIER_MAX_INPUT_BYTES`. Le dépassement produit `INPUT_TOO_LARGE`. |
+| G2 | 500 niveaux de profondeur. Régler `--max-input-depth`. Le dépassement produit `INPUT_TOO_DEEP`. |
+| G3 | 500 pas de résolution par défaut, alignés sur `--max-input-depth`. Un cycle garde son diagnostic propre. |
+| G4 | 0 alias YAML. Développer les références dans le document avant de le soumettre. |
+| G5 | 67108864 octets de réponse effectivement lus, même sans longueur annoncée. Régler `responseBytesLimit` sur la fabrique de transport. Profondeur de réponse de 500 niveaux. |
+| G6 | 2621440 unités UTF-16 pour la session sérialisée dans l’onglet. Une entrée trop grande est purgée avant décodage. La session active peut rester en mémoire seule. |
+| G7 | Le lanceur borne une commande à 10 minutes par défaut et 15 minutes au maximum, avec 64 Mio de sortie. Sous Docker, il borne aussi les processus à 128 et l’espace temporaire à 128 Mio. |
 
-Les
-[seuils retirés et les mesures par pile](../adr/0116-aucune-limite-de-taille.md)
-couvrent aussi les contrats publics et les budgets de génération. Les sources
-libres restent limitées à 800 lignes. Seule une provenance vérifiée permet
-d’exempter les sources du socle.
+Un jeton reste soumis aux règles de forme. La taille de la session sérialisée détermine si elle peut être conservée dans l’onglet. Une commande peut transmettre plus de 32 champs déclarés. Une clé étrangère est refusée.
+
+Un motif de plus de 512 caractères est accepté si sa syntaxe est valide. Le temps de recherche peut rester excessif (ReDoS). Ni la longueur ni la validité syntaxique ne bornent ce temps. Examiner les motifs du contrat avant usage.
+
+Les contrôles `Public contracts plan (angular-pwa)` et `Public contracts plan (react-spa)` comparent séparément les opérations de GitHub et Stripe à leur verrou. Une amélioration doit retirer les refus correspondants du verrou dans le même changement. Une opération qui devient impossible ne peut pas être compensée par le succès d’une autre.
+
+Les [seuils retirés T1 à T21](../adr/0116-aucune-limite-de-taille.md#retraits-des-seuils-de-quantité) couvrent les contrats, observations, modèles, sources, pages et commandes. Les fichiers sources libres restent limités à 800 lignes, même après renommage. Seule une provenance vérifiée permet d’exempter les sources du socle.
 
 ## Diagnostic d’un refus
 
-Vérifie la mesure canonique. Une entrée approuvée de 70 000 000 octets peut
-demander `--max-input-bytes 83886080` (80 Mio). Relis le plan et réutilise le
-même budget à la publication. Vérifie puis republie une source si son empreinte
-diverge. Corrige les références en cas de cycle.
+En cas de dépassement, vérifie la mesure et la taille du résultat canonique. Pour une entrée approuvée de 70 000 000 octets, essaie `--max-input-bytes 83886080` (80 Mio). Relis le nouveau plan et publie avec son identifiant et le même budget. L’option explicite prime sur `ATELIER_MAX_INPUT_BYTES`. Une empreinte divergente impose de vérifier et republier la source. Un cycle exige de corriger les références.
 
-Pour une migration compatible, utilise `update-app`. Après un changement de
-configuration de session, une seule reconnexion est attendue. Signale toute
-déconnexion répétée à configuration stable.
+En OpenAPI, un type associé à `null` exprime la nullabilité. Une union de plusieurs types non nuls demande une capacité distincte. Distingue les refus du document brut, les retraits de projection et les refus du client pour chaque variante.
+
+**Migration.** Fais vérifier le plan d’évolution de l’espace, des dépendances et des outils (lot 9). Sans migration disponible, garde l’espace existant et laisse le manifeste intact. Sur un espace compatible, utilise `update-app` après changement du protocole.
+
+Une page 1.1.0 référence l’expérience et l’empreinte de configuration de session. Le lecteur vérifie le chemin et l’empreinte de conception avant tout effet. Il accepte aussi la session embarquée de 1.0.0, jamais les deux formes ensemble. Si la configuration change, la session conservée dans l’onglet devient invalide. Une seule reconnexion est attendue. Signale toute déconnexion répétée à configuration stable.
 
 ### Relire le verrou de capacités
 
-Compare par pile les opérations, les retraits de projection et les refus dans
-`tools/public-contracts/capacities.json`. Vérifie aussi l’origine, la licence,
-l’empreinte et les transformations d’un contrat épinglé qui change. Un arrêt ou
-un dépassement de budget invalide la mesure.
+Pour chaque pile, rapprocher le nombre brut d’opérations, les retraits de projection nommés, puis les rendues et les refusées de chaque variante. Contrôler dans `tools/public-contracts/capacities.json` les identités retirées et les causes précises. Si un contrat épinglé change, relire aussi son origine, sa licence, son empreinte et ses transformations. Un arrêt du processus ou un dépassement du budget invalide la mesure. Ne pas ajouter cette panne aux refus admis.
