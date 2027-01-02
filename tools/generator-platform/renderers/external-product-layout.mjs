@@ -565,6 +565,7 @@ export async function externalShellProduct({
     client,
     design,
     challenge,
+    refresh,
 }) {
     const { coque, session, seeds } = partitionShellFiles(files);
     const project = JSON.parse(coque['project.json']);
@@ -628,6 +629,7 @@ export async function externalShellProduct({
         design,
         experience,
         challenge,
+        refresh,
     });
     Object.assign(coque, frame.shell);
     coque['src/styles.scss'] += PAGE_FAILURE_STYLES;

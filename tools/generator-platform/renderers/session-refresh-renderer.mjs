@@ -24,10 +24,10 @@ export interface SessionChange {
     readonly expired: boolean;
 }
 
-export function refreshedProjection(result: unknown, before: TabSession, config: SessionConfiguration): TabSession {
+export function refreshedProjection(result: unknown, before: TabSession, config: SessionConfiguration, locale?: string): TabSession {
     const candidate = snapshot(result);
     if (pointer(candidate, config.projection.menu_pointer) === undefined) throw new SessionFailure('SESSION_RESULT');
-    const state = projectSession(candidate, config, before.token);
+    const state = projectSession(candidate, config, before.token, locale);
     return Object.freeze({
         ...state,
         acknowledged: new Set([...before.acknowledged].filter((id) => state.stages[id])),
@@ -158,7 +158,7 @@ export class SessionRefresh {
     private readonly signalUrl: string | undefined;
     private readonly fetcher: typeof fetch;
 
-    constructor(private readonly view: Window, endpoints: readonly SessionEndpoint[], private readonly session: RefreshSession, private readonly limit = RESPONSE_BYTES_LIMIT) {
+    constructor(private readonly view: Window, endpoints: readonly SessionEndpoint[], private readonly session: RefreshSession, private readonly limit = RESPONSE_BYTES_LIMIT, private readonly locale = 'fr') {
         this.fetcher = view.fetch.bind(view);
         this.url = boundUrl(BINDING.path, refreshAccess, endpoints);
         this.signalUrl = ${binding.signalPath ? 'boundUrl(BINDING.signalPath, signalAccess, endpoints)' : 'undefined'};
@@ -243,7 +243,7 @@ export class SessionRefresh {
         try {
             const headers: Record<string, string> = { Accept: 'application/json' };
             if (this.validator !== undefined) headers['If-None-Match'] = this.validator;
-            const response = await sessionRequest(this.fetcher, url, identity, controller, headers);
+            const response = await sessionRequest(this.fetcher, url, identity, controller, headers, this.locale);
             if (!current()) return;
             if (response.status === 401) this.session.expire(identity);
             if (response.status !== 200 || response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -278,7 +278,7 @@ export class SessionRefresh {
         let wait = 0;
         const deadline = setTimeout(() => controller.abort(), REQUEST_LIMIT);
         try {
-            const response = await sessionRequest(this.fetcher, url, identity, controller, { Accept: 'text/event-stream' });
+            const response = await sessionRequest(this.fetcher, url, identity, controller, { Accept: 'text/event-stream' }, this.locale);
             clearTimeout(deadline);
             if (controller.signal.aborted || this.session.identity() !== identity) return;
             if (response.status === 401) {

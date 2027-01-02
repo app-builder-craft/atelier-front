@@ -101,7 +101,8 @@ export async function openRuntime(t, files, stack, operation) {
                 new ApplicationSession({ view, endpoints, storageKey }),
             authorize: (s) => s.authorize(url, operation.method, access),
         };
-    const { Injector, runInInjectionContext } = await import('@angular/core');
+    const { Injector, LOCALE_ID, runInInjectionContext } =
+        await import('@angular/core');
     const { DOCUMENT } = await import('@angular/common');
     const { HttpContext, HttpRequest } = await import('@angular/common/http');
     const { SESSION_STORAGE_KEY, SESSION_ENDPOINTS } =
@@ -109,6 +110,7 @@ export async function openRuntime(t, files, stack, operation) {
     const injector = Injector.create({
         providers: [
             { provide: DOCUMENT, useValue: { defaultView: view } },
+            { provide: LOCALE_ID, useValue: 'fr' },
             { provide: SESSION_STORAGE_KEY, useValue: storageKey },
             { provide: SESSION_ENDPOINTS, useValue: endpoints },
         ],

@@ -9,9 +9,9 @@ export function retryDelay(response: Response): number {
     return Number.isFinite(delay) ? Math.max(0, delay) : 0;
 }
 
-export const sessionRequest = (fetcher: BrowserFetch, url: string, token: string, controller: AbortController, headers: Record<string, string>) =>
+export const sessionRequest = (fetcher: BrowserFetch, url: string, token: string, controller: AbortController, headers: Record<string, string>, locale: string) =>
     fetcher(url, {
-        headers: { ...headers, Authorization: 'Bearer ' + token },
+        headers: { ...headers, Authorization: 'Bearer ' + token, 'Accept-Language': locale },
         credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
     });
 

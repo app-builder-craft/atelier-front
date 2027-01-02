@@ -9,6 +9,7 @@ import {
     anchorOf,
     CURRENT_ENTRY,
     CURRENT_TYPE,
+    draftWarning,
     frameLanguagesSource,
 } from './frame-content.mjs';
 import { sourceText } from './shared.mjs';
@@ -97,6 +98,7 @@ const LOCAL_SIGN_OUT = `    // Le protocole ne déclare aucune déconnexion au s
     };`;
 
 function sessionFrame(content) {
+    const warn = content.languages.length > 1;
     return `import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefCallback } from 'react';
 import { useHref, useLocation, useNavigate } from 'react-router';
 import { LOCALE, m } from '../i18n/messages';
@@ -143,7 +145,6 @@ ${LANGUAGE_TYPE}export interface Frame {
     readonly setScheme: (value: Preference) => void;
     readonly spacing: Spacing;
     readonly setSpacing: (value: Spacing) => void;
-    // Vide quand la langue ne se choisit plus (session ouverte).
     readonly languages: readonly FrameLanguage[];
     // Déconnexion demandée au service, sans réponse encore : à montrer.
     readonly signingOut: boolean;
@@ -152,7 +153,7 @@ ${LANGUAGE_TYPE}export interface Frame {
 
 const CONTENT_ID = '${FRAME_CONTENT_ID}';
 const MENU_ID = 'application-navigation';
-${languages(content)}const FrameContext = createContext<Frame | null>(null);
+${languages(content)}${warn ? draftWarning : ''}const FrameContext = createContext<Frame | null>(null);
 
 ${CURRENT_ENTRY}
 function menuItems(
@@ -182,6 +183,12 @@ export function FrameProvider({ children }: { readonly children: ReactNode }) {
     ${content.revoke ? 'const socle = useSocle();\n    const { session } = socle;' : 'const { session } = useSocle();'}
     const snapshot = useSessionSnapshot();
     const connected = snapshot.session !== null;
+${
+    warn
+        ? `    useEffect(() => connected ? warnOnLanguageChange(window, LOCALE) : undefined, [connected]);
+`
+        : ''
+}
     const { pathname, search, hash, key } = useLocation();
     const navigate = useNavigate();
     const spacing = useSyncExternalStore(subscribePreference, getSpacing, getSpacing);
@@ -262,7 +269,7 @@ ${content.revoke ? REVOKED_SIGN_OUT : LOCAL_SIGN_OUT}
         spacing,
         setSpacing,
         languages:
-            !connected || session.stage() !== null
+            !connected || ${content.refresh ? 'session.canReload()' : 'session.stage() !== null'}
                 ? LANGUAGES.map(({ code, label }) => ({ code, label, href: '/' + code + pathname + search + hash, current: code === LOCALE }))
                 : [],
         signingOut${content.revoke ? '' : ': false'},

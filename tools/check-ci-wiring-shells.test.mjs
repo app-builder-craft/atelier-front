@@ -1,4 +1,4 @@
-// Coques externes en deux jobs parallèles : aucun des cinq appels ne se perd,
+// Preuves de coque et de langue : aucun appel ne se perd,
 // ne se double ni ne se masque. Importé par check-ci-wiring.test.mjs (plafond
 // de lignes de check:weight).
 import assert from 'node:assert/strict';
@@ -6,10 +6,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parse } from 'yaml';
 
-import {
-    EXTERNAL_SHELL_CALLS,
-    externalShellErrors,
-} from './check-ci-wiring.mjs';
+import { REQUIRED_PROOF_CALLS, proofCallErrors } from './check-ci-wiring.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = parse(read('../.github/workflows/ci.yml'));
@@ -20,7 +17,7 @@ const { contexts } = JSON.parse(
 const errors = (mutate, required = contexts) => {
     const copy = structuredClone(workflow);
     mutate?.(copy.jobs);
-    return externalShellErrors(copy, required);
+    return proofCallErrors(copy, required);
 };
 
 // Attendus écrits à la main : un appel retiré de la liste de la garde ET de
@@ -32,15 +29,16 @@ const [PROOF, CHECKS] = [
 const CALLS = [
     [PROOF, CHECKS, 'check:external-application-shells'],
     [PROOF, CHECKS, 'check:nginx-relay-browser'],
+    ['e2e-smoke', PROOF, 'check:session-language'],
     [CHECKS, PROOF, 'test:external-application-shells'],
     [CHECKS, PROOF, 'check:nginx-image'],
     [CHECKS, PROOF, 'check:nginx-relay'],
 ];
 
-test('coques externes : cinq appels, chacun une fois dans son job', () => {
+test('preuves navigateur : chaque appel une fois dans son job', () => {
     assert.deepEqual(errors(), []);
     assert.deepEqual(
-        Object.entries(EXTERNAL_SHELL_CALLS).flatMap(([job, calls]) =>
+        Object.entries(REQUIRED_PROOF_CALLS).flatMap(([job, calls]) =>
             calls.map((call) => [job, call.split(' ')[2]])
         ),
         CALLS.map(([job, , script]) => [job, script])
@@ -80,7 +78,7 @@ for (const [job, other, script] of CALLS)
             );
     });
 
-for (const job of [PROOF, CHECKS])
+for (const job of [PROOF, CHECKS, 'e2e-smoke'])
     test(`coques externes : le job ${job} reste requis et bloquant`, () => {
         const { name } = workflow.jobs[job];
         const owned = CALLS.filter(([owner]) => owner === job).length;

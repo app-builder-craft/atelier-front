@@ -114,13 +114,14 @@ export interface ApplicationSessionPort {
 // de l'onglet est SYNCHRONE dans son constructeur. État gelé `{ epoch,
 // session }`, lu par `useSyncExternalStore`. Même logique, même ordre de
 // contrôles que le magasin Angular.
-function sessionStore(config, appName, challenge, refresh) {
+function sessionStore(config, appName, challenge, refresh, localized) {
     const live = refresh ? reactRefreshStore() : undefined;
     const own = ownPages(config);
     return `${live ? live.imports + '\n' : ''}${challenge ? "import { createSignIn } from './session.challenge';\n" : ''}import type { ApplicationSessionPort, SessionConfiguration, SessionEndpoint, SessionMenuItem, SessionNotice, SessionProducer, SessionStage } from './session.types';
 import { pendingStage, pointer, projectSession, snapshot, sessionMenu, ${live ? '' : 'routePermitted, '}restoreTabSession, serializeTabSession, staleTabSessionKeys,
     SessionFailure, TAB_SESSION_MAX_CHARS, type TabSession } from './session.projection';
 
+${localized ? "import { LOCALE } from '../i18n/messages';" : "const LOCALE = 'fr';"}
 import { operationMatches, type OperationAccess } from './operation-access';
 export const SESSION_CONFIGURATION: SessionConfiguration = ${JSON.stringify(sessionStoreConfiguration(config))};
 // Empreinte de la configuration rendue (V3.7.10) : une session gardée sous
@@ -150,6 +151,7 @@ export interface SessionSnapshot {
     readonly notice: SessionNotice;${live ? '\n    readonly change: SessionChange | null;\n    readonly updateAvailable: boolean;' : ''}
 }
 export class ApplicationSession implements ApplicationSessionPort {
+    readonly locale = LOCALE;
     readonly endpoints: readonly SessionEndpoint[];
     private readonly key: string | null;
     private readonly view: Window | null;
@@ -191,7 +193,7 @@ ${
     }
     menu(): readonly SessionMenuItem[] {
         const state = this.current.session;
-        return !state || this.stage() ? Object.freeze([]) : sessionMenu(state.menu, state.paths, state.permissions, SESSION_CONFIGURATION);
+        return !state || this.stage()${live ? ' || state.locale !== this.locale' : ''} ? Object.freeze([]) : sessionMenu(state.menu, state.paths, state.permissions, SESSION_CONFIGURATION);
     }
 ${
     config.menu.actions_pointer
@@ -251,7 +253,7 @@ ${
 ${live?.methods ?? ''}    ${challenge ? challengeStore : ''}establish(producer: SessionProducer, result: unknown, epoch: number): string {
         if (epoch !== this.epoch()) throw new SessionFailure('SESSION_CHANGED');
         if (!sameProducer(producer, SESSION_CONFIGURATION.producer)) throw new SessionFailure('SESSION_RESULT');
-        const session = projectSession(snapshot(result), SESSION_CONFIGURATION);
+        const session = projectSession(snapshot(result), SESSION_CONFIGURATION${live ? ', undefined, this.locale' : ''});
         this.publish(session);
         this.persist(session);
         return this.nextPath();
@@ -322,6 +324,7 @@ ${
 function sessionTransport(refresh) {
     return `import { SessionFailure } from './session.projection';
 import type { ApplicationSession } from './session.store';
+import { serviceRequest } from './operation-access';
 
 ${responseLimitSource()}
 ${responseStreamSource()}
@@ -357,10 +360,16 @@ export class SessionTransport {
         return { response, payload };
     }
     async request(url: string, init: SocleRequestInit = {}): Promise<Response> {
-        const { skipAuth = false, headers = {}, operation, ...rest } = init;
+        const { skipAuth = false, headers: supplied = {}, operation, ...rest } = init;
+        const service = serviceRequest(url, this.session.endpoints);
+        const headers = { ...supplied };
+        if (service) {
+            for (const name of Object.keys(headers)) if (name.toLowerCase() === 'accept-language') delete headers[name];
+            headers['Accept-Language'] = this.session.locale;
+        }
         if (skipAuth) return this.fetcher(url, { ...rest, headers: { ...headers }, cache: 'no-store', redirect: 'error', credentials: 'omit' });
         const authorization = this.session.authorize(url, rest.method ?? 'GET',operation);
-        if (authorization === null) return this.fetcher(url, { ...rest, headers: { ...headers } });
+        if (authorization === null) return this.fetcher(url, { ...rest, headers, ...(service ? { redirect: 'error' } : {}) });
         const identity = this.session.identity();
         let response: Response;
         try {
@@ -567,7 +576,13 @@ export async function renderReactApplicationSession({
         ),
         'operation-access.ts': renderOperationAccess(false),
         ...sessionRefreshFiles(refresh),
-        'session.store.ts': sessionStore(config, appName, challenge, refresh),
+        'session.store.ts': sessionStore(
+            config,
+            appName,
+            challenge,
+            refresh,
+            Boolean(boundApplicationTexts(design))
+        ),
         'session.transport.ts': sessionTransport(refresh),
         'session.context.tsx': sessionContext(refresh),
         'session.guard.tsx': sessionGuard(),

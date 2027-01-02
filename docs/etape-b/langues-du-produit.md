@@ -47,7 +47,18 @@ Une conception extérieure sans catalogue est refusée avec `TEXTS_MISSING`. Un 
 
 Angular construit les versions localisées dans la cible `bundle`. La cible de production `build` écrit le titre traduit dans chaque page d’entrée. Le serveur de développement Angular sert la langue source. React construit une sortie Vite par langue. La cible Nx transmet `VITE_LOCALE` par son option `env` en mode production. Le relais choisit une langue pour les adresses sans préfixe et redirige en 302. Les chemins localisés gardent leur propre politique de cache.
 
-Le sélecteur de langue s’affiche pendant l’authentification et conserve le chemin. Le contrôle d’apparence reste disponible sur toutes les pages. L’écran de démarrage utilise deux gris fixes. Il suit le schéma système jusqu’à ce que l’application applique la préférence mémorisée. [Charte du client](../adr/0113-charte-du-client.md), [Langues du produit](../adr/0114-langues-du-produit.md), [Écran de démarrage](../adr/0115-ecran-de-demarrage.md).
+Le socle envoie la langue affichée dans `Accept-Language` à chaque appel aux
+services déclarés. Le service décide de la langue de sa réponse et de son
+en-tête `Vary`.
+
+Les liens de langue conservent le chemin, les paramètres et le fragment. Pendant
+une session, ils permettent de recharger le document si la session est conservée
+dans l’onglet et si le service permet sa relecture. Le menu attend alors la
+réponse dans la nouvelle langue. Si la personne a modifié une saisie, suivre un
+lien de langue déclenche la confirmation native. Refuser conserve la page et la
+saisie.
+
+Le contrôle d’apparence reste disponible sur toutes les pages. L’écran de démarrage utilise deux gris fixes. Il suit le schéma système jusqu’à ce que l’application applique la préférence mémorisée. [Charte du client](../adr/0113-charte-du-client.md), [Langues du produit](../adr/0114-langues-du-produit.md), [Écran de démarrage](../adr/0115-ecran-de-demarrage.md).
 
 Avec `texts.catalog_uri` égal à `descriptions/texts/catalog.json`, une extraction avant création pour `portail` prépare `descriptions/texts/catalog.portail.json`. Traduire le fichier annoncé dans `catalog_uri` par le plan. La création l’utilise en priorité. Si le catalogue est fourni directement à l’emplacement déclaré sans extraction préalable, la première application peut le lier. Pour une autre application de la même conception, préparer son catalogue avant sa création. Le diagnostic `TEXTS_CATALOG_SHARED` signale une tentative de réutilisation du même fichier.
 

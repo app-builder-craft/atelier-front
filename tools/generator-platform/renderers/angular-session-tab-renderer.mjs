@@ -31,6 +31,7 @@ export const TAB_SESSION_KEY_FAMILY = '-session-v1:';
 const TAB_SESSION_FIELDS: readonly string[] = Object.freeze(['acknowledged', 'app', 'config', 'menu', 'paths', 'permissions', 'stages', 'token', 'v']);
 export interface TabSession {
     readonly token: string;
+    readonly locale?: string;
     readonly menu: unknown;
     readonly paths: readonly string[];
     readonly permissions: readonly string[];
@@ -40,7 +41,7 @@ export interface TabSession {
 // Ouverture de session : la projection exacte d'un résultat du producteur déjà
 // copié par snapshot (jeton, sujet présent, chemins, permissions, RÉSULTAT de
 // chaque prédicat d'étape, menu accepté), jamais la réponse elle-même.
-export function projectSession(candidate: unknown, config: SessionConfiguration${refresh ? ', existingToken?: string' : ''}): TabSession {
+export function projectSession(candidate: unknown, config: SessionConfiguration${refresh ? ', existingToken?: string, locale?: string' : ''}): TabSession {
     const projection = config.projection;
     const token = ${refresh ? 'existingToken ?? ' : ''}sessionToken(pointer(candidate, projection.token_pointer));
     const subject = pointer(candidate, projection.subject_pointer);
@@ -55,7 +56,7 @@ ${actions ? '    const permissions = menuPermissions(pointer(candidate, projecti
     }
     const menu = ${refresh ? 'keptMenu(pointer(candidate, projection.menu_pointer), config) ?? null' : direct ? 'keptMenu(pointer(candidate, projection.menu_pointer), config)' : 'pointer(candidate, projection.menu_pointer) ?? null'};
     sessionMenu(menu, paths, permissions, config);
-    return Object.freeze({ token, menu, paths, permissions, stages: Object.freeze(stages), acknowledged: new Set<string>() });
+    return Object.freeze({ token, menu, paths, permissions, stages: Object.freeze(stages), acknowledged: new Set<string>()${refresh ? ', locale' : ''} });
 }
 // Étape en cours, recalculée depuis la projection (attente S2 du lot 4).
 export function pendingStage(session: TabSession, config: SessionConfiguration): SessionStage | null {
@@ -64,7 +65,7 @@ export function pendingStage(session: TabSession, config: SessionConfiguration):
 export function serializeTabSession(session: TabSession, app: string, digest: string): string {
     return JSON.stringify({
         v: TAB_SESSION_VERSION, app, token: session.token, menu: session.menu ?? null, paths: session.paths,
-        permissions: session.permissions, stages: session.stages, acknowledged: [...session.acknowledged].sort(), config: digest,
+        permissions: session.permissions, stages: session.stages, acknowledged: [...session.acknowledged].sort(), config: digest, locale: session.locale,
     });
 }
 // Reprise : chaque contrôle échoue fermé (SessionFailure) ; l'appelant efface
@@ -76,7 +77,9 @@ export function restoreTabSession(raw: unknown, app: string, digest: string, con
     try { parsed = JSON.parse(raw); } catch { throw new SessionFailure('SESSION_RESULT'); }
     const value = snapshot(parsed);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SessionFailure('SESSION_RESULT');
-    const keys = Object.keys(value).sort();
+    const locale = own(value, 'locale');
+    if (locale !== undefined && typeof locale !== 'string') throw new SessionFailure('SESSION_RESULT');
+    const keys = Object.keys(value).filter((key) => key !== 'locale').sort();
     if (keys.length !== TAB_SESSION_FIELDS.length || keys.some((key, index) => key !== TAB_SESSION_FIELDS[index])) throw new SessionFailure('SESSION_RESULT');
     if (own(value, 'v') !== TAB_SESSION_VERSION || own(value, 'app') !== app || own(value, 'config') !== digest) throw new SessionFailure('SESSION_RESULT');
     const token = sessionToken(own(value, 'token'));
@@ -90,7 +93,7 @@ export function restoreTabSession(raw: unknown, app: string, digest: string, con
         ids.some((id) => typeof own(stages, id) !== 'boolean')) throw new SessionFailure('SESSION_RESULT');
     const acknowledged = stringList(own(value, 'acknowledged'));
     if (acknowledged.some((id, index) => !ids.includes(id) || (index > 0 && acknowledged[index - 1] >= id))) throw new SessionFailure('SESSION_RESULT');
-    return Object.freeze({ token, menu, paths, permissions, stages: stages as Readonly<Record<string, boolean>>, acknowledged: new Set<string>(acknowledged) });
+    return Object.freeze({ token, menu, paths, permissions, stages: stages as Readonly<Record<string, boolean>>, acknowledged: new Set<string>(acknowledged), locale });
 }
 // Clés de la même famille pour cette appli, sous un autre préfixe (restes d'un
 // renommage du produit) : effacées au démarrage.

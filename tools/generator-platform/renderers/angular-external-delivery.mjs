@@ -65,6 +65,7 @@ ${languages.map((locale) => `    "~*^${locale}(?:[-,;]|$)" ${locale};`).join('\n
 
 map $uri $${snake}vary_language {
     default "Accept-Language";
+    "~^/api/" "";
     "~^/(?:${languages.join('|')})/" "";
 }
 

@@ -9,6 +9,7 @@ import {
     anchorOf,
     CURRENT_ENTRY,
     CURRENT_TYPE,
+    draftWarning,
     frameLanguagesSource,
 } from './frame-content.mjs';
 import { templateMessage } from './angular-external-texts.mjs';
@@ -103,8 +104,9 @@ const LOCAL_SIGN_OUT = `    // Le protocole ne déclare aucune déconnexion au s
     }`;
 
 function sessionFrame(content) {
+    const warn = content.languages.length > 1;
     return `import { DOCUMENT, Location } from '@angular/common';
-import { afterNextRender, computed, DestroyRef, Directive, ElementRef, inject, Injector, linkedSignal, LOCALE_ID, Service, signal, type Signal } from '@angular/core';
+import { afterNextRender, computed, DestroyRef, Directive, ElementRef, ${warn ? 'effect, ' : ''}inject, Injector, linkedSignal, LOCALE_ID, Service, signal, type Signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -129,6 +131,7 @@ ${LANGUAGE_TYPE}
 const CONTENT_ID = '${FRAME_CONTENT_ID}';
 const MENU_ID = 'application-navigation';
 ${languages(content)}
+${warn ? draftWarning : ''}
 ${CURRENT_ENTRY}
 function menuItems(
     items: readonly SessionMenuItem[],
@@ -183,12 +186,20 @@ export class ApplicationFrame {
     readonly menuOpen = computed(() => this.connected() && this.opened());
     readonly scheme = computed(() => getPreference());
     readonly spacing = computed(() => getSpacing());
-    // Vide quand la langue ne se choisit plus (session ouverte).
     readonly languages = computed<readonly FrameLanguage[]>(() =>
-        !this.connected() || this.session.stage() !== null ? ${languageItems} : []
+        !this.connected() || ${content.refresh ? 'this.session.canReload()' : 'this.session.stage() !== null'} ? ${languageItems} : []
     );
 
     constructor() {
+${
+    warn
+        ? `        effect((cleanup) => {
+            const view = this.document.defaultView;
+            if (view && this.connected()) cleanup(warnOnLanguageChange(view, this.locale));
+        });
+`
+        : ''
+}
         // Une navigation vers la page affichée est ignorée par le routeur : elle
         // referme le menu comme les autres. Une autre page, ou une entrée du menu :
         // le contenu prend le focus. Un paramètre ou un fragment changé sur place ne

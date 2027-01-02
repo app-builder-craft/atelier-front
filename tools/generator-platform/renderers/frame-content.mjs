@@ -29,7 +29,7 @@ function signInFields({ challenge, graph, login }) {
     };
 }
 
-export function frameContent({ design, experience, challenge }) {
+export function frameContent({ design, experience, challenge, refresh }) {
     const catalog = boundApplicationTexts(design)?.catalog;
     const session = composedSession(experience.session);
     const signIn = challenge && signInContent(design, experience.session);
@@ -39,6 +39,7 @@ export function frameContent({ design, experience, challenge }) {
             ? [catalog.source_locale, ...catalog.target_locales]
             : ['fr'],
         session: Boolean(session),
+        refresh: Boolean(refresh),
         logout: session?.logout_label,
         revoke: Boolean(session?.logout_operation_ref),
         // Page de connexion par code : la seule que le moteur conduit.
@@ -84,3 +85,39 @@ export const frameLanguagesSource = ({ languages }) =>
     const label = new Intl.DisplayNames(code, { type: 'language' }).of(code) ?? code;
     return { code, label: label.charAt(0).toLocaleUpperCase(code) + label.slice(1) };
 })`;
+
+export const draftWarning = `// Le cadre observe la saisie. Seul un départ par un lien de langue demande confirmation.
+function warnOnLanguageChange(view: Window, locale: string): () => void {
+    let changingLanguage = false;
+    const warn = (event: BeforeUnloadEvent): void => {
+        if (!changingLanguage) return;
+        changingLanguage = false;
+        event.preventDefault();
+        event.returnValue = true;
+    };
+    const follow = (event: MouseEvent): void => {
+        if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const link = event.target instanceof Element ? event.target.closest('a[hreflang][href]') : null;
+        if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return;
+        const language = LANGUAGES.find(({ code }) => code.toLowerCase() === link.hreflang.toLowerCase())?.code;
+        const target = link.target || view.document.querySelector('base')?.target;
+        if (!language || language.toLowerCase() === locale.toLowerCase() || (target && target !== '_self')) return;
+        const url = new URL(link.href);
+        if (url.origin !== view.location.origin || !url.pathname.startsWith('/' + language + '/')) return;
+        changingLanguage = true;
+    };
+    const edited = (): void => {
+        // Chromium doit connaître l'écouteur avant la navigation. Il reste muet hors bascule.
+        view.addEventListener('beforeunload', warn);
+        view.addEventListener('click', follow);
+    };
+    view.addEventListener('input', edited, { capture: true, once: true });
+    view.addEventListener('change', edited, { capture: true, once: true });
+    return () => {
+        view.removeEventListener('input', edited, true);
+        view.removeEventListener('change', edited, true);
+        view.removeEventListener('click', follow);
+        view.removeEventListener('beforeunload', warn);
+    };
+}
+`;

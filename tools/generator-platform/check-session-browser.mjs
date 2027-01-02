@@ -132,7 +132,8 @@ const ROTATE_INPUT = Object.freeze({
 // Le relais (conteneur) joint le faux serveur sur l'hôte. Sous Linux (CI),
 // la passerelle de Docker joint une écoute sur toutes les interfaces ; sur le
 // Mac, Docker Desktop joint l'interface locale.
-const BACKEND_HOST = process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1';
+export const BACKEND_HOST =
+    process.platform === 'linux' ? '0.0.0.0' : '127.0.0.1';
 const RELAY_ARGS = Object.freeze([
     '--add-host=host.docker.internal:host-gateway',
 ]);
@@ -177,15 +178,18 @@ export const expectedResults = (
 export async function prepareStack(
     parent,
     { profile, domain },
-    revoke = false
+    revoke = false,
+    { editInputs, editPages, messages } = {}
 ) {
     const data = await createApplicationSessionFixture({ domain });
     const product = await createReactStackProduct(
         parent,
         domain,
         profile,
-        referenceMessages(Object.keys(data.enterInput)),
-        revoke
+        { ...referenceMessages(Object.keys(data.enterInput)), ...messages },
+        revoke,
+        undefined,
+        editInputs
     );
     const app = product.appName;
     try {
@@ -220,6 +224,7 @@ export async function prepareStack(
             enterInput: data.enterInput,
             rotateInput: ROTATE_INPUT,
         });
+        await editPages?.({ product, files });
         for (const [path, content] of Object.entries(files))
             await writeFile(join(product.root, path), content);
         await linkDependencies(product.root);
@@ -261,8 +266,6 @@ export async function prepareStack(
         const prefix = await sealedProductPrefix(product.root);
         const table = relayServiceTable(config, prefix);
         assert.equal(table.length, 1, 'un seul service relayé attendu');
-        const owned = (path) =>
-            readFile(join(product.root, 'apps', app, path), 'utf8');
         return {
             profile,
             domain,
@@ -306,12 +309,7 @@ export async function prepareStack(
                 app,
                 ...(profile === 'angular-pwa' ? ['browser'] : [])
             ),
-            relay: {
-                template: await owned(RELAY_FILES.template),
-                headers: await owned(RELAY_FILES.headers),
-                envsh: await owned(relayEnvshPath(prefix)),
-                csp: await owned(EXTERNAL_CSP_HEADER_PATH),
-            },
+            relay: await readRelayFiles(product.root, app, prefix),
         };
     } finally {
         await rm(data.root, { recursive: true, force: true });
@@ -341,6 +339,40 @@ export function sessionBrowser(browser, locale) {
     };
 }
 
+export async function readRelayFiles(root, app, prefix) {
+    const owned = (path) => readFile(join(root, 'apps', app, path), 'utf8');
+    return {
+        template: await owned(RELAY_FILES.template),
+        headers: await owned(RELAY_FILES.headers),
+        envsh: await owned(relayEnvshPath(prefix)),
+        csp: await owned(EXTERNAL_CSP_HEADER_PATH),
+    };
+}
+
+export async function withSessionRelay(stack, backend, play) {
+    const root = await realpath(
+        await mkdtemp(join(tmpdir(), signatureName('session-browser-')))
+    );
+    try {
+        await stage(root, stack.relay, { prefix: stack.prefix });
+        await rm(join(root, 'html'), { recursive: true, force: true });
+        await cp(stack.build, join(root, 'html'), { recursive: true });
+        return await withRelay(
+            root,
+            stack.table[0].variable,
+            `http://host.docker.internal:${backend.port}/`,
+            play,
+            {
+                prefix: stack.prefix,
+                locale: stack.sourceLocale,
+                relayArgs: RELAY_ARGS,
+            }
+        );
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+}
+
 // Joue les cas d'une pile derrière son relais ; rend { nom: issue }.
 export async function runStack(stack, engines, other) {
     const backend = await startBackend({
@@ -351,18 +383,12 @@ export async function runStack(stack, engines, other) {
         catalogue: stack.catalogue,
         host: BACKEND_HOST,
     });
-    const root = await realpath(
-        await mkdtemp(join(tmpdir(), signatureName('session-browser-')))
-    );
     const results = {};
     try {
-        await stage(root, stack.relay, { prefix: stack.prefix });
-        await rm(join(root, 'html'), { recursive: true, force: true });
-        await cp(stack.build, join(root, 'html'), { recursive: true });
-        await withRelay(
-            root,
-            stack.table[0].variable,
-            `http://host.docker.internal:${backend.port}/`,
+        await withSessionRelay(
+            stack,
+            backend,
+            // Ouvrir les pages une fois le réseau du relais stabilisé.
             async (port) => {
                 const origin = `http://127.0.0.1:${port}`;
                 const playwright = await import('@playwright/test');
@@ -465,16 +491,10 @@ export async function runStack(stack, engines, other) {
                         await launched.close();
                     }
                 }
-            },
-            {
-                prefix: stack.prefix,
-                locale: stack.sourceLocale,
-                relayArgs: RELAY_ARGS,
             }
         );
     } finally {
         await backend.close();
-        await rm(root, { recursive: true, force: true });
     }
     return results;
 }
@@ -537,7 +557,7 @@ async function runChallenge(parent, profile, shape) {
     });
 }
 
-async function withChromium(play) {
+export async function withChromium(play) {
     const { chromium } = await import('@playwright/test');
     const browser = await chromium.launch({ headless: true });
     try {

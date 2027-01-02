@@ -85,7 +85,9 @@ async function controller(t, mutant, pollSeconds = binding.pollSeconds) {
             expire: (identity) => {
                 applied.push({ expired: identity });
             },
-        }
+        },
+        undefined,
+        'en'
     );
     t.after(() => {
         player.dispose();
@@ -113,6 +115,7 @@ async function serial(t, mutant) {
     assert.equal(start.url, 'https://service.example/api/sessions');
     assert.equal(signal.url, 'https://service.example/api/signal');
     for (const call of calls) {
+        assert.equal(call.headers['Accept-Language'], 'en');
         assert.equal(call.headers.Authorization, 'Bearer initial');
         assert.equal(call.credentials, 'omit');
         assert.equal(call.redirect, 'error');
