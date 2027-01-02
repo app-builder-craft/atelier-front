@@ -29,10 +29,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-    parseJsonc,
-    parseWithoutDuplicateKeys,
-} from './check-library-setup-deps.mjs';
+import { parseJsonc, parseWithoutDuplicateKeys } from './bun-lock.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_JSON_PATH = join(ROOT, 'package.json');

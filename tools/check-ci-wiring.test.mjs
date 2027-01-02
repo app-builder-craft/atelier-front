@@ -358,15 +358,15 @@ test('ignore les commentaires des hooks', () => {
 test('ne confond pas une commande exécutée avec du texte affiché', () => {
     assert.equal(
         commandInvokes(
-            'echo "bun run check:library-setup-integration"',
-            'bun run check:library-setup-integration'
+            'echo "bun run check:product-themes"',
+            'bun run check:product-themes'
         ),
         false
     );
     assert.equal(
         commandInvokes(
-            'prepare && bun run check:library-setup-integration --verbose',
-            'bun run check:library-setup-integration'
+            'prepare && bun run check:product-themes --verbose',
+            'bun run check:product-themes'
         ),
         true
     );
@@ -591,7 +591,7 @@ test('Nx : attente collectée sur les deux OS, publication et suivi inaccessible
         },
         (w) => {
             w.jobs.calculate.steps.find((s) =>
-                s.name?.includes('Promouvoir réellement Angular')
+                s.run?.includes('bun run check:product-themes')
             ).if = undefined;
         },
         (w) => {

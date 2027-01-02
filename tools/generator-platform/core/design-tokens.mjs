@@ -1,6 +1,6 @@
 import { lexer } from 'css-tree';
 
-import { parseWithoutDuplicateKeys } from '../../check-library-setup-deps.mjs';
+import { parseWithoutDuplicateKeys } from '../../bun-lock.mjs';
 import {
     THEME_BASE_TYPES,
     THEME_COLOR_ROLES,

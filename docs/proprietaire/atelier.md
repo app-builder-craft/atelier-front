@@ -72,8 +72,8 @@ Doit se terminer sans ligne `E:`. `unzip` sert à l'installation de Bun.
 
 ### 2.4 Docker Desktop
 
-Sous Linux (donc dans WSL2), la qualification des bibliothèques enferme chaque
-exécution dans Docker. Les preuves du relais nginx utilisent aussi Docker.
+Sous Linux, l’atelier confine dans Docker les commandes qu’il exécute dans un
+produit. Les preuves du relais nginx utilisent aussi Docker.
 
 1. Installe Docker Desktop sous Windows.
 2. Dans Docker Desktop : Settings → Resources → WSL integration → active «
@@ -129,13 +129,6 @@ git config user.email "<adresse>"
 git config --local user.name && git config --local user.email
 ```
 
-La dernière ligne doit afficher ton nom puis ton adresse. Pourquoi : la commande
-`add-library` crée elle-même un commit, en ignorant volontairement la
-configuration globale (`GIT_CONFIG_GLOBAL=/dev/null` dans
-`tools/library-setup/library-application.mjs` et
-`tools/library-setup/publication-transaction.mjs`). Sans identité locale, elle
-échoue avec `Author identity unknown`.
-
 ### 2.7 Node (par nvm), puis Bun
 
 Les versions exactes sont écrites dans le dépôt : Node dans `.nvmrc`, Bun dans
@@ -187,17 +180,16 @@ bun run check:engines
 
 Tout fonctionne nativement : nvm, Bun et Docker Desktop, avec les mêmes
 commandes (§ 2.5 à § 2.8, sans la ligne `credential.helper` propre à Windows).
-Sur Mac, la qualification des bibliothèques utilise le confinement natif de
-macOS (`sandbox-exec`), pas Docker ; Docker reste utile pour les preuves du
-relais nginx.
+Sur Mac, l’atelier confine les commandes du produit avec `sandbox-exec`. Docker
+sert aux preuves du relais nginx.
 
 ### 2.10 Ce qui ne fonctionne pas : Windows natif
 
 PowerShell et Git Bash ne sont pas pris en charge. Deux raisons, visibles dans
 le code :
 
-- `selectSandboxBackend` (`tools/library-setup/sandbox.mjs`) n'accepte que
-  `darwin` (macOS) et `linux` ;
+- `selectSandboxBackend` (`tools/generator-platform/core/sandbox.mjs`) n'accepte
+  que `darwin` (macOS) et `linux` ;
 - `tools/check-secrets.mjs`, lancé par le hook `pre-push`, n'a pas de binaire
   gitleaks pour `win32`.
 
@@ -217,7 +209,6 @@ Toutes se lancent dans `~/atelier-web`.
 | `bun run format`                           | Mettre en forme `apps/`, `libs/`, `tools/` et les configurations            |
 | `bun run format:check`                     | Vérifier la mise en forme sans rien modifier                                |
 | `bun run check:secrets`                    | Chercher des secrets dans l'historique (gitleaks)                           |
-| `bun run check:library-setup`              | Contrôler les bibliothèques qualifiées (Material, Tailwind)                 |
 | `bun run test:external-application-shells` | Tester la chaîne de création des applications extérieures                   |
 | `bun run check:nginx-image`                | Vérifier la forme de l'image nginx du relais, sans réseau                   |
 | `bun run check:nginx-digest`               | Comparer l'empreinte de l'image nginx du relais au registre (Docker requis) |
@@ -241,43 +232,28 @@ Node est écrit dans `.nvmrc`, Bun dans `package.json` → `packageManager`. Le
 reste en découle. Pour lire les valeurs : `cat .nvmrc` et
 `node -p "require('./package.json').packageManager"`.
 
-| Fichier                                 | Ce qu'il fixe                                                                                                            | Qui le lit                                                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `.nvmrc`                                | Node, version exacte                                                                                                     | la CI (`setup-node`, puis une vérification d'égalité exacte), `nvm`, la politique des versions                       |
-| `package.json` → `packageManager`       | Bun, version exacte                                                                                                      | la CI (`setup-bun`, puis une vérification d'égalité exacte), la politique des versions ; recopié dans chaque produit |
-| `package.json` → `engines`              | la plage acceptée de Node et de Bun                                                                                      | `bun install` (script `preinstall` = `check:engines`) ; recopié dans chaque produit                                  |
-| `conventions/libraries/*/*.compat.json` | pour chaque bibliothèque : des plages (`requirements`) et les versions testées, exactes (`verification.tested_versions`) | `add-library`, `check:library-setup`, le job CI « Library integration »                                              |
-| `bun.lock`                              | la version exacte de chaque dépendance                                                                                   | `bun install --frozen-lockfile` ; projeté dans chaque produit                                                        |
-
-Deux contrôles ne regardent pas la même chose :
-
-- `bun install` (`check:engines`) vérifie seulement que Node est **dans la
-  plage** `engines`. Il accepte une version voisine de `.nvmrc`.
-- L'usage d'une bibliothèque qualifiée exige l'**égalité exacte** entre la
-  version qui tourne et celle qui a été testée
-  (`tools/library-setup/compatibility.mjs`, fonction `selectCompatibilityTrack`,
-  et `tools/library-setup/library-application.mjs` pour `add-library`). C'est là
-  qu'un écart se voit.
+| Fichier                           | Ce qu'il fixe                          | Qui le lit                                                                                                           |
+| --------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `.nvmrc`                          | Node, version exacte                   | la CI (`setup-node`, puis une vérification d'égalité exacte), `nvm`, la politique des versions                       |
+| `package.json` → `packageManager` | Bun, version exacte                    | la CI (`setup-bun`, puis une vérification d'égalité exacte), la politique des versions ; recopié dans chaque produit |
+| `package.json` → `engines`        | la plage acceptée de Node et de Bun    | `bun install` (script `preinstall` = `check:engines`) ; recopié dans chaque produit                                  |
+| `bun.lock`                        | la version exacte de chaque dépendance | `bun install --frozen-lockfile` ; projeté dans chaque produit                                                        |
 
 ### 4.2 Les effets d'un changement
 
-Même un petit changement de Node ou de Bun oblige à requalifier les
-bibliothèques. C'est l'étape la plus longue.
-
-| Ce qui est touché            | Ce qui se passe                                                                                   | Ce qu'il faut faire                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| La CI                        | Elle lit `.nvmrc` et `packageManager` et installe d'elle-même les nouvelles versions              | Rien                                                        |
-| Les bibliothèques qualifiées | Leurs versions testées ne correspondent plus : `add-library` et « Library integration » refusent  | Repasser les pistes en `candidate`, puis requalifier (§ 5)  |
-| Le verrou `bun.lock`         | Une nouvelle version de Bun peut résoudre les dépendances autrement                               | Relire le diff du verrou, le committer                      |
-| Les nouveaux produits        | Ils reçoivent les nouveaux `packageManager` et `engines`, et un verrou tiré de celui de l'atelier | Vérifier qu'un produit d'essai ne change que sur ces points |
-| Les produits déjà créés      | Ils gardent leurs anciennes versions                                                              | Les mettre à jour un par un, chacun par sa PR               |
-| Les plans en attente         | Un plan est lié à l'état exact du dépôt (commit, versions, verrou) : il est périmé                | Refaire le `--dry-run`                                      |
-| Les machines                 | Chaque poste et chaque clone garde l'ancienne version                                             | Installer la nouvelle partout                               |
+| Ce qui est touché       | Ce qui se passe                                                                                   | Ce qu'il faut faire                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| La CI                   | Elle lit `.nvmrc` et `packageManager` et installe d'elle-même les nouvelles versions              | Rien                                                        |
+| Le verrou `bun.lock`    | Une nouvelle version de Bun peut résoudre les dépendances autrement                               | Relire le diff du verrou, le committer                      |
+| Les nouveaux produits   | Ils reçoivent les nouveaux `packageManager` et `engines`, et un verrou tiré de celui de l'atelier | Vérifier qu'un produit d'essai ne change que sur ces points |
+| Les produits déjà créés | Ils gardent leurs anciennes versions                                                              | Les mettre à jour un par un, chacun par sa PR               |
+| Les plans en attente    | Un plan est lié à l'état exact du dépôt (commit, versions, verrou) : il est périmé                | Refaire le `--dry-run`                                      |
+| Les machines            | Chaque poste et chaque clone garde l'ancienne version                                             | Installer la nouvelle partout                               |
 
 ### 4.3 La procédure, dans une seule PR
 
-Les commandes se lancent dans `~/atelier-web`. L'exemple change Node ; pour
-Bun, c'est la même chose avec `packageManager`.
+Les commandes se lancent dans `~/atelier-web`. L'exemple change Node ; pour Bun,
+c'est la même chose avec `packageManager`.
 
 1. **Créer une branche depuis `main` à jour.**
 
@@ -322,9 +298,6 @@ Bun, c'est la même chose avec `packageManager`.
     bun run check:all
     ```
 
-    Si `check:all` échoue seulement dans `check:library-setup` (pistes
-    périmées), fais d'abord les étapes 6 et 7, puis relance `bun run check:all`.
-
 6. **Committer le changement de version.**
 
     ```sh
@@ -332,42 +305,27 @@ Bun, c'est la même chose avec `packageManager`.
     git commit -m "chore(runtime): passer à Node <nouvelle-version>"
     ```
 
-7. **Repasser les trois pistes en `candidate`.** Une promotion n'accepte qu'une
-   piste `candidate` : une piste encore `verified` est refusée
-   (`0 piste candidate compatible (attendu exactement 1)`). Demande-le à un
-   agent (rôle `task-specialist`, mode `fix`, voir [agents.md](./agents.md)) :
-   dans chaque `.compat.json`, `"status": "candidate"` et
-   `"verification": null`, dans un commit à part. Tu ne modifies pas ces
-   fichiers à la main.
-
-8. **Requalifier les bibliothèques** : les cinq commandes du § 5.3, avec un
-   commit après chacune.
-
-9. **Vérifier la chaîne de création** sur les produits d'essai :
+7. **Vérifier la chaîne de création** sur les produits d'essai :
 
     ```sh
     bun run test:external-application-shells
+    bunx playwright install chromium
+    bun run check:product-themes
     ```
 
-10. **Pousser et ouvrir la PR**, assignée au relecteur (§ 6.4). Attendre la CI
-    verte, puis la fusion par le relecteur.
+8. **Pousser et ouvrir la PR**, assignée au relecteur (§ 6.4). Attendre la CI
+   verte, puis la fusion par le relecteur.
 
 ### 4.4 Ce qu'il faut observer
 
-| Étape                 | Commande de contrôle                                                                         | Signe que c'est bon                                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 2-3. Version          | `test "$(node --version)" = "v$(cat .nvmrc)" && echo NODE-OK`                                | `NODE-OK` (pour Bun : la commande `BUN-OK` du § 2.7)                                                                       |
-| 4. Dépendances        | `bun install`, puis `git diff --stat`                                                        | Aucune ligne `✖`. Pour Node seul, le diff ne montre en général que `.nvmrc`. Pour Bun : `package.json`, souvent `bun.lock` |
-| 5. Contrôles          | les trois commandes de l'étape 5                                                             | Code de sortie 0 (`echo $?` affiche `0`) ; `# fail 0` pour le test                                                         |
-| 7. Pistes             | `node -p "require('./conventions/libraries/angular/tailwind.compat.json').tracks[0].status"` | `candidate`, et de même pour les deux autres fichiers                                                                      |
-| 8. Requalification    | le contrôle du § 5.3 après chaque promotion                                                  | `verified / Node <version de .nvmrc>`                                                                                      |
-| 8. Contrôle final     | `bun run check:library-setup`                                                                | `✅ Matrices de compatibilité : 3 bibliothèque(s) couvertes.` puis une ligne `✔ check:library-setup —`                     |
-| 9. Chaîne de création | `bun run test:external-application-shells`                                                   | `# fail 0`                                                                                                                 |
-| 10. CI                | la page de la PR sur GitHub                                                                  | Tous les jobs verts, surtout « Library integration » et « External application shells »                                    |
-
-Le contrôle le plus important est celui de l'étape 8 : la version inscrite dans
-les preuves doit être exactement celle de `.nvmrc`. C'est elle que la CI
-utilise.
+| Étape                 | Commande de contrôle                                          | Signe que c'est bon                                                                                                        |
+| --------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 2-3. Version          | `test "$(node --version)" = "v$(cat .nvmrc)" && echo NODE-OK` | `NODE-OK` (pour Bun : la commande `BUN-OK` du § 2.7)                                                                       |
+| 4. Dépendances        | `bun install`, puis `git diff --stat`                         | Aucune ligne `✖`. Pour Node seul, le diff ne montre en général que `.nvmrc`. Pour Bun : `package.json`, souvent `bun.lock` |
+| 5. Contrôles          | les trois commandes de l'étape 5                              | Code de sortie 0 (`echo $?` affiche `0`) ; `# fail 0` pour le test                                                         |
+| 8. Requalification    | le contrôle du § 5.3 après chaque promotion                   | `verified / Node <version de .nvmrc>`                                                                                      |
+| 7. Chaîne de création | `bun run test:external-application-shells`                    | `# fail 0`                                                                                                                 |
+| 8. CI                 | la page de la PR sur GitHub                                   | Tous les jobs verts, surtout « E2E smoke (Playwright) » et « External application shells »                                 |
 
 ### 4.5 Après la fusion
 
@@ -378,30 +336,15 @@ utilise.
 
 ### 4.6 Cas particuliers : version majeure, Angular, Nx
 
-**Nouvelle version majeure de Node.** Lis la plage actuelle des pistes :
-
-```sh
-node -p "require('./conventions/libraries/angular/tailwind.compat.json').tracks[0].requirements.node"
-```
-
-Si la nouvelle version sort de cette plage, deux étapes s'ajoutent :
-
-1. vérifier qu'Angular et Nx prennent en charge cette version de Node ;
-2. faire ajouter par un agent, dans chaque `.compat.json`, une nouvelle piste
-   `candidate` avec la nouvelle plage, puis la qualifier (§ 5). Deux pistes
-   d'une même bibliothèque ne doivent pas se chevaucher (`check:library-setup`
-   refuse les `pistes chevauchantes`).
-
 **Nx.** Dependabot ignore Nx. Le workflow `.github/workflows/nx-migrations.yml`
 s'en charge chaque lundi, ou à la demande (GitHub → Actions → « Nx — migrations
-natives » → Run workflow). Il applique les migrations natives, requalifie
-lui-même les trois bibliothèques en CI et ouvre une PR brouillon
+natives » → Run workflow). Il applique les migrations natives, vérifie Tailwind
+et Material en Chromium, puis ouvre une PR brouillon
 `build(deps): appliquer les migrations Nx <version>`. S'il ne peut pas conclure,
 il ouvre un ticket `Nx <version> — instructions de migration à traiter`.
 
 **Angular.** Les paquets Angular arrivent par une PR Dependabot groupée (groupe
-`angular`). Les pistes sont liées à la version exacte d'Angular : une telle PR
-exige la requalification (§ 7).
+`angular`). La preuve Chromium vérifie la charte avec les versions du verrou.
 
 Règle de base : **une version change dans une PR à elle, et la CI verte
 décide.**
@@ -412,9 +355,10 @@ L'espace d'un produit est sa racine : `package.json`, `nx.json`,
 `tsconfig.base.json`, l'ESLint racine, `.gitignore`, les vérificateurs scellés
 sous `.atelier/support/`… `update-app` propose un plan d’espace quand cette
 racine évolue. Si le plan retire des paquets, supprime `node_modules` dans le
-produit avant de réinstaller. Lance ensuite `bun install --frozen-lockfile --ignore-scripts`
-dans le produit, puis refais un plan `update-app`
-([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), § 7).
+produit avant de réinstaller. Lance ensuite
+`bun install --frozen-lockfile --ignore-scripts` dans le produit, puis refais un
+plan `update-app` ([ADR 0107](../adr/0107-evolution-d-une-appli-sous-plan.md), §
+7).
 
 Le test `workspace-contract.test.mjs` surveille le rendu. Une PR qui change un
 fichier d'espace le rend rouge tant qu'un agent n'a pas réécrit l'empreinte,
@@ -445,211 +389,6 @@ Les lots qui changent l'espace :
 
 Le détail du lot 2 est dans l'ADR 0105, § 4 ; la décision A-11 dans l'ADR 0112,
 § 6.
-
-## 5. Requalifier les bibliothèques
-
-### 5.1 Quand
-
-Le job CI « Library integration » et `add-library` exigent des pistes `verified`
-dont la preuve correspond à l'état actuel du dépôt. Il faut requalifier :
-
-- après un changement de Node ou de Bun (§ 4) ;
-- après un changement d'Angular, de React ou de Nx (versions testées exactes) ;
-- après un changement d'une entrée qui gouverne la qualification :
-    - la recette `conventions/libraries/<plateforme>/<bibliothèque>.setup.json`,
-      les schémas et la politique de `conventions/libraries/` ;
-    - `nx.json`, `tsconfig.base.json` et `.gitattributes` ;
-    - les outils de `tools/library-setup/` et les quelques outils voisins listés
-      dans `tools/library-setup/tooling-fingerprint.mjs` ;
-    - les versions des paquets qualifiés dans `package.json` et `bun.lock` ;
-- quand un message du dépannage (§ 8) le demande.
-
-Avant de commencer, chaque piste doit être `candidate` (§ 4.3, étape 7) :
-
-```sh
-node -p "require('./conventions/libraries/angular/tailwind.compat.json').tracks[0].status"
-node -p "require('./conventions/libraries/react/tailwind.compat.json').tracks[0].status"
-node -p "require('./conventions/libraries/angular/angular-material.compat.json').tracks[0].status"
-```
-
-Les trois lignes doivent afficher `candidate`.
-
-### 5.2 Avant de commencer
-
-1. Travaille dans le clone principal sous `~` (pas sous `/mnt/c`, pas dans un
-   `git worktree`) : le verrou de promotion exige un vrai répertoire `.git`.
-2. Versions exactes :
-
-    ```sh
-    test "$(node --version)" = "v$(cat .nvmrc)" && echo NODE-OK
-    test "$(bun --version)" = "$(node -p "require('./package.json').packageManager.slice(4)")" && echo BUN-OK
-    ```
-
-    Doit afficher `NODE-OK` puis `BUN-OK`. La promotion inscrit la version de
-    Node **qui tourne**, pas celle de `.nvmrc` : un écart ici rendra « Library
-    integration » rouge en CI.
-
-3. Docker (sous Linux) : `docker info > /dev/null && echo DOCKER-OK` doit
-   afficher `DOCKER-OK`. Au premier usage, trois images épinglées sont
-   téléchargées (`oven/bun`, `node`, `mcr.microsoft.com/playwright`, environ 3
-   Gio). Il faut une machine x86-64.
-4. Réseau vers `registry.npmjs.org`, Docker Hub, `mcr.microsoft.com` et
-   `storage.googleapis.com`.
-5. Au moins 15 Gio libres (`df -h ~`).
-6. Identité Git locale :
-   `git config --local user.name && git config --local user.email` doit afficher
-   ton nom et ton adresse (§ 2.6).
-7. Dépôt propre et à jour :
-
-    ```sh
-    bun install --frozen-lockfile
-    git status --short
-    ```
-
-    `git status --short` ne doit rien afficher.
-
-8. Une seule fois dans le terminal, pour que `tee` ne masque pas un échec :
-
-    ```sh
-    set -o pipefail
-    ```
-
-Compte de 10 à 30 minutes par commande, davantage la première fois.
-
-### 5.3 Les cinq commandes, dans cet ordre
-
-L'ordre est imposé. Tailwind Angular se qualifie sur
-`library-qualification-angular`, qui contient Material. Material se qualifie sur
-`library-qualification-angular-tailwind`, qui doit d'abord recevoir Tailwind. Et
-`add-library` n'accepte Tailwind qu'une fois sa piste `verified`.
-
-Après chaque promotion, contrôle la piste avec cette commande, en remplaçant
-`<plateforme>/<bibliothèque>` :
-
-```sh
-node -p "const t=require('./conventions/libraries/<plateforme>/<bibliothèque>.compat.json').tracks[0]; t.status + ' / Node ' + t.verification.tested_versions.node"
-```
-
-Elle doit afficher `verified / Node ` suivi exactement du contenu de `.nvmrc`.
-
-**Commande 1 — Tailwind Angular**
-
-```sh
-bun run promote-library-compatibility --app library-qualification-angular --library tailwind 2>&1 | tee ~/requalif-1.log
-```
-
-- Doit afficher les étapes `[1/8] preconditions` à `[8/8] dry-run-complete`,
-  puis un JSON qui contient `"library": "tailwind"` et `"platform": "angular"`.
-- `git status --short` doit afficher exactement
-  ` M conventions/libraries/angular/tailwind.compat.json`.
-- Contrôle de la piste avec `angular/tailwind`.
-
-```sh
-git add conventions/libraries/angular/tailwind.compat.json
-git commit -m "test(deps): requalifier Tailwind Angular"
-```
-
-**Commande 2 — Tailwind React**
-
-```sh
-bun run promote-library-compatibility --app library-qualification-react --library tailwind 2>&1 | tee ~/requalif-2.log
-```
-
-- Mêmes signes de réussite, avec `"platform": "react"`.
-- `git status --short` doit afficher exactement
-  ` M conventions/libraries/react/tailwind.compat.json`.
-- Contrôle de la piste avec `react/tailwind`.
-
-```sh
-git add conventions/libraries/react/tailwind.compat.json
-git commit -m "test(deps): requalifier Tailwind React"
-```
-
-**Commande 3 — ajouter Tailwind au banc
-`library-qualification-angular-tailwind`**
-
-D'abord, regarde si le banc a déjà Tailwind :
-
-```sh
-node -p "require('./apps/library-qualification-angular-tailwind/.atelier/libraries.json').libraries"
-```
-
-- `[]` : fais la commande 3. C'est le cas après une reconstruction du banc.
-- `[ 'tailwind' ]` : passe directement à la commande 4.
-
-La commande 3 se fait en deux temps : un plan sans publication, puis la
-publication liée à ce plan exact.
-
-```sh
-bun run --silent add-library --app library-qualification-angular-tailwind --library tailwind --dry-run > ~/requalif-3-plan.json
-echo $?
-PLAN=$(node -p "require(process.env.HOME + '/requalif-3-plan.json').plan.plan_id")
-echo "$PLAN"
-node -p "require(process.env.HOME + '/requalif-3-plan.json').published"
-```
-
-- `echo $?` doit afficher `0`.
-- `echo "$PLAN"` doit afficher `library-plan:` suivi de 64 caractères
-  hexadécimaux.
-- La dernière commande doit afficher `false`.
-
-Puis, sans aucun commit entre les deux (sinon le plan est périmé) :
-
-```sh
-bun run add-library --app library-qualification-angular-tailwind --library tailwind --expect-plan "$PLAN" 2>&1 | tee ~/requalif-3.log
-```
-
-- Doit afficher `[1/8] preconditions` à `[8/8] publication`, puis un JSON avec
-  `"published": true`.
-- **Pas de commit à faire** : `add-library` crée lui-même le commit.
-- `git log -1 --format=%s` doit afficher
-  `chore(library-qualification-angular-tailwind): add tailwind`, et
-  `git status --short` ne rien afficher.
-
-**Commande 4 — Angular Material**
-
-```sh
-bun run promote-library-compatibility --app library-qualification-angular-tailwind --library angular-material 2>&1 | tee ~/requalif-4.log
-```
-
-- Mêmes signes de réussite, avec `"library": "angular-material"`.
-- `git status --short` doit afficher exactement
-  ` M conventions/libraries/angular/angular-material.compat.json`.
-- Contrôle de la piste avec `angular/angular-material`.
-
-```sh
-git add conventions/libraries/angular/angular-material.compat.json
-git commit -m "test(deps): requalifier Angular Material"
-```
-
-**Commande 5 — contrôle final**
-
-```sh
-bun run check:library-setup 2>&1 | tee ~/requalif-5.log
-```
-
-Doit sortir avec le code 0 et afficher
-`✅ Matrices de compatibilité : 3 bibliothèque(s) couvertes.`, puis une ligne
-qui commence par `✔ check:library-setup —`. Aucun fichier ne doit changer : pas
-de commit.
-
-Ensuite, ne modifie plus les entrées gouvernantes (§ 5.1) dans cette branche :
-sinon tout est à refaire.
-
-### 5.4 En cas d'échec
-
-1. **Arrête-toi.** Ne passe pas à la commande suivante.
-2. **Ne corrige rien à la main** : ni `.compat.json`, ni fichier de banc, ni
-   verrou. Ne relance pas avec d'autres options.
-3. Si une promotion échoue, l'outil remet lui-même la matrice dans son état
-   d'origine.
-4. Un verrou `.git/atelier-library-promotion.lock` peut rester après un Ctrl-C.
-   La promotion suivante reprend d'elle-même un verrou dont le processus est
-   mort sur la même machine. Ne le supprime jamais : si le message
-   `promotion déjà active` persiste, signale-le.
-5. Transmets à un agent (`task-specialist`, mode `diagnose`) : le journal
-   `~/requalif-<N>.log` (et `~/requalif-3-plan.json` pour la commande 3), la
-   sortie de `git status --short` et celle de `git log --oneline -6`.
 
 ## 6. Git, commits, hooks et PR
 
@@ -689,17 +428,17 @@ La convention est vérifiée par commitlint (`commitlint.config.mjs`) :
 | En-tête | 72 caractères au plus                                                                          |
 | Corps   | lignes de 100 caractères au plus                                                               |
 
-Exemple : `docs(proprietaire): préciser la requalification`.
+Exemple : `docs(proprietaire): préciser le contrôle de la charte`.
 
 ### 6.3 Hooks
 
 Ils s'activent au `bun install` (script `prepare`, Husky).
 
-| Moment       | Ce qui est vérifié                                                                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pre-commit` | poids et nombre de lignes des fichiers (`check:weight`), mise en forme (lint-staged)                                                             |
-| `commit-msg` | message conforme à la convention (commitlint)                                                                                                    |
-| `pre-push`   | versions du catalogue (`check:versions`), secrets des commits à pousser (`check:secrets -- --pre-push`), fichiers dupliqués (`check:duplicates`) |
+| Moment       | Ce qui est vérifié                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | poids et nombre de lignes des fichiers (`check:weight`), mise en forme (lint-staged)                    |
+| `commit-msg` | message conforme à la convention (commitlint)                                                           |
+| `pre-push`   | versions du catalogue (`check:versions`), secrets des commits à pousser (`check:secrets -- --pre-push`) |
 
 Un hook ne se contourne jamais (`--no-verify`) : la CI rejoue ces contrôles et
 bloque la PR. Si un hook échoue sur `bun: not found` depuis un client Git
@@ -732,8 +471,6 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Moteur de l'étape B (tranche 2/3)                           | un test du moteur a échoué (deuxième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-2`                    |
 | Moteur de l'étape B (tranche 3/3)                           | un test du moteur a échoué (troisième tranche des tests de `check:generator-platform:core`) ; le rejouer : `bun run check:generator-platform:core:shard-3`                   |
 | Publication durability (linux-ext4 / macos-apfs)            | une régression des publications transactionnelles du moteur (sur Mac, lancé seulement si ce qu'il prouve change)                                                             |
-| Library candidate isolation (linux-docker / macos-sandbox)  | une régression du confinement des bibliothèques (lancé seulement si ses outils changent)                                                                                     |
-| Library integration (create-app → Material → Tailwind)      | pistes non `verified`, versions testées différentes de la CI, ou entrées gouvernantes changées : requalifier (§ 5). Lancé seulement si ses entrées changent                  |
 | External application shells                                 | une régression de la chaîne de création sur des produits réellement installés, ou de la coque ouverte dans le navigateur                                                     |
 | External application shells (paths, plans and relay config) | un test de `test:external-application-shells`, le relais nginx, ou la forme de son image : `ATELIER_NGINX_IMAGE_INVALID` (§ 8). Une image republiée ne le rougit pas (§ 8.2) |
 | Secret scan (gitleaks)                                      | un secret dans l'historique : ne pas contourner, le retirer et le révoquer ; ou le calcul d'impact des preuves Mac en erreur                                                 |
@@ -742,7 +479,6 @@ lance la commande `bun run …` écrite dans le nom de l'étape rouge.
 | Dead-code (knip)                                            | un fichier, un export ou une dépendance inutilisés                                                                                                                           |
 | Dependency audit (bun audit)                                | une vulnérabilité haute ou critique ; une exception d'`AUDIT_IGNORES` expirée, périmée, rendue inutile par un correctif ou invérifiable (registre npm)                       |
 | Third-party licenses (license-checker)                      | une dépendance de production sous licence non permissive                                                                                                                     |
-| Duplicate files (MD5)                                       | deux fichiers identiques entre modules                                                                                                                                       |
 | SAST (Semgrep, rapport seul)                                | un rapport à lire ; ce job ne bloque pas la fusion                                                                                                                           |
 
 Les deux jobs macOS de la CI tournent sur `macos-15-intel` : le 22 décembre
@@ -757,23 +493,24 @@ Linux, écrivent « non concernée » dans leur journal et réussissent. Le job 
 Secret scan (gitleaks) » fait ce calcul pour choisir la machine : s'il échoue,
 la fusion est bloquée. Chaque job le refait ensuite, et rougit si la preuve est
 nécessaire mais que la machine n'est pas la bonne. Dans le doute, c'est un Mac.
-La nightly joue toujours les deux preuves sur Mac.
+La nightly joue aussi la preuve de durabilité sur Apple Silicon.
 
 GitHub retire toutes les images macOS 15, Intel et Apple Silicon,
 [le 29 novembre 2027](https://github.com/actions/runner-images/issues/15456).
 Leur abandon commence le 2 août 2027, et des coupures d'essai sont prévues du
 1er au 24 novembre. Avant le 1er novembre 2027 :
 
-1. choisis la machine suivante des deux jobs requis : `macos-26-intel`, ou
+1. choisis la machine suivante du job de durabilité : `macos-26-intel`, ou
    `macos-26` (Apple Silicon) si ses jobs trouvent de nouveau une machine sans
    attendre. Passe la nightly et `nx-migrations.yml` à `macos-26` ;
 2. essaie-la d'abord sur une branche, avec
-   `gh workflow run ci.yml --ref <branche>` : les deux jobs doivent être verts
-   (change la machine dans le dernier commit, sinon aucun Mac n'est demandé) ;
+   `gh workflow run ci.yml --ref <branche>` : les variantes du job doivent être
+   vertes (change la machine dans le dernier commit, sinon aucun Mac n'est
+   demandé) ;
 3. change la valeur partout dans la même PR : les trois workflows,
    `publication-durability.contract.json`, `publication-durability.mjs` et leurs
-   tests. `check:publication-durability` et `check:library-setup` restent rouges
-   tant que tout ne concorde pas.
+   tests. `check:publication-durability` reste rouge tant que tout ne concorde
+   pas.
 
 Un job macOS que GitHub n'a pu confier à aucune machine (annotation « The job
 was not acquired by Runner of type hosted even after multiple attempts ») n'est
@@ -873,7 +610,7 @@ réglages doit être coché, et le rester. Son nom dépend de l'écran :
 - dans la protection de branche : « Only merge non-failing pull requests ».
 
 Coché, il oblige chaque PR du groupe à passer les contrôles requis. C'est
-nécessaire ici : les contrôles par impact (Nx, preuves de bibliothèques) de
+nécessaire ici : les contrôles par impact (Nx, durabilité de publication) de
 chaque entrée ne testent que ce que cette entrée ajoute à celle qui la précède.
 `check:branch-protection-contexts` refuse un workflow qui produit un contrôle
 requis sans se déclencher sur `merge_group`. Il refuse aussi un job requis qui
@@ -890,16 +627,15 @@ Deux workflows ouvrent aussi des PR : `security-overrides-repair.yml`
 (§ 4.6). Le workflow quotidien `nginx-digest-freshness.yml` n'ouvre pas de PR :
 en cas d'écart, il ouvre une issue (§ 8.2).
 
-| Type de PR                                                                                                                             | Que faire                                                                                                                                                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mise à jour simple, CI verte                                                                                                           | Lire le titre et le journal des changements lié ; approuver ; la fusion est faite par le relecteur, par la file de fusion quand elle est active (**Merge when ready**, § 6.6). Si la PR sort de la file : § 6.6, « Quand une PR sort de la file »                                                                                   |
-| Mise à jour d'une bibliothèque qualifiée (`@angular/material`, `@angular/cdk`, `tailwindcss`, `@tailwindcss/*`) ou d'Angular, de React | « Library integration » devient rouge : les pistes doivent être adaptées et requalifiées dans la même PR. Récupère la branche (`gh pr checkout <numéro>`), fais repasser les pistes en `candidate` par un agent (et mettre à jour leurs versions de paquets si la PR les change), requalifie (§ 5), pousse                          |
-| Nx                                                                                                                                     | Dependabot ne la propose pas : c'est la PR brouillon de `nx-migrations.yml`, déjà requalifiée ; vérifier sa CI                                                                                                                                                                                                                      |
-| Nouvelle version d'une action GitHub (`ci(deps)`)                                                                                      | La relire : une action s'exécute avec le jeton du dépôt. Si `check:dependabot-policy` ou `check:ci-wiring` affiche `action non relue dans la publication`, l'action sert à la publication de `nx-migrations.yml` : la liste relue est dans `tools/nx-migration-plan.mjs`, à faire mettre à jour par un agent après relecture        |
-| Toute PR qui change `.nvmrc` ou `packageManager`                                                                                       | Suivre la procédure du § 4.3                                                                                                                                                                                                                                                                                                        |
-| Montée d'un paquet de la coque des produits (`build(deps)`, `fix(deps)` du robot de réparation)                                        | `workspace-contract.test.mjs` affiche des lignes `INFORMATION version …` et reste vert (§ 4.7). Relire chaque ligne : une valeur qui n'est plus une version (`file:`, `github:`, `link:`) est refusée. Un rouge du contrat d'espace veut dire que la STRUCTURE change : faire réécrire l'empreinte par un agent, dans la PR (§ 4.7) |
-| Image nginx (`build(docker)`)                                                                                                          | Vérifier que « External application shells (paths, plans and relay config) » est vert : forme de l'image et relais sur la nouvelle empreinte. La faire fusionner vite : tant qu'elle attend, la vérification quotidienne reste rouge et son issue ouverte. Si une autre PR propose la même empreinte, fermer l'une des deux (§ 8.2) |
-| Jobs annulés par dépassement de durée                                                                                                  | Relancer (§ 6.5)                                                                                                                                                                                                                                                                                                                    |
+| Type de PR                                                                                      | Que faire                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mise à jour simple, CI verte                                                                    | Lire le titre et le journal des changements lié ; approuver ; la fusion est faite par le relecteur, par la file de fusion quand elle est active (**Merge when ready**, § 6.6). Si la PR sort de la file : § 6.6, « Quand une PR sort de la file »                                                                                   |
+| Nx                                                                                              | Dependabot ne la propose pas : c'est la PR brouillon de `nx-migrations.yml`, déjà vérifiée sur Linux et macOS ; vérifier sa CI                                                                                                                                                                                                      |
+| Nouvelle version d'une action GitHub (`ci(deps)`)                                               | La relire : une action s'exécute avec le jeton du dépôt. Si `check:dependabot-policy` ou `check:ci-wiring` affiche `action non relue dans la publication`, l'action sert à la publication de `nx-migrations.yml` : la liste relue est dans `tools/nx-migration-plan.mjs`, à faire mettre à jour par un agent après relecture        |
+| Toute PR qui change `.nvmrc` ou `packageManager`                                                | Suivre la procédure du § 4.3                                                                                                                                                                                                                                                                                                        |
+| Montée d'un paquet de la coque des produits (`build(deps)`, `fix(deps)` du robot de réparation) | `workspace-contract.test.mjs` affiche des lignes `INFORMATION version …` et reste vert (§ 4.7). Relire chaque ligne : une valeur qui n'est plus une version (`file:`, `github:`, `link:`) est refusée. Un rouge du contrat d'espace veut dire que la STRUCTURE change : faire réécrire l'empreinte par un agent, dans la PR (§ 4.7) |
+| Image nginx (`build(docker)`)                                                                   | Vérifier que « External application shells (paths, plans and relay config) » est vert : forme de l'image et relais sur la nouvelle empreinte. La faire fusionner vite : tant qu'elle attend, la vérification quotidienne reste rouge et son issue ouverte. Si une autre PR propose la même empreinte, fermer l'une des deux (§ 8.2) |
+| Jobs annulés par dépassement de durée                                                           | Relancer (§ 6.5)                                                                                                                                                                                                                                                                                                                    |
 
 Après un push humain sur une branche Dependabot, Dependabot ne la met plus à
 jour : c'est normal.
@@ -911,35 +647,28 @@ la cause, puis relance. Les messages ci-dessous sont copiés du code (`…`
 remplace une partie variable) ; ceux de Windows, WSL, Docker ou npm viennent de
 ces outils.
 
-| Message affiché                                                                                                                            | Cause                                                                                                           | Que faire                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[check:secrets] plateforme non supportée: win32/x64. Installez gitleaks v… et exportez GITLEAKS_BIN.`                                     | Git lancé depuis Windows natif : le hook `pre-push` n'a pas de gitleaks pour Windows                            | Travailler dans Ubuntu (WSL2), dans `~/atelier-web` (§ 2)                                                                                                                                                     |
-| `plateforme sans backend de confinement approuvé : win32`                                                                                  | Qualification lancée sous Windows natif : seuls macOS et Linux ont un confinement                               | Travailler dans Ubuntu (WSL2)                                                                                                                                                                                   |
-| `git commit-tree a échoué … Author identity unknown …`                                                                                     | `add-library` ignore l'identité globale ; le clone n'a pas d'identité locale                                    | `git config user.name "<prénom nom>"` et `git config user.email "<adresse>"` dans le clone, sans `--global` (le conseil `--global` de Git ne suffit pas ici), puis refaire la commande 3 depuis son `--dry-run` |
-| `Could not resolve host`                                                                                                                   | Le DNS de WSL ne répond pas                                                                                     | Relancer une fois ; sinon, dans PowerShell, `wsl --shutdown` puis rouvrir Ubuntu ; en dernier recours, § 8.1                                                                                                    |
-| `The command 'docker' could not be found in this WSL 2 distro.`                                                                            | L'intégration WSL de Docker Desktop n'est pas activée pour Ubuntu                                               | Docker Desktop → Settings → Resources → WSL integration → Ubuntu → Apply & restart ; puis `docker info > /dev/null && echo DOCKER-OK`                                                                           |
-| `Docker absent (exécutable introuvable)`, `Docker présent mais accès/socket refusé` ou `Docker installé mais daemon indisponible (code …)` | Docker Desktop arrêté ou non relié à Ubuntu                                                                     | Démarrer Docker Desktop, vérifier l'intégration WSL, puis `docker info > /dev/null && echo DOCKER-OK` (sans `sudo`)                                                                                             |
-| `npm error … AppData\Roaming\npm` pendant `nvm install`                                                                                    | Le npm de Windows est vu à travers le `PATH` partagé avec Windows                                               | Sans gravité. Vérifier `command -v node` : le chemin doit contenir `/.nvm/`                                                                                                                                     |
-| `ATELIER_NGINX_IMAGE_INVALID …`                                                                                                            | La ligne `FROM` du Dockerfile du harnais n'a pas la forme attendue, ou nginx est épinglé ailleurs dans le dépôt | Corriger la ligne `FROM`, ou retirer l'autre épinglage : § 8.2                                                                                                                                                  |
-| `ATELIER_NGINX_DIGEST_STALE nginx:… : empreinte périmée`                                                                                   | L'image officielle a été republiée sous le même tag (vérification quotidienne, ou lancée à la main)             | Faire fusionner la PR Dependabot ; sans PR Dependabot, § 8.2                                                                                                                                                    |
-| `ATELIER_NGINX_DIGEST_UNVERIFIABLE nginx:… : vérification impossible`                                                                      | Registre injoignable ou Docker indisponible                                                                     | Vérifier Docker et le réseau, puis relancer `bun run check:nginx-digest` ou le workflow de fraîcheur (§ 8.2)                                                                                                    |
-| ``✖ Environnement non conforme au champ `engines` :``                                                                                      | Node ou Bun hors de la plage `engines`                                                                          | `nvm install` puis `nvm use` (sans numéro : ils lisent `.nvmrc`). Ignorer le numéro proposé à la dernière ligne du message                                                                                      |
-| `runtime-policy: packageManager non exact` ou `runtime-policy: .nvmrc non exact`                                                           | Version écrite avec `^` ou `~`, déclarée deux fois, ou ligne en trop                                            | Écrire une seule version exacte, comme `1.2.3`                                                                                                                                                                  |
-| `Bun exécuté … différent du packageManager …`                                                                                              | Le Bun installé n'est pas celui de `packageManager`                                                             | Réinstaller Bun avec sa version exacte (§ 2.7)                                                                                                                                                                  |
-| `… piste verified compatible`                                                                                                              | Aucune piste `verified` ne correspond aux versions actuelles                                                    | Requalifier (§ 5)                                                                                                                                                                                               |
-| `node … différent de la qualification`                                                                                                     | Le Node qui tourne n'est pas celui des preuves                                                                  | `nvm use` ; si `.nvmrc` a changé, requalifier (§ 4.3)                                                                                                                                                           |
-| `… a changé depuis la qualification` (par exemple `le contexte source a changé depuis la qualification`)                                   | Une entrée gouvernante a changé après la qualification                                                          | Repasser la piste en `candidate` et requalifier (§ 4.3 étape 7, puis § 5)                                                                                                                                       |
-| `0 piste candidate compatible (attendu exactement 1)`                                                                                      | Promotion d'une piste encore `verified`, ou nouvelle version hors de la plage de la piste                       | Repasser la piste en `candidate` (§ 4.3 étape 7) ; hors plage, créer une nouvelle piste (§ 4.6)                                                                                                                 |
-| « Library integration » rouge en CI, vert chez toi                                                                                         | Preuves faites avec un Node différent de `.nvmrc`, ou entrées gouvernantes changées depuis                      | Aligner la machine sur `.nvmrc` (`nvm use`) et requalifier                                                                                                                                                      |
-| `plan attendu library-plan:…, obtenu library-plan:…`                                                                                       | Plan périmé : un commit ou un changement depuis le `--dry-run`                                                  | Refaire le `--dry-run` de la commande 3, puis la publication avec le nouveau plan                                                                                                                               |
-| `promotion déjà active (pid …)`                                                                                                            | Une autre promotion tourne, ou un verrou laissé sous un autre nom de machine                                    | Vérifier qu'aucune promotion ne tourne. Ne pas supprimer `.git/atelier-library-promotion.lock` : signaler                                                                                                       |
-| `ancienne transaction présente (…)`                                                                                                        | Une publication `add-library` a été interrompue                                                                 | Ne pas supprimer le journal ni le verrou nommés : signaler, avec `git status --short` et `git log --oneline -6`                                                                                                 |
-| `dépôt entièrement propre requis`                                                                                                          | `git status --short` n'est pas vide                                                                             | Committer ou faire examiner les changements ; jamais de nettoyage à l'aveugle                                                                                                                                   |
-| `… n'est pas installé à la racine`                                                                                                         | Dépendances absentes ou anciennes                                                                               | `bun install --frozen-lockfile`                                                                                                                                                                                 |
-| `.git doit être un vrai répertoire canonique en V1`                                                                                        | Promotion lancée depuis un `git worktree` ou un chemin lié                                                      | Lancer depuis le clone principal                                                                                                                                                                                |
-| `bun: not found` dans un hook                                                                                                              | Client Git graphique sans le `PATH` du terminal                                                                 | Créer `~/.config/husky/init.sh` (§ 6.3)                                                                                                                                                                         |
-| `action non relue dans la publication`                                                                                                     | Nouvelle version d'une action utilisée par la publication de `nx-migrations.yml`                                | Voir § 7                                                                                                                                                                                                        |
-| Job CI annulé pour dépassement de durée                                                                                                    | Machines de la CI chargées                                                                                      | Relancer le job (§ 6.5)                                                                                                                                                                                         |
+| Message affiché                                                                                                                            | Cause                                                                                                           | Que faire                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `[check:secrets] plateforme non supportée: win32/x64. Installez gitleaks v… et exportez GITLEAKS_BIN.`                                     | Git lancé depuis Windows natif : le hook `pre-push` n'a pas de gitleaks pour Windows                            | Travailler dans Ubuntu (WSL2), dans `~/atelier-web` (§ 2)                                                                             |
+| `plateforme sans backend de confinement approuvé : win32`                                                                                  | Qualification lancée sous Windows natif : seuls macOS et Linux ont un confinement                               | Travailler dans Ubuntu (WSL2)                                                                                                         |
+| `Could not resolve host`                                                                                                                   | Le DNS de WSL ne répond pas                                                                                     | Relancer une fois ; sinon, dans PowerShell, `wsl --shutdown` puis rouvrir Ubuntu ; en dernier recours, § 8.1                          |
+| `The command 'docker' could not be found in this WSL 2 distro.`                                                                            | L'intégration WSL de Docker Desktop n'est pas activée pour Ubuntu                                               | Docker Desktop → Settings → Resources → WSL integration → Ubuntu → Apply & restart ; puis `docker info > /dev/null && echo DOCKER-OK` |
+| `Docker absent (exécutable introuvable)`, `Docker présent mais accès/socket refusé` ou `Docker installé mais daemon indisponible (code …)` | Docker Desktop arrêté ou non relié à Ubuntu                                                                     | Démarrer Docker Desktop, vérifier l'intégration WSL, puis `docker info > /dev/null && echo DOCKER-OK` (sans `sudo`)                   |
+| `npm error … AppData\Roaming\npm` pendant `nvm install`                                                                                    | Le npm de Windows est vu à travers le `PATH` partagé avec Windows                                               | Sans gravité. Vérifier `command -v node` : le chemin doit contenir `/.nvm/`                                                           |
+| `ATELIER_NGINX_IMAGE_INVALID …`                                                                                                            | La ligne `FROM` du Dockerfile du harnais n'a pas la forme attendue, ou nginx est épinglé ailleurs dans le dépôt | Corriger la ligne `FROM`, ou retirer l'autre épinglage : § 8.2                                                                        |
+| `ATELIER_NGINX_DIGEST_STALE nginx:… : empreinte périmée`                                                                                   | L'image officielle a été republiée sous le même tag (vérification quotidienne, ou lancée à la main)             | Faire fusionner la PR Dependabot ; sans PR Dependabot, § 8.2                                                                          |
+| `ATELIER_NGINX_DIGEST_UNVERIFIABLE nginx:… : vérification impossible`                                                                      | Registre injoignable ou Docker indisponible                                                                     | Vérifier Docker et le réseau, puis relancer `bun run check:nginx-digest` ou le workflow de fraîcheur (§ 8.2)                          |
+| ``✖ Environnement non conforme au champ `engines` :``                                                                                      | Node ou Bun hors de la plage `engines`                                                                          | `nvm install` puis `nvm use` (sans numéro : ils lisent `.nvmrc`). Ignorer le numéro proposé à la dernière ligne du message            |
+| `runtime-policy: packageManager non exact` ou `runtime-policy: .nvmrc non exact`                                                           | Version écrite avec `^` ou `~`, déclarée deux fois, ou ligne en trop                                            | Écrire une seule version exacte, comme `1.2.3`                                                                                        |
+| `Bun exécuté … différent du packageManager …`                                                                                              | Le Bun installé n'est pas celui de `packageManager`                                                             | Réinstaller Bun avec sa version exacte (§ 2.7)                                                                                        |
+| `… piste verified compatible`                                                                                                              | Aucune piste `verified` ne correspond aux versions actuelles                                                    | Requalifier (§ 5)                                                                                                                     |
+| `0 piste candidate compatible (attendu exactement 1)`                                                                                      | Promotion d'une piste encore `verified`, ou nouvelle version hors de la plage de la piste                       | Repasser la piste en `candidate` (§ 4.3 étape 7) ; hors plage, créer une nouvelle piste (§ 4.6)                                       |
+| `dépôt entièrement propre requis`                                                                                                          | `git status --short` n'est pas vide                                                                             | Committer ou faire examiner les changements ; jamais de nettoyage à l'aveugle                                                         |
+| `… n'est pas installé à la racine`                                                                                                         | Dépendances absentes ou anciennes                                                                               | `bun install --frozen-lockfile`                                                                                                       |
+| `.git doit être un vrai répertoire canonique en V1`                                                                                        | Promotion lancée depuis un `git worktree` ou un chemin lié                                                      | Lancer depuis le clone principal                                                                                                      |
+| `bun: not found` dans un hook                                                                                                              | Client Git graphique sans le `PATH` du terminal                                                                 | Créer `~/.config/husky/init.sh` (§ 6.3)                                                                                               |
+| `action non relue dans la publication`                                                                                                     | Nouvelle version d'une action utilisée par la publication de `nx-migrations.yml`                                | Voir § 7                                                                                                                              |
+| Job CI annulé pour dépassement de durée                                                                                                    | Machines de la CI chargées                                                                                      | Relancer le job (§ 6.5)                                                                                                               |
 
 ### 8.1 Dernier recours pour le DNS de WSL
 

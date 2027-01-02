@@ -1,7 +1,7 @@
 // X4-sécurité : toute commande lancée dans un produit extérieur (compilateur,
 // build, lint, tests, contrôle d'espace) exécute du code que l'atelier n'a pas
 // écrit, dont la spec d'un réalisateur. Elle tourne donc dans le même bac à
-// sable que les oracles du mode atelier : profil `execution` (refus par
+// sable que la preuve des produits : profil `execution` (refus par
 // défaut), aucun réseau, environnement propre, HOME jetable en lecture seule,
 // aucune lecture hors du produit et du nœud exécutable.
 import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
@@ -9,11 +9,8 @@ import { lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
-import { loadResolutionPolicy } from '../../library-setup/resolution-policy.mjs';
-import {
-    runConfined,
-    selectSandboxBackend,
-} from '../../library-setup/sandbox.mjs';
+import { loadResolutionPolicy } from '../../resolution-policy.mjs';
+import { runConfined, selectSandboxBackend } from './sandbox.mjs';
 import { ProductCommandError } from './product-command-error.mjs';
 import { signatureName } from './atelier-signature.mjs';
 import { externalFailure } from './external-application-paths.mjs';

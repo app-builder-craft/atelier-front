@@ -3,7 +3,7 @@
 // aucun paquet du catalogue ni de la coque (conception v3 V3.4 point 8, v4
 // §V4.1 et §V4.2).
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -83,24 +83,14 @@ test('deux motifs racine fixes, une étoile chacun, sans nom d’appli', () => {
     assert.equal(socleCoqueAlias('observatory').includes('*'), false);
 });
 
-async function catalogPackages() {
-    const root = join(TOOLS_ROOT, 'conventions/libraries');
-    const packages = [];
-    for (const platform of await readdir(root, { withFileTypes: true })) {
-        if (!platform.isDirectory()) continue;
-        for (const name of await readdir(join(root, platform.name)))
-            if (name.endsWith('.setup.json'))
-                packages.push(
-                    ...JSON.parse(
-                        await readFile(join(root, platform.name, name), 'utf8')
-                    ).packages
-                );
-    }
-    return packages;
-}
-
 test('les portées des alias ne masquent aucun paquet du catalogue ni de la coque', async () => {
-    const catalog = await catalogPackages();
+    const { workspaces } = JSON.parse(
+        await readFile(join(TOOLS_ROOT, 'package.json'), 'utf8')
+    );
+    const catalog = Object.keys({
+        ...workspaces.catalog,
+        ...Object.assign({}, ...Object.values(workspaces.catalogs)),
+    });
     assert.ok(catalog.length > 0, 'catalogue lu');
     const shell = Object.values(SHELL_PACKAGES).flatMap((group) => [
         ...group.dependencies,

@@ -73,7 +73,6 @@ test('les formes composées passent par les modules et ont les valeurs attendues
     );
     assert.equal(signatureName('x'), `${SIGNATURE.name}-x`);
     assert.equal(toolEnv('X'), `${INTERNAL.env}X`);
-    assert.equal(SIGNATURE.idAttribute, `${SIGNATURE.dataAttribute}id`);
     assert.equal(signatureIdentifier('X'), `${SIGNATURE.name}X`);
     assert.equal(signatureGlobal('X'), `__${SIGNATURE.name}X`);
 });

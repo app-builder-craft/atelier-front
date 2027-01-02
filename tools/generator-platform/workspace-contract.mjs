@@ -27,8 +27,7 @@
 // de structure reste un ÉCART (rc 1). Les versions restent gardées par le
 // `check-workspace` du produit (installé = déclaré = manifeste), par
 // `sourceToolchain` (installé = verrou de l'atelier), par `bun install
-// --frozen-lockfile` en CI, par la qualification des bibliothèques
-// (`library-ci-impact.mjs`) et par la politique Dependabot (minimums de
+// --frozen-lockfile` en CI, par la vérification des dépendances du produit et par la politique Dependabot (minimums de
 // sécurité des surcharges).
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

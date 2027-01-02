@@ -1,7 +1,0 @@
-/* Adaptateur qualifié atelier, tailwindcss@4.3.5. */
-@import 'tailwindcss' source(none);
-@import '../../../conventions/presentation/reference-theme/theme.tailwind.css';
-
-/* L'auto-détection Tailwind est désactivée ci-dessus : le scan reste borné aux
-   sources de l'application Angular cible. */
-@source './';

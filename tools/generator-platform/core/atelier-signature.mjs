@@ -19,7 +19,6 @@ export const SIGNATURE = Object.freeze({
     name: NAME,
     dir,
     dataAttribute: `data-${NAME}-`,
-    idAttribute: `data-${NAME}-id`,
     generator: `${NAME}-generator-platform`,
     openapiExtension: `x-${NAME}-`,
     postmanVariable: `${NAME}_`,
@@ -49,7 +48,6 @@ export function signatureGlobal(suffix) {
 // Fichiers et dossiers de signature rangés dans un produit ou un banc.
 export const SIGNATURE_FILES = Object.freeze({
     appManifest: signaturePath('app-manifest.json'),
-    libraries: signaturePath('libraries.json'),
     pages: signaturePath('pages'),
     workspaceManifest: signaturePath('application-workspace.json'),
     support: signaturePath('support'),

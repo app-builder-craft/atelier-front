@@ -1,9 +1,6 @@
 // La fermeture du verrou d'un produit qui a ajouté des bibliothèques : ce que
 // l'atelier a scellé reste identique, et chaque nouveau paquet vient d'un ajout.
-import {
-    dependencyEdges,
-    resolveLockKey,
-} from '../../library-setup/dependency-resolution.mjs';
+import { dependencyEdges, resolveLockKey } from '../../dependency-lock.mjs';
 import { sha256, stableStringify } from './generation-manifest.mjs';
 import { externalFailure } from './external-application-paths.mjs';
 

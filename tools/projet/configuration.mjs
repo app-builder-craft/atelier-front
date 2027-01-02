@@ -167,6 +167,19 @@ export function configure(root, { relecteur, pile }, refresh) {
             return entry;
         })
     );
+    const { packages } = JSON.parse(
+        read(`web/${SIGNATURE_FILES.workspaceManifest}`)
+    );
+    if (!packages || typeof packages !== 'object' || Array.isArray(packages))
+        throw new Error('Paquets scellés absents du manifeste web.');
+    updates.push({
+        'package-ecosystem': 'bun',
+        directory: '/web',
+        schedule: { interval: 'weekly' },
+        ignore: Object.keys(packages)
+            .sort()
+            .map((name) => ({ 'dependency-name': name })),
+    });
     const watched = new Set();
     for (const entry of updates) {
         for (const directory of entry.directories ?? [entry.directory]) {

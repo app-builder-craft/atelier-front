@@ -256,8 +256,10 @@ test('EXT01 policy : initialisation sans historique Git intermédiaire et refus 
         )
     );
     t.after(() => rm(proofParent, { recursive: true, force: true }));
-    const policyPath = 'conventions/libraries/resolution-policy.json';
-    await mkdir(join(toolsRoot, 'conventions/libraries'), { recursive: true });
+    const policyPath = 'conventions/dependencies/resolution-policy.json';
+    await mkdir(join(toolsRoot, 'conventions/dependencies'), {
+        recursive: true,
+    });
     initFixtureRepo(toolsRoot);
     const absent = spawnSync(
         'git',

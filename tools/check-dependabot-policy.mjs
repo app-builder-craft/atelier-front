@@ -20,7 +20,7 @@ import semver from 'semver';
 import { parse as parseYaml } from 'yaml';
 
 import { assigneePolicyErrors } from './check-dependabot-assignees.mjs';
-import { parseJsonc } from './check-library-setup-deps.mjs';
+import { parseJsonc } from './bun-lock.mjs';
 import { lockIdentityPolicyErrors } from './dependabot-lock-identities.mjs';
 import { NGINX_FRESHNESS_WORKFLOW } from './check-workflow-privileges.mjs';
 import { nginxRelayPolicyErrors } from './dependabot-nginx-relay-policy.mjs';

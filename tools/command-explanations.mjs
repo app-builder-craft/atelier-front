@@ -1,7 +1,4 @@
-import {
-    SIGNATURE_FILES,
-    signatureName,
-} from './generator-platform/core/atelier-signature.mjs';
+import { SIGNATURE_FILES } from './generator-platform/core/atelier-signature.mjs';
 
 const RUNBOOK = 'docs/proprietaire/produit.md';
 
@@ -69,90 +66,6 @@ const explanations = {
             lock: 'apps/.<app>.generation-lock/',
             recovery:
                 'Relancer la même commande directe : le verrou mort est récupéré et un candidat ou une sortie exacts sont revérifiés.',
-            resume_command: null,
-            abort_command: null,
-        },
-    },
-    'add-library': {
-        schema_version: '1.0.0',
-        command: 'add-library',
-        summary:
-            'Applique à une application un adaptateur de bibliothèque déjà qualifié.',
-        runbook: RUNBOOK,
-        invocations: [
-            'bun run add-library --app <nom> --library <id> --dry-run',
-            'bun run add-library --app <nom> --library <id>',
-            'bun run add-library --app <nom> --library <id> --expect-plan <library-plan:id>',
-        ],
-        ownership: {
-            creates: ['un commit Git fast-forward sur la branche courante'],
-            modifies: ['apps/<app>/**'],
-            protects: [
-                'package.json et bun.lock à la racine',
-                'tout fichier hors de apps/<app>/',
-                'la branche courante avant la publication finale',
-            ],
-            temporary: [
-                `<os-temp>/${signatureName('library-apply-')}*/workspace/**`,
-                `<os-temp>/${signatureName('library-home-')}*/**`,
-            ],
-        },
-        phases: [
-            {
-                id: 'preconditions',
-                description:
-                    'Exiger un dépôt propre, une branche attachée et aucune ancienne transaction.',
-            },
-            {
-                id: 'qualified-track',
-                description:
-                    'Vérifier versions, paquets, provenance, attestation et adaptateur qualifié.',
-            },
-            {
-                id: 'candidate',
-                description: 'Créer un worktree Git détaché et jetable.',
-            },
-            {
-                id: 'adapter',
-                description:
-                    "Appliquer l'adaptateur plateforme dans le candidat uniquement.",
-            },
-            {
-                id: 'install-without-scripts',
-                description:
-                    'Installer depuis le lockfile gelé, sans scripts de dépendances.',
-            },
-            {
-                id: 'targeted-checks',
-                description:
-                    "Formater puis exécuter les targets disponibles de l'application.",
-            },
-            {
-                id: 'plan',
-                description:
-                    'Calculer le change-set applicatif et le plan reproductible.',
-            },
-            {
-                id: 'publication',
-                description:
-                    'Créer le commit candidat puis publier par fast-forward Git.',
-            },
-        ],
-        checks: [
-            'piste compatible unique et verified',
-            'empreintes de qualification et adaptateur exactes',
-            'bun install --frozen-lockfile --ignore-scripts',
-            'Nx build obligatoire',
-            'Nx lint si présent',
-            'Nx test si présent',
-            'change-set limité à apps/<app>/',
-            'HEAD inchangé avant fast-forward',
-        ],
-        transaction: {
-            journal: null,
-            lock: null,
-            recovery:
-                'Avant le fast-forward, le workspace principal reste intact et la commande peut être relancée ; après, le commit est complet.',
             resume_command: null,
             abort_command: null,
         },

@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { stringify } from 'yaml';
+import { SIGNATURE_FILES } from '../generator-platform/core/atelier-signature.mjs';
 
 export function temporary(t) {
     const root = mkdtempSync(join(realpathSync(tmpdir()), 'essais-projet-'));
@@ -97,6 +98,15 @@ export function writeModels(root, pile = 'go') {
     write(root, 'serveur/.github/workflows/garde.yml', garde);
     write(root, 'web/.github/workflows/versions-atelier.yml', 'name: Veille\n');
     write(root, 'web/.github/CODEOWNERS', '* @relecteur\n');
+    write(
+        root,
+        `web/${SIGNATURE_FILES.workspaceManifest}`,
+        JSON.stringify({
+            review_owner: 'relecteur',
+            github_repository: 'exemple/studio',
+            packages: { nx: {}, '@angular/core': {} },
+        })
+    );
     write(root, 'web/.gitleaks.toml', '[extend]\nuseDefault = true\n');
     yaml('mobile/.github/dependabot.yml', {
         updates: [{ 'package-ecosystem': 'gradle', directory: '/' }],

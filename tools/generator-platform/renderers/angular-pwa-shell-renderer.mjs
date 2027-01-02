@@ -364,12 +364,6 @@ export async function renderAngularPwaShell({
     const layout = externalWorkspace ? coqueSpecifiers(appName) : undefined;
     const escapedTitle = escapedMarkup(design.design.title);
     const files = {
-        [SIGNATURE_FILES.libraries]: json({
-            schema_version: '1.0.0',
-            kind: 'app-library-manifest',
-            platform: 'angular',
-            libraries: [],
-        }),
         'project.json': json({
             name: appName,
             $schema: '../../node_modules/nx/schemas/project-schema.json',
@@ -639,16 +633,6 @@ self.addEventListener('fetch', (event) => {
             pageContract(design, experience, page, designPath, designSha256)
         );
     }
-    // Toute app gérée doit déclarer ses bibliothèques (ADR-0041) : sans ce
-    // manifeste, `check:library-setup` refuse une app fraîchement créée. Le
-    // `$localize` appartient au socle Angular généré, pas aux bibliothèques
-    // optionnelles. Material et Tailwind restent opt-in via `add-library`.
-    files[SIGNATURE_FILES.libraries] = json({
-        schema_version: '1.0.0',
-        kind: 'app-library-manifest',
-        platform: 'angular',
-        libraries: [],
-    });
     if (externalWorkspace) {
         adaptExternalShellFiles(files, {
             profile: 'angular-pwa',

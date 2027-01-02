@@ -42,11 +42,9 @@ seules les règles officielles bloquent.
    relais. La table des noms de prototype passe dans `core/prototype-names.mjs`
    ; le texte d'absence OBLIGATOIRE (`PAGE_ABSENT_TEXT_MISSING`) quitte le bon
    de travail pour la compilation du plan. Restent aussi, sans lien avec la
-   chaîne retirée : l'entrée `idAttribute` de la signature de l'atelier (source
-   de qualification des bibliothèques, retirée au prochain lot qui requalifie),
-   et les exécuteurs génériques `page-realization-*` des bancs. Le « work order
-   » du modèle d'organisation des agents est un homonyme : il délimite une étape
-   de développement, pas une page.
+   chaîne retirée : les exécuteurs génériques `page-realization-*` des bancs. Le
+   « work order » du modèle d'organisation des agents est un homonyme : il
+   délimite une étape de développement, pas une page.
 4. **Soumission native (L10-2 = B).** La politique scellée des coques Angular
    porte `form-action 'none'` : toute soumission native d'un formulaire est
    bloquée par le navigateur, même vers l'application ; `<form method="dialog">`

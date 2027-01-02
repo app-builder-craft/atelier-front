@@ -22,11 +22,6 @@ const errors = (mutate, required = contexts) => {
 // Attendus écrits à la main, hors de la liste de la garde.
 const PROOFS = [
     ['publication-durability', 'durability', 'check:publication-durability'],
-    [
-        'library-candidate-isolation',
-        'isolation',
-        'check:library-candidate-isolation',
-    ],
 ];
 const stepOf = (job, pattern) =>
     job.steps.find(({ run }) => run && pattern.test(run));
@@ -163,11 +158,10 @@ test('preuves Mac : chaque job obligatoire garde sa preuve, sur sa machine', () 
     }
 });
 
-test('preuves Mac : le job du calcul et les deux jobs sont obligatoires', () => {
+test('preuves Mac : le calcul et le job de durabilité sont obligatoires', () => {
     for (const context of [
         'Secret scan (gitleaks)',
         'Publication durability (macos-apfs)',
-        'Library candidate isolation (macos-sandbox)',
     ])
         assert.notDeepEqual(
             errors(

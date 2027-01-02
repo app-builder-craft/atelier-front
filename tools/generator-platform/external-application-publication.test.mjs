@@ -209,14 +209,10 @@ test('X1 : zones non déclarées et changements vides refusés avant toute écri
     const before = await snapshotTree(product.root, []);
     const app = product.shell.appName;
     const cases = [
-        // La coque, sa signature et la configuration des bibliothèques ne
+        // La coque et sa signature ne
         // sont jamais une zone de publication (V5.1 règle 1).
         [`${coque(product)}/project.json`, /outside declared zones/],
         [`${coque(product)}/src/app/app.routes.ts`, /outside declared zones/],
-        [
-            `${coque(product)}/${SIGNATURE_FILES.libraries}`,
-            /outside declared zones/,
-        ],
         [`${socle(product)}/project.json`, /outside declared zones/],
         [`${socle(product)}/src/index.ts`, /outside declared zones/],
         [`${socle(product)}/src/session/extra.ts`, /outside declared zones/],

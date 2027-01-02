@@ -14,10 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
 
 import { assertProductLicenses } from '../../check-licenses.mjs';
-import {
-    parseJsonc,
-    parseWithoutDuplicateKeys,
-} from '../../check-library-setup-deps.mjs';
+import { parseJsonc, parseWithoutDuplicateKeys } from '../../bun-lock.mjs';
 
 export const applicationFiles = ['application.scss', '.postcssrc.json'];
 export const groups = ['dependencies', 'devDependencies'];

@@ -369,9 +369,6 @@ export const EXTERNAL_COMMAND_CLASSES = Object.freeze({
     'extract:messages': row('tools/extract-messages.mjs', 'author', {
         genre: 'texts',
     }),
-    'add-library': row('tools/add-library.mjs', 'consumer', {
-        pending: 'mode extérieur, lot à venir',
-    }),
     'retire-app': row('tools/retire-app.mjs', 'consumer', {
         pending: 'mode extérieur, lot à venir, qui fixe sa classe',
     }),

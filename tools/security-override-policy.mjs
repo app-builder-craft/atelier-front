@@ -18,7 +18,7 @@ import {
     dependencyEdges,
     LockRangeError,
     resolveLockKey,
-} from './library-setup/dependency-resolution.mjs';
+} from './dependency-lock.mjs';
 
 export const SECURITY_OVERRIDE_MINIMUMS = Object.freeze({
     'brace-expansion': '5.0.12',

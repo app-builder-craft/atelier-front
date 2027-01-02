@@ -32,6 +32,9 @@
   },
   "ignoreDependencies": [
     "@angular/cli",
+    "@angular/cdk",
+    "@angular/material",
+    "@nx/web",
     "@angular/language-service",
     "@eslint/js",
     "@nx/js",

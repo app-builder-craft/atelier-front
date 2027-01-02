@@ -88,7 +88,7 @@ jobs:
       - name: Impact des mesures des contrats publics
         id: public_impact
         env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
@@ -97,7 +97,7 @@ jobs:
         # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
         # un parent présent mais introuvable fait échouer l'étape.
         run: |
-          base="$LIBRARY_DIFF_BASE"
+          base="$DIFF_BASE"
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
           if [ -z "$base" ]; then
             if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
@@ -159,9 +159,6 @@ jobs:
       - name: check:weight (poids + plafond lignes, tools/ inclus)
         run: node tools/check-file-weight.mjs --all
 
-      # Un journal d'outil non ignoré rend le dépôt sale et fait échouer la
-      # publication d'add-library APRÈS le travail coûteux. Défaut réel :
-      # .atelier/library-llm-audit/ manquait à .gitignore.
       - name: check:atelier-journals-ignored (journaux d'outil hors index)
         run: bun run check:atelier-journals-ignored
 
@@ -171,21 +168,10 @@ jobs:
       - name: check:identity-sources (sources uniques de signature et d'identité)
         run: bun run check:identity-sources
 
-      # Lot MARQUE : l'ancien nom interne ne revient ni dans un fichier suivi
-      # ni dans un produit sonde publié réellement dans les deux profils ; les
-      # verrous, déduits de packageManager, sont jugés hors valeurs d'intégrité
-      # SRI.
-      - name: check:retired-name (ancien nom absent des fichiers suivis et des produits)
-        run: bun run check:retired-name
-
       # SIMPL-5 — les trois commandes de construction exposent une explication
       # JSON stable et un runbook court, sans précondition ni écriture.
       - name: check:command-explanations (CLI explicables)
         run: bun run check:command-explanations
-
-      # Ces trois audits globaux restent directement bloquants ici.
-      - name: check:project-names (ADR-0003 nommage @atelier/)
-        run: node tools/check-project-names.mjs
 
       # Audit A-5 — chaque lib doit exposer build + lint (oracle package-based)
       - name: check:targets (build + lint sur toutes les libs)
@@ -232,16 +218,8 @@ jobs:
       - name: check:convention-profile (ADR-0010)
         run: bun run check:convention-profile
 
-      # ADR-0041 — garde-fou de DÉRIVE de configuration : les recettes
-      # conventions/libraries/<platform>/<lib>.setup.json figent des
-      # static_invariants structurels (présence de fichiers/fragments), le
-      # schéma fermé du manifeste apps/<app>/.atelier/libraries.json, la cohérence
-      # package.json/catalog/bun.lock, et le confinement de toute lecture (zéro
-      # lien symbolique). Cette step vérifie les contrats ; leurs acceptances
-      # réelles sont exécutées par le job `library-end-to-end`. Le recours LLM
-      # est borné et fail-closed sans adaptateur approuvé — cf. ADR-0042.
-      - name: check:library-setup (ADR-0041)
-        run: bun run check:library-setup
+      - name: Sources des paquets, verrou, confinement et navigateur
+        run: bun run check:resolution-policy
 
       # `eslint.config.mjs` `files:` ne couvre que .ts/.tsx/.js/.jsx et `tools/`
       # n'est pas un projet Nx : ce script lint tout tools/**/*.mjs. Seul le
@@ -371,8 +349,7 @@ jobs:
   # processus éditeurs, les tuent par SIGKILL après chacun des deux renommages,
   # puis vérifient la reprise complète par manifests et hashes.
   #
-  # GitHub manque de machines Mac : ce job et `library-candidate-isolation`
-  # n'en demandent une que si le diff touche à ce que leur preuve établit.
+  # GitHub manque de machines Mac : ce job n’en demande une que si la preuve est concernée.
   # `runs-on` ne lit que `needs` : l'impact vient donc du job `secrets`, lui
   # aussi requis (son échec saute ce job, mais bloque la fusion). Chaque job
   # recalcule ensuite l'impact lui-même. Garde : check:ci-wiring.
@@ -413,12 +390,11 @@ jobs:
       - name: Contrat rapide — impact de la preuve de durabilité
         id: publication-impact
         env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-        # Même calcul que `library-candidate-isolation` ci-dessous.
         run: |
-          base="$LIBRARY_DIFF_BASE"
+          base="$DIFF_BASE"
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
           if [ -z "$base" ]; then
             if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
@@ -460,161 +436,6 @@ jobs:
           ATELIER_PUBLICATION_PLATFORM: ${{ matrix.platform }}
         run: bun run check:publication-durability
 
-  # ADR-0042 — la frontière du candidat est prouvée sur les deux backends,
-  # avec la même suite hostile. Aucun résultat add-library n'est autorisé si
-  # l'un des OS permet réseau, credentials ou accès hors candidat.
-  library-candidate-isolation:
-    name: Library candidate isolation (${{ matrix.profile }})
-    needs: secrets
-    # Machine du profil, sauf une seule réponse : « false », exactement. Une
-    # sortie vide ou inconnue demande donc le Mac.
-    runs-on: ${{ matrix.platform == 'darwin' && needs.secrets.outputs.isolation == 'false' && 'ubuntu-24.04' || matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - profile: linux-docker
-            runner: ubuntu-24.04
-            platform: linux
-          # Intel, pour la même raison que `publication-durability`.
-          - profile: macos-sandbox
-            runner: macos-15-intel
-            platform: darwin
-    steps:
-      # SIMPL-1 — le contexte requis existe sur toute PR, mais la preuve OS
-      # coûteuse ne tourne que si sa fermeture de dépendances a changé.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Verify node runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-
-      - name: Contrat rapide — impact de la preuve d'isolation
-        id: library-impact
-        env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-        # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
-        # HEAD, et HEAD doit être le groupe annoncé (merge_group.head_sha).
-        # Sur un push : le parent, ou l'arbre vide pour un commit sans parent.
-        # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
-        # un parent présent mais introuvable fait échouer l'étape.
-        run: |
-          base="$LIBRARY_DIFF_BASE"
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
-          if [ -z "$base" ]; then
-            if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
-          fi
-          node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
-
-      - name: Preuve non concernée
-        if: steps.library-impact.outputs.isolation == 'false'
-        run: echo "Preuve d'isolation non concernée - ce diff ne touche à rien de ce qu'elle établit. Elle n'a pas tourné."
-
-      # Un impact sur une autre machine que celle du profil est un échec, jamais
-      # une preuve : le choix de `runs-on` ne dispense de rien.
-      - name: Machine exigée par la preuve
-        if: steps.library-impact.outputs.isolation != 'false'
-        env:
-          PLATFORM: ${{ matrix.platform }}
-        run: test "$(node -p process.platform)" = "$PLATFORM"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.library-impact.outputs.isolation != 'false'
-        with:
-          bun-version-file: package.json
-      - name: Verify bun runtime against source
-        if: steps.library-impact.outputs.isolation != 'false'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
-          test "$(bun --version)" = "$expected"
-
-      - name: Install dependencies
-        if: steps.library-impact.outputs.isolation != 'false'
-        run: bun install --frozen-lockfile
-
-      - name: check:library-candidate-isolation (${{ matrix.profile }})
-        if: steps.library-impact.outputs.isolation != 'false'
-        run: bun run check:library-candidate-isolation
-
-  # Gate END-TO-END : part d'un dépôt temporaire, crée une app depuis le design
-  # versionné, committe automatiquement le shell puis publie réellement Material
-  # et Tailwind. Résolution Bun, schematics, compilation/build, navigateur,
-  # transactions Git et état final sont donc exercés ensemble, sans édition
-  # applicative par le harnais. Sur ubuntu (amd64), Chromium tourne nativement.
-  library-end-to-end:
-    name: Library integration (create-app → Material → Tailwind)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Les attestations de compatibilité référencent le commit exact qui
-          # a produit leurs preuves. Un checkout shallow rendrait ces commits
-          # invisibles et transformerait une preuve valide en faux négatif.
-          fetch-depth: 0
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Verify node runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-
-      - name: Contrat rapide — impact de la preuve d'intégration
-        id: library-impact
-        env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-        # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
-        # HEAD, et HEAD doit être le groupe annoncé (merge_group.head_sha).
-        # Sur un push : le parent, ou l'arbre vide pour un commit sans parent.
-        # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
-        # un parent présent mais introuvable fait échouer l'étape.
-        run: |
-          base="$LIBRARY_DIFF_BASE"
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
-          if [ -z "$base" ]; then
-            if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
-          fi
-          node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: steps.library-impact.outputs.integration == 'true'
-        with:
-          bun-version-file: package.json
-      - name: Verify bun runtime against source
-        if: steps.library-impact.outputs.integration == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
-          test "$(bun --version)" = "$expected"
-
-      - name: Install dependencies
-        if: steps.library-impact.outputs.integration == 'true'
-        run: bun install --frozen-lockfile
-
-      - name: check:library-setup-integration
-        if: steps.library-impact.outputs.integration == 'true'
-        run: bun run check:library-setup-integration
-
   # ─── Job T4-5 : secret scanning (gitleaks) ───────────────────────────────
   # ADR-0006 : même contrôle que husky pre-push (`check:secrets -- --pre-push`).
   # Ici scan de tout l’historique du commit vérifié (detect, blocking).
@@ -623,12 +444,11 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Machine des deux preuves Mac. Le calcul vit ici parce que ce job est déjà
+    # Machine pour la preuve Mac. Le calcul vit ici parce que ce job est déjà
     # requis, rapide, sans `needs`, et qu'il a tout l'historique : aucun
     # contexte requis de plus à activer sur `main`.
     outputs:
       durability: ${{ steps.mac-impact.outputs.durability }}
-      isolation: ${{ steps.mac-impact.outputs.isolation }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -646,17 +466,15 @@ jobs:
       - name: Impact des preuves Mac (choix de leur machine)
         id: mac-impact
         env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-        # Même calcul que `library-candidate-isolation`. Une erreur rougit ce job.
         run: |
-          base="$LIBRARY_DIFF_BASE"
+          base="$DIFF_BASE"
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
           if [ -z "$base" ]; then
             if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi
           fi
-          node tools/library-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
           node tools/publication-ci-impact.mjs --base "$base" >> "$GITHUB_OUTPUT"
 
       - name: Vérifier l’intégrité du téléchargement Gitleaks
@@ -797,12 +615,6 @@ jobs:
           NX_NO_CLOUD: ${{ (github.ref != 'refs/heads/main' || secrets.NX_CLOUD_ACCESS_TOKEN == '') && 'true' || 'false' }}
         run: bunx nx affected -t typecheck --base=${{ env.NX_BASE }}
 
-      # strictTemplates bloquant en PR (shift-left), sur les deux bancs Angular.
-      - name: strictTemplates (ngc)
-        run: |
-          bunx ngc -p apps/library-qualification-angular/tsconfig.app.json --noEmit
-          bunx ngc -p apps/library-qualification-angular-tailwind/tsconfig.app.json --noEmit
-
       # Tests Vitest — ADR-0008. Ne pas passer `--passWithNoTests` ici : Nx
       # le forward à tous les targets ; `@angular/build:unit-test` (app) a un
       # schéma strict et échoue. Les libs ont `passWithNoTests: true` dans
@@ -864,6 +676,9 @@ jobs:
 
       - name: Install Playwright Chromium
         run: bunx playwright install chromium --with-deps
+
+      - name: Tailwind et Material dans un produit (clair et sombre)
+        run: bun run check:product-themes
 
       # Lot 2 (ADR 0109) : un fichier téléchargé est enregistré par l'aide du
       # socle sous la CSP réelle de la coque extérieure, avec ce Chromium ;
@@ -1090,37 +905,6 @@ jobs:
       - name: check:licenses (production permissive + exceptions dev-only)
         run: node tools/check-licenses.mjs
 
-  # ─── Job : fichiers byte-identiques entre modules ─────────────────────────
-  # Baseline 0 — bloquant.
-  duplicates:
-    name: Duplicate files (MD5)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Verify node runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - name: Verify bun runtime against source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v$(cat .nvmrc)"
-          expected="$(node -p 'require("./package.json").packageManager.slice(4)')"
-          test "$(bun --version)" = "$expected"
-
-      - name: check:duplicates (empreinte MD5 cross-module)
-        run: node tools/check-duplicate-files.mjs
-
   external-application-shells:
     name: External application shells
     runs-on: ubuntu-24.04
@@ -1246,7 +1030,7 @@ jobs:
       - name: Impact des mesures des contrats publics
         id: public_impact
         env:
-          LIBRARY_DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          DIFF_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         # Dans la file : le parent du groupe (merge_group.base_sha), ancêtre de
@@ -1255,7 +1039,7 @@ jobs:
         # Le parent est lu dans l'objet commit (un clone peu profond le voit) ;
         # un parent présent mais introuvable fait échouer l'étape.
         run: |
-          base="$LIBRARY_DIFF_BASE"
+          base="$DIFF_BASE"
           if [ "$GITHUB_EVENT_NAME" = merge_group ]; then test "$(git rev-parse HEAD)" = "$MERGE_GROUP_HEAD_SHA"; base=$(git rev-parse --verify "$MERGE_GROUP_BASE_SHA^{commit}"); git merge-base --is-ancestor "$base" HEAD; fi
           if [ -z "$base" ]; then
             if git cat-file -p HEAD | grep -q '^parent '; then base=$(git rev-parse --verify HEAD~1); else base=$(git hash-object -t tree /dev/null); fi

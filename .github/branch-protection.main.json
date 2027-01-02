@@ -10,9 +10,6 @@
       "Moteur de l'étape B (tranche 3/3)",
       "Publication durability (linux-ext4)",
       "Publication durability (macos-apfs)",
-      "Library candidate isolation (linux-docker)",
-      "Library candidate isolation (macos-sandbox)",
-      "Library integration (create-app → Material → Tailwind)",
       "External application shells",
       "External application shells (paths, plans and relay config)",
       "Secret scan (gitleaks)",
@@ -20,8 +17,7 @@
       "E2E smoke (Playwright)",
       "Dead-code (knip)",
       "Dependency audit (bun audit)",
-      "Third-party licenses (license-checker)",
-      "Duplicate files (MD5)"
+      "Third-party licenses (license-checker)"
     ]
   },
   "enforce_admins": true,

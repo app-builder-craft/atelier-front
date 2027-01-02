@@ -448,12 +448,6 @@ export async function renderReactSpaShell({
     const layout = externalWorkspace ? coqueSpecifiers(appName) : undefined;
     const escapedTitle = escapedMarkup(design.design.title);
     const files = {
-        [SIGNATURE_FILES.libraries]: json({
-            schema_version: '1.0.0',
-            kind: 'app-library-manifest',
-            platform: 'react',
-            libraries: [],
-        }),
         'project.json': json({
             name: appName,
             $schema: '../../node_modules/nx/schemas/project-schema.json',

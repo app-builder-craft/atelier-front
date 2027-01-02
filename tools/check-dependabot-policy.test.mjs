@@ -621,7 +621,6 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
     mkdirSync(join(root, 'tools'), { recursive: true });
     mkdirSync(join(root, '.github/workflows'), { recursive: true });
     mkdirSync(join(root, 'node_modules'));
-    mkdirSync(join(root, 'tools/library-setup'), { recursive: true });
     mkdirSync(join(root, 'tools/generator-platform/core'), { recursive: true });
     // Copies physiques des trois dépendances de ces outils seulement : ce
     // test de CLI ne monte aucun projet ni graphe de qualification factice.
@@ -638,21 +637,19 @@ test('B : la CLI réelle lie les exclusions au workflow et refuse une délégati
         'bun.lock',
         'tools/check-dependabot-policy.mjs',
         'tools/security-override-policy.mjs',
-        'tools/library-setup/dependency-resolution.mjs',
-        'tools/library-setup/git-tree.mjs',
+        'tools/dependency-lock.mjs',
         'tools/generator-platform/core/atelier-signature.mjs',
         'tools/dependabot-lock-identities.mjs',
         'tools/check-dependabot-assignees.mjs',
         'tools/dependabot-nginx-relay-policy.mjs',
         'tools/dependabot-nginx-cooldown-source.mjs',
         'tools/nginx-relay-constants.mjs',
-        'tools/check-library-setup-deps.mjs',
+        'tools/bun-lock.mjs',
         'tools/nx-migration-plan.mjs',
         'tools/ci-action-versions.mjs',
         '.github/workflows/ci.yml',
         '.github/workflows/security-overrides-repair.yml',
         'tools/nx-migration-outcome.mjs',
-        'tools/nx-migration-qualification-guard.mjs',
         'tools/macos-runner-rerun-workflow.mjs',
         'tools/macos-runner-rerun.mjs',
         'tools/check-workflow-privileges.mjs',

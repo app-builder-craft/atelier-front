@@ -22,14 +22,13 @@ import {
     assertMigrateHelp,
     nxWorkflowErrors,
     assertMigrationComplete,
-    candidateMatrix,
     migrationPlan,
     parseSelectors,
     workflowSelectors,
     delegatedIgnorePolicy,
 } from './nx-migration-plan.mjs';
 import { ignoredVersionPolicyErrors } from './check-dependabot-policy.mjs';
-import { parseJsonc } from './check-library-setup-deps.mjs';
+import { parseJsonc } from './bun-lock.mjs';
 
 const selectors = ['nx', '@nx/*'];
 const pkg = {
@@ -148,29 +147,6 @@ test('chaque CLI cible doit exposer les quatre options réellement utilisées', 
                 ),
             /option absente/
         );
-});
-
-test('préparer une piste ne fabrique aucune attestation et préserve les autres contraintes', () => {
-    const matrix = JSON.parse(
-        readFileSync(
-            new URL(
-                '../conventions/libraries/angular/angular-material.compat.json',
-                import.meta.url
-            )
-        )
-    );
-    const before = structuredClone(matrix);
-    const result = candidateMatrix(matrix, '24.0.0');
-    assert.equal(result.tracks[0].status, 'candidate');
-    assert.equal(result.tracks[0].verification, null);
-    assert.equal(result.tracks[0].requirements.nx, '>=24.0.0 <25');
-    const expected = structuredClone(before);
-    expected.tracks[0].status = 'candidate';
-    expected.tracks[0].verification = null;
-    expected.tracks[0].requirements.nx = '>=24.0.0 <25';
-    assert.deepEqual(result, expected);
-    assert.deepEqual(matrix, before);
-    assert.throws(() => candidateMatrix({ tracks: [] }, '24.0.0'), /ambiguë/);
 });
 
 const workflow = () =>
@@ -595,7 +571,6 @@ test('la vraie collecte YAML conserve deux restes, les octets des prompts et les
     for (const file of [
         'nx-migration-plan.mjs',
         'nx-migration-outcome.mjs',
-        'nx-migration-qualification-guard.mjs',
         'macos-runner-rerun-workflow.mjs',
         'macos-runner-rerun.mjs',
         'check-workflow-privileges.mjs',
@@ -710,9 +685,7 @@ test('agrégation : deux identités exactes, pièces intactes et aucune attente 
         'candidate.bundle',
         'head-sha.txt',
         'identity.txt',
-        'material.txt',
-        'tailwind-angular.txt',
-        'tailwind-react.txt',
+        'product-themes.txt',
     ])
         writeFileSync(
             join(results[0], path),
@@ -769,9 +742,7 @@ test('agrégation : deux identités exactes, pièces intactes et aucune attente 
         'candidate.bundle',
         'head-sha.txt',
         'identity.txt',
-        'material.txt',
-        'tailwind-angular.txt',
-        'tailwind-react.txt',
+        'product-themes.txt',
     ])
         writeFileSync(
             join(results[1], path),

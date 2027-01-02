@@ -128,12 +128,6 @@ function validate(value, schema, rootSchema, path) {
         }
     }
 
-    // oneOf : JSON Schema exige que value valide EXACTEMENT un sous-schéma.
-    // Sans cette branche, un schéma `oneOf` passait quelle que soit la valeur
-    // (même angle mort que `allOf` avant le correctif 2026-08-29). Utilisé par
-    // conventions/libraries/library-setup.schema.json pour discriminer
-    // `install` selon `method` (union fermée : chaque branche a son propre
-    // `additionalProperties:false`, donc une valeur valide n'en matche qu'une).
     if (Array.isArray(currentSchema.oneOf)) {
         const matched = currentSchema.oneOf.filter(
             (subschema) =>
@@ -146,13 +140,6 @@ function validate(value, schema, rootSchema, path) {
         }
     }
 
-    // Audit staff 2026-09-06 : `anyOf` était le dernier combinateur non lu —
-    // même angle mort fail-open que `allOf` (2026-08-29) et `oneOf`. Un schéma
-    // `anyOf` passait quelle que soit la valeur. Utilisé par
-    // conventions/libraries/library-setup.schema.json pour exiger qu'un bloc
-    // `coexistence` porte AU MOINS un contrôle (invariant statique ou
-    // acceptance runtime), sans interdire d'en porter les deux — ce que `oneOf`
-    // refuserait à tort.
     if (Array.isArray(currentSchema.anyOf)) {
         const matched = currentSchema.anyOf.some(
             (subschema) =>

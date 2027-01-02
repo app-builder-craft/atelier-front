@@ -118,7 +118,7 @@ test('les entrées de génération et les dépendances du plan restent couvertes
         'tools/create-app.mjs',
         'tools/generator-platform/core/application-client.mjs',
         'tools/public-contracts/plan.mjs',
-        'tools/library-ci-impact.mjs',
+        'tools/git-diff.mjs',
         'bun.lock',
         'package.json',
         '.github/workflows/nightly-integration.yml',

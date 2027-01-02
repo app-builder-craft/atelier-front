@@ -16,7 +16,7 @@ import {
     EXTERNAL_WORKSPACE_SIGNATURE,
     renderApplicationWorkspace,
 } from '../renderers/application-workspace-renderer.mjs';
-import { nxConfinementEnvironment } from '../../library-setup/sandbox.mjs';
+import { nxConfinementEnvironment } from './sandbox.mjs';
 import { compileLibraryCandidates as compileCandidates } from './application-candidate-compiler.mjs';
 import { renderApplicationClient } from './application-client.mjs';
 import { validateApplicationDesignWithDependencies } from './application-design.mjs';

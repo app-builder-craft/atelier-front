@@ -91,12 +91,7 @@ commence aussi à Firefox 128. Sur les trois autres navigateurs, `light-dark()`
 reste déterminant. Ces seuils proviennent de la CSS émise et des données de
 compatibilité. Les versions minimales n’ont pas été exécutées.
 
-## Dette de fraîcheur des bancs de qualification
+## Preuve sur produit
 
-Les bancs figés peuvent diverger des coques produites par `create-app`. Leur
-requalification vérifie les bibliothèques sur les fichiers présents et ne
-détecte pas à elle seule une dérive du générateur. Le lot 9, consacré à
-l’évolution des applications existantes, devra ajouter un test de fraîcheur. Il
-régénérera chaque banc depuis sa conception et son profil, puis comparera les
-fichiers et le manifeste avec les versions suivies. Tout écart devra être
-expliqué ou corrigé par la commande de l’atelier avant requalification.
+`bun run check:product-themes` crée un produit et vérifie dans Chromium les
+couleurs de Tailwind et de Material, en clair et en sombre.

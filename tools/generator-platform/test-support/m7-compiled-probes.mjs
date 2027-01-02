@@ -34,7 +34,7 @@ function instrument(source) {
     // uniquement la sélection des outils pour la compilation de l’atelier.
     let text = replaceOnce(
         source,
-        'const tools=await compiler(app,profile);',
+        'const tools=await compiler();',
         "const tools={postcss:(await import('postcss')).default,tailwind:(await import('@tailwindcss/postcss')).default};"
     );
     text = replaceOnce(text, filter, 'const raw=sheet.toString();' + filter);

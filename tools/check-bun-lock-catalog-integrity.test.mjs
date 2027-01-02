@@ -13,10 +13,7 @@ import {
     EXPECTED_LOCKFILE_VERSION,
     EXPECTED_PACKAGE_MANAGER,
 } from './check-bun-lock-catalog-integrity.mjs';
-import {
-    parseJsonc,
-    parseWithoutDuplicateKeys,
-} from './check-library-setup-deps.mjs';
+import { parseJsonc, parseWithoutDuplicateKeys } from './bun-lock.mjs';
 
 const validPackageJson = {
     packageManager: EXPECTED_PACKAGE_MANAGER,

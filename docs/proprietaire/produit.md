@@ -30,7 +30,6 @@ la commande ce qu'elle fait :
 ```sh
 bun run prepare:application-workspace --explain
 bun run create-app --explain
-bun run add-library --explain
 bun run read:service --explain
 ```
 
@@ -219,15 +218,12 @@ d’abord les plans d’`update-app` pour l’espace et la coque.
 `verify` contrôle les versions, licences et scripts des variantes installées.
 La CI contrôle aussi les autres variantes et les avis npm graves. Lightning CSS
 garde son exception de licence pour la compilation. En projet réuni, relance
-la configuration pour répercuter le contrôle web en CI. Dependabot ne
-surveille pas `/web`. Consulte `bun outdated` puis suis le guide.
+la configuration pour répercuter le contrôle web en CI. Dependabot propose
+chaque semaine les mises à jour des bibliothèques ajoutées. Celles de l’atelier
+suivent `update-app`.
 
 Bun compacte le verrou et peut déplacer ou dédoublonner des enregistrements.
 Relis les versions, les empreintes et les dépendances qui les amènent.
-
-### Bancs de l’atelier et `add-library`
-
-Voir [les pistes et leur commande](./atelier.md), § 5.3.
 
 ### Renommer le préfixe : `rename-product-prefix`
 
@@ -302,16 +298,12 @@ application relue.
   `ambiguous interrupted prefix rename`, rien n'a été déplacé : fais rétablir le
   fichier changé, puis relance. Une mise à jour interrompue bloque de même ; sa
   reprise : `bun run recover:application-update --target-root <racine absolue>`.
-- `add-library` : avant sa publication, le dépôt est inchangé ; après, son
-  commit est complet. Il n'existe pas d'état à moitié publié.
-
 Les dossiers et fichiers de travail à ne jamais toucher :
 `apps/.<app>.external-candidate-<plan_id>/`,
 `apps/.<app>.publication-candidate-<plan_id>/`, `apps/.<app>.generation-lock/`,
 `apps/.<app>.previous-candidate-<plan_id>/`, `apps/.<app>.rename-…-<plan_id>/`,
 à côté du produit `.<produit>.rename-<plan_id>/`, les dossiers
-`.<…>.generation-transaction-…`, et dans `.git/` : `atelier-library.lock`,
-`atelier-library-transaction.json`, `atelier-library-promotion.lock`.
+`.<…>.generation-transaction-…`.
 
 Seule exception à la règle « ni `--resume` ni `--abort` » : `retire-app`, qui
 retire une application **de l'atelier** (pas d'un produit).
@@ -329,7 +321,6 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `--apply exige un plan_id SHA-256 valide.` ou `--expect-plan exige un plan_id SHA-256 valide.`                                                                                                                                                            | `plan_id` mal copié                                                                                                         | Copier les 64 caractères du champ `plan_id`, sans guillemets                                                                           |
 | `Argument inconnu : …`, `Argument inconnu ou option interdite.` ou `argument not allowed with --target-root: …`                                                                                                                                           | Option qui n'existe pas pour cette commande                                                                                 | Vérifier avec `--explain` ou `--help` (§ 2) ; ne pas reprendre l'option d'une autre commande                                           |
 | `reviewed workspace plan required or stale`, `reviewed plan id is stale or invalid`, `reviewed shell plan is stale` ou `reviewed publication plan is stale`                                                                                               | Le plan est périmé : une entrée, un outil ou le verrou a changé depuis le `--dry-run`                                       | Refaire le `--dry-run`, relire, publier le nouveau `plan_id`                                                                           |
-| `plan attendu library-plan:…, obtenu library-plan:…`                                                                                                                                                                                                      | Plan `add-library` périmé (un commit depuis le `--dry-run`)                                                                 | Refaire le `--dry-run`                                                                                                                 |
 | `Une autre commande tient le verrou de cette application ; relancer quand elle est terminée.`                                                                                                                                                             | Une autre commande travaille sur la même application                                                                        | Attendre sa fin, puis relancer                                                                                                         |
 | `interrupted publication pending for app …; recover it first`                                                                                                                                                                                             | Une publication a été interrompue                                                                                           | `recover:application-publication` (§ 4)                                                                                                |
 | `ambiguous interrupted publication` suivi de `Écart : "…" (…).`                                                                                                                                                                                           | Un fichier a été ajouté ou modifié dans l'application pendant la publication                                                | Faire retirer ou rétablir le fichier nommé, puis relancer la reprise (§ 4)                                                             |
@@ -349,7 +340,6 @@ Les messages sont copiés du code ; `…` remplace une partie variable.
 | `interrupted application update pending; …` ou `ambiguous interrupted application update: …`                                                                                                                                                              | Une mise à jour a été interrompue                                                                                           | `recover:application-update` (§ 4)                                                                                                     |
 | `PRODUCT_SHELL_NOT_REPRODUCIBLE: …` ou `PRODUCT_COMPOSITION_NOT_REPRODUCIBLE: …`                                                                                                                                                                          | La coque ou la composition vient d'une autre version du générateur                                                          | Régénérer le socle, ou republier la composition                                                                                |
 | `PRODUCT_PREFIX_IN_PUBLICATION: …` ou `PRODUCT_PREFIX_REMAINS: …`                                                                                                                                                                                         | Une autre publication porte une forme du préfixe                                                                            | Republier ce fichier sans forme du préfixe                                                                                             |
-| `dépôt entièrement propre requis`, `… piste verified compatible`, `… a changé depuis la qualification`                                                                                                                                                    | Préconditions d'`add-library`                                                                                               | Voir le dépannage de [atelier.md](./atelier.md), § 8                                                                                   |
 
 ## 6. Exemples
 

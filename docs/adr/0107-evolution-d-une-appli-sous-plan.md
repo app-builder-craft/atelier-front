@@ -38,8 +38,8 @@ enregistrement, comme le renommage du préfixe.
 1. L'intégrité d'abord, inchangée : un fichier possédé retouché est refusé avant
    toute lecture de source ; `update-app` ne blanchit jamais une retouche. Sa
    classe (`update`) rapporte la fraîcheur sans la refuser.
-2. L’espace est rendu avec l’atelier courant. Un écart donne le plan d’espace
-   (§ 7). Les étapes suivantes s’appliquent quand la racine est à jour.
+2. L’espace est rendu avec l’atelier courant. Un écart donne le plan d’espace (§
+   7). Les étapes suivantes s’appliquent quand la racine est à jour.
 3. Chaque appli est rendue depuis ses sources PRÉSENTES par les renderers de
    `create-app`. Une conception que la validation refuse arrête tout le plan :
    `UPDATE_APP_REJECTED <app> design <chemin> : <raison>`, une ligne par appli
@@ -129,14 +129,14 @@ enregistrement porte déjà ce `plan_id`.
 - **Évolution de la racine** (lot 9, cadrage § 27 bis). Le plan
   `kind: workspace` expose les fichiers ajoutés, remplacés ou retirés, les
   versions résolues, le verrou, l’identité et les applis rattachées.
-  `--github-repository` et `--review-owner` sont facultatifs dans ce plan.
-  Le paquet et le verrou suivent le dépôt. Chaque baisse de version directe
-  figure dans le plan et dans un avertissement. Les anciens verrous sont vérifiés
-  par leur forme générée et l’empreinte de leur fermeture de dépendances.
+  `--github-repository` et `--review-owner` sont facultatifs dans ce plan. Le
+  paquet et le verrou suivent le dépôt. Chaque baisse de version directe figure
+  dans le plan et dans un avertissement. Les anciens verrous sont vérifiés par
+  leur forme générée et l’empreinte de leur fermeture de dépendances.
 - La transaction lie la racine, le verrou et les manifestes. Chaque appli
   conserve son inventaire et ajoute un rattachement scellé qui engage son
-  historique antérieur. Après une coupure, `recover:application-update`
-  restaure l’état précédent avant `verified` ou termine l’échange après.
+  historique antérieur. Après une coupure, `recover:application-update` restaure
+  l’état précédent avant `verified` ou termine l’échange après.
 - Après le plan d’espace, installer avec
   `bun install --frozen-lockfile --ignore-scripts` dans le produit, puis
   relancer `update-app --dry-run`. La qualification native des applications
@@ -177,9 +177,6 @@ enregistrement porte déjà ce `plan_id`.
       version installée = verrou ;
     - `bun install --frozen-lockfile`, dans chaque job de la CI qui installe
       (`.github/workflows/ci.yml:92` et suivants) ;
-    - la qualification des bibliothèques (`tools/library-ci-impact.mjs:19-27` :
-      `package.json` et `bun.lock` sont des entrées communes ; jobs
-      `library-candidate-isolation` et `library-end-to-end`) ;
     - la politique Dependabot (`tools/check-dependabot-policy.mjs` : groupes et
       types de mise à jour, `SECURITY_OVERRIDE_MINIMUMS`,
       `securityResolutionPolicyErrors`).

@@ -30,6 +30,7 @@ const [PROOF, CHECKS] = [
     'external-application-shells-checks',
 ];
 const CALLS = [
+    ['e2e-smoke', PROOF, 'check:product-themes'],
     [PROOF, CHECKS, 'check:external-application-shells'],
     [PROOF, CHECKS, 'check:nginx-relay-browser'],
     [CHECKS, PROOF, 'test:external-application-shells'],
@@ -37,7 +38,7 @@ const CALLS = [
     [CHECKS, PROOF, 'check:nginx-relay'],
 ];
 
-test('coques externes : cinq appels, chacun une fois dans son job', () => {
+test('coques externes : six appels, chacun une fois dans son job', () => {
     assert.deepEqual(errors(), []);
     assert.deepEqual(
         Object.entries(EXTERNAL_SHELL_CALLS).flatMap(([job, calls]) =>

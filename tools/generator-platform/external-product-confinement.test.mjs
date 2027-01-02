@@ -11,10 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import {
-    availableSandboxBackends,
-    runConfined,
-} from '../library-setup/sandbox.mjs';
+import { availableSandboxBackends, runConfined } from './core/sandbox.mjs';
 import { runExternalApplicationCommand } from './core/application-workspace.mjs';
 import { pathExists } from './core/external-application-paths.mjs';
 import { runConfinedProductCommand } from './core/external-product-confinement.mjs';
